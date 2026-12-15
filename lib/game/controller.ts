@@ -1,41 +1,28 @@
-import {
-  act,
-  applyCrashFrame,
-  createClock,
-  createGame,
-  type Action,
-  type GameState,
-  type Hat,
-} from './simulation';
-import { GameRenderer } from './renderer';
-import { type PonyId } from './catalogue/cosmetics';
-import { HorseAudio } from './audio';
-import { replayLeadIn } from './replay';
-import { defaultSave, readSave, writeSave, type SaveData } from './storage';
-import { CrashWorld, initPhysics } from './crash';
+import { quickKit } from './catalogue/quick-play';
+import { recordPose } from './session/capture';
+import { act, applyCrashFrame, createGame, type Action } from './simulation';
+import type { PlayInput, PointerKey, ViewState } from './session/model';
+import { Playhead } from './playback/player';
+import { createTimeline, landmarkTime } from './playback/timeline';
+import { copyData } from './data/copy';
+import { savedRun } from './session/checkpoints';
+import type { SaveData } from './storage';
 import { type WorldId } from './content';
 import { type Campaign } from './campaign';
 import {
   takeRelic,
   buyEquipment,
   buyInsurance,
+  keepLoadout,
   reroll,
   nextStage,
   type RunMode,
   type RunState,
 } from './run';
-import {
-  buildRecording,
-  sessionSnapshot,
-  viewState,
-} from './session/session-view';
-import {
-  bindSession,
-  handleKeyDown,
-  restorePicture,
-  unbindSession,
-} from './session/session-input';
+import { GameSession } from './session/session-view';
+import { bindSession } from './session/session-input';
 import { applyPreference } from './session/session-preferences';
+import type { PreferenceKey } from './session/tab-settings';
 import {
   beginRun,
   chooseCampaign,
@@ -44,146 +31,60 @@ import {
 import { launchLevel } from './session/level-preparation';
 import { advanceFrame, drainEvents } from './session/frame-loop';
 
-/** The interface surface currently on screen. */
-export type Screen = 'home' | 'briefing' | 'game' | 'results' | 'pitstop';
+export type { Recording, Screen, ViewState } from './session/model';
 
-/**
- * One published reading of the session for React.
- *
- * Every field is a copy, so holding a view state cannot mutate the live
- * session. `ready` folds in the picture's health: a lost WebGL context reads
- * as not ready even once loading has finished. `preparation` is non-null only
- * while a course is loading, and `fps` is a smoothed whole number.
- */
-export interface ViewState {
-  game: GameState;
-  save: SaveData;
-  run: RunState | null;
-  screen: Screen;
-  ready: boolean;
-  error: string;
-  graphicsLost: boolean;
-  preparation: { world: WorldId; progress: number; failed: boolean } | null;
-  tutorial: boolean;
-  newBest: boolean;
-  newTourBest: boolean;
-  newHats: Hat[];
-  wardrobe: { hat: Hat; loading: boolean; error: string } | null;
-  fps: number;
-}
+// Native resume can cross several mobile refreshes. A denied or unresponsive
+// device gets at most a quarter second of visible replay time to wake.
+const REPLAY_AUDIO_GRACE_MS = 250;
 
-/**
- * A shareable incident: the retained frames, the events that dressed them and
- * the outfit they were performed in.
- *
- * `duration` is in seconds of recording clock, which includes hit freezes.
- * `contentVersion` lets a later build reject a recording it can no longer
- * reproduce.
- */
-export interface Recording {
-  contentVersion?: number;
-  appearance?: { hat: Hat; ponyId?: PonyId; gentle: boolean; reduced: boolean };
-  frames: GameState[];
-  events: GameState['events'];
-  duration: number;
-}
-
-/**
- * Owns one play session: the save, the run, the input, the frame loop and the
- * renderer it drives.
- *
- * Construction starts the animation loop immediately, so the title screen
- * paints while the artwork is still loading. Every state change ends in
- * `publish`, which is the only way the interface hears about it. Call
- * `dispose` to release the listeners, the physics world and the canvas.
- */
-export class GameController {
-  state = createGame();
-  save = defaultSave();
-  run: RunState | null = null;
-  screen: Screen = 'home';
-  renderer: GameRenderer;
-  audio = new HorseAudio();
-  ready = false;
-  error = '';
-  graphicsLost = false;
-  preparation: ViewState['preparation'] = null;
-  tutorial = false;
-  newBest = false;
-  newTourBest = false;
-  newHats: Hat[] = [];
-  wardrobe: ViewState['wardrobe'] = null;
-  hatRequest = 0;
-  fps = 60;
-  clock = createClock();
-  raf = 0;
-  last = 0;
-  lastPublish = 0;
-  frames: GameState[] = [];
-  attemptAppearance: Recording['appearance'];
-  recordedEvents: GameState['events'] = [];
-  recordTick = 0;
-  recordTime = 0;
-  disposed = false;
-  held = new Set<string>();
-  storage: Storage | undefined;
-  savedRound = -1;
-  observer: ResizeObserver;
-  caption: Element | null;
-  hud: Element | null = null;
-  resizePending = false;
-  pausedPictureReady = false;
-  crash: CrashWorld | null = null;
-  previousSimTime = 0;
-  replayTime = 0;
-  replayEvent = 0;
-  replaySession = 0;
-  lastAssist = 0;
-  preparationId = 0;
-  preparationInterrupted = false;
-  abilityIcons = new Map<string, HTMLImageElement>();
+/** Browser inputs, screens and lifecycle of a single play session. */
+export class GameController extends GameSession {
+  private readonly observer: ResizeObserver;
+  private readonly unbind: () => void;
+  private replayWake?: { pending: boolean; firstFrame?: number };
   constructor(
     canvas: HTMLCanvasElement,
-    private onView: (v: ViewState) => void,
+    onView: (v: ViewState) => void,
+    preload = false,
   ) {
-    this.renderer = new GameRenderer(canvas);
+    super(canvas, onView);
     try {
       this.storage = window.localStorage;
-    } catch {}
-    this.save = readSave(this.storage);
-    this.syncPreferences();
+    } catch {
+      // Privacy settings can deny storage access. Preserve play in memory.
+      this.storage = undefined;
+    }
+    this.restoreSave();
     // Resize the drawing buffer in the next frame, outside observer delivery.
     this.observer = new ResizeObserver(() => {
       this.resizePending = true;
+      this.wake();
     });
     this.observer.observe(canvas.parentElement ?? canvas);
     this.caption = canvas.parentElement?.querySelector('.ticker') ?? null;
     if (this.caption) this.observer.observe(this.caption);
-    bindSession(this, canvas);
-    void Promise.all([this.renderer.load(), initPhysics()])
-      .then(() => {
-        if (this.disposed) return;
-        this.ready = true;
-        startChallengeLink(this, window.location.search);
-        this.publish();
-      })
-      .catch((e: Error) => {
-        this.error = e.message;
-        this.publish();
-      });
-    this.raf = requestAnimationFrame(this.frame);
+    this.unbind = bindSession(this, canvas);
+    startChallengeLink(this, window.location.search);
+    if (preload) void this.preparePreview();
+    else this.publish();
   }
 
-  /** Pushes the saved settings onto the audio and drawing owners. */
-  syncPreferences() {
-    this.pausedPictureReady = false;
-    this.audio.music = this.save.music;
-    this.audio.effects = this.save.effects;
-    this.renderer.reduced = this.save.reduced;
-    this.renderer.gentle = this.save.gentle;
-    this.renderer.hat = this.save.hat;
-    this.renderer.ponyId = this.save.pony;
-    this.renderer.best = this.save.best;
+  /** Browser inspection tools sometimes draw a pose before choosing a level. */
+  private async preparePreview() {
+    this.ready = false;
+    try {
+      await Promise.all([
+        this.prepareRenderer().then((renderer) =>
+          renderer.loadWorld('farm', 'preview'),
+        ),
+        this.preparePhysics(),
+      ]);
+      this.ready = true;
+    } catch (error) {
+      this.error =
+        error instanceof Error ? error.message : 'Could not load the preview.';
+    }
+    if (!this.disposed) this.publish();
   }
 
   /**
@@ -193,35 +94,38 @@ export class GameController {
    * to the other control is rejected silently. Choosing a hat whose artwork is
    * not resident yet defers the change until it loads.
    */
-  setPreference<
-    K extends
-      | 'music'
-      | 'effects'
-      | 'reduced'
-      | 'hat'
-      | 'pony'
-      | 'challenge'
-      | 'assisted'
-      | 'gentle'
-      | 'primaryKey'
-      | 'secondaryKey',
-  >(key: K, value: SaveData[K]) {
+  setPreference<K extends PreferenceKey>(key: K, value: SaveData[K]) {
     applyPreference(this, key, value);
   }
 
-  /** Writes the save, keeping a resumable tour alongside it. */
-  persist() {
-    // Preferences and a quick round must not erase a tour waiting to be resumed.
-    if (this.run && this.run.mode !== 'quick')
-      this.save.run = !['won', 'lost'].includes(this.run.status)
-        ? structuredClone(this.run)
-        : null;
-    writeSave(this.save, this.storage);
+  /** Return an earned tour for confirmation before its checkpoint is replaced. */
+  startRun(mode: RunMode, campaign?: Campaign, retire?: RunState) {
+    return beginRun(this, mode, campaign, undefined, retire);
   }
 
-  /** Starts a fresh run of `mode` and shows its briefing. */
-  startRun(mode: RunMode, campaign = this.save.campaign) {
-    beginRun(this, mode, campaign);
+  /** Start over without dropping a friend's rules, score or course. */
+  async again() {
+    const run = this.run;
+    if (!run || this.screen !== 'results' || !this.ready || this.graphicsLost)
+      return;
+    beginRun(
+      this,
+      run.mode,
+      run.campaign,
+      run.mode === 'quick' || run.target !== undefined ? run : undefined,
+    );
+    if (this.run !== run && run.mode === 'quick') await this.launch(run.world);
+  }
+
+  /** Start a fresh one-shot outing with a borrowed set of four toys. */
+  async surprise() {
+    const previous = this.run;
+    const fromQuick = this.screen === 'results' && previous?.mode === 'quick';
+    if (this.disposed || (this.screen !== 'home' && !fromQuick)) return;
+    this.startRun('quick');
+    if (!this.run || previous === this.run) return;
+    Object.assign(this.run, this.quickDeck.draw(this.run.seed));
+    await this.launch();
   }
 
   /** Picks the storyline for a tour that has not taken its first attempt. */
@@ -235,9 +139,13 @@ export class GameController {
    * A stage that is mid-act, or one already carrying a result, launches
    * straight into its course instead of stopping on the briefing.
    */
-  async resumeRun() {
-    if (!this.save.run || !this.ready || this.graphicsLost) return;
-    this.run = structuredClone(this.save.run);
+  async resumeRun(mode: 'tour' | 'daily' = 'tour') {
+    this.refreshProgress();
+    const saved = savedRun(this.save, mode);
+    if (!saved || !this.ready || this.graphicsLost) return;
+    void this.audio.unlock();
+    this.releaseAttempt();
+    this.run = copyData(saved);
     this.screen = this.run.status === 'pitstop' ? 'pitstop' : 'briefing';
     this.state = createGame(this.state.round);
     this.publish();
@@ -254,23 +162,30 @@ export class GameController {
     this.preparationId++;
     this.preparation = null;
     this.error = '';
-    this.ready = this.renderer.ready;
+    this.ready = true;
     this.state = createGame(this.state.round);
     this.clearInputs();
     this.clock.reset();
-    this.crash?.dispose();
-    this.crash = null;
-    this.renderer.reset();
+    this.releaseAttempt();
+    if (this.graphics?.ready) this.graphics.reset();
     this.screen = 'home';
     this.syncPreferences();
     this.persist();
     this.publish();
   }
 
-  /** Starts a one-off round, defaulting to the world a quick run is already on. */
-  start(world: WorldId = this.run?.mode === 'quick' ? this.run.world : 'farm') {
+  /** Title shortcuts draw the same fresh kit as Surprise. A manual choice
+   * borrows at most three perks followed by exactly one power. */
+  async start(world?: WorldId, ids: string[] = ['spring']) {
+    if (this.screen !== 'home') return;
+    if (!world) return this.surprise();
+    const kit = quickKit(ids);
+    if (!kit) return;
+    const previous = this.run;
     this.startRun('quick');
-    void this.launch(world);
+    if (!this.run || this.run === previous) return;
+    Object.assign(this.run, kit, { world });
+    await this.launch();
   }
 
   /** Prepares a course and drops the player into it. */
@@ -281,6 +196,7 @@ export class GameController {
   /** Opens the between-stage shop when the run has reached one. */
   pitstop() {
     if (this.run?.status === 'pitstop') {
+      this.releaseAttempt();
       this.screen = 'pitstop';
       this.publish();
     }
@@ -324,21 +240,23 @@ export class GameController {
   }
 
   /**
-   * Advances the run to its next stage.
+   * Advances the run. Only an explicit Keep can decline the free pick
+   * when all four passive slots are full.
    *
    * World choice belongs at the start of an act, so `playImmediately` only
-   * skips the briefing for a stage inside one; otherwise the next world's
-   * artwork is fetched in the background while the player chooses.
+   * skips the briefing for a stage inside one. At the start of a new act,
+   * wait for their selection before requesting any of its world artwork.
    */
-  async next(playImmediately = false) {
-    if (this.run && nextStage(this.run)) {
+  async next(playImmediately = false, reward?: 'keep') {
+    if (!this.run) return;
+    if (reward === 'keep' && !keepLoadout(this.run)) return;
+    if (nextStage(this.run)) {
       this.screen = 'briefing';
       this.state.phase = 'title';
       this.state.world = this.run.world;
       this.persist();
       this.publish();
       if (playImmediately && this.run.stage % 3 !== 0) await this.launch();
-      else void this.renderer.loadWorld(this.run.world).catch(() => {});
     }
   }
 
@@ -349,38 +267,37 @@ export class GameController {
    * control starts a quick round; during a landing it steers the ragdoll
    * instead of the pony.
    */
-  action(action: Action, repeated = false) {
+  action(action: Action, repeated = false, source: PlayInput = 'keyboard') {
     if (!this.ready || this.graphicsLost || repeated || this.state.paused)
       return;
     if (this.screen === 'home') {
-      if (action === 'primary') this.start();
+      if (action === 'primary') void this.start();
       return;
     }
-    if (this.screen !== 'game') return;
+    if (this.screen !== 'game' || this.state.phase === 'replay') return;
+    this.pictureTime = undefined;
     void this.audio.unlock();
     if (this.state.phase === 'landing' && this.crash) {
       this.crash.action(action);
       applyCrashFrame(this.state, this.crash.snapshot());
-    } else act(this.state, action, repeated);
+    } else this.ride(action, source);
     drainEvents(this);
+    recordPose(this);
     this.publish();
   }
 
+  private ride(action: Action, source: PlayInput) {
+    if (this.state.phase === 'runup') this.playInput = source;
+    if (action === 'primary' && this.state.phase === 'runup')
+      this.lastGallop = this.state.time;
+    act(this.state, action);
+  }
+
   /** Presses a control, ignoring a pointer already held down. */
-  pointerDown(id: string, action: Action) {
+  pointerDown(id: PointerKey, action: Action, source: PlayInput = 'mouse') {
     if (this.held.has(id)) return;
     this.held.add(id);
-    this.action(action);
-  }
-
-  /** Releases one held pointer. */
-  pointerUp(id: string) {
-    this.held.delete(id);
-  }
-
-  /** Forgets every held control, so nothing repeats across a screen change. */
-  clearInputs() {
-    this.held.clear();
+    this.action(action, false, source);
   }
 
   /** Treats a cancelled gesture as leaving the game, which pauses it. */
@@ -399,16 +316,34 @@ export class GameController {
     if (this.screen !== 'game') return;
     this.state.paused =
       this.tutorial || this.graphicsLost || (paused ?? !this.state.paused);
+    if (!this.state.paused && this.playback?.ended) {
+      const { timeline, speed } = this.playback;
+      this.playback = new Playhead(timeline);
+      this.playback.setSpeed(speed);
+      this.restoreCut();
+    }
     this.clearInputs();
     this.clock.reset();
-    this.pausedPictureReady = false;
+    this.pictureTime = undefined;
     if (this.state.paused) this.audio.pause();
-    else void this.audio.unlock();
+    else this.resumeSound();
     this.publish();
   }
 
-  /** Closes the control guide for good and resumes if the tab is visible. */
+  /** Commit the lesson only once this course is playable. During loading,
+   * the player can opt into a countdown as soon as their course is ready. */
   dismissTutorial() {
+    if (this.preparation) {
+      if (
+        this.preparation.failed ||
+        this.graphicsLost ||
+        this.preparation.guide !== 'reading'
+      )
+        return;
+      this.preparation.guide = 'queued';
+      this.publish();
+      return;
+    }
     if (!this.tutorial) return;
     this.tutorial = false;
     this.save.controlsSeen = true;
@@ -426,75 +361,80 @@ export class GameController {
     if (this.screen !== 'results' || !this.frames.length) return;
     this.state.phase = 'replay';
     this.screen = 'game';
-    this.replayTime = 0;
-    this.replayEvent = 0;
-    this.replaySession++;
+    this.playback = new Playhead(
+      createTimeline(this.frames, this.recordedEvents, this.attemptAppearance),
+    );
     this.state.paused = false;
-    this.renderer.reset();
-    for (const event of replayLeadIn(
-      this.recordedEvents,
-      this.frames,
-      this.frames[0].time,
-    ))
-      this.renderer.event(event);
-    this.audio.reset();
-    void this.audio.unlock();
-    this.publish();
-  }
-
-  /** Cuts the replay short and returns to the results screen. */
-  skipReplay() {
-    if (this.state.phase === 'replay') {
-      this.state.phase = 'results';
-      this.screen = 'results';
-      this.renderer.reset();
-      this.publish();
-    }
-  }
-
-  /** A deep copy of the retained incident, safe to store or share. */
-  recording(): Recording {
-    return buildRecording(this);
-  }
-
-  /** Keyboard entry point, retained so it can be unsubscribed on dispose. */
-  keyDown = (e: KeyboardEvent) => handleKeyDown(this, e);
-
-  /** Releases a key so its control can fire again. */
-  keyUp = (e: KeyboardEvent) => {
-    this.held.delete(e.code);
-  };
-
-  /** Leaving the window drops held controls and stops the sound. */
-  blur = () => {
-    if (this.preparation) this.preparationInterrupted = true;
     this.clearInputs();
-    if (this.screen === 'game') this.pause(true);
-    else this.audio.pause();
-  };
-
-  /** A hidden tab is treated exactly as a lost focus. */
-  visibility = () => {
-    if (document.hidden) this.blur();
-  };
-
-  /** A lost WebGL context stops play and asks the browser for a restore. */
-  graphicsInterrupted = (event: Event) => {
-    event.preventDefault();
-    this.graphicsLost = true;
-    this.blur();
-    this.clock.reset();
+    this.restoreCut();
+    this.resumeSound();
     this.publish();
-  };
+  }
 
-  /** Rebuilds the picture once the browser hands the context back. */
-  graphicsRestored = () => {
-    // A microtask can run between native event listeners. Wait until the
-    // complete restored-event dispatch finishes before touching Pixi's caches.
-    setTimeout(() => restorePicture(this), 0);
-  };
+  // Hold only a replay. Live attempts must stay playable without sound.
+  // Each gesture owns its latch, so a previous completion cannot open it.
+  private resumeSound() {
+    const previous = this.audio.context;
+    const ready = this.audio.unlock();
+    this.replayWake = undefined;
+    if (!this.playback) return;
+    this.last = 0;
+    if (!this.audio.context) return;
+    // A launch without audio may acquire its first device on Replay.
+    if (this.audio.context !== previous)
+      this.audio.seekMusic(this.playback.speed);
+    if (!this.audio.music && !this.audio.effects) return;
+    const wake = { pending: true };
+    this.replayWake = wake;
+    void ready.then(() => {
+      wake.pending = false;
+    });
+  }
 
-  exporting = false;
+  private waitingForSound(now: number) {
+    const wake = this.replayWake;
+    if (!wake?.pending || !this.playback || this.state.paused) return false;
+    wake.firstFrame ??= now;
+    if (now - wake.firstFrame < REPLAY_AUDIO_GRACE_MS) return true;
+    this.replayWake = undefined;
+    return false;
+  }
+
+  /** Seek without replaying sound effects that came before the new sample. */
+  seek(time: number) {
+    if (!this.playback || this.graphicsLost) return;
+    this.state.paused = true;
+    this.audio.pause();
+    this.restoreCut(time);
+    this.publish();
+  }
+
+  private restoreCut(time?: number) {
+    const play = this.playback;
+    if (!play) return;
+    this.renderer.reset();
+    this.audio.reset();
+    this.audio.seekMusic(play.speed);
+    // Showing a still at zero consumes its own effects. Starting a fresh
+    // pass leaves them armed for the first audible frame.
+    const effects = time === undefined ? play.leadIn() : play.seek(time);
+    for (const event of effects) this.renderer.event(event);
+    this.pictureTime = undefined;
+  }
+
+  /** Jump to the nearest scene change in one direction. */
+  jumpToHighlight(direction: -1 | 1) {
+    const play = this.playback;
+    if (play) this.seek(landmarkTime(play.timeline, play.time, direction));
+  }
+
+  /** Change replay rate, keeping the music and animation on one clock. */
+  setReplaySpeed(rate: number) {
+    if (!this.playback) return;
+    this.playback.setSpeed(rate);
+    this.audio.seekMusic(this.playback.speed);
+    this.publish();
+  }
 
   /** Watches the HUD so the camera can keep the pony clear of it. */
   observeHud(element: Element | null) {
@@ -502,26 +442,49 @@ export class GameController {
     this.hud = element;
     if (element) this.observer.observe(element);
     this.resizePending = true;
+    this.wake();
   }
 
   /** Hands the frame loop to an external driver, such as a capture harness. */
   setExporting(active: boolean) {
     this.exporting = active;
-    if (active) this.audio.pause();
+    this.pictureTime = undefined;
+    if (!active) this.wake();
+    if (active || this.state.paused || document.hidden || this.graphicsLost)
+      this.audio.pause();
     else void this.audio.unlock();
   }
 
-  /** The animation-frame callback, retained so it can be cancelled. */
-  frame = (now: number) => advanceFrame(this, now);
-
-  /** Publishes the current session to the interface. */
-  publish() {
-    this.onView(viewState(this));
+  /** Menus need no render loop. A view or layout change wakes a frozen frame. */
+  private wake() {
+    if (this.raf || this.disposed || this.graphicsLost || !this.graphics?.ready)
+      return;
+    if (this.exporting && !this.resizePending) return;
+    if (
+      this.screen !== 'game' &&
+      this.screen !== 'results' &&
+      !this.resizePending
+    )
+      return;
+    this.raf = requestAnimationFrame(this.frame);
   }
 
-  /** Flat reading of the live simulation, for the browser suite. */
-  snapshot() {
-    return sessionSnapshot(this);
+  /** Draw once after an invalidation, otherwise follow the active simulation. */
+  private frame = (now: number) => {
+    this.raf = 0;
+    if (!this.waitingForSound(now)) advanceFrame(this, now);
+    if (this.screen === 'game' && !this.state.paused) this.wake();
+    else this.last = 0;
+  };
+
+  /** Push state to React and hand the next visual change to the compositor. */
+  override publish() {
+    super.publish();
+    // Quick play passes through briefing synchronously. Its menu is never seen.
+    const quick = this.screen === 'briefing' && this.run?.mode === 'quick';
+    if (this.screen !== 'game' && !this.preparation && !quick)
+      this.audio.tick(this.state);
+    this.wake();
   }
 
   /** Releases the listeners, the physics world, the audio and the canvas. */
@@ -531,9 +494,9 @@ export class GameController {
     this.abilityIcons.clear();
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
-    unbindSession(this, this.renderer.canvas);
-    this.crash?.dispose();
+    this.unbind();
+    this.releaseAttempt();
     this.audio.dispose();
-    this.renderer.dispose();
+    this.graphics?.dispose();
   }
 }

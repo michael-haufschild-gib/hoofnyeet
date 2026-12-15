@@ -1,10 +1,10 @@
 import { Graphics, type Sprite } from 'pixi.js';
 import { GROUND_Y, artFoot } from '../../art/geometry';
+import type { CarnageBrush } from '../slapstick/carnage-brush';
 import type { CarnageCue } from '../../catalogue/escalation';
-import {
-  spectatorPose,
-  easeSideshow as ease,
-} from '../motion/spectator-motion';
+import { ease } from '../motion/easing';
+import { spectatorPose } from '../motion/spectator-motion';
+import { tourSpectator, type SpectatorKit } from './tour-spectators';
 import type { SceneBounds } from '../entrance-travel';
 
 /**
@@ -13,16 +13,7 @@ import type { SceneBounds } from '../entrance-travel';
  * radians and drawn at `alpha` (0 to 1) multiplied by `tint`. Returns the
  * sprite so a caller can adjust it further, or nothing once the pool is spent.
  */
-export type Illustration = (
-  key: string,
-  x: number,
-  y: number,
-  w: number,
-  h?: number,
-  angle?: number,
-  alpha?: number,
-  tint?: number,
-) => Sprite | undefined;
+export type Illustration = CarnageBrush['art'];
 type Pose = NonNullable<ReturnType<typeof spectatorPose>>;
 const INK = 0x502638,
   CREAM = 0xffedbf,
@@ -34,17 +25,26 @@ function reseat(sprite: Sprite, key: string) {
   sprite.y = -artFoot(key, sprite.width, sprite.height, sprite.rotation);
 }
 
-/** Six tiny silent cartoons share the parent's fixed sprite pool and canvas
+/** Silent cartoons share the parent's fixed sprite pool and canvas
  * drawing layer. Every call reconstructs one absolute recorded pose. */
 export class SpectatorShow {
   private red = 0xbd1742;
   private reduced = false;
   private gentle = false;
   private opacity = 1;
+  private readonly kit: SpectatorKit;
   constructor(
     private g: Graphics,
     private illustrate: Illustration,
-  ) {}
+  ) {
+    this.kit = {
+      g: this.g,
+      art: this.art.bind(this),
+      cord: this.cord.bind(this),
+      bits: this.bits.bind(this),
+      flash: this.flash.bind(this),
+    };
+  }
 
   private art(
     key: string,
@@ -480,23 +480,21 @@ export class SpectatorShow {
     // The existing three reactions remain in CarnageEffects.spectators.
     switch (cue.world) {
       case 'farm':
-        this.camera(p);
-        break;
+        return this.camera(p);
       case 'candy':
-        this.candy(p);
-        break;
+        return this.candy(p);
       case 'carnival':
-        this.popcorn(p);
-        break;
+        return this.popcorn(p);
       case 'office':
-        this.office(p);
-        break;
+        return this.office(p);
       case 'moon':
-        this.moon(p);
-        break;
+        return this.moon(p);
       case 'afterlife':
-        this.afterlife(p);
-        break;
+        return this.afterlife(p);
+      default:
+        if (bounds && (p.x + 225 < bounds.left || p.x - 225 > bounds.right))
+          break;
+        tourSpectator(this.kit, cue.world, p, reduced);
     }
   }
 }

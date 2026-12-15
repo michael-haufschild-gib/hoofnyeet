@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import type { Filter, GlProgram, WebGLRenderer } from 'pixi.js';
 import type { CombustionEffects } from '../../lib/game/effects/combustion';
 import type { RocketExhaust } from '../../lib/game/effects/rocket-exhaust';
@@ -6,10 +6,7 @@ import type { RocketExhaust } from '../../lib/game/effects/rocket-exhaust';
 test('course preparation compiles every effect pipeline and preserves live state on warmup or failure', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   const report = await page.evaluate(async () => {
     const c = window.__hoof,
       r = c.renderer;

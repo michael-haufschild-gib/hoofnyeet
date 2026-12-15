@@ -1,0 +1,31 @@
+id: no-silent-catch
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: A catch that swallows the error (empty, comment-only, or returning
+  null/undefined/false/[]/{}) is forbidden in app/ and lib/. Let the error
+  propagate, or handle it visibly: report it to the player as
+  app/screens/use-clip-export.ts does with `io.setNotice`, or return a typed
+  failure the caller must branch on (see .repo-policies/no-defensive-try-catch.md).
+files: ['app/**', 'lib/**']
+rule:
+  any:
+    - kind: catch_clause
+      has:
+        field: body
+        regex: '^\{\s*(?:(?://[^\n]*|/\*[\s\S]*?\*/)\s*)*(?:return\s*(?:null|undefined|false|\[\]|\{\}|''|""|)\s*;?\s*(?:(?://[^\n]*|/\*[\s\S]*?\*/)\s*)*)?\}$'
+    - all:
+        - kind: call_expression
+        - has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              regex: '^catch$'
+        - has:
+            field: arguments
+            has:
+              kind: arrow_function
+              has:
+                field: body
+                regex: '^(?:null|undefined|false|\[\]|\(\{\}\)|\{\s*\})$'

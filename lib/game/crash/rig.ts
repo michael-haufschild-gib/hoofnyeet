@@ -12,12 +12,27 @@ import {
   LEG_SIZE,
   PONY_BODY_Y,
 } from '../art/geometry';
+import { KITS, isKitWorld } from '../catalogue/kits';
 import { bossPose } from '../catalogue/machinery';
 import type { GameState } from '../simulation';
 import { SCALE, type CrashStage } from './stage';
 
+let initPromise: Promise<void> | undefined;
+/**
+ * Loads the Rapier WebAssembly module once per process, returning the same
+ * promise on later calls. A rejected request must not poison the next retry.
+ * Await it before constructing a `CrashWorld`.
+ */
+export function initPhysics() {
+  return (initPromise ??= RAPIER.init().catch((error) => {
+    initPromise = undefined;
+    throw error;
+  }));
+}
+
 /** The part a hazard wave is built from, chosen by world and disaster index. */
 export function propPart(world: WorldId, disaster: number) {
+  if (isKitWorld(world)) return CATASTROPHES[world][disaster % 4]?.prop;
   return (
     {
       farm: ['cube', 'sheep', 'tnt', 'bone'],
@@ -32,6 +47,7 @@ export function propPart(world: WorldId, disaster: number) {
 
 /** The heavy machine that stalks the wreck in each world. */
 export function bossPart(world: WorldId) {
+  if (isKitWorld(world)) return KITS[world].boss;
   return (
     {
       farm: 'baler',
@@ -216,4 +232,21 @@ export function buildScenery(stage: CrashStage, s: GameState) {
   buildHats(stage);
   buildEyes(stage, vx, vy);
   buildBoss(stage, s);
+}
+
+/** Collect the connected rig, excluding the temporary joint to a hazard. */
+export function connectedRig({ focus, world }: CrashStage, grab?: number) {
+  const connected = new Map([[focus.handle, focus]]);
+  for (const body of connected.values())
+    world.impulseJoints.forEachJointHandleAttachedToRigidBody(
+      body.handle,
+      (handle) => {
+        if (handle === grab) return;
+        const joint = world.impulseJoints.get(handle);
+        if (!joint) return;
+        for (const part of [joint.body1(), joint.body2()])
+          connected.set(part.handle, part);
+      },
+    );
+  return connected;
 }

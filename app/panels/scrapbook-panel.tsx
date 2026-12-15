@@ -1,8 +1,16 @@
+import { AlbumLink } from '../post/postmark';
 import { ChevronRight, Film, Skull, Trophy } from 'lucide-react';
 import { CATASTROPHES } from '@/lib/game/catalogue/catastrophes';
-import { CONTENT_VERSION, RELICS, WORLDS } from '@/lib/game/content';
+import { kitFor } from '@/lib/game/catalogue/kits';
+import {
+  CONTENT_VERSION,
+  DISASTER_COUNT,
+  RELICS,
+  WORLDS,
+} from '@/lib/game/content';
 import { LANDINGS } from '@/lib/game/simulation';
-import type { Incident } from '@/lib/game/sharing';
+import type { Recording } from '@/lib/game/session/model';
+import type { IncidentShelf } from './use-incidents';
 import type { SaveData } from '@/lib/game/storage';
 
 /** Strips the `v<n>:` content-version prefix a daily key carries. */
@@ -41,9 +49,7 @@ function DailyRecords({ save }: { save: SaveData }) {
                 <small>
                   {!day.startsWith(`v${CONTENT_VERSION}:`) &&
                     'Previous course · '}
-                  {day.endsWith(':assisted')
-                    ? 'Assisted tapping'
-                    : 'Classic tapping'}
+                  {day.endsWith(':assisted') ? 'Hold to run' : 'Daily score'}
                 </small>
               </span>
               <strong>
@@ -57,6 +63,19 @@ function DailyRecords({ save }: { save: SaveData }) {
       )}
     </section>
   );
+}
+
+/** Match the machine in the actual incident. The little souvenirs load
+ * independently of the course sheets, even for a complete collection. */
+export function evidence(world: (typeof WORLDS)[number], index: number) {
+  const trap = CATASTROPHES[world.id][index]?.trap;
+  if (!trap) throw new Error('No such incident in ' + world.name);
+  const kit = kitFor(world.id);
+  const folder =
+    kit && (trap === kit.prop || trap === kit.cargo)
+      ? '/arcade/cards/'
+      : '/art/sprites/';
+  return folder + trap + '.webp';
 }
 
 /** One world disaster, hidden until the player has caused it at least once. */
@@ -76,7 +95,8 @@ function LandingCard({
       <span className="landing-number">{world.name}</span>
       {found ? (
         <img
-          src={`/art/sprites/${CATASTROPHES[world.id][index].trap}.webp`}
+          src={evidence(world, index)}
+          loading="lazy"
           alt=""
           width={90}
           height={78}
@@ -116,33 +136,37 @@ function LandingAwards({ save }: { save: SaveData }) {
   );
 }
 
-/** The collection screen: personal bests, saved clips, and everything unfound. */
-export function ScrapbookPanel({
-  save,
-  incidents,
+function RecentClips({
+  archive,
   onSelectIncident,
 }: {
-  save: SaveData;
-  incidents: Incident[];
-  onSelectIncident: (incident: Incident) => void;
+  archive: IncidentShelf;
+  onSelectIncident: (recording: Recording) => void;
 }) {
   return (
     <>
-      <div className="scrapbook-stats">
-        <span>
-          <b>{save.best.toFixed(1)}m</b> FURTHEST YEET
-        </span>
-        <span>
-          <b>{save.bestHavoc}</b> MAXIMUM HAVOC
-        </span>
-        <span>
-          <b>{save.unlocked.length}/30</b> BAD IDEAS
-        </span>
-      </div>
-      <DailyRecords save={save} />
-      <div className="saved-incidents">
-        {incidents.map((incident) => (
-          <button key={incident.id} onClick={() => onSelectIncident(incident)}>
+      <h3>
+        Recent landings <small>Last five saved on this device</small>
+      </h3>
+      {archive.error && (
+        <div className="archive-error" role="alert">
+          <span>{archive.error}</span>
+          <button className="table-link" onClick={() => void archive.refresh()}>
+            Refresh landings
+          </button>
+        </div>
+      )}
+      <div className="saved-incidents" aria-busy={archive.listing}>
+        {archive.listing && <output>Finding your landings…</output>}
+        {!archive.listing && !archive.error && !archive.cards.length && (
+          <p>Your next landing goes here.</p>
+        )}
+        {archive.cards.map((incident) => (
+          <button
+            key={incident.id}
+            aria-busy={archive.opening === incident.id}
+            onClick={() => void archive.select(incident, onSelectIncident)}
+          >
             <Film size={18} />
             <span>
               <b>{incident.name}</b>
@@ -150,10 +174,57 @@ export function ScrapbookPanel({
                 {incident.distance.toFixed(1)}m · {incident.havoc} havoc
               </small>
             </span>
-            <ChevronRight size={18} />
+            {archive.opening === incident.id ? (
+              <output>…</output>
+            ) : (
+              <ChevronRight size={18} />
+            )}
           </button>
         ))}
       </div>
+    </>
+  );
+}
+
+/** The collection screen: personal bests, saved clips, and everything unfound. */
+export function ScrapbookPanel({
+  save,
+  archive,
+  onSelectIncident,
+  onStamps,
+}: {
+  onStamps: () => void;
+  save: SaveData;
+  archive: IncidentShelf;
+  onSelectIncident: (recording: Recording) => void;
+}) {
+  return (
+    <>
+      <div className="scrapbook-stats" data-points={!!save.bestQuick}>
+        <span>
+          <b>{save.best.toFixed(1)}m</b> FURTHEST YEET
+        </span>
+        {!!save.bestQuick && (
+          <span className="scrapbook-points">
+            <b>{save.bestQuick.toLocaleString()}</b> QUICK PLAY PTS
+          </span>
+        )}
+        <span>
+          <b>{save.bestHavoc}</b> MAXIMUM HAVOC
+        </span>
+        <span>
+          <b>
+            {save.unlocked.length}/{RELICS.length}
+          </b>{' '}
+          BAD IDEAS
+        </span>
+      </div>
+      <AlbumLink stamps={save.stamps} onOpen={onStamps} />
+      <DailyRecords save={save} />
+      <RecentClips archive={archive} onSelectIncident={onSelectIncident} />
+      <h3>
+        Disasters · {save.discoveries.length}/{DISASTER_COUNT}
+      </h3>
       <div className="landing-grid">
         {WORLDS.flatMap((world) =>
           world.disasters.map((name, index) => (
@@ -167,7 +238,9 @@ export function ScrapbookPanel({
           )),
         )}
       </div>
-      <h3>LANDING AWARDS · {save.landings.length}/8</h3>
+      <h3>
+        LANDING AWARDS · {save.landings.length}/{Object.keys(LANDINGS).length}
+      </h3>
       <LandingAwards save={save} />
       <h3>YOUR TERRIBLE IDEAS</h3>
       <div className="relic-index">

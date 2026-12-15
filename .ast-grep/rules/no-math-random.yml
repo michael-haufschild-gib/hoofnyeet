@@ -1,0 +1,10 @@
+id: no-math-random
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: `Math.random()` is forbidden in app/ and lib/. Draw from the run's
+  seeded generator, `random(seed)` from lib/game/content.ts, so replays, daily
+  runs and challenge links reproduce (see primitives.yaml#seeded-random).
+files: ['app/**', 'lib/**']
+rule:
+  pattern: Math.random()

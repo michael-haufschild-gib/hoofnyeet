@@ -9,14 +9,17 @@
  * but never reordered or removed without a content-version bump.
  */
 
-/** Identifier of the single manually triggered power a run carries. */
-export type Ability =
-  | 'eject'
-  | 'honk'
-  | 'ghost'
-  | 'blackhole'
-  | 'spring'
-  | 'dynamite';
+import { EXTRA_RELICS, EXTRA_PAIRS } from '../equipment/catalogue';
+
+import { ORIGINAL_RELICS } from '../equipment/originals';
+
+const shelf = [...ORIGINAL_RELICS, ...EXTRA_RELICS] as const;
+type Signature = Extract<
+  (typeof shelf)[number],
+  readonly [string, string, string, string, 'active', string]
+>;
+/** Identifier of the signature move each run carries. */
+export type Ability = Signature[5];
 
 /**
  * One collectable item. `id` is the save-stable key, `icon` is a single
@@ -40,231 +43,24 @@ export interface Relic {
  * because the flat rows stay readable at this length; the map inflates them
  * into the `Relic` shape callers see.
  */
-export const RELICS: Relic[] = [
-  [
-    'beans',
-    'Bean propulsion',
-    '♨',
-    'Every flap fires a bean-powered fart. 35% more lift and forward boost.',
-    'flight',
-  ],
-  [
-    'wings',
-    'Questionable wings',
-    '↟',
-    'Two extra panic flaps. Technically poultry.',
-    'flight',
-  ],
-  [
-    'rocket',
-    'Unlicensed jetpack',
-    '↗',
-    'Launch 15% faster. Warranty already void.',
-    'flight',
-  ],
-  [
-    'feather',
-    'Featherweight fraud',
-    '≈',
-    '15% less gravity. 100% less credibility.',
-    'flight',
-  ],
-  [
-    'acrobat',
-    'Gymnastics receipt',
-    '↻',
-    'Flip 25% faster and earn 50 extra style.',
-    'flight',
-  ],
-  [
-    'tailwind',
-    'Pocket weather',
-    '≋',
-    'A pocket cloud blows you forward throughout flight. Combines with beans for stronger fart boosts.',
-    'flight',
-  ],
-  [
-    'rubber',
-    'Rubber bones',
-    '〰',
-    'Your wreck rebounds twice as enthusiastically.',
-    'impact',
-  ],
-  [
-    'heavy',
-    'Lead-lined optimism',
-    '▣',
-    'Impact force and havoc rewards rise 25%.',
-    'impact',
-  ],
-  [
-    'confetti',
-    'Explosive confetti',
-    '✺',
-    'The first major collision has a second opinion.',
-    'impact',
-  ],
-  [
-    'spikes',
-    'Spicy horseshoes',
-    '✷',
-    'Prop damage earns 40% more havoc.',
-    'impact',
-  ],
-  [
-    'aftershock',
-    'Delayed regret',
-    '⌁',
-    'A second blast arrives two seconds after impact.',
-    'impact',
-  ],
-  [
-    'pinball',
-    'Pinball diploma',
-    '◈',
-    'Every panic kick is 35% stronger.',
-    'impact',
-  ],
-  [
-    'magnet',
-    'Magnetic horseshoes',
-    '∩',
-    'Nearby metal is drawn into your personal problems.',
-    'world',
-  ],
-  [
-    'honey',
-    'Forbidden honey',
-    '⬡',
-    'Collect bonuses from 60% farther away.',
-    'world',
-  ],
-  [
-    'salvage',
-    'Receipt collector',
-    '¤',
-    'Salvage rewards increase by 40%.',
-    'world',
-  ],
-  [
-    'sheepish',
-    'Sheep whisperer',
-    '♧',
-    'Three extremely helpful sheep join every wreck.',
-    'world',
-  ],
-  [
-    'piano',
-    'Piano subscription',
-    '♬',
-    'One complimentary grand piano per accident.',
-    'world',
-  ],
-  [
-    'discount',
-    'Corporate discount',
-    '٪',
-    'Insurance and rerolls cost 30% less.',
-    'world',
-  ],
-  [
-    'loose',
-    'Detachable everything',
-    '✂',
-    'Limbs break loose sooner and score extra havoc.',
-    'body',
-  ],
-  [
-    'ghostly',
-    'Ghost insurance',
-    '♙',
-    'The soul of your horse supplies a fourth kick.',
-    'body',
-  ],
-  [
-    'helmet',
-    'Helmet collection',
-    '◡',
-    'Three helmets fly off at impact. Safety in numbers.',
-    'body',
-  ],
-  [
-    'eyes',
-    'Googly hindsight',
-    '◉',
-    'Two wildly bouncing eyes contribute to collisions.',
-    'body',
-  ],
-  [
-    'long',
-    'Suspiciously long neck',
-    '↕',
-    'A longer, more flexible neck catches more trouble.',
-    'body',
-  ],
-  [
-    'lucky',
-    'Lucky last hoof',
-    '☘',
-    'First failed objective each run gets a free retry.',
-    'body',
-  ],
-  [
-    'eject',
-    'Emergency Ejection',
-    '↥',
-    'Launch your head. Leave a forwarding address.',
-    'active',
-    'eject',
-  ],
-  [
-    'honk',
-    'Honk Cannon',
-    '»',
-    'A directional goose blast rearranges the scenery.',
-    'active',
-    'honk',
-  ],
-  [
-    'ghost',
-    'Ghost Shift',
-    '♙',
-    'Possess a nearby prop. Abandon previous management.',
-    'active',
-    'ghost',
-  ],
-  [
-    'blackhole',
-    'Pocket Black Hole',
-    '◉',
-    'Inhale the wreckage. Burp it into tomorrow.',
-    'active',
-    'blackhole',
-  ],
-  [
-    'spring',
-    'Spring-loaded Spine',
-    '〰',
-    'Compress, then rebound with unreasonable confidence.',
-    'active',
-    'spring',
-  ],
-  [
-    'dynamite',
-    'Dynamite Diaper',
-    '✹',
-    'Use the right control after landing. Go nuclear: blast your wreck forward and ignite nearby TNT.',
-    'active',
-    'dynamite',
-  ],
-].map(([id, name, icon, description, category, ability]) => ({
-  id,
-  name,
-  icon,
-  description,
-  category: category as Relic['category'],
-  ability: ability as Ability | undefined,
-}));
+export const RELICS: Relic[] = shelf.map((row) => {
+  const [id, name, icon, description, category] = row;
+  return {
+    id,
+    name,
+    icon,
+    description,
+    category,
+    ability: row[4] === 'active' ? row[5] : undefined,
+  };
+});
+
+const original = RELICS.slice(0, ORIGINAL_RELICS.length);
+
+/** Invitations before the expanded shop use the first 30 entries in save order. */
+export function availableRelics(version?: number) {
+  return version === 7 || version === 8 ? original : RELICS;
+}
 
 /** Looks a relic up by `id`, asserting the id came from this catalogue. */
 export const relicById = (id: string) => RELICS.find((r) => r.id === id)!;
@@ -300,9 +96,9 @@ export const SYNERGIES = [
   {
     id: 'arcade',
     name: 'Four-legged Pinball',
-    effect: 'Stronger kicks & rebounds',
+    effect: 'Stronger rebounds',
     items: ['rubber', 'pinball'],
-    description: 'Unreasonably energetic kicks and rebounds.',
+    description: 'Each bounce gives your wreck an extra shove.',
   },
   {
     id: 'junk',
@@ -328,7 +124,7 @@ export const SYNERGIES = [
   {
     id: 'party',
     name: 'Surprise Funeral',
-    effect: 'Explosive loose limbs',
+    effect: 'Bigger dynamite blast',
     items: ['loose', 'dynamite'],
     description: 'A spectacularly distributed family reunion.',
   },
@@ -350,10 +146,10 @@ export const SYNERGIES = [
   {
     id: 'haunted-encore',
     name: 'Dead Man’s Encore',
-    effect: 'Piano hit → +1 kick',
+    effect: 'Piano hit → speed burst',
     items: ['piano', 'ghostly'],
     description:
-      'A piano hitting your remains restores one kick. Once per crash.',
+      'A piano hitting your remains gives you one extra push per crash.',
   },
   {
     id: 'organ-applause',
@@ -362,6 +158,7 @@ export const SYNERGIES = [
     items: ['acrobat', 'confetti'],
     description: 'Complete three different air tricks to earn one extra flap.',
   },
+  ...EXTRA_PAIRS,
 ];
 
 /** Every synergy whose required relics are all present in `items`. */
@@ -383,43 +180,9 @@ export function synergyChanges(
   };
 }
 
-/**
- * Path to the sprite that stands in for a relic on cards and pickups.
- * Falls back to the helmet sprite for an unknown id, so a stale save never
- * paints a broken image.
- */
+/** Small, independent stickers for the gear currently on screen. Stale saves
+ * and unknown keys fall back to the helmet. No need to fetch a whole atlas. */
 export function relicArt(id: string) {
-  if (id === 'tailwind') return '/art/sprites/pocket-weather.svg';
-  const names: Record<string, string> = {
-    beans: 'bean-propulsion-cloud',
-    wings: 'wings',
-    rocket: 'jetpack',
-    feather: 'wing-left',
-    acrobat: 'offended-head',
-    rubber: 'skeletal-torso',
-    heavy: 'helmet',
-    confetti: 'party-cone',
-    spikes: 'magnetic-horseshoe',
-    aftershock: 'tnt',
-    pinball: 'donut',
-    magnet: 'magnetic-horseshoe',
-    honey: 'donut',
-    salvage: 'bone',
-    sheepish: 'sheep',
-    piano: 'piano',
-    discount: 'officeGoose',
-    loose: 'skeletal-hind-leg-flailing',
-    ghostly: 'ghost-head',
-    helmet: 'helmet',
-    eyes: 'eyeball-up',
-    long: 'head',
-    lucky: 'crown',
-    eject: 'offended-head',
-    honk: 'goose',
-    ghost: 'ghost-head',
-    blackhole: 'ghost-portal-ring',
-    spring: 'skeletal-torso',
-    dynamite: 'tnt',
-  };
-  return `/art/sprites/${names[id] ?? 'helmet'}.webp`;
+  const relic = relicById(id);
+  return '/arcade/gear/' + (relic?.id ?? 'helmet') + '.webp';
 }

@@ -1,4 +1,5 @@
-import { Play } from 'lucide-react';
+import { SurpriseButton } from '../quick/die';
+import { Play, ChevronRight } from 'lucide-react';
 import { RELICS, WORLDS, relicArt, type WorldId } from '@/lib/game/content';
 import type { SaveData } from '@/lib/game/storage';
 
@@ -6,36 +7,59 @@ import type { SaveData } from '@/lib/game/storage';
 export function LevelsPanel({
   ready,
   onPlay,
+  onSurprise,
 }: {
   ready: boolean;
+  onSurprise: () => void;
   onPlay: (world: WorldId) => void;
 }) {
   return (
     <>
-      <p className="browse-intro">Quick play · all six worlds</p>
-      <div className="level-browser">
-        {WORLDS.map((world) => (
-          <button
-            key={world.id}
-            disabled={!ready}
-            aria-label={`Play ${world.name}`}
-            onClick={() => onPlay(world.id)}
-          >
-            <img
-              src={`/art/${world.art}.webp`}
-              alt=""
-              width={300}
-              height={140}
-              loading="lazy"
-            />
-            <span>
-              <b>{world.name}</b>
-              <Play size={16} fill="currentColor" />
-            </span>
-          </button>
-        ))}
+      <div className="browse-shuffle">
+        <p className="browse-intro">Quick play · {WORLDS.length} worlds</p>
+        <SurpriseButton onClick={onSurprise} disabled={!ready} />
       </div>
+      <SceneGrid ready={ready} pick={onPlay} />
     </>
+  );
+}
+
+/** Use the same illustrated world selector for instant launches and manual setups. */
+export function SceneGrid({
+  ready,
+  pick,
+  choose = false,
+}: {
+  ready: boolean;
+  pick: (world: WorldId) => void;
+  choose?: boolean;
+}) {
+  const Icon = choose ? ChevronRight : Play;
+  return (
+    <div className="level-browser">
+      {WORLDS.map((world) => (
+        <button
+          key={world.id}
+          data-world={world.id}
+          disabled={!ready}
+          aria-label={(choose ? 'Choose ' : 'Play ') + world.name}
+          onClick={() => pick(world.id)}
+        >
+          <img
+            src={'/arcade/cards/' + world.id + '.webp'}
+            alt=""
+            width={420}
+            height={280}
+            decoding="async"
+            loading="lazy"
+          />
+          <span>
+            <b>{world.name}</b>
+            <Icon size={16} fill={choose ? 'none' : 'currentColor'} />
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -75,7 +99,7 @@ function UpgradeSection({ active, save }: { active: boolean; save: SaveData }) {
         {active ? 'Abilities' : 'Perks'}
         <small>
           {active
-            ? 'Right control after landing · one use'
+            ? 'Air trick + ground power'
             : 'Work automatically when equipped'}
         </small>
       </h3>

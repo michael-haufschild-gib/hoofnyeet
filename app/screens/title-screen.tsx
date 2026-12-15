@@ -1,68 +1,12 @@
-import {
-  Map,
-  MoveRight,
-  Package,
-  Play,
-  Skull,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
-import { ControlHint } from './control-hint';
-import { CAMPAIGNS, campaignStep } from '@/lib/game/campaign';
+import { LoadedDie } from '../quick/die';
+import { SlidersHorizontal } from 'lucide-react';
+import { SkyCircus, TitleDrawing } from '../arcade/sky-circus';
+import { Sticker, type Friend } from '../arcade/sticker';
+import { campaignStep } from '@/lib/game/campaign';
+import { savedRun } from '@/lib/game/session/checkpoints';
 import type { SaveData } from '@/lib/game/storage';
 
-/** One row of the how-to-play table: the phase, then each control's verb. */
-const GUIDE_ROWS: [phase: string, primary: string, secondary: string][] = [
-  ['On track', 'Run', 'Jump'],
-  ['In air', 'Flap', 'Roll'],
-  ['On landing', 'Kick', 'Ability'],
-];
-
-/** The static control guide shown above the play buttons. */
-function ControlGuide({ save }: { save: SaveData }) {
-  return (
-    <fieldset className="home-controls" aria-label="How to play">
-      <div className="guide-row guide-inputs">
-        <span aria-hidden="true" />
-        <ControlHint action="primary" keyCode={save.primaryKey} />
-        <ControlHint action="secondary" keyCode={save.secondaryKey} />
-      </div>
-      {GUIDE_ROWS.map(([phase, primary, secondary]) => (
-        <div className="guide-row" key={phase}>
-          <span className="guide-phase">{phase}</span>
-          <span className="guide-action">
-            <b>{primary}</b>
-            {primary === 'Run' && <small>(tap)</small>}
-          </span>
-          <span className="guide-action">
-            <b>{secondary}</b>
-          </span>
-        </div>
-      ))}
-    </fieldset>
-  );
-}
-
-/** Subtitle under the main button: where a saved tour stands, or what a new one is. */
-function tourSubtitle(save: SaveData) {
-  if (!save.run) return CAMPAIGNS[save.campaign].detail;
-  return `Event ${save.run.stage + 1} / ${campaignStep(save.run).events}`;
-}
-
-/** The title screen: the control guide, the two ways in, and the side doors. */
-export function TitleScreen({
-  save,
-  ready,
-  challengeWarning,
-  dailyBest,
-  onPlayTour,
-  onNewTour,
-  onQuickPlay,
-  onDaily,
-  onLevels,
-  onWardrobe,
-  onUpgrades,
-}: {
+interface TitleProps {
   save: SaveData;
   ready: boolean;
   challengeWarning: string;
@@ -70,65 +14,125 @@ export function TitleScreen({
   onPlayTour: () => void;
   onNewTour: () => void;
   onQuickPlay: () => void;
+  onFreePlay: () => void;
+  onCall: (friend: Friend) => void;
   onDaily: () => void;
   onLevels: () => void;
   onWardrobe: () => void;
   onUpgrades: () => void;
-}) {
+}
+
+function Logo() {
+  return (
+    <h1 className="arcade-logo">
+      <TitleDrawing name="wordmark" />
+    </h1>
+  );
+}
+
+function PlayButtons(props: TitleProps) {
+  const { ready } = props;
+  const tour = savedRun(props.save, 'tour');
+  return (
+    <div className="home-actions">
+      <div className="quick-choices">
+        <button
+          className="press quick-play"
+          aria-label="Quick play"
+          title="Random scene and extras"
+          disabled={!ready}
+          onClick={props.onQuickPlay}
+        >
+          <LoadedDie />
+          <span>
+            Quick play<small>Random setup</small>
+          </span>
+        </button>
+        <button
+          className="press free-play"
+          aria-label="Free play"
+          title="Pick a scene and extras"
+          onClick={props.onFreePlay}
+          disabled={!ready}
+        >
+          <SlidersHorizontal strokeWidth={3} aria-hidden="true" />
+          <span>
+            Free play<small>Choose setup</small>
+          </span>
+        </button>
+      </div>
+      <button
+        className="press start-button"
+        disabled={!ready}
+        onClick={props.onPlayTour}
+      >
+        <Sticker name="flags" />
+        <span>
+          {tour ? 'RESUME TOUR' : 'PLAY TOUR'}
+          {tour && (
+            <small>
+              Event {tour.stage + 1} / {campaignStep(tour).events}
+            </small>
+          )}
+        </span>
+      </button>
+      {tour && (
+        <button
+          className="new-tour"
+          onClick={props.onNewTour}
+          disabled={!ready}
+        >
+          New tour
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Destinations(props: TitleProps) {
+  return (
+    <nav className="home-destinations" aria-label="Explore the game">
+      <button
+        onClick={props.onDaily}
+        disabled={!props.ready}
+        title={
+          props.dailyBest
+            ? `Daily best: ${props.dailyBest.toLocaleString()}`
+            : 'Today’s shared course'
+        }
+      >
+        <Sticker name="calendar" />
+        <span>Daily</span>
+      </button>
+      <button onClick={props.onLevels}>
+        <Sticker name="map" />
+        <span>Levels</span>
+      </button>
+      <button disabled={!props.ready} onClick={props.onWardrobe}>
+        <Sticker name="hat" />
+        <span>Pony &amp; hats</span>
+      </button>
+      <button onClick={props.onUpgrades}>
+        <Sticker name="rocket" />
+        <span>Upgrades</span>
+      </button>
+    </nav>
+  );
+}
+
+/** The title uses a landscape composition and stacks the same controls on phones. */
+export function TitleScreen(props: TitleProps) {
   return (
     <div className="tour-home">
-      <h1 aria-label="Hoof & Yeet">
-        hoof<span>&</span>yeet
-      </h1>
-      <ControlGuide save={save} />
-      {challengeWarning && (
-        <p className="challenge-warning">{challengeWarning}</p>
+      <div className="cover-art">
+        <Logo />
+        <SkyCircus onCall={props.onCall} />
+        <PlayButtons {...props} />
+        <Destinations {...props} />
+      </div>
+      {props.challengeWarning && (
+        <output className="challenge-warning">{props.challengeWarning}</output>
       )}
-      <div className="home-actions">
-        <button className="start-button" disabled={!ready} onClick={onPlayTour}>
-          <span>
-            <b>{save.run ? 'RESUME TOUR' : 'PLAY TOUR'}</b>
-            <small>{tourSubtitle(save)}</small>
-          </span>
-          <Play size={22} fill="currentColor" />
-        </button>
-        <button className="quick-play" disabled={!ready} onClick={onQuickPlay}>
-          <Zap size={20} />
-          <span>Quick play</span>
-        </button>
-      </div>
-      <nav className="home-destinations" aria-label="Explore the game">
-        <button onClick={onLevels}>
-          <Map />
-          <span>Levels</span>
-        </button>
-        <button disabled={!ready} onClick={onWardrobe}>
-          <Sparkles />
-          <span>Pony & hats</span>
-        </button>
-        <button onClick={onUpgrades}>
-          <Package />
-          <span>Upgrades</span>
-        </button>
-      </nav>
-      <div className="mode-buttons">
-        {save.run && (
-          <button disabled={!ready} onClick={onNewTour}>
-            New tour <MoveRight size={15} />
-          </button>
-        )}
-        <button
-          disabled={!ready}
-          onClick={onDaily}
-          title={
-            dailyBest
-              ? `Daily best: ${dailyBest.toLocaleString()}`
-              : 'Today’s shared course'
-          }
-        >
-          Daily <Skull size={15} />
-        </button>
-      </div>
     </div>
   );
 }

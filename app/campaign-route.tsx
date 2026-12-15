@@ -1,3 +1,4 @@
+import { stopNames } from './tour/stop-names';
 import { Check, Flag, Skull } from 'lucide-react';
 import { WORLDS } from '@/lib/game/content';
 import {
@@ -7,15 +8,6 @@ import {
   type Campaign,
 } from '@/lib/game/campaign';
 import type { RunState } from '@/lib/game/run';
-
-const names = {
-  farm: 'Farm',
-  candy: 'Candy',
-  carnival: 'Carnival',
-  office: 'Office',
-  moon: 'Moon',
-  afterlife: 'Afterlife',
-};
 
 /** One leg of the itinerary, as the campaign module reports it. */
 type Stop = ReturnType<typeof campaignItinerary>[number];
@@ -133,7 +125,7 @@ function RouteStop({
         <StopMarker stop={stop} last={stop.leg === current.legs - 1} />
       </span>
       <span className="stop-label">
-        {world ? names[world.id] : ['Act I', 'Act II', 'Act III'][stop.act]}
+        {world ? stopNames[world.id] : ['Act I', 'Act II', 'Act III'][stop.act]}
       </span>
       <StopEvents
         stop={stop}

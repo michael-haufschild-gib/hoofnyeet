@@ -1,155 +1,229 @@
-import { ArrowUp, Zap } from 'lucide-react';
-import { relicById } from '@/lib/game/content';
-import { routineChain } from '@/lib/game/routine';
+import { launchPercent } from '@/lib/game/catalogue/encores/runway';
+import { brakeAt, RINGS } from '@/lib/game/catalogue/encores/banking';
+import { padClock, PadClock } from '../arcade/in-field/pad-clock';
+import type { PointerEvent } from 'react';
+import {
+  buttonAction,
+  capturePress,
+  pointerInput,
+  mouseChord,
+  releaseFieldPointer,
+} from '@/lib/game/session/session-input';
+import {
+  ArrowBigUp,
+  Feather,
+  RotateCw,
+  Megaphone,
+  Zap,
+  AudioWaveform,
+  Star,
+} from 'lucide-react';
+import { relicArt } from '@/lib/game/content';
 import type { Action, GameState } from '@/lib/game/simulation';
-import type { GameController } from '@/lib/game/controller';
 import type { SaveData } from '@/lib/game/storage';
+import { Sticker, FriendArt } from '../arcade/sticker';
+import { controlPair, type PadState } from '../arcade/pads';
+import { keyLabel } from './control-hint';
+import type { ControllerRef } from './types';
 
-/** Which phase the pads are labelled for. */
-interface PadPhase {
-  crashing: boolean;
-  air: boolean;
-}
+const symbols = {
+  run: Zap,
+  jump: ArrowBigUp,
+  flap: Feather,
+  honk: Megaphone,
+  roll: RotateCw,
+  pulse: AudioWaveform,
+  special: Star,
+};
 
-/** Headline verb on the primary pad, which changes with the phase and build. */
-function primaryLabel(game: GameState, { crashing, air }: PadPhase) {
-  if (crashing) return 'KICK';
-  if (!air) return 'RUN';
-  return game.equipment.includes('beans') ? 'FART BOOST' : 'FLAP';
-}
-
-/** Counter under the primary pad: kicks, flaps, or the mashing hint. */
-function primaryDetail(game: GameState, { crashing, air }: PadPhase) {
-  if (crashing) return `${game.wreck?.kicks ?? 0} left`;
-  return air ? `${game.flaps} left` : 'Tap repeatedly';
-}
-
-/** True while the primary control has nothing to spend. */
-function primaryDisabled(game: GameState, { crashing, air }: PadPhase) {
-  return !(
-    game.phase === 'runup' ||
-    (air && game.flaps > 0) ||
-    (crashing && (game.wreck?.kicks ?? 0) > 0)
-  );
-}
-
-/** Headline verb on the secondary pad: the ability once the pony has landed. */
-function secondaryLabel(game: GameState, { crashing, air }: PadPhase) {
-  if (crashing) return relicById(game.ability).name.toUpperCase();
-  return air ? 'ROLL' : 'JUMP';
-}
-
-/** Coaching under the secondary pad while airborne. */
-function airborneSecondaryDetail(game: GameState) {
-  if (game.flipActive && game.flaps > 0) return 'Flap mid-roll: splits';
-  const chained =
-    game.routine && routineChain(game.routine, game.sceneTime ?? game.time) > 0;
-  return chained ? 'Link another roll' : 'Roll for style';
-}
-
-/** Coaching under the secondary pad for the current phase. */
-function secondaryDetail(game: GameState, { crashing, air }: PadPhase) {
-  if (crashing) return game.wreck?.abilityReady ? 'Ready' : 'Used';
-  return air ? airborneSecondaryDetail(game) : 'Time the bounce';
-}
-
-/** True while the secondary control has nothing to spend. */
-function secondaryDisabled(game: GameState, { crashing, air }: PadPhase) {
-  return !(
-    game.phase === 'runup' ||
-    air ||
-    (crashing && game.wreck?.abilityReady)
-  );
-}
-
-/**
- * One touch pad. Pointer capture is claimed on press so a finger that slides
- * off the pad still releases the control, which a plain click cannot do.
- */
-function Pad({
-  action,
-  label,
-  detail,
-  disabled,
-  keyCap,
-  controller,
+function PadIcon({
+  state,
+  ability,
 }: {
-  action: Action;
-  label: string;
-  detail: string;
-  disabled: boolean;
-  keyCap: string;
-  controller: { current: GameController | null };
+  state: PadState;
+  ability: GameState['ability'];
 }) {
-  const primary = action === 'primary';
+  if (state.friend && state.icon !== 'special')
+    return <FriendArt id={state.friend} />;
+  if (state.icon === 'boost')
+    return <span className="pad-hog" aria-hidden="true" />;
+  if (state.icon === 'kick') return <Sticker name="shoe" />;
+  if (state.icon === 'special' && state.label !== 'CALL CREW')
+    return <img src={relicArt(ability)} alt="" width={42} height={42} />;
+  const Icon = symbols[state.icon];
+  return <Icon strokeWidth={2.8} aria-hidden="true" />;
+}
+
+function pressPad(
+  e: PointerEvent<HTMLButtonElement>,
+  controller: ControllerRef,
+  action: Action,
+) {
+  const press = buttonAction(e.button, action);
+  if (!press) return;
+  e.preventDefault();
+  if (!capturePress(e.currentTarget, e.pointerId)) {
+    controller.current?.action(press, false, pointerInput(e.pointerType));
+    return;
+  }
+  controller.current?.pointerDown(
+    `pad-${e.pointerId}-${press}`,
+    press,
+    pointerInput(e.pointerType),
+  );
+}
+
+/** Pointer capture keeps a dragged thumb on the control where the tap started. */
+interface PadProps {
+  action: Action;
+  state: PadState;
+  keyCap: string;
+  scale?: ReturnType<typeof padClock>;
+  controller: ControllerRef;
+  ability: GameState['ability'];
+}
+
+function PadFace({
+  action,
+  state,
+  keyCap,
+  scale,
+  controller,
+}: Omit<PadProps, 'ability'>) {
+  const { label, detail, fill } = state;
+  return (
+    <>
+      <span className="pad-label">
+        <b>{label}</b>
+        <small id={action + '-detail'}>{detail}</small>
+      </span>
+      {scale && <PadClock scale={scale} controller={controller} />}
+      <span className="pad-inputs">
+        <span>
+          {state.icon === 'run' && 'Hold '}
+          <kbd>{keyLabel(keyCap)}</kbd>
+        </span>
+        <small>or {action === 'primary' ? 'left click' : 'right click'}</small>
+      </span>
+      {!scale && fill !== undefined && (
+        <progress
+          className="pad-charge"
+          value={fill}
+          max={1}
+          aria-hidden="true"
+        />
+      )}
+    </>
+  );
+}
+
+function Pad({ action, state, keyCap, scale, controller, ability }: PadProps) {
+  const { label, hot, disabled } = state;
+  const compact = label.length > 10;
+  function release(e: PointerEvent<HTMLButtonElement>) {
+    releaseFieldPointer(controller.current, e.pointerId, 'pad');
+  }
   return (
     <button
-      className={`action-pad ${action}`}
+      className={`action-pad ${action} ${hot ? 'hot' : ''} ${compact ? 'compact' : ''}`}
+      data-timed={scale && action}
       disabled={disabled}
       aria-label={label}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        controller.current?.pointerDown(`pad-${e.pointerId}-${action}`, action);
+      aria-describedby={action + '-detail'}
+      onPointerDown={(e) => pressPad(e, controller, action)}
+      onPointerMove={(e) => {
+        if (action === 'primary') mouseChord(controller.current, 'pad', e);
       }}
-      onPointerUp={(e) =>
-        controller.current?.pointerUp(`pad-${e.pointerId}-${action}`)
-      }
+      onPointerUp={release}
       onPointerCancel={() => controller.current?.cancelPointer()}
-      onLostPointerCapture={(e) =>
-        controller.current?.pointerUp(`pad-${e.pointerId}-${action}`)
-      }
+      onLostPointerCapture={release}
       onClick={(e) => {
         if (e.detail === 0) controller.current?.action(action);
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="pad-icon">{primary ? <Zap /> : <ArrowUp />}</span>
-      <span>
-        <b>{label}</b>
-        <small>{detail}</small>
+      <span className="pad-icon">
+        <PadIcon state={state} ability={ability} />
       </span>
-      <span className="pad-inputs">
-        <kbd>{keyCap}</kbd>
-        <small>or {primary ? 'left click' : 'right click'}</small>
-      </span>
+      <PadFace
+        state={state}
+        action={action}
+        keyCap={keyCap}
+        scale={scale}
+        controller={controller}
+      />
     </button>
   );
 }
 
-/** The two on-screen controls, labelled for whatever the pony is doing now. */
+/** Labels, input hints and charge are always derived from the same sampled tick. */
 export function ActionPads({
   game,
   save,
-  crashing,
-  air,
+  assisted,
   controller,
 }: {
   game: GameState;
   save: SaveData;
-  crashing: boolean;
-  air: boolean;
-  controller: { current: GameController | null };
+  assisted: boolean;
+  controller: ControllerRef;
 }) {
-  const phase = { crashing, air };
+  const clock = padClock(game);
+  const { primary, secondary } = controlPair(game, assisted, save.gentle);
+  const wreck = game.wreck;
+  if (
+    wreck &&
+    (game.contentVersion ?? 0) >= 9 &&
+    wreck.time >= brakeAt(wreck.show?.bank)
+  )
+    return <Finish game={game} bounces={wreck.show?.bounces ?? 0} />;
+  if (game.jumpMiss && game.wreck)
+    return (
+      <section className="play-controls" aria-label="False start">
+        <output className="post-match">
+          <span>{primary.label}</span>
+          <b>{primary.detail}</b>
+          <i aria-hidden="true">–</i>
+          <b>{secondary.detail}</b>
+          <span>{secondary.label}</span>
+        </output>
+      </section>
+    );
   return (
     <section className="play-controls" aria-label="Game controls">
       <Pad
         action="primary"
-        label={primaryLabel(game, phase)}
-        detail={primaryDetail(game, phase)}
-        disabled={primaryDisabled(game, phase) || game.paused}
-        keyCap={save.primaryKey.replace('Key', '')}
+        state={primary}
+        keyCap={save.primaryKey}
         controller={controller}
+        ability={game.ability}
       />
       <Pad
         action="secondary"
-        label={secondaryLabel(game, phase)}
-        detail={secondaryDetail(game, phase)}
-        disabled={secondaryDisabled(game, phase) || game.paused}
-        keyCap={save.secondaryKey.replace('Arrow', '')}
+        state={secondary}
+        scale={clock}
+        keyCap={save.secondaryKey}
         controller={controller}
+        ability={game.ability}
       />
+    </section>
+  );
+}
+
+/** The real controls go away when the last paid burst has finished.
+ * Keep the same safe area while the shoe delivers its verdict. */
+function Finish({ game, bounces }: { game: GameState; bounces: number }) {
+  return (
+    <section className="play-controls" aria-label="Automatic finish">
+      <output className="post-match last-bow">
+        <span>Launch</span>
+        <b>{launchPercent(game)}%</b>
+        <i aria-hidden="true">★</i>
+        <b>
+          {bounces}/{RINGS.count}
+        </b>
+        <span>Bounces</span>
+      </output>
     </section>
   );
 }

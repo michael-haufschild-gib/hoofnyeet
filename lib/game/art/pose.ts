@@ -2,6 +2,12 @@ import { TRACK, trampolineDip, type GameState } from '../simulation';
 import type { Trick } from '../routine';
 
 /**
+ * World y of the pony's body origin while airborne, above the GROUND_Y contact
+ * line. Grounded poses solve for hoof contact instead of using it.
+ */
+export const PONY_BODY_Y = -57;
+
+/**
  * Rig transform for one frame. `xScale`/`yScale` are multipliers around 1,
  * `bob` and `headY` are pixels, every angle is radians, and `legs` holds the
  * four leg angles in front-left, front-right, rear-left, rear-right order.

@@ -1,8 +1,14 @@
+import { deliveryAt } from '../acts/delivery';
+import type { Playbill } from '../acts/casting';
+import type { RunState } from '../run';
+import { isKitWorld, type KitWorld } from './kits';
 import { CARNAGE_SOUNDS } from './escalation';
-import type { GameEvent } from '../simulation';
-import type { WorldId } from '../content';
+import type { GameEvent } from '../game-state';
+import type { GeneratedId } from '../audio/generated';
+import { SYNERGIES, worldById, type WorldId } from '../content';
+import { COMBINATION_LIFE } from './combinations';
 
-/** Every possible short cue is shared by a level: abilities and landings can
+/** Complete bank for changing loadouts. Abilities and landings can
  * introduce materials from other worlds. Music stays scoped to the course. */
 export const EFFECT_AUDIO = [
   ...CARNAGE_SOUNDS,
@@ -16,6 +22,11 @@ export const EFFECT_AUDIO = [
   'explosion',
   'nuclear',
   'organ-applause',
+  'barbershop',
+  'shave',
+  'contralto',
+  'wobble',
+  'lovelight',
   'gas-spring',
   'retina-zap',
   'haunted-encore',
@@ -52,9 +63,9 @@ export const EFFECT_AUDIO = [
   'boneclatter',
 ] as const;
 /**
- * Looping tracks: the menu theme, one per world, and the three boss acts. A
- * course keeps only the tracks it needs decoded, so these long buffers do not
- * accumulate over a tour.
+ * Bundled recordings for the menu, original courses and three boss acts.
+ * The six local bands play from their scores and share these recordings
+ * only as a fallback when a device cannot allocate the mono loops.
  */
 export const MUSIC_AUDIO = [
   'main',
@@ -76,12 +87,47 @@ export type AudioId =
   | (typeof EFFECT_AUDIO)[number]
   | (typeof MUSIC_AUDIO)[number];
 const known = new Set<string>([...EFFECT_AUDIO, ...MUSIC_AUDIO]);
+function isBundled(candidate: unknown): candidate is AudioId {
+  return typeof candidate === 'string' && known.has(candidate);
+}
+
+const understudy = {
+  reef: 'afterlife',
+  feast: 'farm',
+  jurassic: 'office',
+  opera: 'carnival',
+  gut: 'moon',
+  clock: 'candy',
+} as const satisfies Record<KitWorld, (typeof MUSIC_AUDIO)[number]>;
+
+/** Fixed backing track when a course's band is unavailable. */
+export function courseTrack(world: WorldId, boss: boolean): AudioId {
+  if (!boss) return isKitWorld(world) ? understudy[world] : world;
+  const act = worldById(world).act;
+  if (act === 0) return 'boss-act1';
+  if (act === 1) return 'boss-act2';
+  return 'boss-act3';
+}
+
 /** Gameplay feedback wins over incidental debris within the same voice cap. */
-export function soundPriority(id: AudioId) {
-  if (id === 'nuclear') return 3;
+export function soundPriority(id: AudioId | GeneratedId) {
+  if (
+    id === 'nuclear' ||
+    id === 'stampede' ||
+    id === 'stomp' ||
+    id === 'wallop'
+  )
+    return 3;
+  if (['barbershop', 'shave', 'contralto', 'wobble', 'lovelight'].includes(id))
+    return 3;
+  if (id.startsWith('foley-'))
+    return ['foley-flare', 'foley-sizzle', 'foley-xray'].includes(id) ? 1 : 2;
+  if (id.startsWith('join-') || id.startsWith('go-')) return 2;
   if (
     [
       'boing',
+      'bounce',
+      'whoop',
       'jump',
       'eject',
       'blackhole',
@@ -101,6 +147,7 @@ export function soundPriority(id: AudioId) {
   if (
     [
       'explosion',
+      'fumble',
       'honk',
       'baler',
       'piano',
@@ -129,23 +176,37 @@ const aliases: Partial<Record<GameEvent['kind'], AudioId>> = {
 export function eventAudio(e: GameEvent): AudioId[] {
   if (e.propulsion) return ['squish', 'flap'];
   const id = e.sound ?? aliases[e.kind] ?? e.kind;
-  return known.has(id) ? [id as AudioId] : [];
+  return isBundled(id) ? [id] : [];
 }
-/**
- * Every id a course may need: all short effects, the menu theme, the world
- * track, and the matching boss act when `boss`. Drives both the preload and
- * the choice of which decoded music survives the level change.
- */
-export function levelAudio(world: WorldId, boss: boolean): AudioId[] {
-  const act = ['farm', 'candy'].includes(world)
-    ? 1
-    : ['carnival', 'office'].includes(world)
-      ? 2
-      : 3;
-  return [
-    ...EFFECT_AUDIO,
-    'main',
-    world,
-    ...(boss ? [`boss-act${act}` as AudioId] : []),
-  ];
+// A ghost, honk, piano or explosion can come from scenery too. Only the
+// following powers and the actual equipment pairs have exclusive recordings.
+function equipped(id: AudioId, gear: readonly string[], bill?: Playbill) {
+  if (id === 'nuclear')
+    return gear.includes('dynamite') || deliveryAt(bill) !== undefined;
+  if (id === 'eject' || id === 'blackhole') return gear.includes(id);
+  if (!(id in COMBINATION_LIFE)) return true;
+  const trigger = SYNERGIES.find((pair) => pair.id === id);
+  return !trigger || trigger.items.every((key) => gear.includes(key));
+}
+
+/** A single fixed kit can skip unavailable powers. A tour keeps its complete
+ * bank across equipment swaps. Both retain the selected backing track. */
+export function levelAudio(
+  world: WorldId,
+  boss: boolean,
+  gear?: readonly string[],
+  bill?: Playbill,
+): AudioId[] {
+  const effects = gear
+    ? EFFECT_AUDIO.filter((id) => equipped(id, gear, bill))
+    : EFFECT_AUDIO;
+  return [...effects, courseTrack(world, boss)];
+}
+
+/** Insurance preserves the tour, but that attempt still missed its goal. */
+export function verdictSound(
+  status: RunState['status'] | undefined,
+  failed: boolean,
+) {
+  return failed || status === 'lost' || status === 'briefing' ? 'lose' : 'win';
 }

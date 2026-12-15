@@ -94,14 +94,16 @@ void test('old records earn deserved new cosmetics while selected outfits and di
   assert.equal(malformed.hats.includes('disco'), false);
 });
 
-void test('all three separate headwear images have intact padded alpha, persistent masters and bounded dimensions', async () => {
+void test('original and stamp headwear images have intact padded alpha, persistent masters and bounded dimensions', async () => {
   const manifest = JSON.parse(
     await fs.readFile('public/art/costumes/manifest.json', 'utf8'),
   );
   const startup = JSON.parse(
     await fs.readFile('public/art/sprites.json', 'utf8'),
   );
-  let total = 0;
+  let total = 0,
+    stamps = 0,
+    extras = 0;
   for (const hat of HATS.filter((hat) => hat.extra)) {
     assert.equal(
       Object.values(startup).includes(hatAsset(hat.id)),
@@ -111,7 +113,11 @@ void test('all three separate headwear images have intact padded alpha, persiste
     const asset = manifest.assets.find((a: { id: string }) => a.id === hat.art);
     await fs.access(asset.masterPath);
     const file = await fs.readFile(`public${hatAsset(hat.id)}`);
-    total += file.length;
+    if (hat.art.startsWith('hat-')) {
+      extras++;
+      stamps += file.length;
+      assert.ok(file.length < 30000, hat.id);
+    } else total += file.length;
     const { data, info } = await sharp(file)
       .ensureAlpha()
       .raw()
@@ -128,4 +134,6 @@ void test('all three separate headwear images have intact padded alpha, persiste
     assert.ok(asset.prompt.length > 100 && asset.verified);
   }
   assert.ok(total < 130000);
+  assert.equal(extras, 4);
+  assert.ok(stamps < 105000);
 });

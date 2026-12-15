@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { promptWord, readyAction } from '../app/arcade/in-field/prompt';
+import { createGame, jumpTarget } from '../lib/game/simulation';
+import { boardingOrder, GATE } from '../lib/game/catalogue/crew';
+import { initPhysics } from '../lib/game/crash';
+import { drop } from './support/landing';
+import { until, untilGold } from './support/encore';
+import { waitingCourse } from './support/waiting-course';
+import { RINGS } from '../lib/game/catalogue/encores/banking';
+
+const keys = { primaryKey: 'Space', secondaryKey: 'ArrowUp' };
+void test('one verb and only the jump device, with no touch subtitle or second binding', () => {
+  assert.equal(promptWord('primary', keys, 'keyboard'), 'Press Space');
+  assert.equal(promptWord('secondary', keys, 'keyboard'), 'Press Up');
+  assert.equal(
+    promptWord('secondary', { ...keys, secondaryKey: 'KeyK' }, 'keyboard'),
+    'Press K',
+  );
+  assert.equal(
+    promptWord('primary', { ...keys, primaryKey: 'ArrowRight' }, 'keyboard'),
+    'Press Right',
+  );
+  assert.equal(promptWord('primary', keys, 'mouse'), 'Click left');
+  assert.equal(promptWord('secondary', keys, 'mouse'), 'Click right');
+  assert.equal(promptWord('secondary', keys, 'touch'), undefined);
+  assert.equal(promptWord(undefined, keys, 'keyboard'), undefined);
+});
+
+void test('the jump gesture overrides the gallop gesture until the next attempt', async (t) => {
+  const { game, gate, win } = waitingCourse(t);
+  Object.assign(win, { performance });
+  t.mock.method(game.renderer, 'event', () => {});
+  game.save.controlsSeen = true;
+  gate.resolve();
+  await game.start('farm');
+  const s = game.state;
+  s.phase = 'runup';
+  game.pointerDown('pad-1-primary', 'primary', 'touch');
+  assert.equal(game.playInput, 'touch');
+  game.action('secondary');
+  assert.equal(game.playInput, 'keyboard');
+  s.phase = 'flight';
+  game.pointerDown('field-2-secondary', 'secondary', 'mouse');
+  assert.equal(game.playInput, 'keyboard');
+  game.home();
+  await game.start('reef');
+  assert.equal(game.playInput, undefined);
+  game.state.phase = 'runup';
+  game.action('primary');
+  game.pointerDown('field-1-secondary', 'secondary', 'mouse');
+  assert.equal(game.playInput, 'mouse');
+  game.pause(true);
+  game.pause(false);
+  assert.equal(game.playInput, 'mouse');
+});
+
+void test('only the actionable jump and rotation windows get an instruction over the picture', () => {
+  const s = createGame();
+  assert.equal(readyAction(s), undefined);
+  s.phase = 'runup';
+  s.speed = 341;
+  const j = jumpTarget(s);
+  assert.equal(readyAction(s), 'primary');
+  s.x = j.start - 3;
+  assert.equal(readyAction(s), undefined);
+  s.x = j.center;
+  assert.equal(readyAction(s), 'secondary');
+  s.x = j.end + 2;
+  assert.equal(readyAction(s), undefined);
+  s.phase = 'flight';
+  s.crew = boardingOrder('farm', 333);
+  s.launched = true;
+  s.reactive = true;
+  s.contentVersion = 8;
+  s.y = -300;
+  s.vy = -80;
+  s.phaseTime = GATE.first - 0.39;
+  assert.equal(readyAction(s), 'secondary');
+  s.flipActive = true;
+  s.flaps = 1;
+  assert.equal(readyAction(s), 'primary');
+  s.flapCooldown = 0.3;
+  assert.equal(readyAction(s), undefined);
+  s.paused = true;
+  s.flipActive = false;
+  assert.equal(readyAction(s), undefined);
+});
+
+void test('the bank only prompts a ready payout or a charged bounce, then clears before the boot', async (t) => {
+  await initPhysics();
+  const { state, wreck } = drop({});
+  t.after(() => wreck.dispose());
+  const prompt = () => {
+    state.wreck = wreck.snapshot();
+    return readyAction(state);
+  };
+  until(wreck, 0.55);
+  assert.equal(prompt(), 'primary');
+  untilGold(wreck, 0);
+  assert.equal(prompt(), 'primary');
+  wreck.action('primary');
+  assert.equal(prompt(), undefined);
+  until(wreck, 1.82);
+  assert.equal(prompt(), 'secondary');
+  until(wreck, 1.99);
+  assert.equal(prompt(), undefined);
+  until(wreck, 2.47);
+  assert.equal(prompt(), 'primary');
+  for (let i = 1; i < RINGS.count; i++) {
+    untilGold(wreck, i);
+    assert.equal(prompt(), 'primary');
+    wreck.action('primary');
+  }
+  assert.equal(prompt(), undefined);
+  until(wreck, 14.4);
+  assert.equal(prompt(), undefined);
+});

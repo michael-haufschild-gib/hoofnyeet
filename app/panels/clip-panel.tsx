@@ -1,15 +1,30 @@
-import type { RefObject } from 'react';
+import { useEffect, useRef } from 'react';
+import { FriendArt } from '../arcade/sticker';
 import { Download, Film, Share2, X } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import { downloadBlob, shareFile } from '@/lib/game/sharing';
+import { downloadBlob } from '@/lib/game/sharing';
+import { INCIDENT_WINDOW } from '@/lib/game/catalogue/escalation';
 
 /** File extension matching whatever container the recorder actually produced. */
 function clipExtension(clip: Blob) {
   return clip.type.includes('mp4') ? 'mp4' : 'webm';
 }
 
+/** A short run can be briefer than the player's preferred highlight. */
+function lengthSummary(duration: number, preference: number) {
+  const seconds = Math.min(
+    duration,
+    preference || INCIDENT_WINDOW,
+    INCIDENT_WINDOW,
+  );
+  if (seconds <= 0) return 'full incident';
+  const label = seconds < 1 ? '<1s' : `${Number(seconds.toFixed(1))}s`;
+  return seconds < duration ? `last ${label}` : `full incident · ${label}`;
+}
+
 /** Aspect, length and caption choices, locked while an export is running. */
 function ExportOptions({
+  duration,
   portrait,
   onPortrait,
   clipLength,
@@ -18,6 +33,7 @@ function ExportOptions({
   onCaptions,
   busy,
 }: {
+  duration: number;
   portrait: boolean;
   onPortrait: (portrait: boolean) => void;
   clipLength: number;
@@ -30,11 +46,12 @@ function ExportOptions({
     <details className="export-options">
       <summary>
         Video options · {portrait ? 'vertical' : 'landscape'},{' '}
-        {clipLength ? `${clipLength}s` : 'full incident'}
+        {lengthSummary(duration, clipLength)}
       </summary>
       <div className="clip-options">
         <button
           className={portrait ? 'selected' : ''}
+          aria-pressed={portrait}
           onClick={() => onPortrait(true)}
           disabled={busy}
         >
@@ -42,6 +59,7 @@ function ExportOptions({
         </button>
         <button
           className={!portrait ? 'selected' : ''}
+          aria-pressed={!portrait}
           onClick={() => onPortrait(false)}
           disabled={busy}
         >
@@ -56,9 +74,9 @@ function ExportOptions({
             onChange={(e) => onClipLength(Number(e.target.value))}
           >
             <option value={0}>Full incident</option>
-            <option value={12}>12s · extended highlight</option>
-            <option value={10}>10s · impact to punchline</option>
-            <option value={8}>8s · concentrated chaos</option>
+            <option value={12}>Last 12s</option>
+            <option value={10}>Last 10s</option>
+            <option value={8}>Last 8s</option>
           </select>
         </label>
         <label htmlFor="clip-captions">
@@ -78,7 +96,7 @@ function ExportOptions({
 /** Headline over the export stage, which tracks the three export states. */
 function stageHeadline(clip: Blob | null, busy: boolean) {
   if (clip) return 'Ready to share';
-  return busy ? 'Making your video…' : 'Save the best twelve seconds.';
+  return busy ? 'Making your video…' : 'Save your landing.';
 }
 
 /** The export status card, including the progress bar while encoding. */
@@ -92,17 +110,21 @@ function ClipStage({
   const busy = progress !== null;
   return (
     <div className="clip-stage">
-      <Film size={42} />
-      <b>{stageHeadline(clip, busy)}</b>
+      <FriendArt id={busy ? 'eggatha' : 'honcho'} />
+      <output>{stageHeadline(clip, busy)}</output>
       <p>
         {busy
-          ? 'Keep this tab visible. This takes about twelve seconds.'
-          : 'Your landing, with sound.'}
+          ? 'Keep this tab visible until the video is ready.'
+          : 'Preview your clip here before sharing.'}
       </p>
       {busy && (
-        <div className="clip-progress">
-          <i style={{ width: `${progress * 100}%` }} />
-        </div>
+        <progress
+          className="clip-progress"
+          aria-label="Video progress"
+          aria-valuenow={Math.round(progress * 100)}
+          max={100}
+          value={Math.round(progress * 100)}
+        />
       )}
     </div>
   );
@@ -114,22 +136,24 @@ function ClipPrimaryActions({
   progress,
   onCancel,
   onMakeClip,
+  onShareVideo,
 }: {
   clip: Blob | null;
   progress: number | null;
   onCancel: () => void;
   onMakeClip: () => void;
+  onShareVideo: (name: string) => void;
 }) {
   if (progress !== null) {
     return (
-      <button className="start-button" onClick={onCancel}>
+      <button className="start-button arcade-button" onClick={onCancel}>
         CANCEL <X size={18} />
       </button>
     );
   }
   if (!clip) {
     return (
-      <button className="start-button" onClick={onMakeClip}>
+      <button className="start-button arcade-button" onClick={onMakeClip}>
         MAKE VIDEO <Film size={18} />
       </button>
     );
@@ -138,8 +162,8 @@ function ClipPrimaryActions({
   return (
     <>
       <button
-        className="start-button"
-        onClick={() => void shareFile(clip, name)}
+        className="start-button arcade-button"
+        onClick={() => onShareVideo(name)}
       >
         SHARE VIDEO <Share2 size={18} />
       </button>
@@ -150,10 +174,47 @@ function ClipPrimaryActions({
   );
 }
 
+/**
+ * The video owns its URL for exactly as long as its preview is mounted.
+ * Resetting the media element stops even detached playback and frees decoders.
+ */
+function ClipPreview({ clip }: { clip: Blob }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    const url = URL.createObjectURL(clip);
+    video.src = url;
+    return () => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [clip]);
+
+  return (
+    <video
+      className="clip-preview"
+      ref={ref}
+      controls
+      playsInline
+      aria-label="Your incident highlight"
+    >
+      <track
+        kind="captions"
+        src="/audio/incident-captions.vtt"
+        srcLang="en"
+        label="Sound descriptions"
+      />
+    </video>
+  );
+}
+
 /** The share dialog: export options, a preview, and the ways to send it out. */
 export function ClipPanel({
   clip,
-  clipVideo,
+  duration,
   progress,
   notice,
   portrait,
@@ -166,10 +227,11 @@ export function ClipPanel({
   onChallenge,
   onCancel,
   onMakeClip,
+  onShareVideo,
   onSaveImage,
 }: {
   clip: Blob | null;
-  clipVideo: RefObject<HTMLVideoElement | null>;
+  duration: number;
   progress: number | null;
   notice: string;
   portrait: boolean;
@@ -182,12 +244,14 @@ export function ClipPanel({
   onChallenge: () => void;
   onCancel: () => void;
   onMakeClip: () => void;
+  onShareVideo: (name: string) => void;
   onSaveImage: () => void;
 }) {
   const busy = progress !== null;
   return (
     <>
       <ExportOptions
+        duration={duration}
         portrait={portrait}
         onPortrait={onPortrait}
         clipLength={clipLength}
@@ -196,22 +260,7 @@ export function ClipPanel({
         onCaptions={onCaptions}
         busy={busy}
       />
-      {clip && (
-        <video
-          className="clip-preview"
-          ref={clipVideo}
-          controls
-          playsInline
-          aria-label="Your incident highlight"
-        >
-          <track
-            kind="captions"
-            src="/audio/incident-captions.vtt"
-            srcLang="en"
-            label="Sound descriptions"
-          />
-        </video>
-      )}
+      {clip && <ClipPreview clip={clip} />}
       <ClipStage clip={clip} progress={progress} />
       {notice && <output className="inline-notice">{notice}</output>}
       <div className="clip-actions">
@@ -225,6 +274,7 @@ export function ClipPanel({
           progress={progress}
           onCancel={onCancel}
           onMakeClip={onMakeClip}
+          onShareVideo={onShareVideo}
         />
         <button disabled={busy} onClick={onSaveImage}>
           Save image

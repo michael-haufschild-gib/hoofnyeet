@@ -1,0 +1,75 @@
+# Canonical primitives. Reuse these before writing a helper; the rule in
+# enforced_by bans the raw pattern each one replaces. Paths here, and the
+# anchors rule messages use to point at an entry by name, are checked by
+# scripts/check-doc-refs.mjs.
+primitives:
+  - name: seeded-random
+    path: lib/game/content.ts
+    exports: [random, hashSeed, dailySeed]
+    replaces: 'Math.random() in app/ and lib/'
+    usage: 'const roll = random(run.seed + offset); roll() returns [0, 1) and replays identically.'
+    enforced_by: .ast-grep/rules/no-math-random.yml
+
+  - name: frame-clock
+    path: lib/game/session/frame-loop.ts
+    exports: [advanceFrame]
+    replaces: 'Date.now(), performance.now() and new Date() in lib/game simulation code'
+    usage: 'advanceFrame(controller, now) receives the frame timestamp and steps lib/game/simulation.ts by its fixed STEP; simulation code takes time as a parameter.'
+    enforced_by: .ast-grep/rules/no-wall-clock-in-simulation.yml
+
+  - name: save-storage
+    path: lib/game/storage.ts
+    exports: [readSave, writeSave, defaultSave, finishRound]
+    replaces: 'raw localStorage / sessionStorage access'
+    usage: 'GameController in lib/game/controller.ts owns the Storage handle and passes it to readSave / writeSave, which validate, migrate and recover corrupt saves.'
+    enforced_by: .ast-grep/rules/no-raw-storage.yml
+
+  - name: incident-store
+    path: lib/game/sharing.ts
+    exports: [saveIncident, listIncidents, exportClip, shareFile, downloadBlob]
+    replaces: 'raw indexedDB access and ad-hoc blob download or share code'
+    enforced_by: .ast-grep/rules/no-raw-storage.yml
+
+  - name: asset-loading
+    path: lib/game/renderer/asset-loading.ts
+    exports: [ArenaArtwork, uploadedPictures]
+    replaces: 'raw fetch() for art; sounds load through HorseAudio in lib/game/audio.ts'
+    enforced_by: .ast-grep/rules/no-raw-fetch.yml
+
+  - name: validated-save-parse
+    path: lib/game/storage.ts
+    exports: [readSave]
+    replaces: 'as-casts on parsed or external data'
+    usage: 'parse unknown input with type guards (the valid* checks behind readSave) and fall back explicitly.'
+    enforced_by: .ast-grep/rules/no-type-assertion.yml
+
+  - name: catalogue-ids
+    path: lib/game/catalogue/cosmetics.ts
+    exports: [PonyId]
+    replaces: 'raw string ids'
+    usage: 'derive the id union from the catalogue array, as PonyId does; WorldId (lib/game/content.ts), LandingId (lib/game/game-state.ts) and AudioId (lib/game/catalogue/audio-assets.ts) follow the same pattern.'
+    enforced_by: .ast-grep/rules/no-raw-string-id.yml
+
+  - name: css-custom-properties
+    path: app/campaign-route.tsx
+    replaces: 'inline style declarations in app/'
+    usage: "style rules live in app/game-ui.css; JSX passes only dynamic values, as style={{ '--stop-color': color }}."
+    enforced_by: .ast-grep/rules/no-inline-style-declarations.yml
+
+  - name: class-names
+    path: lib/utils.ts
+    exports: [cn]
+    replaces: 'direct clsx / tailwind-merge calls'
+    enforced_by: .repo-policies/reuse-existing-primitives.md
+
+  - name: panel-dialog
+    path: app/panels/panel-dialog.tsx
+    exports: [PanelDialog]
+    replaces: 'hand-rolled modal panels; it wraps the shadcn Dialog in components/ui/dialog.tsx'
+    enforced_by: .repo-policies/reuse-existing-primitives.md
+
+  - name: browser-test-fixture
+    path: tests/browser/fixtures.ts
+    exports: [test]
+    replaces: 'importing test from @playwright/test directly in specs; input helpers live in tests/browser/inputs.ts'
+    enforced_by: .repo-policies/reuse-existing-primitives.md

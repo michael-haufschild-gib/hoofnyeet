@@ -1,5 +1,4 @@
-import { PONY_BODY_Y } from '../../art/geometry';
-import { ponyPose } from '../../art/pose';
+import { PONY_BODY_Y, ponyPose } from '../../art/pose';
 import type { GameEvent, GameState } from '../../simulation';
 
 /** Capture the nozzle at the real flap, including rolls. Replay never guesses

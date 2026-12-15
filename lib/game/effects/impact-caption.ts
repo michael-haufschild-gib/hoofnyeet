@@ -1,0 +1,213 @@
+import { Sprite, Texture, type Container, type Text } from 'pixi.js';
+import { nextRebound, stompReady } from '../catalogue/crash-show';
+import { inkTitle, INK } from '../crew/ink';
+import type { GameEvent, GameState } from '../simulation';
+import { comicBurst } from './comic-burst';
+import { BURST_LABELS } from './impact-debris';
+import { eventSceneTime } from './motion/impact-motion';
+import { propulsionPuff } from './motion/perk-motion';
+
+const launchLife = 0.7;
+
+/** Pixel bounds of the live shot or export, including the already posed locator. */
+export interface ImpactShot {
+  world: Container;
+  w: number;
+  h: number;
+  hudInset: number;
+  captionInset: number;
+  framing: { safeTop: number; subjectZoom?: number } | null;
+  pony: { x: number; y: number };
+  playerMarker: {
+    x: number;
+    y: number;
+    visible: boolean;
+    scale: { x: number };
+  };
+}
+
+// A cue to act or a score receipt beats any scenery noise. Receipts use
+// wreck seconds, which can be many seconds behind the impact's scene clock.
+function occupied({ wreck }: GameState, age: number) {
+  const show = wreck?.show;
+  if (!wreck || !show) return false;
+  // Suppress the whole syllable when it began under a score. Checking only
+  // the current frame would reveal its last few letters as the receipt leaves.
+  const contact = wreck.time - age;
+  const callAge = contact - (show.lastCall?.at ?? -Infinity);
+  const tapAge = contact - (show.lastTap?.at ?? -Infinity);
+  if (callAge < 0.86 || tapAge < 0.62) return true;
+  if (show.stomp || stompReady(wreck)) return true;
+  return !wreck.kicks && nextRebound(show, wreck.time)?.open;
+}
+
+// Keep a strip beside the actor, or rise above both the actor and the tab
+// on a narrow shot. Never chase a camera cut all the way across the screen.
+function clearance(shot: ImpactShot, s: GameState, x: number) {
+  const { world } = shot;
+  const tab = shot.playerMarker;
+  const zoom = world.scale.x;
+  const cx = world.x + (s.wreck?.focusX ?? shot.pony.x) * zoom;
+  const cy = world.y + (s.wreck?.focusY ?? shot.pony.y) * zoom;
+  // The close-up rig can move independently of the track after launch.
+  const unit = s.wreck ? zoom : (shot.framing?.subjectZoom ?? zoom);
+  const radius = Math.max(40, 106 * unit);
+  const side = x <= cx ? -1 : 1;
+  const left = Math.min(
+    cx - radius,
+    tab.visible ? tab.x - 60 * tab.scale.x : Infinity,
+  );
+  const right = Math.max(
+    cx + radius,
+    tab.visible ? tab.x + 60 * tab.scale.x : -Infinity,
+  );
+  const roof = Math.min(
+    cy - radius,
+    tab.visible ? tab.y - 29 * tab.scale.x : Infinity,
+  );
+  // The first close-up can close the entire left lane within three frames.
+  // In portrait start above it so the word never has to switch sides.
+  return { side: shot.h > shot.w ? 0 : side, left, right, roof };
+}
+
+/** Reserve the rotated type, its skew and enough space for the pressure wave.
+ * Read Pixi's cached local bounds so zoom never changes the canvas font. */
+function lettering(label: Text, shot: ImpactShot, big: boolean, p: number) {
+  const { width, height } = label.bounds;
+  const tilt = Math.abs(label.rotation);
+  const reach = width + height * (tilt + Math.abs(label.skew.x));
+  const size = Math.max(0.61, Math.min(1.09, shot.w / 636, shot.h / 468));
+  const unit = Math.min(big ? size : 0.8 * size, (shot.w * 0.5) / reach);
+  const pop = 0.8 + Math.sin((Math.min(1, p * 4) * Math.PI) / 2) * 0.2;
+  label.scale.set((unit * pop) / shot.world.scale.x);
+  return {
+    padX: 12 + (reach * unit) / 2,
+    padY: 12 + ((height + width * tilt) * unit) / 2,
+  };
+}
+
+/** Place one impact or propulsion word at a projected contact, preserving
+ * its own scene-clock progress through pauses, seeks and camera cuts. */
+function placeImpactWord(
+  label: Text,
+  shot: ImpactShot,
+  s: GameState,
+  at: { x: number; y: number },
+  p: number,
+  big = false,
+) {
+  const { world } = shot;
+  const zoom = world.scale.x;
+  const origin = world.x + at.x * zoom;
+  const row = world.y + at.y * zoom;
+  const edge = 1 + Math.min(origin, shot.w - origin, row, shot.h - row) / 36;
+  if (edge <= 0) return false;
+  const { padX, padY } = lettering(label, shot, big, p);
+  const { side, left, right, roof } = clearance(shot, s, origin);
+  const top = (shot.framing?.safeTop ?? shot.hudInset) + padY;
+  const bottom = shot.h - shot.captionInset - padY;
+  let x = Math.max(padX, Math.min(shot.w - padX, origin));
+  let y = Math.max(
+    top,
+    Math.min(bottom, row - (big ? 108 : 72) * zoom - p * 12),
+  );
+  if (side < 0 && left >= 2 * padX) x = Math.min(x, left - padX);
+  else if (side > 0 && right <= shot.w - 2 * padX)
+    x = Math.max(x, right + padX);
+  else y = Math.min(y, roof - padY);
+  if (y < top || y > bottom || 2 * padX > shot.w) return false;
+  label.position.set((x - world.x) / zoom, (y - world.y) / zoom);
+  label.alpha = Math.min(1, (1 - p) * 4) * Math.min(1, edge);
+  return true;
+}
+
+/** Let the launch, a honk or a recruitment score finish its line. The puff
+ * keeps moving with the original nozzle even when it has no lettering. */
+export function drawBoostWord(
+  label: Text,
+  event: GameEvent,
+  time: number,
+  shot: ImpactShot,
+  s: GameState,
+) {
+  const age = time - eventSceneTime(event);
+  const contact = s.phaseTime - age;
+  if (!event.propulsion || age >= 0.85 || contact < launchLife) return false;
+  const crew = s.crew;
+  if (crew && contact - crew.honkAt < 0.45) return false;
+  if (crew?.last?.points && contact - crew.last.at < 0.82) return false;
+  const at = propulsionPuff(event, 0, time);
+  if (!at) return false;
+  label.text = event.propulsion.power > 1 ? 'BRRRAAAP!' : 'PFFT!';
+  return placeImpactWord(label, shot, s, at, (age - 0.08) / 0.77);
+}
+
+/** A single reusable ray filter behind the action and one counter-scaled
+ * word in front. An explosion may cut a word short at a recorded tick. */
+export class ImpactBurst {
+  readonly sprite = new Sprite({ texture: Texture.WHITE, anchor: 0.5 });
+  readonly filter = comicBurst();
+  readonly label = inkTitle('', 36);
+  born = -Infinity;
+  until = -Infinity;
+  age = 0;
+  private life = launchLife;
+  private big = false;
+  private scored = false;
+
+  constructor() {
+    this.sprite.filters = [this.filter];
+    this.label.tint = INK.cream;
+    this.reset();
+  }
+
+  cut(time: number) {
+    this.until = Math.min(this.until, time);
+    this.sprite.visible = this.label.visible = false;
+  }
+
+  reset() {
+    this.born = -Infinity;
+    this.cut(-Infinity);
+    this.age = 0;
+  }
+
+  start(e: GameEvent, sound: string, tilt: number, big: boolean, born: number) {
+    this.born = born;
+    this.age = 0;
+    this.life = big ? launchLife : 0.55;
+    this.until = born + this.life;
+    this.big = big;
+    this.scored = sound === 'bounce' && e.kind === 'crunch';
+    this.sprite.position.set(e.x, e.y - 20);
+    this.sprite.visible = true;
+    this.label.visible = !this.scored;
+    this.label.text = BURST_LABELS[sound] ?? 'CRUNCH!';
+    this.label.rotation = tilt;
+  }
+
+  draw(time: number, s: GameState, reduced: boolean, shot?: ImpactShot) {
+    this.age = time - this.born;
+    this.sprite.visible = !reduced && this.age >= 0 && time < this.until;
+    if (!this.sprite.visible) {
+      this.label.visible = false;
+      return;
+    }
+    const p = this.age / this.life;
+    const u = this.filter.resources.burst.uniforms;
+    u.uProgress = p;
+    u.uTime = time;
+    const span = this.big && !this.scored ? 370 : 240;
+    const room = shot
+      ? Math.min(shot.w * 0.78, shot.h - shot.captionInset - shot.hudInset)
+      : Infinity;
+    this.sprite.setSize(
+      Math.min(span, Math.max(1, room) / (shot?.world.scale.x ?? 1)),
+    );
+    this.label.visible =
+      !!shot &&
+      !this.scored &&
+      !occupied(s, this.age) &&
+      placeImpactWord(this.label, shot, s, this.sprite, p, this.big);
+  }
+}

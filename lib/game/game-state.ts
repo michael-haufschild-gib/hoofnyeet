@@ -1,3 +1,11 @@
+import {
+  LANDINGS,
+  chooseLanding,
+  HARD_IMPACT,
+  type LandingId,
+} from './catalogue/landing-timeline';
+export { LANDINGS, chooseLanding, type LandingId };
+import type { FlightCrew } from './catalogue/crew';
 import { CRASH_DURATION } from './catalogue/escalation';
 import {
   CONTENT_VERSION,
@@ -6,7 +14,8 @@ import {
   type Modifiers,
   type WorldId,
 } from './content';
-import type { CrashFrame } from './crash';
+import type { CrashFrame } from './catalogue/wreck';
+export type { Hat } from './catalogue/cosmetics';
 import type { PonyOutfit } from './catalogue/cosmetics';
 import { newRoutine, finishRoutine, type Routine } from './routine';
 
@@ -87,96 +96,6 @@ export type Phase =
  */
 export type Action = 'primary' | 'secondary';
 /**
- * Selects which landing set plays: its copy in `LANDINGS`, its beat timeline
- * and the carnage the renderer stages. `land` picks one; nothing else may.
- */
-export type LandingId =
-  | 'haystack'
-  | 'mud'
-  | 'accordion'
-  | 'cartwheel'
-  | 'fence'
-  | 'sheep'
-  | 'ballet'
-  | 'dignified';
-/**
- * Headwear ids shared by the cosmetics catalogue, the save file and the
- * renderer's texture cache. A stored hat outside this union is dropped on
- * load, so an id may be added but never quietly repurposed.
- */
-export type Hat =
-  | 'helmet'
-  | 'party'
-  | 'crown'
-  | 'space'
-  | 'brain'
-  | 'disco'
-  | 'sausage';
-/**
- * Presentation copy per landing: the headline, the award banner `land`
- * announces, the results-screen description and three judge cards. Text only —
- * none of it feeds the physics or the score.
- */
-export const LANDINGS: Record<
-  LandingId,
-  { name: string; award: string; description: string; judges: string[] }
-> = {
-  haystack: {
-    name: 'Farm to stable.',
-    award: 'THE FLAT-PACK THOROUGHBRED',
-    description:
-      'A walking horse parcel. Returned to the baler for extra packaging.',
-    judges: ['9.2', 'CUBE', '?!'],
-  },
-  mud: {
-    name: 'Moistly dead.',
-    award: 'THE SPECIAL DELIVERY',
-    description:
-      'Premium rescue, express re-injury, and an invoice you cannot outrun.',
-    judges: ['8.7', 'BURP', '10'],
-  },
-  accordion: {
-    name: 'Unidentified falling object.',
-    award: 'REJECTED BY RECYCLING',
-    description:
-      'An alien collects your skeleton, checks its quality, and returns it.',
-    judges: ['8.4', 'OOF', 'RIP'],
-  },
-  cartwheel: {
-    name: 'Bone voyage.',
-    award: 'SOME ASSEMBLY REQUIRED',
-    description: 'One piano for the performance. Another for the encore.',
-    judges: ['10', '???', 'WHEE'],
-  },
-  fence: {
-    name: 'Out of bodywork.',
-    award: 'THE DELICATE WASH',
-    description:
-      'Hung out to dry. The care label specifically forbade tumble-drying.',
-    judges: ['7.8', 'ART', '9.1'],
-  },
-  sheep: {
-    name: 'The replacement has arrived.',
-    award: 'EMPLOYEE OF THE MUTTON',
-    description: 'A sheep gets your helmet, your job, and a standing ovation.',
-    judges: ['BAA', 'YUM', 'BAA'],
-  },
-  ballet: {
-    name: 'Pointe of impact.',
-    award: 'THE PUNCHLINE PIROUETTE',
-    description:
-      'A crown for the prima ballerina. A boxing glove for the encore.',
-    judges: ['10', 'BRAVO', 'RIP'],
-  },
-  dignified: {
-    name: 'Famous last hooves.',
-    award: 'THE TWO SECONDS OF DIGNITY',
-    description:
-      'The ghost was leaving peacefully. Its helmet filed an objection.',
-    judges: ['10', '10', 'BONK'],
-  },
-};
-/**
  * World positions of the three delivery rings, in the order they are met.
  * Collection is a proximity test against these points, so moving one changes
  * the route every recorded incident was flown against.
@@ -216,6 +135,8 @@ export interface GameEvent {
     | 'record'
     | 'crunch'
     | 'ghost'
+    | 'crew'
+    | 'weather'
     | 'synergy';
   id?: string;
   time?: number;
@@ -249,6 +170,7 @@ export interface GameState {
   outfit?: PonyOutfit;
   contentVersion?: number;
   world: WorldId;
+  gearCues?: readonly import('./equipment/cues').GearCue[];
   equipment: string[];
   ability: Ability;
   mod: Modifiers;
@@ -274,6 +196,8 @@ export interface GameState {
   speed: number;
   rotation: number;
   quality: number;
+  /** Signed error at the first bed contact, for direction on a rewind. */
+  takeoffError?: number;
   launched: boolean;
   flaps: number;
   flapCooldown: number;
@@ -284,6 +208,12 @@ export interface GameState {
   style: number;
   /** Immutable snapshots; absent on incidents recorded before course six. */
   routine?: Routine;
+  /** A flight's immutable passenger list and rhythm. Old recordings omit it. */
+  crew?: FlightCrew;
+  /** Per-attempt cast. Legacy clips keep their original acts. */
+  bill?: import('./acts/casting').Playbill;
+  /** The private weather system, absent from older recordings. */
+  weather?: import('./weather/clock').Squall;
   /** Furthest distance reached by the player, including the reactive crash. */
   distance: number;
   /** Initial jump only; preserved when kicks and abilities extend the total. */
@@ -297,6 +227,7 @@ export interface GameState {
   impactX: number;
   failed: boolean;
   failureReason: string;
+  jumpMiss?: CrashFrame['jumpMiss'];
   message: string;
   messageTime: number;
   events: GameEvent[];
@@ -345,6 +276,9 @@ export function createGame(round = 0): GameState {
     flips: 0,
     style: 0,
     routine: newRoutine(),
+    crew: undefined,
+    bill: undefined,
+    weather: undefined,
     distance: 0,
     flightDistance: 0,
     maxHeight: 0,
@@ -356,6 +290,7 @@ export function createGame(round = 0): GameState {
     impactX: 0,
     failed: false,
     failureReason: '',
+    jumpMiss: undefined,
     message: '',
     messageTime: 0,
     events: [],
@@ -405,10 +340,10 @@ export function say(s: GameState, message: string, duration = 1.5) {
   s.messageTime = duration;
 }
 /**
- * The take-off window for the current run-up speed, in world units: `center`
- * is the x whose ballistic arc lands on the bed, `start` and `end` bracket it
- * by 55, and `ready`/`late` place the pony inside or past it. It slides as
- * speed changes, so it has to be recomputed rather than cached.
+ * The approach arc intersects the middle of the bed when jumping at center.
+ * For a slow trot the ideal point is inside the solid front post. Move the
+ * signal back just enough to leave a reaction window while every green jump
+ * still hits the bed.
  */
 export function jumpTarget(s: Pick<GameState, 'speed' | 'x'>) {
   const t =
@@ -418,36 +353,71 @@ export function jumpTarget(s: Pick<GameState, 'speed' | 'x'>) {
       )) /
     PHYSICS.approachGravity;
   const center = TRACK.trampoline - s.speed * t;
+  const post = TRACK.trampoline - TRACK.width / 2;
+  const start = Math.min(center - 55, post - s.speed * 0.42);
+  const end = Math.min(center + 65, post);
   return {
     center,
-    start: center - 55,
-    end: center + 55,
-    ready: Math.abs(s.x - center) < 55,
-    late: s.x > center + 55,
+    start,
+    end,
+    ready: s.x >= start && s.x < end,
+    late: s.x >= end,
   };
 }
-/**
- * Picks the landing set for a finished flight. The order of the tests is the
- * contract: an interrupted rotation, then a triple-flip flourish, then a clean
- * high-quality launch, then a hard impact, each pre-empting the distance-keyed
- * fallback. `distance` is metres, `impactSpeed` world units per second and
- * `quality` a 0..1 launch accuracy.
- */
-export function chooseLanding(
-  distance: number,
-  impactSpeed: number,
-  interruptedFlip: boolean,
-  flips: number,
-  quality: number,
-): LandingId {
-  if (interruptedFlip) return 'cartwheel';
-  if (flips >= 3 && Math.floor(distance) % 3 === 0) return 'ballet';
-  if (quality > 0.88 && flips === 0) return 'dignified';
-  if (impactSpeed > 1130) return 'accordion';
-  return (
-    ['haystack', 'mud', 'accordion', 'fence', 'sheep', 'ballet'] as LandingId[]
-  )[Math.floor(Math.max(0, distance) / 37) % 6];
+
+// The muzzle starts raised. Hooves lead until 60° and return at 330°.
+// Nose, back and tail each get a quarter turn. Round to whole degrees so
+// a 240° hit cannot slip back into the laundry from accumulated tick error.
+function bailLanding(rotation: number, beans = 0): LandingId {
+  const degrees = Math.round((rotation * 180) / Math.PI);
+  // After three gastric axels even landing on your feet requires a bath.
+  if (degrees < 60 || degrees >= 330) return beans >= 3 ? 'mud' : 'cartwheel';
+  if (degrees < 150) return 'haystack';
+  return degrees < 240 ? 'fence' : 'sheep';
 }
+
+/** A bail follows the angle of contact. A clean show follows the last trick. */
+function routineLanding(s: GameState, routine: Routine): LandingId {
+  if (s.flipActive) return bailLanding(s.impactRotation, routine.counts.bean);
+  const last = routine.elements[routine.elements.length - 1];
+  switch (last?.trick) {
+    case 'spiral':
+    case 'axel':
+      return 'ballet';
+    case 'layback':
+      return last.low ? 'dignified' : 'accordion';
+    case 'star':
+      return 'fence';
+    case 'bean':
+      return 'mud';
+  }
+  // Centred catches add speed in v8. They mustn't spoil a clean triple.
+  const hard = s.impactSpeed > HARD_IMPACT;
+  if (hard && (s.contentVersion ?? 0) < 8) return 'accordion';
+  if (last && last.chain >= 3) return 'ballet';
+  return hard ? 'accordion' : 'mud';
+}
+
+/** Since v7 a completed or bailed trick can steer the ending. Keep the
+ * original spread for players who never roll. */
+function selectLanding(s: GameState) {
+  if (s.reactive && (s.contentVersion ?? 0) >= 7 && s.routine?.elements.length)
+    return routineLanding(s, s.routine);
+  return chooseLanding(
+    s.distance,
+    s.impactSpeed,
+    s.flipActive,
+    s.flips,
+    s.quality,
+  );
+}
+
+function missedJump(s: GameState, failed: boolean) {
+  if (!failed || (s.contentVersion ?? 0) < 8) return;
+  if (s.phase === 'runup') return 'post';
+  return s.x < TRACK.trampoline ? 'early' : 'late';
+}
+
 /**
  * Ends the flight in place: settles any open routine, freezes the scoring
  * fields, chooses the landing set, enters the `landing` phase and queues both
@@ -471,16 +441,9 @@ export function land(s: GameState, failed = false, reason = '') {
   if (s.reactive) s.disaster = (s.disaster + Math.floor(s.distance / 100)) % 4;
   s.impactRotation = s.rotation;
   s.impactSpeed = Math.hypot(s.vx, s.vy);
-  s.landing = failed
-    ? 'accordion'
-    : chooseLanding(
-        s.distance,
-        s.impactSpeed,
-        s.flipActive,
-        s.flips,
-        s.quality,
-      );
+  s.landing = failed ? 'accordion' : selectLanding(s);
   s.failed = failed;
+  s.jumpMiss = missedJump(s, failed);
   s.failureReason = reason;
   s.y = 0;
   phase(s, 'landing');
@@ -495,6 +458,10 @@ export function applyCrashFrame(s: GameState, wreck: CrashFrame) {
   s.bossHits = wreck.bossHits;
   if (!s.failed && Number.isFinite(wreck.focusX))
     s.distance = Math.max(s.distance, (wreck.focusX - TRACK.trampoline) / 10);
-  if (!s.failed && wreck.settled && s.phaseTime >= CRASH_DURATION)
+  if (
+    !s.failed &&
+    wreck.settled &&
+    (wreck.show?.bank || s.phaseTime >= CRASH_DURATION)
+  )
     phase(s, 'results');
 }

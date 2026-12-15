@@ -1,0 +1,106 @@
+import { PHYSICS, type GameState } from '../game-state';
+import type { Ability } from '../catalogue/relics';
+import { signature } from './second';
+
+type Performance = (s: GameState, strength: number) => void;
+
+// Changing the flight path does not change the guest's catch window.
+// A capped, diminishing lift rules out permanent flight from one button.
+const actions: Record<Ability, Performance> = {
+  spring(s) {
+    // This is the acrobatic set. Count the completed turns on the spine,
+    // then unload them at impact without throwing off the low spiral.
+    s.flapPose = Math.max(s.flapPose, 0.12);
+  },
+  eject(s, k) {
+    s.vy -= 61 * k;
+    s.vx += 12;
+  },
+  honk(s, k) {
+    s.vx += 37 + Math.min(4, s.crew?.team.length ?? 0) * 19;
+    s.vy -= 14 * k;
+  },
+  ghost(s) {
+    const drop = Math.max(0, -s.vy);
+    s.vy += Math.min(29, drop * 0.4);
+    s.vx += 81 + Math.min(84, drop * 0.5);
+  },
+  blackhole(s, k) {
+    s.vx += 36 + Math.min(4, s.rings.length) * 14;
+    if (s.vy > 0) s.vy -= 20 * k;
+  },
+  dynamite(s) {
+    s.vx += s.vy < 0 ? 132 : 77;
+    s.vy *= s.vy < 0 ? 0.88 : 1;
+  },
+  dentures(s) {
+    s.vx += s.y < -215 ? 89 : 48;
+    if (s.vy < -50) s.vy += 15;
+  },
+  carbon(s, k) {
+    const copied = s.flapPose > 0;
+    s.vx += copied ? 80 : 39;
+    if (copied) s.vy -= PHYSICS.flapLift * k;
+  },
+  flush(s, k) {
+    s.vx += 49;
+    s.vy -= Math.max(0, Math.min(72, s.vy * 0.64)) * k;
+  },
+  disco(s, k) {
+    s.vx += 21 + Math.min(s.flips, 4) * 22;
+    if (s.flips % 2) s.vy -= 38 * k;
+  },
+  frog(s, k) {
+    s.vx += 31 + (s.rings.length ? 42 : 0);
+    s.vy -= s.vy < 0 ? 21 * k : 0;
+  },
+  cod(s, k) {
+    const dive = Math.max(0, s.vy);
+    s.vx += 52 + Math.min(85, dive * 0.4);
+    s.vy -= Math.min(52, dive * 0.51) * k;
+  },
+};
+
+/** Spend an airborne move. Apply its velocity change and post its sound once. */
+export function launchStunt(s: GameState) {
+  const move = signature(s);
+  if (!move) return;
+  const strength = 1 / (1 + Math.max(0, s.flips - 1) * 0.52);
+  actions[s.ability](s, strength);
+  s.events.push({ kind: 'crew', x: s.x, y: s.y, sound: move.cue, value: 0.56 });
+}
+
+/** Use the existing trick clock to keep passenger and style judging exact.
+ * Only a couple of these moves actually rotate through a somersault. */
+const turns: Record<Ability, (u: number, arch: number) => number> = {
+  spring: (u) => 2 * Math.PI * u,
+  eject: (u, arch) => -0.97 * arch * (1 - u),
+  honk: (u, arch) => Math.sin(u * Math.PI * 5) * arch * 0.18,
+  ghost: (_, arch) => 0.43 * arch,
+  blackhole: (u) => Math.PI * 2 * u * u,
+  dynamite: (u, arch) => -0.28 * arch + Math.sin(21 * u) * 0.1 * arch,
+  dentures: (u, arch) => Math.sin(u * Math.PI * 3) * 0.51 * arch,
+  carbon: (u) => Math.PI * 2 * u,
+  flush: (u) => 2 * Math.PI * (1 - (1 - u) ** 3),
+  disco: (u) => 4 * Math.PI * u,
+  frog: (u, arch) => -Math.sin(Math.PI * u * 2) * 0.4 * arch,
+  cod: (u, arch) => -0.63 * Math.sin(3 * Math.PI * u) * arch,
+};
+
+/** Body roll in radians at the current point in the flight trick. */
+export function stuntAngle(s: GameState) {
+  const t = s.flipProgress;
+  return signature(s)
+    ? turns[s.ability](t, Math.sin(Math.PI * t))
+    : Math.PI * 2 * t;
+}
+
+/** Pickup reach in course pixels, including a tongue or gravity assist. */
+export function catchRadius(s: GameState) {
+  const radius = 92 * s.mod.reach;
+  if (!s.flipActive || !signature(s)) return radius;
+  if (s.ability === 'blackhole') return radius + 218;
+  if (s.ability === 'frog') return radius + 151;
+  if (s.ability === 'dentures') return radius + 86;
+  return radius;
+}

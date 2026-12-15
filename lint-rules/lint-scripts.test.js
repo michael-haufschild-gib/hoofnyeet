@@ -10,16 +10,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runScript, withTempDirectory } from './test-support.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const folderScript = join(
@@ -36,31 +30,6 @@ const integrityScript = join(
 );
 
 const REQUIRED_LINT_ROOTS = ['app', 'lib', 'tests', 'scripts', 'lint-rules'];
-
-/** Runs a script and returns its exit code together with everything it printed. */
-function runScript(script, args) {
-  try {
-    const stdout = execFileSync('node', [script, ...args], {
-      encoding: 'utf8',
-    });
-    return { code: 0, output: stdout };
-  } catch (error) {
-    return {
-      code: error.status,
-      output: `${error.stdout ?? ''}${error.stderr ?? ''}`,
-    };
-  }
-}
-
-/** Creates a throwaway directory and removes it once the callback returns. */
-function withTempDirectory(run) {
-  const directory = mkdtempSync(join(tmpdir(), 'hoof-lint-scripts-'));
-  try {
-    return run(directory);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-}
 
 /** Writes `count` source files into a folder, creating it if needed. */
 function writeSourceFiles(folder, count, extension = '.ts') {
@@ -133,6 +102,7 @@ function writeIntegrityFixture(
     'max-lines-per-function': ['error', { max: 85 }],
     'max-depth': ['error', { max: 4 }],
     'max-nested-callbacks': ['error', { max: 4 }],
+    complexity: ['error', { max: 20 }],
     'hoof/cognitive-complexity': ['error', { max: 10 }],
     'no-console': 'error',
     'typescript/no-explicit-any': 'error',
@@ -165,7 +135,8 @@ function writeIntegrityFixture(
         lint:
           lintScript ??
           `oxlint ${REQUIRED_LINT_ROOTS.join(' ')} && node scripts/lint/lint-folder-structure.mjs` +
-            ' && node scripts/lint/lint-config-integrity.mjs',
+            ' && node scripts/lint/lint-config-integrity.mjs' +
+            ' && node scripts/guardrails/check-wiring.mjs',
       },
     }),
   );
@@ -283,20 +254,24 @@ void test('a suppression comment is found by the standalone scan even though oxl
     // very scan when it runs over the repository's own `lint-rules` tree.
     const directive = `// @ts${'-ignore'}`;
     const disable = `// oxlint-${'disable'}-next-line hoof/no-lint-suppression`;
+    // ast-grep and jscpd honour their own comments, which would silence the
+    // out-of-band rules and the duplication ratchet.
+    const astGrep = `// ast-grep${'-ignore'}: no-math-random`;
+    const jscpd = `// jscpd:${'ignore-start'}`;
     writeFileSync(
       join(directory, 'lib', 'thing.ts'),
-      `${disable}\n${directive}\nexport const a = 1;\n`,
+      `${disable}\n${directive}\n${astGrep}\n${jscpd}\nexport const a = 1;\n`,
     );
     const result = checkIntegrity(directory);
     assert.equal(result.code, 1);
-    assert.match(
-      result.output,
-      /lib\/thing\.ts:1 contains a lint or type-check suppression/,
-    );
-    assert.match(
-      result.output,
-      /lib\/thing\.ts:2 contains a lint or type-check suppression/,
-    );
+    for (const line of [1, 2, 3, 4]) {
+      assert.match(
+        result.output,
+        new RegExp(
+          `lib/thing\\.ts:${line} contains a lint or type-check suppression`,
+        ),
+      );
+    }
   });
 });
 

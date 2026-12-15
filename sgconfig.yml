@@ -1,0 +1,9 @@
+ruleDirs:
+  - .ast-grep/rules
+testConfigs:
+  - testDir: .ast-grep/rule-tests
+# TSX is a superset of the TypeScript this repository writes (it never uses
+# angle-bracket casts), so one grammar serves both and each rule is written once.
+languageGlobs:
+  tsx:
+    - '*.ts'

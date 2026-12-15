@@ -26,6 +26,8 @@ const good = {
   havoc: 2000,
   failed: false,
   bossHits: 12,
+  badges: 3,
+  skill: 2,
   disaster: 'A reasonable performance',
 };
 const bad = { ...good, failed: true, distance: 0 };
@@ -53,13 +55,13 @@ void test('Grand Tour visits all six worlds and six bosses in the selected order
       assert.equal(
         objective(run).distance,
         [
-          120, 180, 240, 160, 220, 280, 240, 280, 320, 280, 320, 360, 320, 380,
-          420, 360, 420, 460,
+          120, 180, 220, 160, 220, 260, 220, 260, 300, 260, 300, 340, 280, 320,
+          340, 320, 360, 380,
         ][stage],
       );
       assert.equal(
         objective(run).bossHits,
-        step.boss ? 3 + Math.floor(stage / 6) * 2 : 0,
+        step.boss ? 1 + Math.floor(stage / 6) : 0,
       );
       assert.equal(settleAttempt(run, good, ids), true);
       const settled = structuredClone(run);
@@ -118,7 +120,7 @@ void test('Grand boss healing is earned once after all objectives, respects cap 
   run.stage = 2;
   run.route = ['farm', 'farm'];
   beginAttempt(run);
-  settleAttempt(run, { ...good, bossHits: 2 }, ids);
+  settleAttempt(run, { ...good, bossHits: 0 }, ids);
   assert.equal(run.insurance, 2, 'missing boss contacts spends a stamp');
   assert.equal(run.status, 'briefing');
   beginAttempt(run);

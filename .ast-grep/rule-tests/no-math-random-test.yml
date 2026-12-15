@@ -1,0 +1,7 @@
+id: no-math-random
+valid:
+  - 'const next = random(seed);'
+  - 'const roll = rng();'
+invalid:
+  - 'const roll = Math.random();'
+  - 'const seed = Math.floor(Math.random() * 0xffffffff);'

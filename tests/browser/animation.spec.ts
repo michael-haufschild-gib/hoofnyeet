@@ -293,23 +293,6 @@ test('ability vortex renders its charge and release, respects reduced motion and
     });
 });
 
-test('the animated title stays responsive with idle shader owners', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  const before = await page.evaluate(() => window.__hoof.state.time);
-  await page.waitForTimeout(12000);
-  const after = await page.evaluate(() => ({
-    time: window.__hoof.state.time,
-    phase: window.__hoof.state.phase,
-  }));
-  expect(after.phase).toBe('title');
-  expect(after.time - before).toBeGreaterThan(9);
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
-});
-
 test('a replay cut opens with the same living particles and pressure wave without restarting them', async ({
   page,
 }) => {

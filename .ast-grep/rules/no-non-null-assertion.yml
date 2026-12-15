@@ -1,0 +1,11 @@
+id: no-non-null-assertion
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: Non-null assertions (`value!`) are forbidden in app/ and lib/.
+  Handle the absent case explicitly with an early return, `??`, or a thrown
+  named error, so the compiler proves presence (see
+  .repo-policies/no-defensive-try-catch.md).
+files: ['app/**', 'lib/**']
+rule:
+  kind: non_null_expression

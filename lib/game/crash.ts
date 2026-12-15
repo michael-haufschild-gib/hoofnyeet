@@ -1,8 +1,13 @@
 import RAPIER from '@dimforge/rapier2d-compat';
+import { Avalanche } from './crash/encores/avalanche';
+import type { CrashShow } from './catalogue/crash-show';
+import { answerAria } from './crash/encores/aria';
+import { flip } from './crash/encores/pinball';
+import { callCrew, landingCast, rebound } from './crash/crew';
 import { CATASTROPHES } from './catalogue/catastrophes';
 import { random } from './content';
 import { CRASH_DURATION, queueGrabAction } from './catalogue/escalation';
-import { collisionOutline, fitArt } from './art/geometry';
+import { createPiece, changePieceArt } from './crash/pieces';
 import type { Action, GameState } from './simulation';
 import { Abilities } from './crash/abilities';
 import { AftermathDirector } from './crash/aftermath';
@@ -17,6 +22,7 @@ import { PropDrops } from './crash/props';
 import {
   buildPony,
   buildScenery,
+  connectedRig,
   createCrashWorld,
   orientRig,
 } from './crash/rig';
@@ -24,14 +30,7 @@ import { SCALE, type CrashStage, type Piece } from './crash/stage';
 
 export type { BodyPose, CrashFrame } from './crash/frame';
 
-let initPromise: Promise<void> | undefined;
-/**
- * Loads the Rapier WebAssembly module once per process, returning the same
- * promise on later calls. Await it before constructing a `CrashWorld`.
- */
-export function initPhysics() {
-  return (initPromise ??= RAPIER.init());
-}
+export { initPhysics } from './crash/rig';
 
 /**
  * The post-landing physics sandbox: a Rapier world holding the wreck, the
@@ -47,16 +46,17 @@ export function initPhysics() {
 export class CrashWorld implements CrashStage {
   world: RAPIER.World;
   readonly pieces = new Map<number, Piece>();
-  head!: RAPIER.RigidBody;
-  torso!: RAPIER.RigidBody;
+  readonly head: RAPIER.RigidBody;
+  readonly torso: RAPIER.RigidBody;
   elapsed = 0;
   origin: number;
   kickAt = -10;
   private queue = new RAPIER.EventQueue(true);
   private colliders = new Map<number, Piece>();
   private joints: RAPIER.ImpulseJoint[] = [];
-  private controlled!: RAPIER.RigidBody;
+  private controlled: RAPIER.RigidBody;
   private kicks = 3;
+  private show?: CrashShow;
   private rng: () => number;
   private log: CarnageLog;
   private props: PropDrops;
@@ -66,9 +66,13 @@ export class CrashWorld implements CrashStage {
   private momentum: Momentum;
   private after: AftermathDirector;
   private hazards: HazardDirector;
+  private readonly avalanche?: Avalanche;
   private contacts: CollisionRouter;
-  constructor(private s: GameState) {
+  private readonly s: GameState;
+  constructor(s: GameState) {
+    this.s = s;
     this.origin = s.impactX;
+    this.show = landingCast(s);
     this.rng = random(s.seed + s.disaster * 113);
     this.kicks = s.equipment.includes('ghostly') ? 4 : 3;
     this.world = createCrashWorld(s);
@@ -76,9 +80,12 @@ export class CrashWorld implements CrashStage {
     this.props = new PropDrops(s, this, this.log);
     this.demolition = new Demolition(s, this, this.log, this.rng);
     this.abilities = new Abilities(s, this, this.log, this.demolition);
-    this.grabs = new GrabDirector(this, this.log);
+    const quick = !!this.show?.bank;
+    if (quick && (s.contentVersion ?? 0) >= 9)
+      this.avalanche = new Avalanche(this, this.log, s);
+    this.grabs = new GrabDirector(this, this.log, !!this.avalanche);
     this.momentum = new Momentum(s, this, this.log, this.grabs, this.abilities);
-    this.after = new AftermathDirector(s, this, this.log, this.props);
+    this.after = new AftermathDirector(s, this, this.log, this.props, quick);
     this.hazards = new HazardDirector(
       s,
       this,
@@ -101,6 +108,11 @@ export class CrashWorld implements CrashStage {
     orientRig(this, s);
     this.controlled = this.torso;
     buildScenery(this, s);
+    if (quick || s.jumpMiss) {
+      this.kicks = 0;
+      this.abilities.use();
+    }
+    this.momentum.rigPrize(this.show);
   }
   /** The body the camera follows and the player's inputs act on. */
   get focus() {
@@ -164,47 +176,19 @@ export class CrashWorld implements CrashStage {
     boss = false,
   ): Piece {
     if (this.pieces.size >= 80) this.evictDebris();
-    if (!horse) ({ w, h } = fitArt(part, w, h));
-    const body = this.world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(x / SCALE, y / SCALE)
-        .setLinearDamping(0.13)
-        .setAngularDamping(0.2)
-        .setCcdEnabled(true),
-    );
-    const shape = RAPIER.ColliderDesc.convexHull(
-      collisionOutline(part, w, h, SCALE),
-    )!;
-    const collider = this.world.createCollider(
-      shape
-        // Illustrated limbs overlap in a side view. They collide with the course,
-        // not with the other layers of the same character.
-        .setCollisionGroups(horse ? 0x00020001 : 0x0001ffff)
-        .setDensity(horse ? (this.has('heavy') ? 2.8 : 1.8) : 0.8)
-        .setRestitution(this.s.mod.bounce)
-        .setFriction(0.4)
-        .setActiveEvents(
-          RAPIER.ActiveEvents.COLLISION_EVENTS |
-            RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS,
-        )
-        .setContactForceEventThreshold(4),
-      body,
-    );
-    const p = {
-      body,
+    const p = createPiece(this.world, {
       part,
+      x,
+      y,
       w,
       h,
-      tint: 0xffffff,
-      alpha: 1,
-      scored: false,
       horse,
       boss,
-      activated: horse,
-      impactSpeed: 0,
-    };
-    this.pieces.set(body.handle, p);
-    this.colliders.set(collider.handle, p);
+      heavy: this.has('heavy'),
+      bounce: this.s.mod.bounce,
+    });
+    this.pieces.set(p.body.handle, p);
+    this.colliders.set(p.body.collider(0).handle, p);
     return p;
   }
   private disposable(p: Piece) {
@@ -219,12 +203,11 @@ export class CrashWorld implements CrashStage {
     );
   }
   private evictDebris() {
-    const old = [...this.pieces.values()].find((p) => this.disposable(p));
-    if (!old) return;
-    for (const [handle, p] of this.colliders)
-      if (p === old) this.colliders.delete(handle);
-    this.pieces.delete(old.body.handle);
-    this.world.removeRigidBody(old.body);
+    for (const piece of this.pieces.values()) {
+      if (!this.disposable(piece)) continue;
+      this.retire(piece);
+      return;
+    }
   }
   /**
    * Joints two bodies at anchors given in each body's own frame, in pixels.
@@ -253,38 +236,55 @@ export class CrashWorld implements CrashStage {
   }
   /** Repaints a piece and refits its collider to the new art. */
   reskin(piece: Piece, part: string, width: number, height: number) {
-    const size = fitArt(part, width, height);
-    piece.part = part;
-    piece.w = size.w;
-    piece.h = size.h;
-    const shape = RAPIER.ColliderDesc.convexHull(
-      collisionOutline(part, piece.w, piece.h, SCALE),
-    )!.shape;
-    piece.body.collider(0).setShape(shape);
+    changePieceArt(piece, part, width, height);
   }
   /** The followed body plus everything still jointed to it. */
   connectedBodies() {
-    const connected = new Map([[this.controlled.handle, this.controlled]]);
-    for (const body of connected.values())
-      this.world.impulseJoints.forEachJointHandleAttachedToRigidBody(
-        body.handle,
-        (handle) => {
-          if (handle === this.grabs.jointHandle) return;
-          const joint = this.world.impulseJoints.get(handle);
-          if (!joint) return;
-          for (const part of [joint.body1(), joint.body2()])
-            connected.set(part.handle, part);
-        },
-      );
-    return connected;
+    return connectedRig(this, this.grabs.jointHandle);
   }
   /**
    * Applies one player input: a kick while kicks remain, or the run's signature
    * move. Inputs arriving mid-grab are queued until the grab lets go, and a
    * settled incident ignores them entirely.
    */
-  action(action: Action) {
-    if (this.momentum.settled) return;
+  action(action: Action, released = false) {
+    if (this.s.jumpMiss) return;
+    if (this.show?.bank) return this.wager(action, this.show);
+    if (this.momentum.settled || this.show?.stomp) return;
+    if (this.show && action === 'secondary' && !released)
+      this.show = this.show.pinball
+        ? flip(this.show, this.elapsed, this.log)
+        : answerAria(this.show, this.elapsed, this.log);
+    this.applyAction(action);
+  }
+  private wager(action: Action, show: CrashShow) {
+    const bank = show.bank;
+    this.show = this.momentum.bet(show, action);
+    if (
+      bank &&
+      action === 'secondary' &&
+      this.show.bank?.boosts !== bank.boosts
+    )
+      this.avalanche?.play(bank.chain ?? 1);
+  }
+  private applyAction(action: Action) {
+    if (this.show && action === 'secondary' && !this.abilities.ready) {
+      this.show = callCrew(
+        this.show,
+        this,
+        this.log,
+        this.s.world,
+        this.elapsed - this.abilities.at,
+      );
+      return;
+    }
+    if (this.show && this.s.crew && action === 'primary' && this.kicks === 0) {
+      this.show =
+        this.momentum.startStomp(this.show, this.kicks) ??
+        rebound(this.show, this, this.log, this.s.crew);
+      if (this.show.surgery) this.show = this.momentum.stitch(this.show);
+      return;
+    }
     if (this.grabs.grab) {
       queueGrabAction(
         this.grabs.grab,
@@ -307,16 +307,8 @@ export class CrashWorld implements CrashStage {
     )
       return;
     this.kicks--;
-    this.stir();
     this.kickAt = this.elapsed;
-    this.propel(8 * this.s.mod.kick, 10 * this.s.mod.kick);
-    this.controlled.setAngvel(-5, true);
-    this.log.emit('kick');
-    if (this.has('beans')) {
-      const p = this.controlled.translation();
-      this.log.gore('ignite', p.x * SCALE - 30, p.y * SCALE, 1.2);
-    }
-    this.log.caption = 'A STRONG ARGUMENT AGAINST GRAVITY.';
+    this.momentum.kick();
   }
   /**
    * Advances the incident by `dt` seconds: scripted beats, machine kinematics,
@@ -344,19 +336,9 @@ export class CrashWorld implements CrashStage {
     this.abilities.applyAttraction(dt);
     this.abilities.releaseBlackhole();
     this.hazards.updateBosses(dt);
-    this.clampCharacterVelocity();
-    this.markImpactSpeeds();
-    this.world.step(this.queue);
-    this.queue.drainCollisionEvents((a, b, started) => {
-      if (!started) return;
-      this.contacts.contact(spec, this.colliders.get(a), this.colliders.get(b));
-    });
-    this.queue.drainContactForceEvents((event) => {
-      this.contacts.forces(
-        this.colliders.get(event.collider1()),
-        this.colliders.get(event.collider2()),
-      );
-    });
+    this.momentum.limitVelocity();
+    this.avalanche?.step(dt, this.hazards, this.show);
+    this.contacts.solve(spec, this.queue, this.colliders, this.avalanche);
     this.resolvePendingCombinations();
     if (this.contacts.contactBreak && !this.demolition.broken)
       this.disassemble();
@@ -367,7 +349,7 @@ export class CrashWorld implements CrashStage {
     // A missed falling helmet must not leave the playable soul ascending forever.
     if (this.elapsed >= CRASH_DURATION && this.controlled.gravityScale() < 0)
       this.controlled.setGravityScale(1, true);
-    this.momentum.update(dt);
+    this.show = this.momentum.update(dt, this.show, this.avalanche?.ready);
   }
   private pianoFollowup() {
     if (!this.has('piano')) return;
@@ -383,7 +365,7 @@ export class CrashWorld implements CrashStage {
       this.log.combination(combo.kind, combo.source.body, combo.target);
       if (combo.kind === 'retina-zap') this.propel(9, 8, 20);
       if (combo.kind === 'haunted-encore') {
-        this.kicks = Math.min(5, this.kicks + 1);
+        this.encore();
         this.log.verdictUntil = Math.max(
           this.log.verdictUntil,
           this.elapsed + 1.5,
@@ -392,35 +374,22 @@ export class CrashWorld implements CrashStage {
     }
     this.log.pendingCombinations = [];
   }
-  private clampCharacterVelocity() {
-    // A chain of simultaneous blasts must remain readable and playable. This
-    // limits character knockback, while loose scenery keeps its full impulse.
-    for (const piece of this.pieces.values())
-      if (piece.horse || piece.body === this.controlled) {
-        const v = piece.body.linvel();
-        const ceiling = -16 * Math.sqrt(this.s.mod.gravity);
-        if (v.y < ceiling || Math.abs(v.x) > 32)
-          piece.body.setLinvel(
-            { x: Math.max(-32, Math.min(32, v.x)), y: Math.max(ceiling, v.y) },
-            true,
-          );
-      }
-  }
-  private markImpactSpeeds() {
-    for (const p of this.pieces.values()) {
-      const velocity = p.body.linvel();
-      p.impactSpeed = Math.hypot(velocity.x, velocity.y);
-      if (p.detonateAt !== undefined)
-        p.tint = Math.floor(this.elapsed * 24) % 2 ? 0xff7050 : 0xfff0a0;
-    }
+  private encore() {
+    if (this.show?.stomp) return;
+    if (this.show?.bank) this.momentum.haunt();
+    else this.kicks = Math.min(5, this.kicks + 1);
   }
   /** The frame to paint, record and hand to the camera for this tick. */
   snapshot(): CrashFrame {
     return crashFrame(this, this.log, {
-      settled: this.momentum.settled,
+      settled: this.momentum.finished(this.show),
       broken: this.demolition.broken,
+      jumpMiss: this.s.jumpMiss,
       kicks: this.kicks,
+      show: this.show,
+      eye: this.momentum.nerve?.pose,
       abilityReady: this.abilities.ready,
+      abilityPending: this.abilities.pending(),
       abilityAge: this.elapsed - this.abilities.at,
       grab: this.grabs.grab,
       landing: this.s.landing,

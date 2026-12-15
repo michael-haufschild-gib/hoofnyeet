@@ -1,10 +1,15 @@
 /**
  * Revision stamp for every piece of authored content and every save shape that
  * depends on it. Daily seeds, share links and stored records embed this number
- * and are discarded when it moves, so bump it whenever a balance change would
- * make an old record incomparable.
+ * to keep scoreboards separate when a balance change makes older results
+ * incomparable. Existing recordings and v7/v8 routes retain their revision.
  */
-export const CONTENT_VERSION = 6;
+export const CONTENT_VERSION = 9;
+
+/** Keep both prior course revisions playable from an invitation or checkpoint. */
+export function playableVersion(v: unknown): v is 7 | 8 | 9 {
+  return v === 7 || v === 8 || v === CONTENT_VERSION;
+}
 
 /** Save-stable key of a course. Persisted in runs and share links verbatim. */
 export type WorldId =
@@ -13,13 +18,19 @@ export type WorldId =
   | 'carnival'
   | 'office'
   | 'moon'
-  | 'afterlife';
+  | 'afterlife'
+  | 'reef'
+  | 'feast'
+  | 'jurassic'
+  | 'opera'
+  | 'gut'
+  | 'clock';
 
 /**
  * One course. `act` groups worlds into the 0-2 difficulty tiers a tour visits
  * in order, `gravity` is a multiplier on the base fall rate, `wind` is a
  * constant horizontal push in world units per second (negative blows back),
- * `art` names the backdrop asset folder and `disasters` supplies the comic
+ * `art` is the local backdrop URL and `disasters` supplies the comic
  * headlines a failed landing draws from.
  */
 export interface WorldDefinition {
@@ -38,8 +49,8 @@ export interface WorldDefinition {
 }
 
 /**
- * Every course, ordered by act and then by the pair within that act. Grand
- * Tour relies on exactly two worlds sharing each act.
+ * The original six stay in their v7 order. The second circuit adds a new
+ * pair per act, leaving seeds and route indices on the first circuit intact.
  */
 export const WORLDS: WorldDefinition[] = [
   {
@@ -52,7 +63,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#73b447',
     gravity: 1,
     wind: 0,
-    art: 'countryside',
+    art: '/arcade/borrowed-farm.webp',
     disasters: [
       'Flat-pack thoroughbred',
       'Silence of the yams',
@@ -71,7 +82,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#bb72a2',
     gravity: 0.96,
     wind: 12,
-    art: 'candy-crematorium',
+    art: '/art/candy-crematorium.webp',
     disasters: [
       'Chew on this',
       'Taffy last words',
@@ -90,7 +101,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#7360a0',
     gravity: 1,
     wind: -14,
-    art: 'dark-carnival',
+    art: '/art/dark-carnival.webp',
     disasters: [
       'A flat mare',
       'Punchline delivery',
@@ -109,7 +120,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#779b91',
     gravity: 1.06,
     wind: 18,
-    art: 'horse-affairs',
+    art: '/art/horse-affairs.webp',
     disasters: [
       'Press F for horse',
       'Shred of dignity',
@@ -128,7 +139,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#c5a04f',
     gravity: 0.72,
     wind: 0,
-    art: 'cheese-moon',
+    art: '/art/cheese-moon.webp',
     disasters: [
       'Bone voyage',
       'Unidentified frying object',
@@ -147,7 +158,7 @@ export const WORLDS: WorldDefinition[] = [
     ground: '#559ba8',
     gravity: 0.88,
     wind: 10,
-    art: 'afterlife-leisure',
+    art: '/art/afterlife-leisure.webp',
     disasters: [
       'Dead relaxed',
       'Soul on a roll',
@@ -156,7 +167,127 @@ export const WORLDS: WorldDefinition[] = [
     ],
     description: 'You can check out any time. Your limbs cannot.',
   },
+  {
+    id: 'reef',
+    name: 'Royal Flush Reef',
+    act: 0,
+    boss: 'King Bidet III',
+    color: '#35dbc9',
+    sky: '#36bacc',
+    ground: '#138e99',
+    gravity: 0.89,
+    wind: 5,
+    art: '/arcade/reef.webp',
+    disasters: [
+      'His Royal High Pressure',
+      'Pearls before spine',
+      'Clam before the storm',
+      'Death by sea section',
+    ],
+    description: 'Save a flap for the royal flush.',
+  },
+  {
+    id: 'feast',
+    name: 'Last Supper Club',
+    act: 0,
+    boss: 'The Last Turkey',
+    color: '#ffc366',
+    sky: '#b3544a',
+    ground: '#9b433c',
+    gravity: 1.04,
+    wind: 14,
+    art: '/arcade/feast.webp',
+    disasters: [
+      'Gravy misconduct',
+      'Spinal tapenade',
+      'Pudding on the Ritz',
+      'The check bounced',
+    ],
+    description: 'Catch two guests. Dinner is you.',
+  },
+  {
+    id: 'jurassic',
+    name: 'Jurassic Pork',
+    act: 1,
+    boss: 'Trufflosaurus Rex',
+    color: '#afdc5a',
+    sky: '#abce83',
+    ground: '#718040',
+    gravity: 0.98,
+    wind: -17,
+    art: '/arcade/jurassic.webp',
+    disasters: [
+      'The missing loin',
+      'Extinction by ham',
+      'Fossil fools',
+      'Tar and feathered',
+    ],
+    description: 'Three rolls wake the bacon.',
+  },
+  {
+    id: 'opera',
+    name: 'Mount Falsetto',
+    act: 1,
+    boss: 'Madame Baa Brava',
+    color: '#ff7252',
+    sky: '#b73c55',
+    ground: '#612744',
+    gravity: 0.93,
+    wind: 8,
+    art: '/arcade/opera.webp',
+    disasters: [
+      'Baa in B flat',
+      'A minor head injury',
+      'Organ donor recital',
+      'The final curtain rod',
+    ],
+    description: 'Land a ballet. Bring the house down.',
+  },
+  {
+    id: 'gut',
+    name: 'Lower Intestina',
+    act: 2,
+    boss: 'Pope Appendix I',
+    color: '#ff709a',
+    sky: '#dc688a',
+    ground: '#b74165',
+    gravity: 1.02,
+    wind: 17,
+    art: '/arcade/gut.webp',
+    disasters: [
+      'Holy shit',
+      'Our Lady of Perpetual Motion',
+      'Unscheduled mass',
+      'The second coming up',
+    ],
+    description: 'Hit the mud for a holy purge.',
+  },
+  {
+    id: 'clock',
+    name: 'Cuckoo Doomsday',
+    act: 2,
+    boss: 'The Early Bird',
+    color: '#a6a6ff',
+    sky: '#434079',
+    ground: '#72639a',
+    gravity: 0.8,
+    wind: -9,
+    art: '/arcade/clock.webp',
+    disasters: [
+      'Snooze and lose',
+      'Five more femurs',
+      'Falling back apart',
+      'Time of death, again',
+    ],
+    description: 'Honk on a catch. Alarm the owl.',
+  },
 ];
+
+/** Number of distinct incident cards possible in the scrapbook. */
+export const DISASTER_COUNT = WORLDS.reduce(
+  (count, world) => count + world.disasters.length,
+  0,
+);
 
 /** Looks a course up by `id`, asserting the id came from this table. */
 export const worldById = (id: WorldId) => WORLDS.find((w) => w.id === id)!;
@@ -164,6 +295,7 @@ export const worldById = (id: WorldId) => WORLDS.find((w) => w.id === id)!;
 export {
   RELICS,
   SYNERGIES,
+  availableRelics,
   relicArt,
   relicById,
   synergies,
@@ -284,8 +416,6 @@ export function hashSeed(value: string) {
  * date's `YYYY-MM-DD` form and the content revision, so a content bump starts
  * a fresh daily rather than reusing yesterday's course.
  */
-export function dailySeed(date = new Date()) {
-  return hashSeed(
-    `hoof-v${CONTENT_VERSION}-${date.toISOString().slice(0, 10)}`,
-  );
+export function dailySeed(date = new Date(), revision = CONTENT_VERSION) {
+  return hashSeed(`hoof-v${revision}-${date.toISOString().slice(0, 10)}`);
 }

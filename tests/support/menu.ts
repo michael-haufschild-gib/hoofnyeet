@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { GameController, type ViewState } from '../../lib/game/controller';
+export function menu(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+  const win = Object.assign(new EventTarget(), {
+    location: { search: '' },
+    localStorage: storage,
+  });
+  const doc = Object.assign(new EventTarget(), {
+    hidden: false,
+    createElement: () => new EventTarget(),
+  });
+  class Observer {
+    observe() {}
+    disconnect() {}
+  }
+  let frame: FrameRequestCallback | undefined;
+  Object.assign(globalThis, {
+    window: win,
+    document: doc,
+    ResizeObserver: Observer,
+    requestAnimationFrame: (next: FrameRequestCallback) => {
+      frame = next;
+      return 1;
+    },
+    cancelAnimationFrame: () => {},
+  });
+  const screens: ViewState[] = [];
+  const game = new GameController(document.createElement('canvas'), (view) =>
+    screens.push(view),
+  );
+  const draw = (now: number) => {
+    const next = frame;
+    if (!next) assert.fail('missing animation request');
+    frame = undefined;
+    next(now);
+  };
+  return { game, screens, win, draw };
+}

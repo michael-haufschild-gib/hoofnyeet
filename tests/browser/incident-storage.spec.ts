@@ -100,3 +100,29 @@ test('saving and pruning incidents preserve old recordings without reading their
     events: [],
   });
 });
+
+test('a blocked save keeps the current shareable clip and the next run starts with a clean slate', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException('Disabled', 'SecurityError');
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Quick play' }).click();
+  await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
+  await page.keyboard.press('ArrowUp');
+  const score = page.getByRole('region', { name: 'Attempt results' });
+  await expect(score).toBeVisible();
+  await expect(score).toContainText(
+    'Clip not saved. Share it now to keep it.',
+    { timeout: 1500 },
+  );
+  await score.getByRole('button', { name: 'Share' }).click();
+  await expect(page.getByRole('button', { name: 'Save image' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await score.getByRole('button', { name: 'AGAIN', exact: true }).click();
+  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  expect(await page.evaluate(() => window.__hoof.archiveFailed)).toBe(false);
+});

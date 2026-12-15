@@ -1,5 +1,5 @@
-import { test, expect } from './fixtures';
-import { writeFile } from 'node:fs/promises';
+import { test, expect, openArena } from './fixtures';
+import { writeProof } from './proof';
 import type { GameState, GameEvent } from '../../lib/game/simulation';
 import type { Recording } from '../../lib/game/controller';
 import type { CrashWorld as CrashSimulation } from '../../lib/game/crash';
@@ -7,15 +7,20 @@ import type { GameRenderer as Renderer } from '../../lib/game/renderer';
 import type { HorseAudio as Audio } from '../../lib/game/audio';
 import type { Sprite, Container } from 'pixi.js';
 
+// Codec lists can contain commas before the base64 separator.
+function payload(url: string) {
+  const comma = url.lastIndexOf(',');
+  if (comma < 0 || !url.slice(0, comma).endsWith(';base64'))
+    throw new Error('Missing media payload');
+  return Buffer.from(url.slice(comma + 1), 'base64');
+}
+
 test('full incident exports the actual routine, paired ability and final encore without resimulation', async ({
   page,
 }, info) => {
   test.skip(info.project.name.startsWith('phone'));
   test.setTimeout(100000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   const report = await page.evaluate(async () => {
     const c = window.__hoof;
     c.setExporting(true);
@@ -32,6 +37,7 @@ test('full incident exports the actual routine, paired ability and final encore 
     await initPhysics();
     const state: GameState = sim.createGame(3);
     const equipment = ['beans', 'acrobat', 'confetti', 'tailwind'];
+    const outfit = { hat: 'brain', ponyId: 'bubblegum' } as const;
     Object.assign(state, {
       phase: 'flight',
       reactive: true,
@@ -45,7 +51,7 @@ test('full incident exports the actual routine, paired ability and final encore 
       vx: 580,
       vy: -100,
       seed: 91,
-      outfit: { hat: 'brain', ponyId: 'bubblegum' },
+      outfit,
     });
     const frames: GameState[] = [],
       events: GameEvent[] = [];
@@ -102,28 +108,24 @@ test('full incident exports the actual routine, paired ability and final encore 
     } finally {
       crash?.dispose();
     }
+    const first = frames[0],
+      last = frames.at(-1);
+    if (!first || !last)
+      throw new Error('The simulation never yielded a frame');
     const recording: Recording = {
       contentVersion: CONTENT_VERSION,
-      appearance: {
-        hat: 'brain',
-        ponyId: 'bubblegum',
-        gentle: false,
-        reduced: false,
-      },
+      appearance: { ...outfit, gentle: false, reduced: false },
       frames,
       events,
-      duration: frames.at(-1)!.time - frames[0].time,
+      duration: last.time - first.time,
     };
     const before = JSON.stringify({ recording, save: c.save, run: c.run });
     const samples: { phase: string; at: number; data: string }[] = [],
       renderedEvents: GameEvent[] = [],
       soundedEvents: GameEvent[] = [];
+    const found = new Set<string>();
     let lastRecorded = 0,
       lastScene = 0,
-      foundRoutine = false,
-      foundPair = false,
-      foundJury = false,
-      foundEncore = false,
       nativeDraws = 0;
     // Use the application's constructors. A bare dev import can instantiate a
     // second module after Vite adds a cache timestamp to the original import.
@@ -167,28 +169,27 @@ test('full incident exports the actual routine, paired ability and final encore 
       const verdictAge =
         (s.sceneTime ?? s.time) - (s.routine?.verdictAt ?? -100);
       const phase =
-        !foundRoutine && s.routine?.active
+        !found.has('routine') && s.routine?.active
           ? 'routine'
-          : !foundPair &&
+          : !found.has('pair') &&
               s.wreck?.combinations?.some(
-                (cue) =>
-                  cue.kind === 'gas-spring' && s.wreck!.time - cue.at < 0.6,
+                (cue) => cue.kind === 'gas-spring' && lastScene - cue.at < 0.6,
               )
             ? 'pair'
-            : !foundJury &&
+            : !found.has('jury') &&
                 jury.front.visible &&
                 verdictAge > 3.28 &&
                 verdictAge < 3.45 &&
                 jury.judges.some((judge) => judge.mouth.visible)
               ? 'jury'
-              : !foundEncore && encore && lastScene > 13.05 && lastScene < 13.3
+              : !found.has('payoff') &&
+                  encore &&
+                  lastScene > 13.05 &&
+                  lastScene < 13.3
                 ? 'payoff'
                 : '';
       if (!phase) return;
-      if (phase === 'routine') foundRoutine = true;
-      if (phase === 'pair') foundPair = true;
-      if (phase === 'jury') foundJury = true;
-      if (phase === 'payoff') foundEncore = true;
+      found.add(phase);
       samples.push({ phase, at: s.time, data: this.canvas.toDataURL() });
     };
     rendererPrototype.event = function (this: Renderer, e: GameEvent) {
@@ -220,17 +221,34 @@ test('full incident exports the actual routine, paired ability and final encore 
     const video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
+    video.preload = 'auto';
     const url = URL.createObjectURL(blob);
+    function waitFor(target: EventTarget, event: string, start: () => void) {
+      return new Promise<void>((resolve, reject) => {
+        const events = [event, 'error', 'abort'];
+        const done = (e?: Event) => {
+          clearTimeout(timer);
+          for (const name of events) target.removeEventListener(name, done);
+          if (e?.type === event) return resolve();
+          const cause =
+            target instanceof FileReader
+              ? target.error?.name
+              : video.error?.code;
+          reject(
+            new Error(
+              `${event} ${e?.type ?? 'timeout'} at ${video.currentTime}/${video.duration} s, ready=${video.readyState} network=${video.networkState} seekable=${video.seekable.length} error=${cause} ${blob.type} ${blob.size} bytes`,
+            ),
+          );
+        };
+        const timer = window.setTimeout(done, 8000);
+        for (const name of events) target.addEventListener(name, done);
+        start();
+      });
+    }
     try {
-      await new Promise<void>((resolve, reject) => {
-        video.onloadeddata = () => resolve();
-        video.onerror = () => reject(new Error('Full incident did not decode'));
+      await waitFor(video, 'loadeddata', () => {
         video.src = url;
       });
-      const first = Math.max(
-        frames[0].time,
-        frames.at(-1)!.time - Math.min(20, recording.duration),
-      );
       const payoff = samples.find((s) => s.phase === 'payoff');
       if (!payoff)
         throw new Error(
@@ -240,42 +258,52 @@ test('full incident exports the actual routine, paired ability and final encore 
             lastScene,
             lastRecorded,
             duration: recording.duration,
-            finale: frames
-              .at(-1)
-              ?.wreck?.carnage?.cues.filter((c) => c.kind === 'landing'),
+            finale: last.wreck?.carnage?.cues.filter(
+              (c) => c.kind === 'landing',
+            ),
           }),
         );
-      await new Promise<void>((resolve) => {
-        video.onseeked = () => resolve();
-        video.currentTime = payoff.at - first + 0.1;
-      });
       const decoded = document.createElement('canvas');
+      const ctx = decoded.getContext('2d');
+      if (!ctx) throw new Error('Cannot inspect decoded video');
+      decoded.width = 72;
+      decoded.height = 128;
+      ctx.drawImage(video, 0, 0, 72, 128);
+      // Inspect only the picture, clear of the wordmark and caption.
+      const openingTones = new Set(ctx.getImageData(10, 16, 52, 84).data).size;
+      const data = decoded.toDataURL();
+      samples.push({ phase: 'opening', at: first.time, data });
+      const target = payoff.at - first.time + 0.1;
+      await waitFor(video, 'seeked', () => {
+        video.currentTime = target;
+      });
       decoded.width = video.videoWidth;
       decoded.height = video.videoHeight;
-      decoded.getContext('2d')!.drawImage(video, 0, 0);
-      const encoded = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.readAsDataURL(blob);
-      });
+      ctx.drawImage(video, 0, 0);
+      const reader = new FileReader();
+      await waitFor(reader, 'load', () => reader.readAsDataURL(blob));
+      if (typeof reader.result !== 'string')
+        throw new Error('No video data URL');
       return {
         duration: recording.duration,
         impactAt,
         lastRecorded,
         lastScene,
-        lastFrame: frames.at(-1)!.time,
+        lastFrame: last.time,
         nativeDraws,
         completed: state.routine?.completed,
         samples,
         decoded: decoded.toDataURL(),
         dimensions: [video.videoWidth, video.videoHeight],
-        encoded,
+        openingTones,
+        seekError: Math.abs(video.currentTime - target),
+        encoded: reader.result,
         mime: blob.type,
         bytes: blob.size,
-        foundRoutine,
-        foundPair,
-        foundJury,
-        foundEncore,
+        foundRoutine: found.has('routine'),
+        foundPair: found.has('pair'),
+        foundJury: found.has('jury'),
+        foundEncore: found.has('payoff'),
         events: events.filter((e) => e.sound === 'gas-spring'),
         rendered: renderedEvents.filter((e) => e.sound === 'gas-spring'),
         sounded: soundedEvents.filter((e) => e.sound === 'gas-spring'),
@@ -299,6 +327,10 @@ test('full incident exports the actual routine, paired ability and final encore 
   expect(report.nativeDraws).toBeGreaterThan(250);
   expect(report.dimensions).toEqual([720, 1280]);
   expect(report.bytes).toBeGreaterThan(100000);
+  expect(report.openingTones).toBeGreaterThan(32);
+  expect(report.seekError).toBeLessThan(0.2);
+  const media = payload(report.encoded);
+  expect(media.byteLength).toBe(report.bytes);
   expect(report.events).toHaveLength(1);
   expect(report.rendered).toEqual(report.events);
   expect(report.sounded).toEqual(report.events);
@@ -306,18 +338,10 @@ test('full incident exports the actual routine, paired ability and final encore 
   expect(errors).toEqual([]);
   const path = `output/playwright/polish-20260910/full-incident-${info.project.name}`;
   for (const sample of report.samples)
-    await writeFile(
-      `${path}-${sample.phase}.png`,
-      Buffer.from(sample.data.split(',')[1], 'base64'),
-    );
-  await writeFile(
-    `${path}-decoded-payoff.png`,
-    Buffer.from(report.decoded.split(',')[1], 'base64'),
-  );
-  await writeFile(
-    `${path}.${report.mime.includes('mp4') ? 'mp4' : 'webm'}`,
-    Buffer.from(report.encoded.split(',')[1], 'base64'),
-  );
+    await writeProof(`${path}-${sample.phase}.png`, payload(sample.data));
+  await writeProof(`${path}-decoded-payoff.png`, payload(report.decoded));
+  const extension = report.mime.includes('mp4') ? 'mp4' : 'webm';
+  await writeProof(`${path}.${extension}`, media);
   await info.attach('full-incident', {
     contentType: 'application/json',
     body: JSON.stringify({

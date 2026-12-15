@@ -1,14 +1,11 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 
 test('incident storage is bounded, cancellation is recoverable, and video fallback decodes', async ({
   page,
 }, info) => {
   test.skip(info.project.name.startsWith('phone'));
   test.setTimeout(60000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   const report = await page.evaluate(async () => {
     const sharingPath = '/lib/game/sharing.ts',
       simPath = '/lib/game/simulation.ts',

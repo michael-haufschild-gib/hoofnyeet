@@ -1,5 +1,6 @@
 import type { GameState } from '../simulation';
 import type { CarnageLog } from './log';
+import { hasFuse } from './pieces';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
 /**
@@ -70,10 +71,10 @@ export class Demolition {
   }
   /** True when this part goes off rather than merely being thrown around. */
   explosive(p: Piece) {
+    // The Pianomancer shares its art with the ordinary confetti pianos.
     return (
-      p.part === 'tnt' ||
-      p.part === 'barrel' ||
-      (p.part === 'piano' && this.stage.has('confetti'))
+      hasFuse(p.part, p.boss) &&
+      (p.part !== 'piano' || this.stage.has('confetti'))
     );
   }
   /** Arms an explosive so it goes off `fuse` seconds from now. */

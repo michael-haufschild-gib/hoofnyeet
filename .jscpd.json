@@ -1,0 +1,10 @@
+{
+  "path": ["app", "lib", "scripts", "lint-rules", "tests"],
+  "format": ["typescript", "tsx", "javascript"],
+  "minTokens": 50,
+  "minLines": 5,
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/output/**"],
+  "gitignore": true,
+  "reporters": ["console"],
+  "noTips": true
+}

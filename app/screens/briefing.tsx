@@ -1,16 +1,60 @@
-import { Heart, MoveRight, Skull, Trophy } from 'lucide-react';
+import { holdRun } from '@/lib/game/session/gallop';
+import { lessonTarget } from '../arcade/skill-progress';
+import { hasDeal, QuickLedger } from '../quick/gear';
+import { Heart, MoveRight, Repeat2, Skull, Trophy } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import { HOME_TEAM } from '@/lib/game/catalogue/crew';
+import { FriendArt } from '../arcade/sticker';
 import { CampaignPicker, CampaignRoute } from '../campaign-route';
 import { CHALLENGE_RULES } from '@/lib/game/catalogue/challenge-rules';
 import type { Campaign } from '@/lib/game/campaign';
 import { objective, type RunState } from '@/lib/game/run';
-import { campaignStep } from '@/lib/game/campaign';
+import { campaignStep, canSwitchPair } from '@/lib/game/campaign';
 import type { WorldDefinition, WorldId } from '@/lib/game/content';
 
 /** The route step the run is on, or `null` before a run exists. */
 type Route = ReturnType<typeof campaignStep> | null;
 /** This event's clearing requirements, or `null` before a run exists. */
 type Goal = ReturnType<typeof objective> | null;
+
+function RouteChoice({
+  run,
+  count,
+  ready,
+  campaign,
+  flip,
+}: {
+  run: RunState;
+  count: number;
+  ready: boolean;
+  campaign: Campaign | undefined;
+  flip: () => void;
+}) {
+  const switchable = canSwitchPair(run);
+  return (
+    <div className={switchable ? 'route-choice switchable' : 'route-choice'}>
+      <h2 aria-live="polite">
+        {run.target === undefined
+          ? stopHeading(count, campaign)
+          : run.target > 0
+            ? `Beat ${run.target.toLocaleString()} points`
+            : 'Same course. Your turn.'}
+      </h2>
+      {switchable && (
+        <button
+          type="button"
+          className="swap-pair"
+          disabled={!ready}
+          onClick={flip}
+          aria-controls="course-pair"
+        >
+          <Repeat2 aria-hidden="true" />
+          Switch pair
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Headline above the level cards, which differs when the route is forced. */
 function stopHeading(worldCount: number, campaign: Campaign | undefined) {
@@ -21,15 +65,35 @@ function stopHeading(worldCount: number, campaign: Campaign | undefined) {
 
 /** Explains a modified daily or a non-standard rule set, when either applies. */
 function RuleNote({ run }: { run: RunState }) {
-  if (!run.updatedDaily && run.rules === 'standard') return null;
+  const rule = run.updatedDaily
+    ? 'Your saved daily continues as a tour.'
+    : run.rules !== 'standard'
+      ? CHALLENGE_RULES.find((entry) => entry.id === run.rules)?.detail
+      : '';
+  if (!rule && !run.previousPoints) return null;
   return (
     <p className="rule-description">
-      {run.updatedDaily
-        ? 'Your saved daily continues as a tour, with your progress intact.'
-        : CHALLENGE_RULES.find((rule) => rule.id === run.rules)?.detail}
+      {rule}
+      {run.previousPoints &&
+        ' Older points kept. No new tour best or challenge link.'}
     </p>
   );
 }
+
+const conditions: Record<WorldId, string> = {
+  farm: 'Still air',
+  candy: 'Tailwind',
+  carnival: 'Headwind',
+  office: 'Heavy gravity',
+  moon: 'Low gravity',
+  afterlife: 'Floaty tailwind',
+  reef: 'Buoyant current',
+  feast: 'Heavy tailwind',
+  jurassic: 'Tar headwind',
+  opera: 'Volcanic lift',
+  gut: 'Gut rush',
+  clock: 'Slow descent',
+};
 
 /** One selectable level, tinted with the world's own colour. */
 function RouteCard({
@@ -45,17 +109,22 @@ function RouteCard({
     <button
       className="route-card"
       aria-label={`Play ${world.name}`}
+      aria-describedby={`level-${world.id}`}
       disabled={!ready}
       style={
         {
           '--route-color': world.color,
-          '--route-focus': world.id === 'farm' ? '100%' : '35%',
+          '--route-focus': world.id === 'farm' ? '100%' : '46%',
         } as CSSProperties
       }
       onClick={onPlay}
     >
-      <img src={`/art/${world.art}.webp`} alt="" width={600} height={300} />
-      <div>
+      <div className="route-picture" id={`level-${world.id}`}>
+        <img src={world.art} alt="" width={600} height={300} />
+        <FriendArt id={HOME_TEAM[world.id]} />
+        <span>{conditions[world.id]}</span>
+      </div>
+      <div className="route-copy">
         <h3>{world.name}</h3>
         <p>{world.description}</p>
         <span className="route-boss">
@@ -80,6 +149,13 @@ function RouteFootnoteReward({
   route: Route;
   goal: Goal;
 }) {
+  if (run.mode === 'quick') return <>Distance × 10 + style + havoc</>;
+  if (goal?.skill)
+    return (
+      <>
+        {goal.distance} m · {lessonTarget(goal)}
+      </>
+    );
   if (route?.campaign === 'grand' && run.rules !== 'uninsured') {
     return (
       <>
@@ -88,6 +164,40 @@ function RouteFootnoteReward({
     );
   }
   return <>{`${goal?.distance} m → choose an upgrade`}</>;
+}
+
+function RouteFootnote({
+  run,
+  route,
+  goal,
+  tourBest,
+}: {
+  run: RunState;
+  route: Route;
+  goal: Goal;
+  tourBest: number;
+}) {
+  return (
+    <div className="route-footnote">
+      <span>
+        <RouteFootnoteReward run={run} route={route} goal={goal} />
+      </span>
+      {!!tourBest && (
+        <span className="tour-record" aria-label="Tour personal best">
+          <Trophy size={14} /> Best {tourBest.toLocaleString()}
+        </span>
+      )}
+      {run.target !== undefined && (
+        <span>{holdRun(run) ? 'Hold to run' : 'Tap to run'}</span>
+      )}
+      {run.mode !== 'quick' && (
+        <span>
+          <Heart size={14} /> {run.insurance}{' '}
+          {run.insurance === 1 ? 'try' : 'tries'}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** The between-events screen where the player picks the next level. */
@@ -99,6 +209,7 @@ export function Briefing({
   ready,
   tourBest,
   onSelectCampaign,
+  onSwitchPair,
   onPlayWorld,
 }: {
   run: RunState;
@@ -108,6 +219,7 @@ export function Briefing({
   ready: boolean;
   tourBest: number;
   onSelectCampaign: (campaign: Campaign) => void;
+  onSwitchPair: () => void;
   onPlayWorld: (world: WorldId) => void;
 }) {
   return (
@@ -115,14 +227,31 @@ export function Briefing({
       <div className="event-heading route-heading">
         <CampaignPicker run={run} onChange={onSelectCampaign} />
         <span className="eyebrow">
-          {run.mode === 'daily' ? 'DAILY · ' : ''}ACT {(route?.act ?? 0) + 1} /
-          3 · EVENT {run.stage + 1} / {route?.events}
+          {run.mode === 'quick' ? (
+            'QUICK PLAY'
+          ) : (
+            <>
+              {run.mode === 'daily' ? 'DAILY · ' : ''}ACT{' '}
+              {(route?.act ?? 0) + 1} / 3 · EVENT {run.stage + 1} /{' '}
+              {route?.events}
+            </>
+          )}
         </span>
-        <h2>{stopHeading(worlds.length, route?.campaign)}</h2>
+        <RouteChoice
+          run={run}
+          count={worlds.length}
+          ready={ready}
+          campaign={route?.campaign}
+          flip={onSwitchPair}
+        />
         <RuleNote run={run} />
         <CampaignRoute run={run} />
       </div>
-      <div className={`route-grid ${worlds.length === 1 ? 'is-single' : ''}`}>
+      <div
+        id="course-pair"
+        aria-live="polite"
+        className={`route-grid ${worlds.length === 1 ? 'is-single' : ''}`}
+      >
         {worlds.map((world) => (
           <RouteCard
             key={world.id}
@@ -132,19 +261,13 @@ export function Briefing({
           />
         ))}
       </div>
-      <div className="route-footnote">
-        <span>
-          <RouteFootnoteReward run={run} route={route} goal={goal} />
-        </span>
-        {!!tourBest && (
-          <span className="tour-record" aria-label="Tour personal best">
-            <Trophy size={14} /> Best {tourBest.toLocaleString()}
-          </span>
-        )}
-        <span>
-          <Heart size={14} /> {run.insurance} tries
-        </span>
-      </div>
+      <RouteFootnote run={run} route={route} goal={goal} tourBest={tourBest} />
+      {hasDeal(run) && (
+        <details className="route-gear">
+          <summary>See borrowed gear</summary>
+          <QuickLedger run={run} />
+        </details>
+      )}
     </div>
   );
 }

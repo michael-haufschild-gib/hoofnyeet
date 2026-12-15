@@ -1,27 +1,18 @@
+import { Postmark } from '../post/postmark';
+import type { StampId } from '@/lib/game/catalogue/mastery';
+import { SurpriseButton } from '../quick/die';
+import { CurtainCall } from '../scoreboard/curtain-call';
+import { missingSkill } from '../arcade/skill-progress';
+import { missingBadges } from '../arcade/crowd';
 import { ChevronRight, MoveRight, Play, RotateCcw, Share2 } from 'lucide-react';
 import { RoutineVerdict } from '../performance';
-import { hatAsset, hatById } from '@/lib/game/catalogue/cosmetics';
-import { LANDINGS, type GameState, type Hat } from '@/lib/game/simulation';
-import { objective, type RunState } from '@/lib/game/run';
-import { campaignStep } from '@/lib/game/campaign';
+import { ResultSummary, type SummaryProps } from '../scoreboard/summary';
+import { RetryTip } from '../scoreboard/retry-tip';
+import { hatAsset, hatById, type PonyId } from '@/lib/game/catalogue/cosmetics';
+import type { GameState, Hat } from '@/lib/game/simulation';
+import type { RunState } from '@/lib/game/run';
 
-type Route = ReturnType<typeof campaignStep> | null;
-type Goal = ReturnType<typeof objective> | null;
-
-/** Metres gained after touchdown, which the flight distance does not include. */
-function afterLandingMetres(game: GameState) {
-  return Math.max(0, game.distance - (game.flightDistance ?? game.distance));
-}
-
-/** The banner across the top: how the run ended, or how good the attempt was. */
-function stampText(run: RunState, route: Route, newBest: boolean) {
-  if (run.status === 'won' && run.mode !== 'quick') {
-    return `${route?.campaign === 'grand' ? 'GRAND ' : ''}TOUR COMPLETE`;
-  }
-  if (run.status === 'lost') return 'OUT OF TRIES';
-  if (run.status === 'briefing') return `${run.insurance} TRIES LEFT`;
-  return newBest ? 'NEW BEST' : 'NICE YEET.';
-}
+type Goal = SummaryProps['goal'];
 
 /** Why the event was not cleared, when the attempt fell short. */
 function ResultReason({
@@ -39,50 +30,38 @@ function ResultReason({
   return <p className="result-reason">{reasonText(game, goal)}</p>;
 }
 
-/** The sentence inside the shortfall note. */
-function reasonText(game: GameState, goal: Goal) {
-  if (game.failed) return game.failureReason;
-  if (goal?.boss && game.bossHits < goal.bossHits) {
-    const remaining = goal.bossHits - game.bossHits;
-    return `${game.bossHits}/${goal.bossHits} boss hits · ${remaining} more needed.`;
-  }
-  return `Reach ${goal?.distance} m to clear this event.`;
+function judged(game: GameState) {
+  return !!game.routine?.settled && game.routine.completed > 0;
 }
 
-/** The three headline numbers, plus the tour total outside quick play. */
-function ResultStats({
-  game,
-  run,
-  newTourBest,
-}: {
-  game: GameState;
-  run: RunState;
-  newTourBest: boolean;
-}) {
-  return (
-    <div className="result-stats">
-      <span>
-        <b>{game.havoc}</b> havoc
-      </span>
-      <span>
-        <b>{game.style}</b> style
-      </span>
-      {run.mode !== 'quick' && (
-        <span
-          className={newTourBest ? 'new-tour-record' : ''}
-          aria-label="Tour score"
-        >
-          <b>{run.score.toLocaleString()}</b>{' '}
-          {newTourBest ? 'tour best' : 'total'}
-        </span>
-      )}
-    </div>
-  );
+/** When the judges occupy the coach's slot, keep the controls beside the miss. */
+function missingHits(game: GameState, hits: number) {
+  const need = `${hits} more boss hit${hits === 1 ? '' : 's'}`;
+  if (!judged(game)) return need;
+  const crew = game.crew?.team.length || game.wreck?.show?.volunteers;
+  return need + (crew ? ' (try CALL)' : ' (ROLL + CALL)');
+}
+
+/** The sentence inside the shortfall note. */
+function reasonText(game: GameState, goal: Goal) {
+  if (game.failed)
+    return game.failureReason || 'The trampoline went untroubled.';
+  if (!goal) return '';
+  if (goal.skill) return missingSkill(game, goal);
+  const needs: string[] = [];
+  const hits = goal.bossHits - game.bossHits;
+  if (hits > 0) needs.push(missingHits(game, hits));
+  if (game.havoc < goal.havoc)
+    needs.push(`${goal.havoc - game.havoc} more havoc`);
+  if (game.distance < goal.distance) needs.push(`Reach ${goal.distance} m`);
+  const crowd = missingBadges(game, goal.badges);
+  if (crowd) needs.push(crowd);
+  return needs.join(' · ');
 }
 
 /** Shortcut into the wardrobe when this attempt unlocked a hat. */
 function UnlockNote({ hats, onOpen }: { hats: Hat[]; onOpen: () => void }) {
-  const latest = hats.at(-1);
+  const latest = hats[hats.length - 1];
   if (!latest) return null;
   return (
     <button className="unlock-note" onClick={onOpen}>
@@ -94,7 +73,7 @@ function UnlockNote({ hats, onOpen }: { hats: Hat[]; onOpen: () => void }) {
   );
 }
 
-/** The one primary button, whose destination depends on how the run stands. */
+/** Quick reuses this exact course or rolls a fresh one with borrowed gear. */
 function MainAction({
   run,
   onNext,
@@ -106,100 +85,135 @@ function MainAction({
   onRetry: () => void;
   onAgain: () => void;
 }) {
+  if (run.mode === 'quick')
+    return (
+      <button
+        className="start-button arcade-button"
+        onClick={onAgain}
+        aria-label="AGAIN"
+        title="Same world and gear"
+      >
+        <RotateCcw size={18} />
+        <span>
+          AGAIN <small>Same world + gear</small>
+        </span>
+      </button>
+    );
   if (run.status === 'pitstop') {
     return (
-      <button className="start-button" onClick={onNext}>
+      <button className="start-button arcade-button" onClick={onNext}>
         NEXT <MoveRight size={20} />
       </button>
     );
   }
   if (run.status === 'briefing') {
     return (
-      <button className="start-button" onClick={onRetry}>
+      <button className="start-button arcade-button" onClick={onRetry}>
         TRY AGAIN <RotateCcw size={18} />
       </button>
     );
   }
   return (
-    <button className="start-button" onClick={onAgain}>
-      {run.mode === 'quick' ? 'AGAIN' : 'PLAY AGAIN'} <RotateCcw size={18} />
+    <button className="start-button arcade-button" onClick={onAgain}>
+      PLAY AGAIN <RotateCcw size={18} />
     </button>
   );
 }
 
-/** The post-attempt scorecard and the ways onward from it. */
-export function AttemptResults({
-  game,
-  run,
-  route,
-  goal,
-  newBest,
-  newTourBest,
-  newHats,
-  notice,
-  onWardrobe,
-  onNext,
-  onRetry,
-  onAgain,
-  onReplay,
-  onShare,
-}: {
-  game: GameState;
-  run: RunState;
-  route: Route;
-  goal: Goal;
-  newBest: boolean;
-  newTourBest: boolean;
+interface ResultProps extends SummaryProps {
   newHats: Hat[];
+  newStamps: StampId[];
+  onStamps: () => void;
   notice: string;
   onWardrobe: () => void;
+  onMic: () => void;
   onNext: () => void;
   onRetry: () => void;
   onAgain: () => void;
+  onSurprise: () => void;
   onReplay: () => void;
   onShare: () => void;
-}) {
+  pony: PonyId;
+}
+
+function ResultOverview(props: ResultProps) {
+  const { game, run, goal, newHats, notice, onWardrobe } = props;
   return (
-    <section className="result-screen" aria-label="Attempt results">
-      <div className="result-content">
-        <div className="result-overview">
-          <div className={`result-stamp ${newBest ? 'new-best' : ''}`}>
-            {stampText(run, route, newBest)}
-          </div>
-          <h2>
-            {game.failed ? 'Premature yeet.' : LANDINGS[game.landing].name}
-          </h2>
-          <p className="result-measure">
-            {(game.flightDistance ?? game.distance).toFixed(1)} m jump +{' '}
-            {afterLandingMetres(game).toFixed(1)} m after landing
-          </p>
-          <div className="result-distance">
-            {game.distance.toFixed(1)}
-            <span>m</span>
-          </div>
-          <ResultStats game={game} run={run} newTourBest={newTourBest} />
-          <ResultReason game={game} run={run} goal={goal} />
-          <UnlockNote hats={newHats} onOpen={onWardrobe} />
+    <div className="result-overview">
+      <ResultSummary {...props} />
+      <ResultReason game={game} run={run} goal={goal} />
+      <UnlockNote hats={newHats} onOpen={onWardrobe} />
+      {notice && <output className="inline-notice">{notice}</output>}
+    </div>
+  );
+}
+
+/** The post-attempt scorecard and the ways onward from it. */
+export function AttemptResults(props: ResultProps) {
+  const {
+    game,
+    run,
+    newBest,
+    newTourBest,
+    pony,
+    onMic,
+    onNext,
+    onRetry,
+    onAgain,
+    onReplay,
+    onShare,
+  } = props;
+  const speaker = game.outfit?.ponyId ?? pony;
+  return (
+    <div className="verdict-stage">
+      <CurtainCall
+        key={game.round + '-' + speaker}
+        pony={speaker}
+        game={game}
+        champion={
+          newBest ||
+          props.newQuickBest ||
+          newTourBest ||
+          (run.status === 'won' && run.mode !== 'quick')
+        }
+        onMic={onMic}
+      />
+      <section className="result-screen" aria-label="Attempt results">
+        <div className="result-content">
+          <ResultOverview {...props} />
+          {judged(game) ? (
+            <RoutineVerdict game={game} />
+          ) : (
+            <RetryTip game={game} goal={props.goal} status={run.status} />
+          )}
         </div>
-        <RoutineVerdict game={game} />
-      </div>
-      <div className="result-main-actions">
-        <MainAction
-          run={run}
-          onNext={onNext}
-          onRetry={onRetry}
-          onAgain={onAgain}
-        />
-      </div>
-      <div className="result-links">
-        <button onClick={onReplay}>
-          <Play size={14} /> Replay
-        </button>
-        <button onClick={onShare}>
-          <Share2 size={15} /> Share
-        </button>
-      </div>
-      {notice && <p className="inline-notice">{notice}</p>}
-    </section>
+        <div
+          className={
+            run.mode === 'quick'
+              ? 'result-main-actions quick-options'
+              : 'result-main-actions'
+          }
+        >
+          {run.mode === 'quick' && (
+            <SurpriseButton quick onClick={props.onSurprise} />
+          )}
+          <MainAction
+            run={run}
+            onNext={onNext}
+            onRetry={onRetry}
+            onAgain={onAgain}
+          />
+        </div>
+        <div className="result-links">
+          <button onClick={onReplay}>
+            <Play size={14} /> Replay
+          </button>
+          <Postmark fresh={props.newStamps} onOpen={props.onStamps} />
+          <button onClick={onShare}>
+            <Share2 size={15} /> Share
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }

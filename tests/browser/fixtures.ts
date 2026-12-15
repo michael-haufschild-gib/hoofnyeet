@@ -1,9 +1,16 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 
 /** Test audio may feed a recording track, but never the computer's speakers. */
-export const test = base.extend<{ firstRun: boolean }>({
+export const test = base.extend<{ firstRun: boolean; preload: boolean }>({
+  preload: [true, { option: true }],
   firstRun: [false, { option: true }],
-  context: async ({ context, firstRun }, runFixture) => {
+  context: async ({ context, firstRun, preload }, runFixture) => {
+    // Some scene tests paint a supplied pose before ever starting a course.
+    // They request the same lazy renderer through the development entry point.
+    if (preload)
+      await context.addInitScript(() => {
+        Reflect.set(window, '__hoofPreload', true);
+      });
     if (!firstRun)
       await context.addInitScript(() => {
         try {
@@ -41,7 +48,11 @@ export const test = base.extend<{ firstRun: boolean }>({
           destination: AudioNode | AudioParam,
           ...ports: number[]
         ) {
-          if (destination instanceof AudioDestinationNode) return destination;
+          if (
+            destination instanceof AudioDestinationNode &&
+            !(destination.context instanceof OfflineAudioContext)
+          )
+            return destination;
           return Reflect.apply(nativeConnect, this, [destination, ...ports]);
         },
       });
@@ -51,3 +62,33 @@ export const test = base.extend<{ firstRun: boolean }>({
 });
 export { expect };
 export type { Page } from '@playwright/test';
+
+/** Capture errors before the first script and open a ready test arena. */
+export async function openArena(page: Page) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.waitForFunction(() => window.__hoof?.ready);
+  return errors;
+}
+
+/** The title is interactive once its menu session has started at this size. */
+export async function openTitleAt(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__hoof?.ready);
+}
+
+/** Two phone widths plus the short desktop and landscape layouts. */
+export function tourViewports(project: string): [number, number][] {
+  if (project === 'phone')
+    return [
+      [375, 667],
+      [390, 844],
+    ];
+  if (project === 'phone-landscape') return [[915, 412]];
+  return [
+    [1280, 600],
+    [1440, 900],
+  ];
+}

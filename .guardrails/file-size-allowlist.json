@@ -1,0 +1,66 @@
+[
+  {
+    "file": "lib/game/controller.ts",
+    "lines": 383
+  },
+  {
+    "file": "lib/game/crash.ts",
+    "lines": 359
+  },
+  {
+    "file": "lib/game/effects/perk-effects.ts",
+    "lines": 434
+  },
+  {
+    "file": "lib/game/effects/shows/boss-scenes.ts",
+    "lines": 351
+  },
+  {
+    "file": "lib/game/effects/shows/boss-show.ts",
+    "lines": 379
+  },
+  {
+    "file": "lib/game/effects/shows/combination-show.ts",
+    "lines": 416
+  },
+  {
+    "file": "lib/game/effects/shows/encore-show.ts",
+    "lines": 402
+  },
+  {
+    "file": "lib/game/effects/shows/routine-show.ts",
+    "lines": 407
+  },
+  {
+    "file": "lib/game/effects/shows/spectator-show.ts",
+    "lines": 474
+  },
+  {
+    "file": "lib/game/run.ts",
+    "lines": 406
+  },
+  {
+    "file": "lib/game/storage.ts",
+    "lines": 425
+  },
+  {
+    "file": "lint-rules/test-quality-rules.js",
+    "lines": 379
+  },
+  {
+    "file": "tests/browser/accessories.spec.ts",
+    "lines": 366
+  },
+  {
+    "file": "tests/browser/routine.spec.ts",
+    "lines": 400
+  },
+  {
+    "file": "tests/carnage.test.ts",
+    "lines": 398
+  },
+  {
+    "file": "tests/roguelite.test.ts",
+    "lines": 411
+  }
+]

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import type { GameController } from '../../lib/game/controller';
 import { SYNERGIES, type WorldDefinition } from '../../lib/game/content';
 declare global {
@@ -32,10 +32,7 @@ for (const group of groups)
   }, info) => {
     test.skip(info.project.name !== 'chromium');
     test.setTimeout(90000);
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto('/');
-    await page.waitForFunction(() => window.__hoof?.ready);
+    const errors = await openArena(page);
     await page.evaluate(() => window.__hoof.setExporting(true));
     await page.addStyleTag({
       content: '.arena > :not(canvas) {display:none!important}',

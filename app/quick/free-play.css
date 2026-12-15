@@ -1,0 +1,428 @@
+.panel-free .dialog-body {
+  --space: clamp(9px, 1.6vw, 18px);
+  padding: var(--space) var(--space) calc(var(--space) + 5px);
+}
+.panel-free .dialog-heading {
+  padding-right: 61px;
+}
+.panel-free h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(17px, 3vw, 25px);
+  margin-bottom: 0.55em;
+}
+.panel-free h3 small {
+  margin: 0;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.7vw, 16px);
+}
+.pick-extras {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 29%;
+  gap: var(--space);
+  height: min(656px, calc(var(--panel-height) - 135px));
+  min-height: 168px;
+}
+.extras-shelf {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 9px;
+  min-height: 0;
+  min-width: 0;
+}
+.shelf-jumps {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 1fr 1fr 0.78fr;
+  gap: clamp(6px, 1vw, 11px);
+}
+.shelf-jumps button,
+.shelf-page span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+}
+.shelf-jumps button {
+  min-height: 40px;
+  padding: 2px 0 5px;
+  font: 400 clamp(15px, 2.4vw, 21px)/1 var(--display);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #94edff;
+  box-shadow:
+    inset 0 3px #ffffff84,
+    inset 0 -4px #4c133524,
+    0 2px var(--ink);
+  white-space: nowrap;
+}
+.shelf-jumps button:nth-child(2) {
+  background: #ffb1dc;
+}
+.shelf-jumps .shelf-page {
+  background: #ffe452;
+}
+.shelf-jumps svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 3;
+}
+.shelf-jumps > button > svg {
+  fill: #ffed65;
+  stroke-width: 2.3;
+}
+.extras-shelf:not([data-has-overflow-y]) .shelf-page,
+.extras-shelf[data-overflow-y-end] .shelf-page span:last-child,
+.extras-shelf:not([data-overflow-y-end]) .shelf-page span:first-child {
+  display: none;
+}
+.shelf-window {
+  position: relative;
+  min-width: 0;
+}
+.extras-list {
+  position: relative;
+  width: calc(100% - 24px);
+  height: 100%;
+  overscroll-behavior: contain;
+  padding: 4px 6px 10px 5px;
+  scroll-padding-block: 7px;
+}
+.extras-list:focus-visible {
+  outline: 3px solid #215cfd;
+  border-radius: 10px;
+}
+.shelf-jumps:focus,
+.extras-list h3:focus {
+  outline: none;
+}
+.shelf-track {
+  width: 24px;
+  padding: 6px 3px;
+  cursor: pointer;
+}
+.shelf-track::before,
+.shelf-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0 5px;
+  border-radius: 20px;
+  border: 2px solid var(--ink);
+  background: #e5b69d;
+  box-shadow: inset 0 3px #bf847b;
+}
+.shelf-thumb {
+  position: relative;
+  cursor: grab;
+}
+.shelf-thumb::before {
+  inset: -6px 0;
+  background: #ff586e;
+  box-shadow:
+    inset 0 3px #ffac9d,
+    inset 0 -4px #d32660;
+}
+.shelf-thumb::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 3px);
+  inset-inline: 5px;
+  height: 6px;
+  border-block: 2px solid var(--ink);
+}
+.shelf-thumb:active {
+  cursor: grabbing;
+}
+.extras-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.extras-grid + h3 {
+  margin-top: 0.9em;
+}
+.extra-choice {
+  display: flex;
+  position: relative;
+  align-items: center;
+  text-align: left;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  background: #fffdf1;
+  border-radius: 16px;
+  box-shadow:
+    0 3px var(--ink),
+    inset 0 -4px #f9dbb9;
+}
+.extra-choice[data-power] {
+  background: #dcf8ff;
+  box-shadow:
+    0 3px var(--ink),
+    inset 0 -4px #9de5f2;
+}
+.extra-choice[data-match] {
+  background: #ffec80;
+}
+.extra-choice[aria-pressed='true'] {
+  background: #bdff77;
+  box-shadow:
+    0 3px var(--ink),
+    inset 0 -4px #7ae14c;
+}
+.extra-choice svg {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  padding: 2px;
+  stroke-width: 4;
+  border-radius: 50%;
+  color: var(--ink);
+  background: #ffc12d;
+  width: 21px;
+  height: 21px;
+  border: 2px solid;
+}
+.extra-choice[aria-pressed='true'] svg {
+  background: #96ff38;
+}
+.extra-choice:disabled {
+  opacity: 0.54;
+}
+.extra-choice img {
+  width: clamp(44px, 5.5vw, 66px);
+  flex-shrink: 0;
+}
+.extra-choice b {
+  display: block;
+  font: 400 clamp(15px, 1.9vw, 20px)/1.02 var(--display);
+  padding-right: 6px;
+}
+.extra-choice small {
+  display: block;
+  margin: 4px 0;
+  color: #67294e;
+  font-size: clamp(12px, 1.3vw, 14px);
+  line-height: 1.15;
+}
+.free-ticket {
+  padding: clamp(8px, 1vw, 16px);
+  background: #4d2353;
+  color: #fff7cc;
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  align-self: start;
+  max-height: 100%;
+}
+.ticket-scene {
+  position: relative;
+  min-height: 43px;
+  height: clamp(68px, 19vh, 170px);
+  overflow: hidden;
+  border-radius: 13px;
+  text-shadow: var(--poster-outline);
+}
+.ticket-scene img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ticket-scene span {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  text-align: left;
+  color: #fffced;
+  font: 400 clamp(16px, 2vw, 22px)/1 var(--display);
+  padding: 0.85em 0.38em 0.45em;
+  background: linear-gradient(transparent, #23152aeb);
+}
+.ticket-scene svg {
+  flex-shrink: 0;
+  width: 1.1em;
+}
+.ticket-pockets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.ticket-pockets > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(42px, 5.1vw, 52px);
+  background: #fff7d3;
+  border-radius: 12px;
+}
+.ticket-pockets > img {
+  background: #96eaff;
+  object-fit: contain;
+  width: 100%;
+}
+.ticket-pockets button img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.in-pocket svg {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  color: white;
+  background: #d6184b;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+.ticket-pockets .empty-pocket {
+  border: 2px dashed #bb849e;
+  color: #bb849e;
+  background: #3b1843;
+}
+.ticket-bonus {
+  font-size: clamp(12px, 1.5vw, 15px);
+  line-height: 1.2;
+  overflow-y: auto;
+  min-height: 1.2em;
+  text-align: center;
+}
+.ticket-bonus span,
+.ticket-bonus b {
+  display: block;
+}
+.ticket-bonus span + span {
+  margin-top: 7px;
+}
+.ticket-bonus b {
+  color: #ffe352;
+  font: 400 1.23em/1 var(--display);
+}
+.free-ticket .arcade-button {
+  font-size: clamp(16px, 2.6vw, 28px);
+  min-height: 44px;
+  padding: 7px;
+  flex-shrink: 0;
+}
+@media (max-width: 830px) {
+  .pick-extras {
+    grid-template-columns: minmax(0, 1fr) max(185px, 31%);
+  }
+  .extras-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 461px) and (max-width: 500px) and (max-height: 480px) {
+  .shelf-jumps > button > svg {
+    display: none;
+  }
+}
+@media (max-height: 505px) {
+  .panel-free .pick-scene h3 {
+    font-size: 16px;
+    margin: 0 0 0.38em;
+  }
+  .panel-free .level-browser {
+    --room: 139px;
+  }
+  .pick-extras {
+    height: calc(var(--panel-height) - 103px);
+  }
+  .free-ticket {
+    gap: 8px;
+    padding: 7px 7px 11px;
+  }
+  .ticket-scene {
+    height: 54px;
+    flex-shrink: 1;
+  }
+  .ticket-bonus {
+    font-size: 11px;
+  }
+  .ticket-bonus b {
+    display: inline;
+  }
+  .ticket-pockets > * {
+    height: 35px;
+  }
+  .free-ticket .arcade-button {
+    min-height: 39px;
+    font-size: 17px;
+    padding: 4px;
+  }
+}
+@media (max-width: 575px) and (min-height: 481px), (max-width: 460px) {
+  .pick-extras {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: min(727px, calc(var(--panel-height) - 113px));
+  }
+  .extras-list {
+    padding-right: 4px;
+  }
+  .free-ticket {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) 34%;
+    padding: 8px;
+    gap: 8px;
+  }
+  .ticket-scene {
+    height: 44px;
+  }
+  .ticket-scene span {
+    inset: 0;
+    font-size: 15px;
+    padding: 5px;
+    background: #24083342;
+  }
+  .ticket-pockets {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .ticket-pockets > * {
+    height: 38px;
+  }
+  .ticket-bonus {
+    font-size: 11px;
+    max-height: 4.4em;
+  }
+  .ticket-bonus b {
+    font-size: 12px;
+  }
+  .free-ticket .arcade-button {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 16px;
+    padding: 4px;
+    min-height: 39px;
+  }
+}
+@media (hover: hover) {
+  .shelf-jumps button:hover,
+  .shelf-thumb:hover::before {
+    border-color: #a31755;
+    filter: brightness(1.06);
+  }
+  .extra-choice:enabled:hover {
+    border-color: #a31755;
+    box-shadow:
+      0 3px #a31755,
+      inset 0 0 0 2px #ff7d96;
+  }
+  .ticket-scene:hover {
+    outline: 2px solid #ffe465;
+  }
+}

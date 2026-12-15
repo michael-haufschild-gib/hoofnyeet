@@ -81,10 +81,15 @@ export interface CrashStage {
   /** Restarts the settling clock because something loud just happened. */
   stir(): void;
   /** Runs a player input now, or queues it when a grab holds the wreck. */
-  action(action: Action): void;
+  action(action: Action, released?: boolean): void;
 }
 
 /** Whichever side of a contact pair is painted as `part`, or null for neither. */
 export function pieceWithPart(a: Piece, b: Piece, part: string) {
   return a.part === part ? a : b.part === part ? b : null;
+}
+
+/** Loose scenery only. The active body may itself be a prop. */
+export function looseProp(stage: CrashStage, p: Piece) {
+  return !p.horse && !p.boss && p.body !== stage.focus && p.body.isDynamic();
 }

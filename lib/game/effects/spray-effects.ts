@@ -1,4 +1,11 @@
-import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { drawStraw, drawPaper, drawSyrup } from './spray-ink';
+import {
+  Container,
+  Graphics,
+  Particle,
+  ParticleContainer,
+  Texture,
+} from 'pixi.js';
 import { GROUND_Y } from '../art/geometry';
 import { noise, type CarnageCue } from '../catalogue/escalation';
 import {
@@ -6,6 +13,8 @@ import {
   SPRAY_GROUND_CAP,
   sprayMaterial,
   sprayPose,
+  sprayReach,
+  type SprayFans,
   type SprayTarget,
 } from './motion/spray-motion';
 
@@ -16,24 +25,46 @@ const GORE_KEYS = ['eye', 'bone', 'tooth'];
 /** Only these sets carry loose material worth painting between the samples. */
 const MATERIAL_WORLDS = ['farm', 'office', 'afterlife'];
 
-/**
- * Sizes a pooled sprite to at most `w`x`h` pixels. The default preserves the
- * artwork's aspect inside that box; `stretch` fills it exactly, which is what
- * a smeared splat and an elongated droplet need. Writes the sprite's scale in
- * place rather than returning a value, so a full frame allocates nothing.
- */
-function fitSprite(
-  p: Sprite,
+/** Fit solid art inside the box, stretch liquid along the velocity vector. */
+function fitParticle(
+  p: Particle,
   texture: Texture,
   w: number,
   h: number,
   stretch: boolean,
 ) {
   const scale = Math.min(w / texture.width, h / texture.height);
-  p.scale.set(
-    stretch ? w / texture.width : scale,
-    stretch ? h / texture.height : scale,
-  );
+  p.scaleX = stretch ? w / texture.width : scale;
+  p.scaleY = stretch ? h / texture.height : scale;
+}
+
+// A drop can be a tooth on the next frame. All fields are rewritten, and
+// only the live prefix of each pool is sent to the GPU. The seven materials
+// share one physical source in course-sheets.mjs.
+function batch(label: string) {
+  return new ParticleContainer<Particle>({
+    label,
+    visible: false,
+    dynamicProperties: {
+      vertex: true,
+      position: true,
+      rotation: true,
+      uvs: true,
+      color: true,
+    },
+  });
+}
+
+/** Exercise the particle layout used by the first kick on one tiny quad. */
+export function prepareSpray(parent: Container) {
+  const probe = batch('spray-proof');
+  probe.visible = true;
+  probe.addParticle(new Particle(Texture.WHITE));
+  parent.addChild(probe);
+}
+
+function reserve(length: number) {
+  return Array.from({ length }, () => new Particle(Texture.EMPTY));
 }
 
 /** Radians of tilt for a tooth: airborne it keeps tumbling, and once it has
@@ -43,42 +74,14 @@ function toothSpin(p: SprayPose, reduced: boolean) {
   return p.landed ? 0.3 * Math.max(0, 1 - p.groundAge) : p.spin;
 }
 
-/** A straw stalk with its split tip, drawn in the caller's rotated frame. */
-function drawStraw(g: Graphics, alpha: number) {
-  g.moveTo(-8, 0).lineTo(8, 0).stroke({ color: 0x96632f, width: 3, alpha });
-  g.moveTo(-8, -0.7)
-    .lineTo(7, -0.7)
-    .stroke({ color: 0xfbe499, width: 1.4, alpha });
-  g.moveTo(-3, -3)
-    .lineTo(-1, 0)
-    .lineTo(-3, 3)
-    .stroke({ color: 0xe7bf63, width: 1.5, alpha });
-}
-
-/** A torn memo with two lines of ruined text, in the caller's rotated frame.
- * Candy mode inks the text violet so the page never reads as blood-spotted. */
-function drawPaper(g: Graphics, alpha: number, gentle: boolean) {
-  g.poly([-8, -5, 5, -5, 9, 0, 7, 6, -8, 4])
-    .fill({ color: 0xffedbf, alpha })
-    .stroke({ color: 0x846870, width: 0.8, alpha });
-  g.moveTo(-5, -2)
-    .lineTo(3, -2)
-    .moveTo(-5, 1)
-    .lineTo(5, 1)
-    .stroke({
-      color: gentle ? 0xb77ae4 : 0xb82148,
-      width: 1,
-      alpha,
-    });
-}
-
 /** Independent decorative pools cannot displace a pony or a finale actor. */
 export class SprayEffects {
   readonly air = new Container({ label: 'illustrated-impact-spray' });
-  readonly ground = new Container({ label: 'contact-liquid-splats' });
+  readonly falling = batch('airborne-spray');
+  readonly ground = batch('contact-liquid-splats');
   readonly ink = new Graphics({ label: 'spray-materials-and-magnetism' });
-  private drops: Sprite[] = [];
-  private splats: Sprite[] = [];
+  private readonly drops = reserve(SPRAY_AIR_CAP);
+  private readonly splats = reserve(SPRAY_GROUND_CAP);
   private airborne = 0;
   private grounded = 0;
   private materialCount = 0;
@@ -88,19 +91,10 @@ export class SprayEffects {
   private left = 0;
   private right = 0;
   private disposed = false;
+  private readonly fans: SprayFans = new Map();
 
   constructor(private textures: Record<string, Texture>) {
-    for (let i = 0; i < SPRAY_AIR_CAP; i++) {
-      const p = new Sprite({ visible: false });
-      this.drops.push(p);
-      this.air.addChild(p);
-    }
-    for (let i = 0; i < SPRAY_GROUND_CAP; i++) {
-      const p = new Sprite({ visible: false });
-      this.splats.push(p);
-      this.ground.addChild(p);
-    }
-    this.air.addChild(this.ink);
+    this.air.addChild(this.falling, this.ink);
   }
   begin(
     gentle: boolean,
@@ -109,9 +103,7 @@ export class SprayEffects {
     left: number,
     right: number,
   ) {
-    this.airborne = this.grounded = 0;
-    this.materialCount = 0;
-    this.ink.clear();
+    this.clear();
     this.gentle = gentle;
     this.reduced = reduced;
     this.density = density;
@@ -123,15 +115,15 @@ export class SprayEffects {
     return x + w < this.left || x - w > this.right || alpha <= 0;
   }
 
-  /** Hands out the next unused sprite of the airborne or settled pool and
-   * advances that pool's cursor, or nothing once the contact has filled it. */
   private claim(ground: boolean) {
     const pool = ground ? this.splats : this.drops;
-    const used = ground ? this.grounded : this.airborne;
-    if (used >= pool.length) return;
+    const p = pool[ground ? this.grounded : this.airborne];
+    if (!p) return;
     if (ground) this.grounded++;
     else this.airborne++;
-    return pool[used];
+    const layer = ground ? this.ground : this.falling;
+    layer.particleChildren.push(p);
+    return p;
   }
 
   private sprite(
@@ -152,13 +144,13 @@ export class SprayEffects {
     const p = this.claim(ground);
     if (!p) return;
     p.texture = texture;
-    p.label = `spray-${key}`;
-    p.anchor.set(0.5, key === 'droplet' ? 0.77 : 0.5);
-    fitSprite(p, texture, w, h, stretch);
-    p.position.set(x, y);
+    p.anchorX = 0.5;
+    p.anchorY = key === 'droplet' ? 0.77 : 0.5;
+    fitParticle(p, texture, w, h, stretch);
+    p.x = x;
+    p.y = y;
     p.rotation = angle;
     p.alpha = alpha;
-    p.visible = true;
     return p;
   }
   private liquid(
@@ -176,46 +168,18 @@ export class SprayEffects {
     )
       return;
     if (!this.gentle) {
-      this.sprite(
-        'droplet',
-        x,
-        y,
-        r * 2,
-        r * 3.5 * elongation,
-        angle,
-        alpha,
-        false,
-        true,
-      );
+      const length = r * 3.5 * elongation;
+      this.sprite('droplet', x, y, r * 2, length, angle, alpha, false, true);
       return;
     }
     // Candy mode keeps the same silhouette and motion without red anatomy.
-    this.drops[this.airborne++].visible = false;
-    const g = this.ink,
-      cs = Math.cos(angle),
-      sn = Math.sin(angle);
-    g.save().setTransform(cs, sn, -sn, cs, x, y);
-    g.moveTo(0, -r * 2.5 * elongation)
-      .bezierCurveTo(r * 0.25, -r * 0.6, r, -r * 0.3, r, 0)
-      .bezierCurveTo(r, r * 1.2, -r, r * 1.2, -r, 0)
-      .bezierCurveTo(
-        -r,
-        -r * 0.3,
-        -r * 0.25,
-        -r * 0.6,
-        0,
-        -r * 2.5 * elongation,
-      )
-      .fill({ color: 0xa579e6, alpha })
-      .stroke({ color: 0x5c387b, alpha, width: 0.8 });
-    g.ellipse(-r * 0.25, -r * 0.1, r * 0.2, r * 0.35).fill({
-      color: 0xf1d5ff,
-      alpha,
-    });
-    g.restore();
+    this.airborne++;
+    drawSyrup(this.ink, x, y, r, elongation, angle, alpha);
   }
   cue(cue: CarnageCue, age: number, magnet?: SprayTarget) {
     if (age < 0 || age > 18) return;
+    const gap = Math.max(this.left - cue.x, cue.x - this.right);
+    if (gap > 0 && gap > sprayReach(cue, age, magnet)) return;
     const count = Math.ceil((this.reduced ? 7 : 23) * this.density * cue.power);
     for (let i = 0; i < count; i++) this.piece(cue, i, age, magnet);
     // Actual gold-filled teeth, in addition to every original eye and bone.
@@ -238,6 +202,7 @@ export class SprayEffects {
       age,
       0,
       material === 'bone' ? magnet : undefined,
+      this.fans,
     );
     if (!p) return;
     if (material === 'droplet') this.dropletPiece(cue, index, p);
@@ -282,7 +247,7 @@ export class SprayEffects {
     age: number,
     magnet?: SprayTarget,
   ) {
-    const p = sprayPose(cue, index, age, 733, magnet);
+    const p = sprayPose(cue, index, age, 733, magnet, this.fans);
     if (!p || (p.landed && p.groundAge > 2.5)) return;
     const bounce =
       p.landed && !this.reduced
@@ -332,7 +297,7 @@ export class SprayEffects {
         p.contactX - width > this.right
       )
         return;
-      this.splats[this.grounded++].visible = false;
+      this.grounded++;
       this.ink
         .ellipse(p.contactX, y, width * 0.5, width * 0.08)
         .fill({ color: 0xa579e6, alpha: p.alpha * 0.8 });
@@ -363,7 +328,7 @@ export class SprayEffects {
   private material(cue: CarnageCue, index: number, age: number) {
     if (this.materialCount >= 64) return;
     if (index % 4 || !MATERIAL_WORLDS.includes(cue.world)) return;
-    const p = sprayPose(cue, index, age, 419);
+    const p = sprayPose(cue, index, age, 419, undefined, this.fans);
     if (!p || p.landed || p.x + 20 < this.left || p.x - 20 > this.right) return;
     this.materialCount++;
     const angle = this.reduced ? -0.4 : p.spin * 0.7;
@@ -380,14 +345,24 @@ export class SprayEffects {
     g.restore();
   }
   end() {
-    for (let i = this.airborne; i < this.drops.length; i++)
-      this.drops[i].visible = false;
-    for (let i = this.grounded; i < this.splats.length; i++)
-      this.splats[i].visible = false;
+    for (const [cue, fan] of this.fans) {
+      if (fan.used) fan.used = false;
+      else this.fans.delete(cue);
+    }
+    this.falling.visible = this.falling.particleChildren.length > 0;
+    this.ground.visible = this.ground.particleChildren.length > 0;
+    this.falling.update();
+    this.ground.update();
+  }
+  private clear() {
+    this.airborne = this.grounded = this.materialCount = 0;
+    this.falling.particleChildren.length = 0;
+    this.ground.particleChildren.length = 0;
+    this.ink.clear();
   }
   reset() {
-    this.airborne = this.grounded = 0;
-    this.ink.clear();
+    this.fans.clear();
+    this.clear();
     this.end();
   }
   stats() {
@@ -401,6 +376,7 @@ export class SprayEffects {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.fans.clear();
     this.air.destroy({ children: true });
     this.ground.destroy({ children: true });
   }

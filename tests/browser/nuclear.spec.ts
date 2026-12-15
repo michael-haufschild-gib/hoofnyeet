@@ -63,16 +63,22 @@ test('nuclear cloud is preloaded with dynamite and its whole incident survives p
     s.wreck!.focusX = s.x = cue.x;
     s.wreck!.focusY = s.y = cue.y;
     const shots: { id: string; url: string }[] = [];
+    const passes: number[] = [];
+    const rupture = r.impactEffects.breach.filter;
+    const resident = rupture.resources.uVisitor;
     const image = () => r.canvas.toDataURL('image/webp', 0.9);
     let freeze = true,
       replay = true,
       immutable = true,
       helmetEntranceY = 0;
-    for (const age of [0.08, 0.35, 0.9, 1.5, 3.55, 4.101, 4.3, 4.45, 5.4]) {
+    for (const age of [
+      0.08, 0.25, 0.35, 0.57, 0.9, 1.13, 1.51, 3.55, 4.101, 4.3, 4.45, 5.4,
+    ]) {
       s.sceneTime = s.time = s.wreck!.time = cue.at + age;
       r.reset();
       const before = JSON.stringify(s);
       r.draw(s, 0, s.time);
+      if (rupture.enabled) passes.push(age);
       if (age === 4.101)
         helmetEntranceY = effect.foreground.toGlobal({
           x: 135,
@@ -87,6 +93,9 @@ test('nuclear cloud is preloaded with dynamite and its whole incident survives p
       replay &&= live === image();
       immutable &&= before === JSON.stringify(s);
     }
+    const hasRoom =
+      rupture.resources.uVisitor === r.textures['lodger-0']?.source &&
+      resident !== rupture.resources.uVisitor;
     r.gentle = true;
     r.draw(s, 0, s.time);
     shots.push({ id: 'gentle', url: image() });
@@ -96,6 +105,11 @@ test('nuclear cloud is preloaded with dynamite and its whole incident survives p
     r.draw(s, 1, s.time);
     freeze &&= reduced === image();
     shots.push({ id: 'reduced', url: reduced });
+    const savedTime = s.wreck!.time;
+    s.wreck!.time = cue.at + 0.57;
+    r.draw(s, 0, s.time);
+    const undisturbed = !rupture.enabled;
+    s.wreck!.time = savedTime;
     const pool =
       effect.view.children.length + (effect.foreground.parent ? 1 : 0);
     const world = effect.view.parent!.parent!;
@@ -127,6 +141,9 @@ test('nuclear cloud is preloaded with dynamite and its whole incident survives p
     if (extension) window.__contextLoss = extension;
     return {
       shots,
+      passes,
+      hasRoom,
+      undisturbed,
       freeze,
       replay,
       immutable,
@@ -146,6 +163,9 @@ test('nuclear cloud is preloaded with dynamite and its whole incident survives p
       contentType: 'image/webp',
     });
   expect(requests.length).toBe(1);
+  expect(proof.passes).toEqual([0.08, 0.25, 0.35, 0.57, 0.9, 1.13]);
+  expect(proof.hasRoom).toBe(true);
+  expect(proof.undisturbed).toBe(true);
   expect(proof.freeze).toBe(true);
   expect(proof.replay).toBe(true);
   expect(proof.immutable).toBe(true);

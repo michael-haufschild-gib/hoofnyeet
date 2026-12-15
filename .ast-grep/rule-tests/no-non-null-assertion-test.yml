@@ -1,0 +1,7 @@
+id: no-non-null-assertion
+valid:
+  - 'const a = map.get(key) ?? fallback;'
+  - 'if (a !== null) use(a);'
+invalid:
+  - 'const a = map.get(key)!;'
+  - 'el!.focus();'

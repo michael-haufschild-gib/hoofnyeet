@@ -1,0 +1,542 @@
+.planning-screen {
+  --gap: clamp(12px, 2.1vh, 25px);
+  --paper: #fff9df;
+  --rim: clamp(3px, 0.32vw, 5px);
+  --available: calc(var(--screen-h) - var(--roof) - var(--floor));
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: var(--roof) var(--right) var(--floor) var(--left);
+  background:
+    linear-gradient(#43b7ea11, #f6ffff4d 44%, #3352594a),
+    #14b6ef var(--meadow) no-repeat center / cover;
+  display: grid;
+  grid-template-rows: auto minmax(0, auto) auto;
+  justify-items: center;
+  align-content: center;
+  gap: var(--gap);
+  font-size: clamp(14px, min(1.34vw, 2.14vh), 21px);
+  text-align: center;
+  font-weight: 800;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+.event-heading {
+  display: grid;
+  gap: 0.22em;
+  justify-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+.event-heading .eyebrow {
+  font-weight: 1000;
+  text-transform: uppercase;
+  font-size: 0.88em;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  color: #2f1e49;
+}
+.event-heading h2 {
+  margin: 0;
+  font: 400 clamp(31px, min(4.6vw, 6.6vh), 76px)/1.04 var(--display);
+  color: var(--cream);
+  text-shadow: var(--poster-outline);
+}
+.event-heading .rule-description {
+  font-size: 0.94em;
+  background: var(--cream);
+  padding: 0.18em 0.7em;
+  margin: 0.2em 0;
+  border-radius: 16px;
+}
+.route-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 34px);
+  width: min(96%, 60em);
+  padding: 0 0 5px;
+}
+.route-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 31em);
+}
+.route-card,
+.relic-card {
+  position: relative;
+  border: var(--rim) solid;
+  background: var(--paper);
+  border-radius: 1.52em;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+  box-shadow:
+    inset 0 -0.44em #ffc88a,
+    0 0.29em var(--ink),
+    0 0.68em #43155a30;
+  overflow: hidden;
+  text-align: center;
+}
+.route-picture {
+  position: relative;
+  overflow: hidden;
+  height: clamp(82px, min(27vh, 16em), 290px);
+  min-height: 28px;
+  background: var(--route-color);
+  border-bottom: 3px solid var(--ink);
+}
+.route-picture img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center var(--route-focus);
+}
+.route-picture .crew-sticker {
+  position: absolute;
+  right: 4%;
+  bottom: 4%;
+  height: 89%;
+  width: auto;
+  aspect-ratio: 1;
+  transform: rotate(9deg);
+  filter: drop-shadow(2px 4px 0 #3a0f3350);
+  transition: transform 0.16s ease-out;
+}
+.route-picture > span {
+  position: absolute;
+  top: 0.82em;
+  left: 0.82em;
+  border-radius: 100px;
+  padding: 0.32em 0.63em;
+  color: white;
+  background: var(--ink);
+  font: 400 1.04em/1 var(--display);
+}
+.route-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 0 auto;
+  padding: 0.87em 0.9em 1.13em;
+  gap: 0.39em;
+  line-height: 1.16;
+}
+.route-copy h3 {
+  font: 400 clamp(24px, min(2.45vw, 3.86vh), 45px)/1 var(--display);
+  text-wrap: balance;
+}
+.route-copy p {
+  margin: auto 0;
+  font-size: 1.01em;
+  color: #72365a;
+  text-wrap: balance;
+}
+.route-boss,
+.route-go,
+.route-footnote span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.39em;
+}
+.route-boss {
+  font-size: 0.91em;
+  font-weight: 900;
+}
+.route-boss svg {
+  stroke-width: 3;
+}
+.route-go {
+  width: 90%;
+  margin-top: 0.3em;
+  padding: 0.32em 0.54em 0.44em;
+  font: 400 1.45em/1 var(--display);
+  background: var(--route-color);
+  border: 2.5px solid;
+  border-radius: 15px;
+  box-shadow:
+    inset 0 -0.22em #75224929,
+    inset 0 0.15em #ffffff6b,
+    0 2px var(--ink);
+}
+.route-go svg {
+  stroke-width: 3.3;
+  width: 1em;
+  height: 1em;
+}
+.route-footnote {
+  margin-top: 0.26em;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.18em 1.2em;
+  color: white;
+  background: var(--ink);
+  font-size: 0.94em;
+  padding: 0.42em 1.16em;
+  border-radius: 20px;
+}
+.route-footnote svg {
+  color: #ffcf44;
+  stroke-width: 2.6;
+}
+.route-footnote > span:last-child svg {
+  color: #ff87a7;
+}
+@media (hover: hover) {
+  .route-card:hover,
+  .relic-card:enabled:hover {
+    transform: translateY(-4px);
+  }
+  .route-card:hover .crew-sticker {
+    transform: translateY(-4%) rotate(-4deg) scale(1.08);
+  }
+  .route-card:hover .route-go {
+    background: #ffd941;
+  }
+}
+.route-card:active,
+.relic-card:enabled:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+@media (max-height: 700px) {
+  .planning-screen {
+    --gap: 12px;
+    --rim: 3px;
+  }
+  .route-picture {
+    height: 22vh;
+  }
+  .route-copy {
+    padding: 0.58em 0.65em 0.93em;
+    gap: 0.28em;
+  }
+  .route-go {
+    margin: 0;
+    font-size: 1.34em;
+  }
+  .event-heading .campaign-route {
+    margin-top: 3px;
+  }
+  .route-footnote {
+    margin: 0;
+  }
+}
+@media (max-width: 900px) {
+  .route-grid {
+    width: 100%;
+  }
+  .route-footnote {
+    gap: 1px 10px;
+  }
+}
+@media (max-width: 670px) and (min-height: 501px) {
+  .planning-screen {
+    font-size: 14px;
+  }
+  .event-heading h2 {
+    font-size: clamp(28px, 7vw, 37px);
+  }
+  .event-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .route-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    width: min(100%, 482px);
+  }
+  .route-card {
+    flex-direction: row;
+    border-radius: 19px;
+  }
+  .route-picture {
+    width: 34%;
+    height: auto;
+    border: 0;
+    border-right: 3px solid;
+    flex-shrink: 0;
+  }
+  .route-picture .crew-sticker {
+    width: 95%;
+    height: auto;
+    bottom: 13%;
+  }
+  .route-picture > span {
+    font-size: 13px;
+    top: 6%;
+    left: 5%;
+    padding: 3px 6px;
+  }
+  .route-copy {
+    padding: 0.82em 0.6em 1.06em;
+    gap: 0.42em;
+    flex: 1;
+  }
+  .route-copy h3 {
+    font-size: clamp(21px, 5.83vw, 26px);
+  }
+  .route-copy p {
+    font-size: 13px;
+  }
+  .route-go {
+    width: 100%;
+    border-radius: 10px;
+    font-size: 20px;
+  }
+  .route-boss {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .route-footnote {
+    font-size: 12px;
+    padding: 5px 10px;
+  }
+  .route-grid.is-single .route-card {
+    flex-direction: column;
+  }
+  .route-grid.is-single .route-picture {
+    width: auto;
+    height: 24vh;
+    border: 0;
+    border-bottom: 3px solid;
+  }
+  .route-grid.is-single .crew-sticker {
+    height: 84%;
+    width: auto;
+    bottom: 5%;
+  }
+}
+@media (max-width: 670px) and (min-height: 501px) and (max-height: 707px) {
+  .planning-screen {
+    --gap: 11px;
+  }
+  .event-heading h2 {
+    font-size: 27px;
+  }
+  .route-copy {
+    padding: 7px 6px 10px;
+    gap: 4px;
+  }
+  .route-copy p {
+    font-size: 12px;
+  }
+  .route-boss {
+    font-size: 11px;
+  }
+  .route-go {
+    font-size: 17px;
+    padding: 4px 6px 6px;
+  }
+}
+@media (max-width: 670px) and (min-height: 501px) and (max-height: 615px) {
+  .event-heading {
+    gap: 1px;
+  }
+  .route-picture {
+    width: 28%;
+  }
+  .route-picture > span {
+    font-size: 11px;
+    left: 2%;
+    padding: 3px;
+  }
+  .route-copy h3 {
+    font-size: 18px;
+  }
+  .route-copy {
+    gap: 3px;
+  }
+  .route-copy p {
+    display: none;
+  }
+  .route-footnote {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+}
+@media (max-height: 500px) {
+  .planning-screen {
+    font-size: 13px;
+    --gap: 9px;
+  }
+  .event-heading {
+    gap: 4px;
+  }
+  .route-heading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px 15px;
+  }
+  .route-heading .campaign-picker {
+    margin: 0;
+  }
+  .route-heading .campaign-route {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .route-heading h2 {
+    font-size: 25px;
+  }
+  .route-heading .eyebrow {
+    display: none;
+  }
+  .route-picture {
+    height: 23vh;
+  }
+  .route-picture > span {
+    font-size: 13px;
+    top: 6px;
+    left: 6px;
+  }
+  .route-copy {
+    gap: 4px;
+    padding: 6px 6px 10px;
+  }
+  .route-copy h3 {
+    font-size: 20px;
+  }
+  .route-copy p {
+    font-size: 12px;
+  }
+  .route-boss {
+    font-size: 11px;
+  }
+  .route-go {
+    font-size: 17px;
+    padding: 3px 5px 5px;
+  }
+  .route-footnote {
+    font-size: 12px;
+    padding: 4px 10px;
+  }
+}
+@media (max-height: 430px) and (max-width: 670px) {
+  .route-heading h2 {
+    font-size: 21px;
+  }
+  .route-heading .campaign-picker {
+    font-size: 11px;
+  }
+  .route-heading .campaign-picker button {
+    padding: 2px 5px;
+  }
+  .route-copy p {
+    display: none;
+  }
+}
+@media (max-height: 365px) {
+  .route-copy h3 {
+    font-size: 17px;
+  }
+  .route-heading .campaign-picker {
+    font-size: 11px;
+  }
+  .route-go {
+    font-size: 15px;
+    padding: 3px;
+  }
+  .route-copy p {
+    display: none;
+  }
+  .route-footnote {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+}
+@supports not (aspect-ratio: 1) {
+  .route-picture .crew-sticker {
+    width: 5.3em;
+    height: 5.3em;
+    bottom: 10%;
+  }
+}
+/* The browser's toolbars can leave less height than the route picker
+   and both cards need. Scroll the whole sheet before clipping Play here. */
+@media (max-height: 400px) {
+  .planning-screen:not(.pitstop) {
+    grid-template-rows: repeat(3, max-content);
+    align-content: start;
+    align-content: safe center;
+    --gap: 5px;
+  }
+  .route-picture {
+    /* Leave room for the picker, itinerary, course copy and reward. */
+    --scene-height: clamp(32px, calc(var(--available) - 210px), 23vh);
+    height: var(--scene-height);
+  }
+  .route-picture > span {
+    top: 2px;
+    font-size: 11px;
+  }
+  .route-picture .crew-sticker {
+    width: calc(var(--scene-height) * 0.8);
+    height: calc(var(--scene-height) * 0.8);
+    bottom: 4%;
+  }
+}
+
+.route-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75em;
+}
+.swap-pair {
+  color: var(--ink);
+  background: #ffeb4f;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  line-height: 1;
+  font: 400 1.05em/1 var(--display);
+  border: 0.17em solid;
+  box-shadow: 0 0.19em var(--ink);
+  border-radius: 2em;
+  padding: 0.58em 0.83em;
+  white-space: nowrap;
+  transform: rotate(3deg);
+}
+.swap-pair svg {
+  width: 1.23em;
+  height: 1.23em;
+  stroke-width: 3;
+}
+.swap-pair:active {
+  transform: translateY(0.13em);
+  box-shadow: none;
+}
+@media (max-width: 680px), (max-height: 465px) {
+  .route-choice {
+    gap: 0.55em;
+  }
+  .route-choice .swap-pair {
+    font-size: 13px;
+    padding: 0.56em 0.64em;
+  }
+  .route-choice.switchable h2 {
+    font-size: clamp(21px, min(6.4vw, 5.6vh), 36px);
+  }
+}
+
+/* Drawer handle, campaign switch and sound controls share the first line
+   on very shallow phones. The bottom row still owns its touch area. */
+@media (min-width: 550px) and (max-height: 345px) {
+  .route-heading .campaign-picker {
+    position: absolute;
+    top: max(5px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 238px);
+  }
+  .route-choice .swap-pair {
+    padding-block: 0.45em;
+  }
+}

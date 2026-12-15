@@ -1,17 +1,20 @@
+import { shortCut, cueAt } from '../catalogue/encores/pace';
 import { Sprite, Text } from 'pixi.js';
 import { TRACK, type GameState } from '../simulation';
 import { worldById } from '../content';
+import { SHOULDER } from '../art/running-lane';
 import { GROUND_Y } from '../art/geometry';
+import { touchesView } from '../art/visibility';
 import { terrainTexture } from './textures';
 import type { CrashFrame } from '../crash';
-import type { GameRenderer } from '../renderer';
+import type { RenderStage } from './layers';
 
 /** The prop-and-rope state a landing leaves behind once the pony stops. */
 type Aftermath = NonNullable<CrashFrame['aftermath']>;
 
 /** Adds one course sign in world coordinates, retained for the whole session. */
 function courseSign(
-  r: GameRenderer,
+  r: RenderStage,
   text: string,
   x: number,
   y: number,
@@ -40,11 +43,10 @@ function courseSign(
  * The wording never varies by world, and re-rasterising resident text costs a
  * visible stall, so a second call does nothing.
  */
-export function prepareCourseLabels(r: GameRenderer) {
+export function prepareCourseLabels(r: RenderStage) {
   // These signs have the same wording in every world.
   if (r.labels.length) return;
   courseSign(r, 'NO REFUNDS BEYOND THIS POINT', 580, 65, 14);
-  courseSign(r, 'TRAMPOLINE', TRACK.trampoline, -164, 20);
   for (let i = 1; i < 16; i++)
     courseSign(r, `${i * 100} m`, TRACK.trampoline + i * 1000, 45, 17);
 }
@@ -55,7 +57,7 @@ export function prepareCourseLabels(r: GameRenderer) {
  *
  * `left` is the world x of the left screen edge, already padded.
  */
-export function paintTerrain(r: GameRenderer, s: GameState, left: number) {
+export function paintTerrain(r: RenderStage, s: GameState, left: number) {
   const texture = terrainTexture(r, s.world);
   const tileCount = Math.ceil((r.w + 64) / r.zoom / 1024) + 1;
   while (r.terrainTiles.length < tileCount) {
@@ -63,18 +65,25 @@ export function paintTerrain(r: GameRenderer, s: GameState, left: number) {
     r.terrainTiles.push(tile);
     r.terrain.addChild(tile);
   }
-  r.groundBase
-    .clear()
-    .rect(left, GROUND_Y, (r.w + 64) / r.zoom, r.h / r.zoom)
-    .fill(worldById(s.world).ground);
+  // The tile already has an opaque floor. Extend it only where a wide
+  // camera sees below the print, overlapping by one CSS pixel at the join.
+  const top = GROUND_Y - SHOULDER;
+  const height = 360;
+  const depth = height - SHOULDER - 1 / r.zoom;
+  r.groundBase.position.set(left, GROUND_Y + depth);
+  r.groundBase.scale.set(
+    (r.w + 64) / r.zoom,
+    Math.max(1, r.h / r.zoom - depth),
+  );
+  r.groundBase.tint = worldById(s.world).ground;
   for (let i = 0; i < r.terrainTiles.length; i++) {
     const p = r.terrainTiles[i];
     p.visible = i < tileCount;
     if (!p.visible) continue;
     p.texture = texture;
-    p.position.set(Math.floor(left / 1024) * 1024 + i * 1024, GROUND_Y);
+    p.position.set(Math.floor(left / 1024) * 1024 + i * 1024, top);
     p.width = 1024;
-    p.height = 360;
+    p.height = height;
   }
 }
 
@@ -86,46 +95,58 @@ export function paintTerrain(r: GameRenderer, s: GameState, left: number) {
  * the run-up and are hidden once the pony is airborne.
  */
 export function layoutLabels(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   title: boolean,
   groundY: number,
 ) {
+  const markerScale = Math.min(1.25 / r.zoom, Math.max(1, 0.55 / r.zoom));
   for (const label of r.labels) {
-    const distanceMarker = /^\d/.test(String(label.text));
-    label.visible = !title && (distanceMarker || !s.launched);
-    label.scale.set(
-      distanceMarker ? Math.min(1.25 / r.zoom, Math.max(1, 0.55 / r.zoom)) : 1,
-    );
+    const distanceMarker = /^\d/.test(label.text);
+    label.scale.set(distanceMarker ? markerScale : 1);
     if (distanceMarker)
       label.y = Math.min(
         45,
         (r.h - r.captionInset - groundY - 10) / r.zoom - label.height / 2,
       );
+    label.visible =
+      !title &&
+      (distanceMarker || !s.launched) &&
+      touchesView(r, label.x, label.y, label.width / 2, label.height / 2);
   }
 }
 
 /** Marks where the flight ended, which a failed run never earns. */
-export function paintLanding(r: GameRenderer, s: GameState, crash: boolean) {
-  r.landingLabel.visible = crash && !s.failed;
-  if (!r.landingLabel.visible) return;
+export function paintLanding(r: RenderStage, s: GameState, crash: boolean) {
+  const label = r.landingLabel;
+  if (!crash || s.failed) {
+    label.visible = false;
+    return;
+  }
   // Show where the jump ended while kicks and rebounds extend the total.
   const x = s.impactX;
-  r.track
-    .moveTo(x, GROUND_Y + 8 / r.zoom)
-    .lineTo(x, GROUND_Y - 46 / r.zoom)
-    .stroke({ color: 0xfff8e8, width: 5 / r.zoom })
-    .moveTo(x, GROUND_Y + 8 / r.zoom)
-    .lineTo(x, GROUND_Y - 46 / r.zoom)
-    .stroke({ color: 0xc96040, width: 2 / r.zoom });
-  r.landingLabel.text = `JUMP · ${(s.flightDistance ?? s.distance).toFixed(1)} m`;
-  r.landingLabel.scale.set(1 / r.zoom);
-  r.landingLabel.position.set(x + 8 / r.zoom, GROUND_Y - 46 / r.zoom);
+  if (touchesView(r, x, GROUND_Y - 19 / r.zoom, 3 / r.zoom, 30 / r.zoom)) {
+    r.track
+      .moveTo(x, GROUND_Y + 8 / r.zoom)
+      .lineTo(x, GROUND_Y - 46 / r.zoom)
+      .stroke({ color: 0xfff8e8, width: 5 / r.zoom })
+      .moveTo(x, GROUND_Y + 8 / r.zoom)
+      .lineTo(x, GROUND_Y - 46 / r.zoom)
+      .stroke({ color: 0xc96040, width: 2 / r.zoom });
+  }
+  label.text = `JUMP · ${(s.flightDistance ?? s.distance).toFixed(1)} m`;
+  label.scale.set(1 / r.zoom);
+  label.position.set(x + 8 / r.zoom, GROUND_Y - 46 / r.zoom);
+  // The caption is left aligned. Its trailing digits can outlive the pole.
+  const w = label.width / 2,
+    h = label.height / 2;
+  label.visible = touchesView(r, label.x + w, label.y + h, w, h);
 }
 
 /** Draws the finish-line tape either still strung or snapped in two. */
-function paintFence(r: GameRenderer, after: Aftermath) {
+function paintFence(r: RenderStage, after: Aftermath) {
   const x = after.anchorX;
+  if (!touchesView(r, x, -121, 98, 21)) return;
   if (after.active)
     r.track
       .moveTo(x - 95, -138)
@@ -146,14 +167,19 @@ function paintFence(r: GameRenderer, after: Aftermath) {
 
 /** Draws the attraction beam below a live magnet, with rungs rising through it. */
 function paintMagnetField(
-  r: GameRenderer,
-  s: GameState,
+  r: RenderStage,
+  wreck: CrashFrame,
   time: number,
   after: Aftermath,
 ) {
-  const magnet = s.wreck!.bodies.find((body) => body.id === after.propId);
+  const magnet = wreck.bodies.find((body) => body.id === after.propId);
   if (!magnet) return;
-  const bottom = Math.max(magnet.y + 170, s.wreck!.focusY + 65);
+  const bottom = Math.max(magnet.y + 170, wreck.focusY + 65);
+  // A high magnet's last ring can span more than the cone below it.
+  const height = bottom - magnet.y;
+  const reach = Math.max(135, 49 + height * 0.2);
+  if (!touchesView(r, magnet.x, magnet.y + height / 2, reach, height / 2 + 9))
+    return;
   r.track
     .poly([
       magnet.x - 32,
@@ -179,22 +205,25 @@ function paintMagnetField(
 
 /** Draws whichever landing prop is still on stage once the pony settles. */
 export function paintAftermath(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   time: number,
   crash: boolean,
 ) {
-  const after = s.wreck?.aftermath;
-  if (!crash || !after) return;
-  if (after.id === 'fence' && s.wreck!.time >= 4.2) paintFence(r, after);
+  const wreck = s.wreck;
+  const after = wreck?.aftermath;
+  if (!crash || !wreck || !after) return;
+  if (after.id === 'fence' && wreck.time >= cueAt(4.2, shortCut(wreck.show)))
+    paintFence(r, after);
   if (after.id === 'accordion' && after.active)
-    paintMagnetField(r, s, time, after);
+    paintMagnetField(r, wreck, time, after);
 }
 
 /** Plants the personal-best flag, which an unplayed save has not earned. */
-export function paintBestMarker(r: GameRenderer) {
+export function paintBestMarker(r: RenderStage) {
   if (r.best <= 0) return;
   const x = TRACK.trampoline + r.best * 10;
+  if (!touchesView(r, x + 22, -70, 25, 73)) return;
   r.track
     .moveTo(x, GROUND_Y)
     .lineTo(x, -140)

@@ -1,52 +1,25 @@
 import {
   eventAudio,
-  levelAudio,
-  MUSIC_AUDIO,
+  courseTrack,
   soundPriority,
   type AudioId,
 } from './catalogue/audio-assets';
+import {
+  isGenerated,
+  generate,
+  prepareCues,
+  recordedCues,
+  type GeneratedId,
+} from './audio/generated';
+import { LiveMix, type SoundSet } from './audio/live-mix';
+import { soundFile, soundPlan, playEventSounds, warmComedy } from './audio/samples';
+import { Soundtrack } from './audio/music';
+import * as graph from './audio/graph';
+import type { CrewId } from './catalogue/crew';
 import type { GameEvent, GameState } from './simulation';
-import { worldById, type WorldId } from './content';
+import type { WorldId } from './content';
 
-/** A playing effect voice and the priority that decides what it may evict. */
-type Voice = { priority: number; gain: GainNode };
-
-/**
- * The quietest voice in `voices` ranked below `floor`, or undefined when every
- * voice already outranks it. Callers use this to decide whether a new sound is
- * worth stealing a slot from one that is still playing.
- */
-function lowestVoice(
-  voices: Map<AudioBufferSourceNode, Voice>,
-  floor: number,
-): AudioBufferSourceNode | undefined {
-  let victim: AudioBufferSourceNode | undefined,
-    lowest = floor;
-  for (const [voice, meta] of voices) {
-    if (meta.priority < lowest) {
-      victim = voice;
-      lowest = meta.priority;
-    }
-  }
-  return victim;
-}
-
-/** Playback gain for one bundled event sound, on the 0-1 effect scale. */
-function eventVolume(e: GameEvent): number {
-  if (e.kind === 'tap') return 0.22;
-  return e.value && e.value < 1 ? e.value : 1;
-}
-
-/**
- * Dips the music bed for an impact and lets it climb back over the following
- * half second. Scheduled on the ducking node alone so the player's music mute
- * is never overwritten, and any earlier ramp is cancelled first.
- */
-function duckMusic(duck: GainNode, c: AudioContext) {
-  duck.gain.cancelScheduledValues(c.currentTime);
-  duck.gain.setTargetAtTime(0.08 / 0.28, c.currentTime, 0.02);
-  duck.gain.setTargetAtTime(1, c.currentTime + 0.4, 0.2);
-}
+const STRIDE = 34;
 
 /**
  * The game's whole audio stage: one lazily created AudioContext behind a
@@ -59,30 +32,37 @@ export class HorseAudio {
   context: AudioContext | null = null;
   private musicEnabled = true;
   private effectsEnabled = true;
-  private master: GainNode | null = null;
   private output: GainNode | null = null;
-  private trackGain: GainNode | null = null;
+  private soundtrack?: Soundtrack;
   private musicGain: GainNode | null = null;
   private duckGain: GainNode | null = null;
   private effectGain: GainNode | null = null;
   private recording: MediaStreamAudioDestinationNode | null = null;
+  private limited = false;
   private buffers = new Map<string, AudioBuffer>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
-  private source: AudioBufferSourceNode | null = null;
-  private musicId = '';
-  private musicRequest = 0;
-  private voices = new Map<
-    AudioBufferSourceNode,
-    { priority: number; gain: GainNode }
-  >();
+  private voices: graph.Voices = new Map();
   private hoof = 0;
+  private recordedStride?: number;
   private disposed = false;
+  private paused = false;
   private played = new Set<string>();
-  private requests = new Set<AbortController>();
+  private requests = new Map<AudioId, AbortController>();
+  private course?: readonly AudioId[];
+  private live?: LiveMix;
+  private tuning?: SoundSet;
+  private readonly monitor: boolean;
+
+  /** Disable monitoring for exports so only the recording stream hears the mix. */
+  constructor(options: { monitor?: boolean } = {}) {
+    this.monitor = options.monitor ?? true;
+  }
+
   get music() {
     return this.musicEnabled;
   }
   set music(enabled: boolean) {
+    if (this.musicEnabled && !enabled) this.soundtrack?.silence();
     this.musicEnabled = enabled;
     if (this.musicGain) this.musicGain.gain.value = enabled ? 0.28 : 0;
   }
@@ -93,299 +73,305 @@ export class HorseAudio {
     this.effectsEnabled = enabled;
     if (this.effectGain) this.effectGain.gain.value = enabled ? 1 : 0;
   }
+  private connect(context: AudioContext) {
+    const mix = graph.connectGraph(context, this.monitor, this);
+    this.output = mix.output;
+    this.musicGain = mix.musicGain;
+    this.duckGain = mix.duckGain;
+    this.effectGain = mix.effectGain;
+    this.soundtrack = new Soundtrack(context, this.musicGain, (key) =>
+      this.load(key),
+    );
+  }
+
   async unlock() {
     if (this.disposed) return;
+    let creating: AudioContext | null = null;
     try {
       if (!this.context) {
-        this.context = new AudioContext();
-        this.master = this.context.createGain();
-        this.master.gain.value = 0.8;
-        const compressor = this.context.createDynamicsCompressor();
-        compressor.threshold.value = -8;
-        compressor.knee.value = 5;
-        compressor.ratio.value = 20;
-        compressor.attack.value = 0.003;
-        compressor.release.value = 0.12;
-        const limiter = this.context.createWaveShaper();
-        const curve = new Float32Array(4096);
-        for (let i = 0; i < curve.length; i++)
-          curve[i] = 0.87 * Math.tanh(((i / (curve.length - 1)) * 2 - 1) * 1.2);
-        limiter.curve = curve;
-        limiter.oversample = '2x';
-        this.output = this.context.createGain();
-        this.master.connect(compressor);
-        compressor.connect(limiter);
-        limiter.connect(this.output);
-        this.output.connect(this.context.destination);
-        this.musicGain = this.context.createGain();
-        this.musicGain.gain.value = this.music ? 0.28 : 0;
-        // Impact automation belongs to a separate envelope. It must never
-        // overwrite the user's mute gate, even between animation frames.
-        this.duckGain = this.context.createGain();
-        this.musicGain.connect(this.duckGain);
-        this.duckGain.connect(this.master);
-        this.effectGain = this.context.createGain();
-        this.effectGain.gain.value = this.effects ? 1 : 0;
-        this.effectGain.connect(this.master);
+        if (!this.music && !this.effects) return;
+        creating = graph.createContext();
+        if (!creating) return;
+        this.connect(creating);
+        this.context = creating;
+        creating = null;
       }
-      if (this.context.state === 'suspended') await this.context.resume();
+      // Creation and resume both happen inside the original user gesture.
+      const wasPaused = this.paused;
+      this.paused = false;
+      if (
+        wasPaused ||
+        this.context.state === 'suspended' ||
+        this.context.state === 'interrupted'
+      )
+        await this.context.resume();
+      if (this.output && !this.paused) this.output.gain.value = 1;
     } catch {
-      /* Silent play remains available. */
+      // A denied resume can be retried. Release a partially built graph.
+      graph.release(creating);
     }
   }
+
   private load(id: AudioId): Promise<AudioBuffer | null> {
-    if (this.buffers.has(id)) return Promise.resolve(this.buffers.get(id)!);
+    const cached = this.buffers.get(id);
+    if (cached) return Promise.resolve(cached);
     const pending = this.loading.get(id);
-    if (pending) return pending;
+    if (pending && !this.requests.get(id)?.signal.aborted) return pending;
     const context = this.context;
     if (!context || this.disposed) return Promise.resolve(null);
-    const abort = new AbortController();
-    this.requests.add(abort);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const cancelled = new Promise<never>((_, reject) => {
-      abort.signal.addEventListener(
-        'abort',
-        () => reject(new Error('Audio preparation interrupted')),
-        { once: true },
-      );
-      timeout = setTimeout(() => abort.abort(), 20000);
+    const owner = new AbortController();
+    this.requests.set(id, owner);
+    const request = soundFile(context, id, owner.signal).then((result) => {
+      // A new press can start a replacement before the old abort settles.
+      if (this.requests.get(id) !== owner) return null;
+      this.requests.delete(id);
+      this.loading.delete(id);
+      if ('error' in result || this.disposed || owner.signal.aborted)
+        return null;
+      this.buffers.set(id, result.buffer);
+      return result.buffer;
     });
-    const decoded = fetch(`/audio/${id}.mp3`, { signal: abort.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error('Audio unavailable');
-        return r.arrayBuffer();
-      })
-      .then((b) => context.decodeAudioData(b));
-    // AbortController alone cannot settle a stalled native audio decoder.
-    const request = Promise.race([decoded, cancelled])
-      .then((b) => {
-        if (this.disposed || abort.signal.aborted) return null;
-        this.buffers.set(id, b);
-        return b;
-      })
-      .catch(() => null)
-      .finally(() => {
-        clearTimeout(timeout);
-        this.requests.delete(abort);
-        this.loading.delete(id);
-      });
     this.loading.set(id, request);
     return request;
   }
-  private sample(id: AudioId, volume = 1, rate = 1) {
+  private effectBuffer(c: AudioContext, id: AudioId | GeneratedId) {
+    const cached = this.buffers.get(id);
+    if (cached) return cached;
+    if (isGenerated(id)) {
+      if (!this.limited) return generate(c, this.buffers, id);
+    } else void this.load(id);
+    this.note(150, 0.06, 0.035);
+    return null;
+  }
+
+  private activeEffects() {
+    if (this.paused || this.disposed || !this.effects) return null;
+    return this.context?.state === 'running' ? this.effectGain : null;
+  }
+  private sample(id: AudioId | GeneratedId, volume = 1, rate = 1) {
     const c = this.context;
-    if (!c || c.state !== 'running' || !this.effects || this.disposed) return;
-    const b = this.buffers.get(id);
-    if (!b) {
-      void this.load(id);
-      this.note(150, 0.06, 0.035);
-      return;
-    }
+    const bus = this.activeEffects();
+    if (!c || !bus) return;
+    const buffer = this.effectBuffer(c, id);
+    if (!buffer) return;
     const priority = soundPriority(id);
-    if (this.voices.size >= 10) {
-      const victim = lowestVoice(this.voices, priority);
-      if (!victim) return;
-      victim.stop();
-      victim.disconnect();
-      this.voices.get(victim)!.gain.disconnect();
-      this.voices.delete(victim);
-    }
-    const source = c.createBufferSource(),
-      gain = c.createGain();
-    source.buffer = b;
-    source.playbackRate.value = rate;
-    gain.gain.value = volume * 0.65;
-    source.connect(gain);
-    gain.connect(this.effectGain!);
-    this.voices.set(source, { priority, gain });
-    source.start();
-    source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
-      this.voices.delete(source);
-    };
+    graph.playBuffer(c, bus, this.voices, buffer, priority, volume, rate);
   }
   note(freq: number, duration: number, volume = 0.06) {
     const c = this.context;
-    if (!c || c.state !== 'running' || !this.effects) return;
-    const o = c.createOscillator(),
-      g = c.createGain();
-    o.type = 'triangle';
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(volume, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + duration);
-    o.connect(g);
-    g.connect(this.effectGain!);
-    o.start();
-    o.stop(c.currentTime + duration);
-    o.onended = () => {
-      o.disconnect();
-      g.disconnect();
-    };
+    const bus = this.activeEffects();
+    if (c && bus) graph.playTone(c, bus, this.voices, freq, duration, volume);
   }
+
   /**
    * Records that an identified event has been heard, returning false when it
    * already had been. The memory is bounded at 500 ids, oldest discarded first.
    */
-  private claimEvent(id: string) {
-    if (this.played.has(id)) return false;
-    this.played.add(id);
-    if (this.played.size > 500)
-      this.played.delete(this.played.values().next().value!);
+  private claimEvent(receipt: string) {
+    if (this.played.has(receipt)) return false;
+    this.played.add(receipt);
+    if (this.played.size > 500) {
+      const first = this.played.values().next();
+      if (!first.done) this.played.delete(first.value);
+    }
     return true;
   }
-  /** Plays whatever sounds the event carries, at its own mix level. */
-  private eventSounds(e: GameEvent) {
-    if (e.propulsion) {
-      // The bundled comic squish becomes a low raspberry on the same flap beat.
-      this.sample('squish', 0.85, e.propulsion.power > 1 ? 0.58 : 0.76);
-      this.sample('flap', 0.35);
-      return;
-    }
-    for (const sound of eventAudio(e)) this.sample(sound, eventVolume(e));
-  }
+  private playSample = (
+    id: AudioId | GeneratedId,
+    volume: number,
+    rate?: number,
+  ) => this.sample(id, volume, rate);
   event(e: GameEvent) {
+    if (this.disposed || this.paused) return;
     if (e.id && !this.claimEvent(e.id)) return;
-    this.eventSounds(e);
+    playEventSounds(e, this.playSample);
     const duck = this.duckGain;
-    if (duck && ['crunch', 'land'].includes(e.kind))
-      duckMusic(duck, this.context!);
+    if (duck && this.context && this.effects)
+      graph.duckImpact(duck, this.context, e);
   }
-  private async changeMusic(id: AudioId) {
-    if (id === this.musicId) return;
-    this.musicId = id;
-    const request = ++this.musicRequest;
-    const buffer = await this.load(id);
-    if (request !== this.musicRequest || this.disposed || !this.context) return;
-    if (!buffer) {
-      this.musicId = '';
+  /** One explicit menu gesture can wake the title theme even when a hidden
+   * canvas is idle. Music and the guest's call obey separate switches. */
+  titleBoop(friend?: CrewId) {
+    if (this.context?.state !== 'running' || this.paused || this.disposed)
       return;
-    }
-    const c = this.context,
-      old = this.source,
-      oldGain = this.trackGain;
-    const source = c.createBufferSource(),
-      gain = c.createGain();
-    source.buffer = buffer;
-    source.loop = true;
-    source.connect(gain);
-    gain.connect(this.musicGain!);
-    gain.gain.setValueAtTime(0, c.currentTime);
-    gain.gain.linearRampToValueAtTime(1, c.currentTime + 0.6);
-    source.start();
-    this.source = source;
-    this.trackGain = gain;
-    if (old) {
-      oldGain?.gain.cancelScheduledValues(c.currentTime);
-      oldGain?.gain.setValueAtTime(oldGain.gain.value, c.currentTime);
-      oldGain?.gain.linearRampToValueAtTime(0, c.currentTime + 0.6);
-      try {
-        old.stop(c.currentTime + 0.65);
-      } catch {}
-    }
-    source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
-    };
+    if (this.music) this.soundtrack?.titleBoop();
+    if (this.effects) this.sample(friend ? `go-${friend}` : 'bloop');
   }
+
+  /** Re-cue on the next frame after scrubbing or changing replay speed. */
+  seekMusic(rate = 1) {
+    this.soundtrack?.seek(rate);
+  }
+
+  // Each recorded footfall spans 34 world units, independent of the
+  // playback rate. A skipped picture gets only the latest step.
+  private hoofDue(s: GameState, now: number) {
+    if (s.sceneTime !== undefined) {
+      const stride = Math.ceil(s.x / STRIDE);
+      if (stride === this.recordedStride) return false;
+      this.recordedStride = stride;
+      return true;
+    }
+    if (now <= this.hoof) return false;
+    this.hoof = now + STRIDE / s.speed;
+    return true;
+  }
+
   tick(s: GameState) {
     const c = this.context;
-    if (!c || c.state !== 'running' || s.paused) return;
-    const id: AudioId =
-      s.phase === 'title'
-        ? 'main'
-        : s.boss
-          ? (`boss-act${worldById(s.world).act + 1}` as AudioId)
-          : s.world;
-    void this.changeMusic(id);
-    if (this.effects && s.phase === 'runup' && c.currentTime > this.hoof) {
-      this.hoof = c.currentTime + 34 / s.speed;
+    if (!c || c.state !== 'running' || this.paused || s.paused) return;
+    if (this.live?.missing(this) && s.phase !== 'title') this.restoreMix(this.live, s);
+    if (this.music && !this.tuning) this.soundtrack?.tick(s);
+    if (this.effects && s.phase === 'runup' && this.hoofDue(s, c.currentTime))
       this.sample('gallop', 0.16, 1 + s.speed / 800);
-    }
   }
   async prepare(events: GameEvent[], s: GameState) {
-    const tracks = levelAudio(s.world, s.boss).filter((id) =>
-      MUSIC_AUDIO.includes(id as (typeof MUSIC_AUDIO)[number]),
-    );
-    await this.preload([...tracks, ...events.flatMap(eventAudio)]);
+    const tracks: AudioId[] = s.phase === 'title' ? ['main'] : [];
+    tracks.push(courseTrack(s.world, s.boss));
+    // A weather replay can open just after a tap, while hoof beats continue.
+    if (s.phase === 'runup') tracks.push('gallop');
+    tracks.push(...events.flatMap(eventAudio));
+    this.live = undefined;
+    return this.prepareSet({world:s.world,files:tracks,cues:recordedCues(events),music:true});
   }
+
   async prepareLevel(
     world: WorldId,
     boss: boolean,
-    progress: (value: number) => void = () => {},
+    progress?: (value: number) => void,
+    signal?: AbortSignal,
+    bill?: GameState['bill'],
+    equipment?: readonly string[],
   ) {
-    const ids = levelAudio(world, boss);
-    await this.preload(ids, progress);
-    // Keep shared effects and this course's tracks; long decoded music buffers
-    // do not accumulate over a nine-event tour. Playing sources own their buffer.
-    for (const id of MUSIC_AUDIO)
-      if (!ids.includes(id)) this.buffers.delete(id);
+    if (this.disposed || signal?.aborted) return;
+    if (this.music) this.soundtrack?.pickup();
+    this.live = new LiveMix(world, boss, equipment, bill);
+    return this.prepareSet(this.live.select(this.context ? this : undefined),progress,signal);
   }
-  private async preload(
-    ids: AudioId[],
+
+  private restoreMix(live:LiveMix,s:GameState) {
+    const set = live.select(this);
+    const job = this.prepareSet(set);
+    // A restored local score needs a few turns. Don't start its standby
+    // MP3 in that gap. Keep an already playing band uninterrupted.
+    if (set.music && !this.soundtrack?.hasScore(set.world)) this.tuning = set;
+    void job.catch(()=>{}).finally(()=>{
+      if(this.tuning===set) this.tuning=undefined;
+    });
+    void this.prepareComedy(s.contentVersion ?? 0);
+  }
+
+  /** Incidental performers share power sounds. Keep the loading bar
+   * independent of them and allow a missing extra to retry on impact. */
+  async prepareComedy(version: number) {
+    const course = this.course;
+    if (version < 9 || !this.context || this.disposed || !this.effects) return;
+    const active = () => !this.disposed && course === this.course;
+    try {
+      await warmComedy(this.context, this.buffers, course, active, (id) =>
+        this.load(id),
+      );
+    } catch {
+      // A browser that exhausted its AudioBuffer pool must not attempt the
+      // same allocation in the middle of a collision. Use the short tone.
+      if (active()) this.limited = true;
+    }
+  }
+
+  private cancelSounds(files: AudioId[]) {
+    if (this.course !== files) return;
+    for (const request of this.requests.values()) request.abort();
+    this.soundtrack?.cancelPreparation();
+  }
+
+  /** A newer course owns track selection. Shared effect downloads can finish
+   * across handoffs. A cancelled launch frees even the six active slots.
+   */
+  private async prepareSet(
+    set: SoundSet,
     progress: (value: number) => void = () => {},
+    signal?: AbortSignal,
   ) {
-    // AudioContext can be unavailable. A suspended context still decodes assets;
-    // readiness must never wait for a second autoplay permission gesture.
-    if (!this.context || this.disposed) {
+    if (this.disposed || signal?.aborted) return;
+    // Autoplay permission never blocks a launch on a silent browser.
+    const { world, files, cues, music } = set;
+    this.tuning = undefined;
+    this.course = files;
+    if (!this.context || files.length === 0) {
       progress(1);
       return;
     }
-    const queue = [...new Set(ids)];
-    let next = 0,
-      complete = 0;
-    const missing: AudioId[] = [];
-    await Promise.all(
-      Array.from({ length: Math.min(6, queue.length) }, async () => {
-        while (next < queue.length && !this.disposed) {
-          const id = queue[next++];
-          if (!(await this.load(id))) missing.push(id);
-          progress(++complete / queue.length);
-        }
-      }),
-    );
-    if (missing.length && !this.disposed)
-      throw new Error(
-        'Some sounds could not load. Check your connection and try again.',
-      );
+    const active = () =>
+      !this.disposed && !signal?.aborted && this.course === files;
+    const cancel = () => this.cancelSounds(files);
+    const { discard, prepare } = soundPlan(world, files, music ? this.soundtrack : undefined);
+    for (const id of discard) this.requests.get(id)?.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      await Promise.all([
+        prepare({ active, load: (id) => this.load(id), progress }),
+        prepareCues(this.context, this.buffers, cues, active),
+      ]);
+      if (!active()) return;
+      for (const id of discard) this.buffers.delete(id);
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
   }
+
   recordingStream() {
-    if (!this.context || !this.output) return null;
-    this.recording ??= this.context.createMediaStreamDestination();
-    this.output.connect(this.recording);
-    return this.recording.stream;
+    if (!this.context?.createMediaStreamDestination || !this.output)
+      return null;
+    if (this.recording) return this.recording.stream;
+    try {
+      const destination = this.context.createMediaStreamDestination();
+      this.output.connect(destination);
+      this.recording = destination;
+      return destination.stream;
+    } catch {
+      throw new Error('Could not record game audio. Try saving an image.');
+    }
   }
   reset() {
     this.played.clear();
+    this.soundtrack?.reset();
     if (this.context && this.duckGain) {
       this.duckGain.gain.cancelScheduledValues(this.context.currentTime);
       this.duckGain.gain.value = 1;
     }
-    for (const [voice, meta] of this.voices) {
-      try {
-        voice.stop();
-      } catch {
-        /* An already-ended voice is harmless. */
-      }
-      voice.disconnect();
-      meta.gain.disconnect();
-    }
-    this.voices.clear();
+    graph.stopVoices(this.voices);
     this.hoof = 0;
+    this.recordedStride = undefined;
   }
   pause() {
-    void this.context?.suspend().catch(() => {});
+    const context = this.context;
+    if (!context || context.state === 'closed' || this.paused) return;
+    this.paused = true;
+    if (this.output) this.output.gain.value = 0;
+    void context.suspend().catch(() => {
+      // Keep the gate closed and release loops if the clock cannot freeze.
+      if (!this.paused) return;
+      graph.stopVoices(this.voices);
+      this.soundtrack?.silence();
+    });
   }
   dispose() {
     this.disposed = true;
-    for (const request of this.requests) request.abort();
+    for (const request of this.requests.values()) request.abort();
+    this.loading.clear();
+    this.course = undefined;
+    this.live=undefined;
+    this.tuning=undefined;
     this.requests.clear();
     this.buffers.clear();
+    for (const track of this.recording?.stream.getTracks() ?? []) track.stop();
+    this.recording = null;
+    this.soundtrack?.dispose();
+    this.soundtrack = undefined;
     this.reset();
-    try {
-      this.source?.stop();
-    } catch {}
-    void this.context?.close().catch(() => {});
+    graph.release(this.context);
     this.context = null;
+    this.output = null;
+    this.musicGain = this.effectGain = this.duckGain = null;
   }
 }

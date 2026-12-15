@@ -1,98 +1,175 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { downloadBlob, exportClip, incidentCard } from '@/lib/game/sharing';
+import {
+  downloadBlob,
+  exportClip,
+  incidentCard,
+  shareChallenge,
+  shareFile,
+} from '@/lib/game/sharing';
+import { exportRecording, retainedDuration } from '@/lib/game/sharing/story';
 import type { Recording } from '@/lib/game/controller';
 import { challengeUrl, type RunState } from '@/lib/game/run';
 import type { ControllerRef } from './types';
 
 /** A recording queued for export, with the challenge link it can advertise. */
-export interface SelectedRecording {
+interface SelectedRecording {
   recording: Recording;
   challenge?: { url: string; score: number };
+  photo?: AbortController;
+  sheet?: AbortController;
+  download?: Blob;
+}
+
+/** The player's preferences persist between incidents. Zero means full length. */
+interface ClipOptions {
+  portrait: boolean;
+  captions: boolean;
+  clipLength: number;
 }
 
 /** The writers an export action needs to report progress and failures. */
 interface ExportIo {
   controller: ControllerRef;
-  abort: { current: AbortController | null };
+  abort: RefObject<AbortController | null>;
+  selected: RefObject<SelectedRecording | null>;
   setNotice: (notice: string) => void;
   setClip: (clip: Blob | null) => void;
   setProgress: (progress: number | null) => void;
 }
 
-/** The recording to export: the one the player picked, else the latest attempt. */
-function recordingFor(io: ExportIo, selected: SelectedRecording | null) {
-  return selected?.recording ?? io.controller.current?.recording();
+/** A system sheet cannot be closed from script. Retire its pending fallbacks. */
+function retireShare(source: SelectedRecording | null) {
+  if (!source?.sheet) return;
+  source.sheet.abort();
+  source.sheet = undefined;
 }
 
-/** Renders the video, leaving the export paused for the encoder's whole run. */
-async function runExport(
-  io: ExportIo,
-  selected: SelectedRecording | null,
-  options: { portrait: boolean; captions: boolean; clipLength: number },
-) {
-  const recording = recordingFor(io, selected);
-  if (!recording) return;
-  const abort = new AbortController();
-  io.abort.current = abort;
+/** Drop the prepared image and retire any work tied to this incident. */
+function releaseSource(selected: ExportIo['selected']) {
+  retireShare(selected.current);
+  selected.current?.photo?.abort();
+  selected.current = null;
+}
+
+/** Some native promises reject with no error object or no useful message. */
+function reportProblem(io: ExportIo, cause: unknown, fallback: string) {
+  if (cause instanceof Error && cause.name === 'AbortError') return;
+  io.setNotice(
+    cause instanceof Error && cause.message ? cause.message : fallback,
+  );
+}
+
+/** Ignore late recorder events and hand the frame loop back immediately. */
+function cancelEncoder(io: ExportIo) {
+  const encoder = io.abort.current;
+  if (!encoder) return;
+  io.abort.current = null;
+  encoder.abort();
+  io.controller.current?.setExporting(false);
+}
+
+/** Pause live rendering and bind progress to this encoder's lifetime. */
+function beginEncoding(io: ExportIo) {
+  const encoder = new AbortController();
+  io.abort.current = encoder;
+  const active = () => io.abort.current === encoder && !encoder.signal.aborted;
   io.setNotice('');
   io.setClip(null);
   io.setProgress(0);
   io.controller.current?.setExporting(true);
+  return {
+    active,
+    signal: encoder.signal,
+    progress: (value: number) => {
+      if (active()) io.setProgress(value);
+    },
+  };
+}
+
+/** Only the active encoder may publish a preview or resume the frame loop. */
+async function runExport(io: ExportIo, options: ClipOptions) {
+  const source = io.selected.current;
+  if (!source || io.abort.current) return;
+  source.photo?.abort();
+  const { active, signal, progress } = beginEncoding(io);
   try {
-    io.setClip(
-      await exportClip(recording, {
-        portrait: options.portrait,
-        captions: options.captions,
-        duration: options.clipLength || undefined,
-        signal: abort.signal,
-        progress: io.setProgress,
-      }),
-    );
+    const clip = await exportClip(source.recording, {
+      portrait: options.portrait,
+      captions: options.captions,
+      duration: options.clipLength || undefined,
+      signal,
+      progress,
+    });
+    if (active()) io.setClip(clip);
   } catch (e) {
-    if ((e as Error).name !== 'AbortError') io.setNotice((e as Error).message);
+    if (active())
+      reportProblem(io, e, 'Video unavailable. Try saving an image.');
   } finally {
-    io.controller.current?.setExporting(false);
-    io.setProgress(null);
+    if (active()) {
+      io.abort.current = null;
+      io.controller.current?.setExporting(false);
+      io.setProgress(null);
+    }
   }
 }
 
-/** Saves the still incident card, which needs no encoder and cannot be cancelled. */
-async function saveIncidentCard(
-  io: ExportIo,
-  selected: SelectedRecording | null,
-) {
+/**
+ * A slow render can outlive mobile user activation. Keep the finished PNG for
+ * the next tap so it can be downloaded synchronously without a second render.
+ */
+function deliverImage(io: ExportIo, source: SelectedRecording, card: Blob) {
+  if (
+    !source.download &&
+    navigator.maxTouchPoints > 0 &&
+    navigator.userActivation?.isActive !== true
+  ) {
+    source.download = card;
+    io.setNotice('Image ready. Tap Save image again to download.');
+    return;
+  }
+  downloadBlob(card, 'hoof-and-yeet-incident.png');
+  source.download = undefined;
+  io.setNotice('');
+}
+
+/** One card render per selection at a time, including on rapid double taps. */
+async function saveIncidentCard(io: ExportIo) {
+  const source = io.selected.current;
+  if (!source || source.photo || io.abort.current) return;
+  const photo = new AbortController();
+  source.photo = photo;
+  if (!source.download) io.setNotice('Developing the evidence…');
   try {
-    const recording = recordingFor(io, selected);
-    if (recording) {
-      downloadBlob(await incidentCard(recording), 'hoof-and-yeet-incident.png');
-    }
+    const card =
+      source.download ?? (await incidentCard(source.recording, photo.signal));
+    if (!photo.signal.aborted) deliverImage(io, source, card);
   } catch (e) {
-    io.setNotice((e as Error).message);
+    if (!photo.signal.aborted)
+      reportProblem(io, e, 'Could not save the image. Try again.');
+  } finally {
+    source.photo = undefined;
   }
 }
 
-/** Shares the challenge link, falling back to the clipboard and then to text. */
-async function shareChallenge(
+/** Bind one native share sheet to the current incident and preview. */
+async function shareSelection(
   io: ExportIo,
-  selected: SelectedRecording | null,
+  video?: { clip: Blob; name: string },
 ) {
-  if (!selected?.challenge) return;
-  const { url, score } = selected.challenge;
+  const source = io.selected.current;
+  if (!source || source.sheet || io.abort.current) return;
+  const sheet = new AbortController();
+  source.sheet = sheet;
   try {
-    if (navigator.share) {
-      await navigator.share({
-        title: 'Can your horse do worse?',
-        text: `I caused ${score.toLocaleString()} points of trouble. Your turn.`,
-        url,
-      });
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-    io.setNotice('Challenge link copied. Send it to a questionable friend.');
+    if (video) return await shareFile(video.clip, video.name, sheet.signal);
+    if (!source.challenge) return;
+    const notice = await shareChallenge(source.challenge, sheet.signal);
+    if (notice && !sheet.signal.aborted) io.setNotice(notice);
   } catch (e) {
-    if ((e as Error).name !== 'AbortError') {
-      io.setNotice('Copy this challenge: ' + url);
-    }
+    if (!sheet.signal.aborted)
+      reportProblem(io, e, 'Could not share. Try Download.');
+  } finally {
+    if (source.sheet === sheet) source.sheet = undefined;
   }
 }
 
@@ -101,66 +178,104 @@ function currentSelection(
   controller: ControllerRef,
   run: RunState | null,
 ): SelectedRecording | null {
-  const recording = controller.current?.recording();
+  const recording = controller.current?.shareRecording();
   if (!recording) return null;
-  if (!run) return { recording };
+  if (!run || run.previousPoints) return { recording };
   return {
     recording,
     challenge: {
-      url: challengeUrl(run, window.location.origin),
+      url: challengeUrl(run, window.location.href),
       score: run.score,
     },
   };
 }
 
 /**
- * Owns the share dialog's settings, its in-flight export, and the resulting
- * video. The caller supplies the abort ref so the page can also cancel an
- * encode when the controller is torn down.
+ * Keeps the large recording out of React's render snapshots. Dismissing the
+ * popup detaches the source immediately. Its preview and labels stay visible
+ * until Base UI completes the exit animation and releases the selection.
  */
 export function useClipExport(
   controller: ControllerRef,
   abort: RefObject<AbortController | null>,
 ) {
-  const clipVideo = useRef<HTMLVideoElement>(null);
-  const [portrait, setPortrait] = useState(true);
-  const [captions, setCaptions] = useState(true);
-  const [clipLength, setClipLength] = useState(0);
+  const selected = useRef<SelectedRecording | null>(null);
+  const [options, setOptions] = useState<ClipOptions>({
+    portrait: true,
+    captions: true,
+    clipLength: 0,
+  });
+  const [details, setDetails] = useState({ duration: 0, canChallenge: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [clip, setClip] = useState<Blob | null>(null);
   const [notice, setNotice] = useState('');
-  const [selected, setSelected] = useState<SelectedRecording | null>(null);
-
-  useEffect(() => {
-    if (!clip || !clipVideo.current) return;
-    const url = URL.createObjectURL(clip);
-    clipVideo.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [clip]);
-
-  const io: ExportIo = { controller, abort, setNotice, setClip, setProgress };
-  return {
-    clipVideo,
+  const io: ExportIo = {
+    controller,
     abort,
-    portrait,
-    setPortrait,
-    captions,
-    setCaptions,
-    clipLength,
-    setClipLength,
+    selected,
+    setNotice,
+    setClip,
+    setProgress,
+  };
+
+  useEffect(
+    () => () => {
+      releaseSource(selected);
+    },
+    [],
+  );
+
+  function resetVideo() {
+    retireShare(selected.current);
+    cancelEncoder(io);
+    setProgress(null);
+    setClip(null);
+    setNotice('');
+  }
+
+  function select(source: SelectedRecording | null) {
+    releaseSource(selected);
+    resetVideo();
+    selected.current = source && {
+      ...source,
+      recording: exportRecording(source.recording, controller.current?.save),
+    };
+    setDetails({
+      duration: source ? retainedDuration(source.recording) : 0,
+      canChallenge: !!source?.challenge,
+    });
+  }
+
+  function change<K extends keyof ClipOptions>(key: K, value: ClipOptions[K]) {
+    if (options[key] === value) return;
+    resetVideo();
+    setOptions((current) => ({ ...current, [key]: value }));
+  }
+
+  return {
+    ...details,
+    ...options,
+    setPortrait: (value: boolean) => change('portrait', value),
+    setCaptions: (value: boolean) => change('captions', value),
+    setClipLength: (value: number) => change('clipLength', value),
     progress,
     clip,
     notice,
     setNotice,
-    selected,
-    setSelected,
-    selectCurrent: (run: RunState | null) => {
-      setSelected(currentSelection(controller, run));
-      setClip(null);
+    selectCurrent: (run: RunState | null) =>
+      select(currentSelection(controller, run)),
+    selectIncident: (recording: Recording) => select({ recording }),
+    cancel: resetVideo,
+    dismiss: () => {
+      releaseSource(selected);
+      cancelEncoder(io);
     },
-    makeClip: () =>
-      void runExport(io, selected, { portrait, captions, clipLength }),
-    saveImage: () => void saveIncidentCard(io, selected),
-    challenge: () => void shareChallenge(io, selected),
+    clear: () => select(null),
+    makeClip: () => void runExport(io, options),
+    saveImage: () => void saveIncidentCard(io),
+    challenge: () => void shareSelection(io),
+    shareVideo: (name: string) => {
+      if (clip) void shareSelection(io, { clip, name });
+    },
   };
 }

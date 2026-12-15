@@ -1,0 +1,17 @@
+{
+  "node": ">=24",
+  "pnpm": ">=10 <11",
+  "browsers": {
+    "build_target": "Vite 8 default 'baseline-widely-available': Chrome 111, Edge 111, Firefox 114, Safari 16.4",
+    "tested": [
+      "Desktop Chrome",
+      "Desktop Firefox",
+      "Desktop Safari (WebKit)",
+      "iPhone 13 (WebKit)",
+      "Pixel 7 landscape (Chromium)"
+    ],
+    "graphics": "WebGL2 or WebGPU through PixiJS 8"
+  },
+  "os": "Any OS running the browsers above; development on macOS, CI on ubuntu-latest",
+  "notes": "Used by l7-subtractor-retro to decide which polyfills and legacy shims can be deleted. Sources: package.json engines, vite.config.ts, playwright.config.ts."
+}

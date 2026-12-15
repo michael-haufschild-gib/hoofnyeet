@@ -1,11 +1,50 @@
-import type { RefObject } from 'react';
+import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
+import {
+  isReservedKey,
+  fieldAction,
+  capturePress,
+  pointerInput,
+  mouseChord,
+  releaseFieldPointer,
+} from '@/lib/game/session/session-input';
+import { guestAction } from '@/lib/game/session/guest-action';
 import { Pause, Play } from 'lucide-react';
 import type { ControllerRef } from './types';
 import type { Derived } from './derive-view';
 
-/** Pointer buttons the field accepts: 0 is the primary action, 2 the secondary. */
-function actionForButton(button: number) {
-  return button === 2 ? 'secondary' : 'primary';
+function replayKey(
+  e: KeyboardEvent<HTMLCanvasElement>,
+  controller: ControllerRef,
+) {
+  const game = controller.current;
+  if (!game?.playback || isReservedKey(e.nativeEvent)) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) game.pause();
+  } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    e.preventDefault();
+    game.jumpToHighlight(e.code === 'ArrowLeft' ? -1 : 1);
+  }
+}
+
+function pickAction(
+  game: NonNullable<ControllerRef['current']>,
+  e: PointerEvent<HTMLCanvasElement>,
+) {
+  if (
+    game.state.phase === 'flight' &&
+    e.pointerType !== 'mouse' &&
+    game.graphics?.ready
+  ) {
+    const guest = guestAction(
+      e,
+      e.currentTarget.getBoundingClientRect(),
+      game.renderer,
+      game.renderer.cast.parade,
+    );
+    if (guest) return guest;
+  }
+  return fieldAction(e, e.currentTarget, !!game.state.wreck?.show?.bank);
 }
 
 /**
@@ -15,36 +54,51 @@ function actionForButton(button: number) {
  */
 export function GameCanvas({
   canvasRef,
+  active,
   controller,
   onFocus,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  active: boolean;
   controller: ControllerRef;
   onFocus: () => void;
 }) {
+  function release(e: PointerEvent<HTMLCanvasElement>) {
+    releaseFieldPointer(controller.current, e.pointerId);
+  }
   return (
     <canvas
       ref={canvasRef}
-      tabIndex={0}
+      tabIndex={active ? 0 : -1}
       aria-label="Hoof and Yeet game field"
+      onKeyDown={(e) => replayKey(e, controller)}
       onPointerDown={(e) => {
-        if (e.button !== 0 && e.button !== 2) return;
+        const game = controller.current;
+        if (
+          !game ||
+          game.screen !== 'game' ||
+          game.state.paused ||
+          game.state.phase === 'replay'
+        )
+          return;
+        const action = pickAction(game, e);
+        if (!action) return;
         e.preventDefault();
         onFocus();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const action = actionForButton(e.button);
-        controller.current?.pointerDown(
+        if (!capturePress(e.currentTarget, e.pointerId)) {
+          game.action(action, false, pointerInput(e.pointerType));
+          return;
+        }
+        game.pointerDown(
           `field-${e.pointerId}-${action}`,
           action,
+          pointerInput(e.pointerType),
         );
       }}
-      onPointerUp={(e) =>
-        controller.current?.pointerUp(
-          `field-${e.pointerId}-${actionForButton(e.button)}`,
-        )
-      }
+      onPointerMove={(e) => mouseChord(controller.current, 'field', e)}
+      onPointerUp={release}
       onPointerCancel={() => controller.current?.cancelPointer()}
-      onLostPointerCapture={() => controller.current?.clearInputs()}
+      onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
     />
   );
@@ -66,7 +120,7 @@ export function ArenaTop({
           {(run?.stage ?? 0) + 1} / {route?.events}
         </span>
       )}
-      {playing && (
+      {playing && !derived.replay && (
         <button
           className="arena-pause"
           onClick={onPause}

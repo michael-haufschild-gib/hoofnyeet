@@ -1,28 +1,27 @@
-import { Home as HomeIcon, Play, Settings2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { HOME_TEAM } from '@/lib/game/catalogue/crew';
+import { hasDeal } from '../quick/gear';
+import { items, type RunState } from '@/lib/game/run';
+import { relicArt, worldById, type WorldId } from '@/lib/game/content';
+import { FriendArt, Sticker } from '../arcade/sticker';
 import type { GameState } from '@/lib/game/simulation';
 
-/** The pause menu, which only appears once the first-run guide is dismissed. */
-export function PauseScreen({
-  onResume,
-  onSettings,
-  onHome,
-}: {
-  onResume: () => void;
-  onSettings: () => void;
-  onHome: () => void;
-}) {
+/** The same four pictures will be on the countdown. They can arrive
+ * independently and never hold up the play button. */
+function LoadingCast({ run, world }: { run: RunState | null; world: WorldId }) {
+  if (hasDeal(run))
+    return (
+      <div className="loading-deal" aria-hidden="true">
+        {items(run).map((id) => (
+          <img key={id} src={relicArt(id)} width={58} height={58} alt="" />
+        ))}
+      </div>
+    );
   return (
-    <div className="pause-screen">
-      <h2>Paused.</h2>
-      <button className="start-button" onClick={onResume}>
-        RESUME <Play size={19} />
-      </button>
-      <button className="text-button" onClick={onSettings}>
-        <Settings2 size={16} /> Settings
-      </button>
-      <button className="text-button" onClick={onHome}>
-        <HomeIcon size={16} /> Home
-      </button>
+    <div className="loading-crew" aria-hidden="true">
+      <Sticker name="carrot" />
+      <FriendArt id={HOME_TEAM[world]} />
+      <Sticker name="shoe" />
     </div>
   );
 }
@@ -30,20 +29,33 @@ export function PauseScreen({
 /** Asset-loading progress for a course. `progress` is a 0..1 fraction. */
 export function CourseLoading({
   progress,
+  world,
+  run,
+  guide,
   onBack,
 }: {
   progress: number;
+  run: RunState | null;
+  world: WorldId;
+  guide?: boolean;
   onBack: () => void;
 }) {
+  if (guide)
+    return (
+      <div className="course-loading" aria-hidden="true">
+        {hasDeal(run) && <LoadingCast run={run} world={world} />}
+      </div>
+    );
   return (
-    <output className="course-loading" aria-live="polite">
+    <output className="course-loading" aria-live="off">
       <div className="course-loading-card">
-        <span className="loading-hoof" aria-hidden="true">
-          ✦
-        </span>
+        <LoadingCast run={run} world={world} />
         <b>Preparing course</b>
-        <progress aria-label="Course assets" max={1} value={progress} />
-        <span>{Math.round(progress * 100)}%</span>
+        <span>{worldById(world).name}</span>
+        <div className="loading-track">
+          <progress aria-label="Course assets" max={1} value={progress} />
+          <strong>{Math.round(progress * 100)}%</strong>
+        </div>
         <button className="text-button" onClick={onBack}>
           Back
         </button>
@@ -60,25 +72,43 @@ export function ErrorPanel({
   error,
   graphicsLost,
   onRetry,
+  onBack,
 }: {
   error: string;
   graphicsLost: boolean;
   onRetry: () => void;
+  onBack?: () => void;
 }) {
+  const retry = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    retry.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className="error-panel" role="alert">
-      <b>
-        {graphicsLost
-          ? 'The picture needs a moment.'
-          : 'The horse needs a moment.'}
-      </b>
-      <p>
-        {error ||
-          'Your run is paused while the picture recovers. You can reload if it does not return.'}
-      </p>
-      <button className="start-button" onClick={onRetry}>
-        {graphicsLost ? 'RELOAD GAME' : 'TRY AGAIN'}
-      </button>
+    <div className="error-screen">
+      <div className="error-panel" role="alert">
+        <Sticker name="shoe" />
+        <b>
+          {graphicsLost
+            ? 'The picture needs a moment.'
+            : 'The horse needs a moment.'}
+        </b>
+        <p>
+          {error ||
+            'Your run is paused while the picture recovers. You can reload if it does not return.'}
+        </p>
+        <button
+          ref={retry}
+          className="start-button arcade-button"
+          onClick={onRetry}
+        >
+          {graphicsLost ? 'RELOAD GAME' : 'TRY AGAIN'}
+        </button>
+        {onBack && (
+          <button className="text-button" onClick={onBack}>
+            Back
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -94,7 +124,11 @@ export function Ticker({
   return (
     <div className={`ticker ${showing ? 'has-commentary' : ''}`}>
       <div className="play-caption" aria-live="polite" aria-atomic="true">
-        {showing ? game.wreck?.caption : ''}
+        {showing
+          ? game.failed
+            ? game.failureReason
+            : game.wreck?.caption
+          : ''}
       </div>
     </div>
   );

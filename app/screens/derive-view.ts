@@ -2,18 +2,18 @@ import { jumpTarget, PHYSICS, type GameState } from '@/lib/game/simulation';
 import { campaignStep } from '@/lib/game/campaign';
 import {
   availableWorlds,
+  attemptCleared,
+  crowdProgress,
   dailyKey,
   objective,
   tourRecordKey,
   type RunState,
 } from '@/lib/game/run';
-import { WORLDS } from '@/lib/game/content';
 import type { ViewState } from '@/lib/game/controller';
 
-/** Levels the run may choose between. Quick play never leaves the first world. */
+/** A shared Quick attempt is locked to the sender's world. */
 function worldsFor(run: RunState | null) {
-  if (!run) return [];
-  return run.mode === 'quick' ? [WORLDS[0]] : availableWorlds(run);
+  return run ? availableWorlds(run) : [];
 }
 
 /** Run-up speed as a 0..1 fraction of the playable range, for the meter. */
@@ -22,24 +22,13 @@ function speedFraction(game: GameState) {
   return Math.max(0, (game.speed - PHYSICS.minSpeed) / span);
 }
 
-/** True once this attempt has met every requirement of the current event. */
-function contractCleared(
-  game: GameState,
-  goal: ReturnType<typeof objective> | null,
-) {
-  return (
-    !!goal &&
-    !game.failed &&
-    game.distance >= goal.distance &&
-    game.havoc >= goal.havoc &&
-    game.bossHits >= goal.bossHits
-  );
-}
-
-/** The personal best for today's daily under the current tapping mode. */
+/** Include earlier held-input scores now that all daily players can hold. */
 function dailyBestOf(view: ViewState) {
   const today = new Date().toISOString().slice(0, 10);
-  return view.save.daily[dailyKey(today, view.save.assisted)];
+  const records = view.save.daily;
+  const base = records[dailyKey(today)],
+    held = records[dailyKey(today, true)];
+  return held === undefined ? base : Math.max(base ?? 0, held);
 }
 
 /**
@@ -61,15 +50,16 @@ export function deriveView(view: ViewState) {
     results: view.screen === 'results',
     crashing: game.phase === 'landing',
     air: game.phase === 'flight',
-    replay: game.phase === 'replay',
+    replay: !!view.playback,
     route: run ? campaignStep(run) : null,
     worlds: worldsFor(run),
     jump: jumpTarget(game),
     speed: speedFraction(game),
     build: run ? [...run.passives, run.ability] : [],
-    contractClear: contractCleared(game, goal),
+    contractClear:
+      !!goal && attemptCleared(game, goal, crowdProgress(game).count),
     dailyBest: dailyBestOf(view),
-    tourBest: tourKey ? view.save.tourBests[tourKey] : 0,
+    tourBest: tourKey ? (view.save.tourBests[tourKey] ?? 0) : 0,
   };
 }
 

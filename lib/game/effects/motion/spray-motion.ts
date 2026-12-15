@@ -1,3 +1,4 @@
+import { clamp, ease } from './easing';
 import { noise, type CarnageCue } from '../../catalogue/escalation';
 import { GROUND_Y } from '../../art/geometry';
 
@@ -7,23 +8,43 @@ export const SPRAY_AIR_CAP = 256;
 export const SPRAY_GROUND_CAP = 64;
 /** Seconds a settled stain stays painted before it has faded out entirely. */
 export const SPRAY_STAIN_LIFE = 9;
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (n: number) => {
-  const t = clamp(n);
-  return t * t * (3 - 2 * t);
-};
+
+const MAGNET_RADIUS = 560;
+const SWALLOWED = 1.2;
+const sprayGravity = (cue: CarnageCue) => (cue.world === 'moon' ? 76 : 410);
+const sprayPower = (cue: CarnageCue) => Math.min(1.6, cue.power);
+
+/**
+ * Bound the entire plume before solving individual arcs. From height h, no
+ * launch angle can beat v/g * sqrt(v² + 2gh), or travel farther than v*t.
+ * A moving mouth can pull a piece anywhere inside its capture radius. Allow
+ * 64 more units for a full-width splat (60.5) and the little secondary hops.
+ */
+export function sprayReach(cue: CarnageCue, age: number, magnet?: SprayTarget) {
+  const g = sprayGravity(cue);
+  const v = 340 * sprayPower(cue);
+  const h = Math.max(0, GROUND_Y - cue.y);
+  const reach = Math.min(v * age, (v / g) * Math.sqrt(v * v + 2 * g * h));
+  const pull = magnet && age < SWALLOWED ? MAGNET_RADIUS : 0;
+  return Math.max(reach, pull) + 64;
+}
+
+function sampleKey(index: number, salt: number) {
+  return index * 7 + salt;
+}
 
 /** Original seeded fan, now with velocity and an exact floor intersection. */
 export function sprayLaunch(cue: CarnageCue, index: number, salt = 0) {
-  const n = (k: number) => noise(cue.seed, index * 7 + k + salt);
+  const first = sampleKey(index, salt);
+  const n = (k: number) => noise(cue.seed, first + k);
   const angle = -Math.PI * n(0);
-  const speed = (80 + n(1) * 260) * Math.min(1.6, cue.power);
+  const speed = (80 + n(1) * 260) * sprayPower(cue);
   const radius = 2.5 + n(3) * 6;
   const floor = GROUND_Y - radius;
   const y = Math.min(cue.y, floor);
   const vx = Math.cos(angle) * speed,
     vy = Math.sin(angle) * speed;
-  const gravity = cue.world === 'moon' ? 76 : 410;
+  const gravity = sprayGravity(cue);
   const contact =
     (-vy + Math.sqrt(vy * vy + 2 * gravity * (floor - y))) / gravity;
   return {
@@ -37,6 +58,42 @@ export function sprayLaunch(cue: CarnageCue, index: number, salt = 0) {
     contact,
     spin: (n(2) - 0.5) * 15,
   };
+}
+
+type Fan = Pick<CarnageCue, 'x' | 'y' | 'power' | 'world' | 'seed'> & {
+  arcs: Map<number, ReturnType<typeof sprayLaunch>>;
+  used: boolean;
+};
+/** Seeded paths indexed by shared cue. Each renderer retires the unused
+ * entries at frame end. Time and magnet position are always sampled live. */
+export type SprayFans = Map<CarnageCue, Fan>;
+
+function trajectory(
+  fans: SprayFans,
+  cue: CarnageCue,
+  index: number,
+  salt: number,
+) {
+  let fan = fans.get(cue);
+  const { x, y, power, world, seed } = cue;
+  if (
+    !fan ||
+    fan.x !== x ||
+    fan.y !== y ||
+    fan.power !== power ||
+    fan.world !== world ||
+    fan.seed !== seed
+  ) {
+    fan = { x, y, power, world, seed, arcs: new Map(), used: true };
+    fans.set(cue, fan);
+  } else fan.used = true;
+  const key = sampleKey(index, salt);
+  let arc = fan.arcs.get(key);
+  if (!arc) {
+    arc = sprayLaunch(cue, index, salt);
+    fan.arcs.set(key, arc);
+  }
+  return arc;
 }
 
 /** A world point a spray sample can be drawn toward, such as a vacuum mouth. */
@@ -112,23 +169,27 @@ function sprayStretch(
   return 0.65 + Math.min(1.25, Math.hypot(vx, vy) / 330);
 }
 
-/** A decorative contact is a sample, never a second event or physics body. */
+/** A decorative contact at the requested age in seconds. Supplying the
+ * renderer's active fans records which seeded paths this frame used. */
 export function sprayPose(
   cue: CarnageCue,
   index: number,
   age: number,
   salt = 0,
   magnet?: SprayTarget,
+  fans?: SprayFans,
 ) {
   if (age < 0) return null;
-  const launch = sprayLaunch(cue, index, salt);
+  const launch = fans
+    ? trajectory(fans, cue, index, salt)
+    : sprayLaunch(cue, index, salt);
   if (age >= launch.contact + SPRAY_STAIN_LIFE) return null;
   const landed = age >= launch.contact;
   let motion = freeMotion(launch, age);
   const magnetic =
-    !!magnet && Math.hypot(magnet.x - cue.x, magnet.y - cue.y) < 560;
+    !!magnet && Math.hypot(magnet.x - cue.x, magnet.y - cue.y) < MAGNET_RADIUS;
   if (magnetic && magnet) {
-    if (age >= 1.2) return null;
+    if (age >= SWALLOWED) return null;
     motion = magnetMotion(motion, magnet, launch.floor, age);
   }
   const { x, y, vx, vy } = motion;

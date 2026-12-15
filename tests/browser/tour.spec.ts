@@ -56,11 +56,20 @@ for (const campaign of ['classic', 'grand'] as const)
       await page.locator('canvas').focus();
       const action = await nativeActions(page, touch, mouse);
       let flapsAt = 0,
-        kicksAt = 0,
-        ability = false,
         retries = 0;
       for (let i = 0; i < 700; i++) {
-        const s = await page.evaluate(() => window.__hoof.snapshot());
+        const s = await page.evaluate(() => {
+          const button = (selector: string) =>
+            !!document.querySelector('.action-pad.' + selector + ':enabled');
+          return {
+            ...window.__hoof.snapshot(),
+            primary:
+              button('primary.hot') ||
+              (button('primary') &&
+                (window.__hoof.state.wreck?.kicks ?? 0) > 0),
+            secondary: button('secondary.hot'),
+          };
+        });
         if (s.phase === 'runup') {
           if (s.jump.ready) await action('secondary');
           else await action('primary');
@@ -69,16 +78,10 @@ for (const campaign of ['classic', 'grand'] as const)
             await action('primary');
             flapsAt = i;
           }
-          await action('secondary');
+          if (s.secondary) await action('secondary');
         } else if (s.phase === 'landing') {
-          if (i - kicksAt > 12) {
-            await action('primary');
-            kicksAt = i;
-          }
-          if (!ability && s.havoc > 200) {
-            await action('secondary');
-            ability = true;
-          }
+          if (s.primary) await action('primary');
+          if (s.secondary) await action('secondary');
         } else if (s.phase === 'results') {
           console.log(
             JSON.stringify({
@@ -103,27 +106,24 @@ for (const campaign of ['classic', 'grand'] as const)
               s.run.attempt,
             );
             await page.locator('canvas').focus();
-            ability = false;
-            flapsAt = kicksAt = 0;
+            flapsAt = 0;
             i = -1;
             continue;
           }
           expect(s.run?.status, JSON.stringify(s)).not.toBe('lost');
           const resources = await page.evaluate(() => {
             const c = window.__hoof;
+            const effects = c.renderer.carnageEffects.stats();
             const count = (node: Container): number =>
               1 + node.children.reduce((n, child) => n + count(child), 0);
             return {
               sceneObjects: count(c.renderer.app.stage),
               effectPools: [
-                'carnage-sprite-pool',
-                'illustrated-impact-spray',
-                'contact-liquid-splats',
-              ].map(
-                (label) =>
-                  c.renderer.app.stage.getChildByLabel(label, true)?.children
-                    .length,
-              ),
+                effects.allocatedSprites,
+                effects.spray.airCap,
+                effects.spray.groundCap,
+              ],
+              paint: effects.spray,
               bodies: c.state.wreck?.bodies.length ?? 0,
               replayFrames: c.recording().frames.length,
             };
@@ -131,7 +131,9 @@ for (const campaign of ['classic', 'grand'] as const)
           expect(resources.bodies).toBeLessThanOrEqual(80);
           // The independent 256-drop/64-splat pools are allocated once; their
           // fixed capacity must not be mistaken for growth between events.
-          expect(resources.effectPools).toEqual([192, 257, 64]);
+          expect(resources.effectPools).toEqual([192, 256, 64]);
+          expect(resources.paint.airborne).toBeLessThanOrEqual(256);
+          expect(resources.paint.grounded).toBeLessThanOrEqual(64);
           expect(resources.sceneObjects).toBeLessThan(1024);
           expect(resources.replayFrames).toBeLessThanOrEqual(2400);
           let heapMB: number | null = null;

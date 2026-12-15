@@ -1,48 +1,80 @@
-import type { GameEvent, GameState } from './simulation';
+import { STOMP_WINDUP } from './catalogue/crash-show';
+import type { GameEvent, GameState } from './game-state';
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const turn = (a: number, b: number, t: number) =>
   a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
-/** The wreck as recorded on a frame, once it is known to be present. */
 type Wreck = NonNullable<GameState['wreck']>;
-
-/** One rigid piece of the wreck within a recorded frame. */
 type WreckBody = Wreck['bodies'][number];
+const CUT_DISTANCE = 120;
+
+/** Seconds of living event effects to restore after a cut, on the scene clock. */
+export const REPLAY_TRAIL = 2;
 
 /**
- * Index of the first recorded frame after `at`, by binary search over the
- * frames' ascending `time`. Equals `frames.length` when `at` is at or past the
- * final frame, so callers must clamp before indexing.
+ * First sample strictly after a recording time. All actions sharing a tick
+ * have happened by then, including inputs captured between simulation steps.
  */
-function frameIndexAfter(frames: readonly GameState[], at: number): number {
+export function indexAfterTime(
+  samples: readonly { time: number }[],
+  at: number,
+): number {
   let low = 0,
-    high = frames.length;
+    high = samples.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
-    if (frames[mid].time <= at) low = mid + 1;
+    const sample = samples[mid];
+    if (sample && sample.time <= at) low = mid + 1;
     else high = mid;
   }
   return low;
 }
 
+/** A phase, course or round boundary is a cut. Exact samples retain identity. */
+function framePair(frames: readonly GameState[], at: number) {
+  const first = frames[0];
+  if (!first) throw new Error('No recorded frames');
+  const index = indexAfterTime(frames, at);
+  const a = frames[index - 1] ?? first;
+  const b = frames[index];
+  if (
+    !b ||
+    !(at > a.time) ||
+    a.phase !== b.phase ||
+    a.world !== b.world ||
+    a.round !== b.round
+  )
+    return { a, b: undefined, t: 0 };
+  return { a, b, t: (at - a.time) / (b.time - a.time) };
+}
+
 /**
- * Blends one wreck piece toward its counterpart in the next frame. A piece
- * that has vanished, changed part, or teleported more than 120 world units is
- * held at its recorded pose: those jumps are cuts, not motion, and smoothing
- * them would drag a limb across the scene.
+ * Map a wall-clock stamp to simulation time without constructing a wreck.
+ * Legacy effects older than the retained footage still have a real age.
  */
+function sceneAt(frames: readonly GameState[], at: number) {
+  const { a, b, t } = framePair(frames, at);
+  const scene = a.sceneTime ?? a.time;
+  if (b) return mix(scene, Math.max(scene, b.sceneTime ?? b.time), t);
+  const end = frames[frames.length - 1];
+  if (at < a.time || a === end) return scene + (at - a.time);
+  return scene;
+}
+
+/** Missing, reskinned and teleported pieces stay put until the new sample. */
 function interpolateBody(
   body: WreckBody,
   to: WreckBody | undefined,
   t: number,
+  focused: boolean,
 ): WreckBody {
-  if (
-    !to ||
-    to.part !== body.part ||
-    Math.hypot(to.x - body.x, to.y - body.y) > 120
-  )
+  if (!to || to.part !== body.part) return body;
+  // A still camera subject can still be gaining velocity. Reuse only
+  // scenery where identity does not signal a cut to the camera.
+  if (!focused && body.x === to.x && body.y === to.y && body.angle === to.angle)
     return body;
+  if (Math.hypot(to.x - body.x, to.y - body.y) > CUT_DISTANCE) return body;
   return {
     ...body,
     x: mix(body.x, to.x, t),
@@ -51,96 +83,170 @@ function interpolateBody(
   };
 }
 
-/**
- * Blends the wreck between two recorded frames. Optional readings — the
- * ability age and the focus velocities — are only blended when both frames
- * carry them, and the ability age is held whenever the ability became ready
- * across the pair, since that resets the clock rather than advancing it.
- */
-function interpolateWreck(a: Wreck, b: Wreck, t: number): Wreck {
-  const next = new Map(b.bodies.map((body) => [body.id, body]));
-  return {
-    ...a,
-    time: mix(a.time, b.time, t),
-    abilityAge:
-      !a.abilityReady &&
-      !b.abilityReady &&
-      a.abilityAge !== undefined &&
-      b.abilityAge !== undefined
-        ? mix(a.abilityAge, b.abilityAge, t)
-        : a.abilityAge,
+// The dive is timed by physics between the two recorded sound cues.
+function stompImpulse(wreck: Wreck) {
+  const stomp = wreck.show?.stomp;
+  if (!stomp) return;
+  if (stomp.strike) return stomp.strike.at;
+  const dive = stomp.at + STOMP_WINDUP;
+  return wreck.time + 1e-8 >= dive ? dive : stomp.at;
+}
+
+/** A new impulse must not start the camera's velocity lead before the input. */
+function hasImpulse(a: Wreck, b: Wreck) {
+  return (
+    a.kicks !== b.kicks ||
+    a.abilityReady !== b.abilityReady ||
+    a.show?.bounces !== b.show?.bounces ||
+    a.show?.calls !== b.show?.calls ||
+    a.show?.pinball?.puntAt !== b.show?.pinball?.puntAt ||
+    stompImpulse(a) !== stompImpulse(b)
+  );
+}
+
+function mixReading(a: number | undefined, b: number | undefined, t: number) {
+  return a !== undefined && b !== undefined ? mix(a, b, t) : a;
+}
+
+/** During possession, stay with the old body's motion up to the actual cut. */
+function cameraMotion(
+  a: Wreck,
+  b: Wreck,
+  t: number,
+  subject?: { pose: WreckBody; held: boolean },
+) {
+  if (a.focusId !== b.focusId)
+    return subject ? { focusX: subject.pose.x, focusY: subject.pose.y } : {};
+  if (subject?.held) return {};
+  if (Math.hypot(b.focusX - a.focusX, b.focusY - a.focusY) > CUT_DISTANCE)
+    return {};
+  const position = {
     focusX: mix(a.focusX, b.focusX, t),
     focusY: mix(a.focusY, b.focusY, t),
-    velocityX:
-      a.velocityX !== undefined && b.velocityX !== undefined
-        ? mix(a.velocityX, b.velocityX, t)
-        : a.velocityX,
-    velocityY:
-      a.velocityY !== undefined && b.velocityY !== undefined
-        ? mix(a.velocityY, b.velocityY, t)
-        : a.velocityY,
-    bodies: a.bodies.map((body) => interpolateBody(body, next.get(body.id), t)),
+  };
+  if (hasImpulse(a, b)) return position;
+  return {
+    ...position,
+    velocityX: mixReading(a.velocityX, b.velocityX, t),
+    velocityY: mixReading(a.velocityY, b.velocityY, t),
   };
 }
 
-/** Interpolate presentation only. Discrete discoveries, parts and scores stay at the last recorded beat. */
+// The stage preserves insertion order until a piece retires. Index handles
+// only on that cut, or when a vintage recording has a different ordering.
+function byHandle(bodies: WreckBody[]) {
+  const byId = new Map<number, WreckBody>();
+  for (const body of bodies) byId.set(body.id, body);
+  return byId;
+}
+
+/**
+ * Blend only pieces that already exist. Captions, crew calls, attachments,
+ * effect ledgers, prizes and the cast all belong to the earlier sample.
+ */
+function interpolateWreck(a: Wreck, b: Wreck, t: number): Wreck {
+  if (b.time <= a.time) return a;
+  let next: Map<number, WreckBody> | undefined;
+  let subject: { pose: WreckBody; held: boolean } | undefined;
+  const bodies = a.bodies.map((body, i) => {
+    let target: WreckBody | undefined = b.bodies[i];
+    if (target?.id !== body.id) {
+      next ??= byHandle(b.bodies);
+      target = next.get(body.id);
+    }
+    const focused = body.id === a.focusId;
+    const pose = interpolateBody(body, target, t, focused);
+    if (focused) subject = { pose, held: pose === body };
+    return pose;
+  });
+  return {
+    ...a,
+    ...cameraMotion(a, b, t, subject),
+    bodies,
+    time: mix(a.time, b.time, t),
+    abilityAge:
+      !a.abilityReady && !b.abilityReady
+        ? (mixReading(a.abilityAge, b.abilityAge, t) ?? a.abilityAge)
+        : a.abilityAge,
+  };
+}
+
+/** A completed turn resets to zero on the same beat that awards its score. */
+function turnProgress(a: GameState, b: GameState, t: number) {
+  if (a.flipActive && b.flips === a.flips + 1) return mix(a.flipProgress, 1, t);
+  if (a.flipActive === b.flipActive)
+    return mix(a.flipProgress, b.flipProgress, t);
+  return a.flipProgress;
+}
+
+/** A new wing stroke changes lift and forward speed at the input tick. */
+function flapMotion(a: GameState, b: GameState, t: number, delta: number) {
+  if (b.flapPose > a.flapPose)
+    return { vx: a.vx, vy: a.vy, flapPose: Math.max(0, a.flapPose - delta) };
+  return {
+    // A fish can kick forward only once it has reached the hooves.
+    vx: b.crew?.fish?.ride && !a.crew?.fish?.ride ? a.vx : mix(a.vx, b.vx, t),
+    vy: mix(a.vy, b.vy, t),
+    flapPose: mix(a.flapPose, b.flapPose, t),
+  };
+}
+
+/** Interpolate presentation only. Hit stop advances playback but freezes the pose. */
 export function replayFrame(
   frames: readonly GameState[],
   at: number,
 ): GameState {
-  if (!frames.length) throw new Error('No recorded frames');
-  const low = frameIndexAfter(frames, at);
-  const a = frames[Math.max(0, low - 1)],
-    b = frames[low];
-  if (!b || at <= a.time || a.phase !== b.phase || a.world !== b.world)
-    return a;
-  const t = (at - a.time) / (b.time - a.time);
+  const { a, b, t } = framePair(frames, at);
+  if (!b) return a;
+  const from = a.sceneTime ?? a.time;
+  const to = b.sceneTime ?? b.time;
+  if (to <= from) return { ...a, time: at, sceneTime: from };
   const result = {
     ...a,
     time: at,
-    sceneTime: mix(a.sceneTime ?? a.time, b.sceneTime ?? b.time, t),
+    sceneTime: mix(from, to, t),
     x: mix(a.x, b.x, t),
     y: mix(a.y, b.y, t),
-    vx: mix(a.vx, b.vx, t),
-    vy: mix(a.vy, b.vy, t),
-    rotation: turn(a.rotation, b.rotation, t),
+    ...flapMotion(a, b, t, (to - from) * t),
+    rotation:
+      !a.flipActive && b.flipActive
+        ? a.rotation
+        : turn(a.rotation, b.rotation, t),
     phaseTime: mix(a.phaseTime, b.phaseTime, t),
-    flapPose: mix(a.flapPose, b.flapPose, t),
-    flipProgress:
-      a.flipActive === b.flipActive
-        ? mix(a.flipProgress, b.flipProgress, t)
-        : a.flipProgress,
+    flipProgress: turnProgress(a, b, t),
   };
   if (a.wreck && b.wreck) result.wreck = interpolateWreck(a.wreck, b.wreck, t);
   return result;
 }
 
-/** Older incidents recorded wall time only. Map their visual beats onto the
- * saved simulation clock, including hit freezes, without rewriting the recording. */
+/** Preserve explicit visual origins, even when several beats share a freeze. */
 export function replayEvent(
   event: GameEvent,
   frames: readonly GameState[],
 ): GameEvent {
-  if (event.sceneTime !== undefined || !frames.length) return event;
-  const frame = replayFrame(frames, event.time ?? frames[0].time);
-  return { ...event, sceneTime: frame.sceneTime ?? frame.time };
+  const first = frames[0];
+  if (event.sceneTime !== undefined || !first) return event;
+  return { ...event, sceneTime: sceneAt(frames, event.time ?? first.time) };
 }
 
-/** Seed only still-living visual effects at a cut. Sound begins at the cut;
- * an existing puff/pressure wave keeps its original age rather than restarting. */
+/**
+ * Seed living effects strictly before the cut. Audio and events exactly on
+ * the cut belong to the subsequent playback pass.
+ */
 export function replayLeadIn(
   events: readonly GameEvent[],
   frames: readonly GameState[],
   first: number,
 ): GameEvent[] {
   if (!frames.length) return [];
-  const frame = replayFrame(frames, first);
-  const sceneTime = frame.sceneTime ?? frame.time;
-  return events
-    .filter((event) => event.time !== undefined && event.time < first)
-    .map((event) => replayEvent(event, frames))
-    .filter(
-      (event) =>
-        event.sceneTime! >= sceneTime - 2 && event.sceneTime! <= sceneTime,
-    );
+  const scene = sceneAt(frames, first);
+  const living: GameEvent[] = [];
+  for (const event of events) {
+    if (event.time === undefined || event.time >= first) continue;
+    const beat = replayEvent(event, frames);
+    const time = beat.sceneTime;
+    if (time !== undefined && time >= scene - REPLAY_TRAIL && time <= scene)
+      living.push(beat);
+  }
+  return living;
 }

@@ -2,11 +2,7 @@ import measurements from '../art-metrics.json';
 
 /** World coordinates: y=0 is both the visible contact line and the collider surface. */
 export const GROUND_Y = 0;
-/**
- * World y of the pony's body origin while airborne, above the GROUND_Y contact
- * line. Grounded poses solve for hoof contact instead of using it.
- */
-export const PONY_BODY_Y = -57;
+export { PONY_BODY_Y } from './pose';
 /**
  * Leg sprite size in world units. `anchorY` is the fraction down the sprite
  * that pivots at the hip, so most of the leg hangs below the joint.
@@ -82,30 +78,48 @@ export function artFoot(
   );
 }
 
+// Local painted outline, measured once in leg coordinates. A rotated hoof
+// can land on its toe, heel or edge, so keep the complete outline.
+const shoe = measurements.straightLeg.hull.map(([u, v]) => {
+  if (u === undefined || v === undefined)
+    throw new Error('Missing hoof outline coordinate');
+  return {
+    x: (u - 0.5) * LEG_SIZE.width,
+    y: (v - LEG_SIZE.anchorY) * LEG_SIZE.height,
+  };
+});
+
 /**
- * Distance from the body origin down to the lowest hoof, for four leg `angles`
- * in radians ordered like LEG_HIPS, a rig squashed by `xScale` and `yScale`,
- * and a `bodyAngle` tilt in radians. The rig sits at the negated distance so
- * no hoof sinks through the track.
+ * Distance below the torso to the lowest painted sole. The four leg angles
+ * follow LEG_HIPS. Also write the lateral offset of that exact contact into
+ * an optional output slot so a spark can land on the supporting hoof.
  */
 export function hoofSupport(
   angles: number[],
   xScale: number,
   yScale: number,
   bodyAngle: number,
+  contact?: { soleX: number },
 ) {
-  const feet = LEG_HIPS.flatMap((hip, i) =>
-    artGeometry('straightLeg').hull.map(([u, v]) => {
-      const tipX = (u - 0.5) * LEG_SIZE.width;
-      const tipY = (v - LEG_SIZE.anchorY) * LEG_SIZE.height;
-      const x =
-        (hip.x + Math.cos(angles[i]) * tipX - Math.sin(angles[i]) * tipY) *
-        xScale;
-      const y =
-        (hip.y + Math.sin(angles[i]) * tipX + Math.cos(angles[i]) * tipY) *
-        yScale;
-      return Math.sin(bodyAngle) * x + Math.cos(bodyAngle) * y;
-    }),
-  );
-  return Math.max(...feet);
+  const sin = Math.sin(bodyAngle),
+    cos = Math.cos(bodyAngle);
+  let deepest = -Infinity,
+    soleX = 0,
+    index = 0;
+  for (const hip of LEG_HIPS) {
+    const angle = angles[index++];
+    if (angle === undefined) continue;
+    const s = Math.sin(angle),
+      c = Math.cos(angle);
+    for (const tip of shoe) {
+      const x = (hip.x + c * tip.x - s * tip.y) * xScale;
+      const y = (hip.y + s * tip.x + c * tip.y) * yScale;
+      const height = sin * x + cos * y;
+      if (height <= deepest) continue;
+      deepest = height;
+      soleX = cos * x - sin * y;
+    }
+  }
+  if (contact) contact.soleX = soleX;
+  return deepest;
 }

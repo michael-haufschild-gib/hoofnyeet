@@ -1,9 +1,10 @@
+import { flightFace } from '../equipment/expressions';
 import { synergies } from '../content';
 import { ponyPose } from '../art/pose';
 import { ROCKET_ART, rocketRigPose } from '../art/rocket-rig';
 import { PONY_BODY_Y, LEG_HIPS, LEG_SIZE, hoofSupport } from '../art/geometry';
 import type { GameState } from '../simulation';
-import type { GameRenderer } from '../renderer';
+import type { RenderStage } from './layers';
 
 /** Phases where the pony is off the ground and wears its startled face. */
 const AIR_PHASES = ['flight', 'approach'];
@@ -22,7 +23,7 @@ type Pose = ReturnType<typeof ponyPose>;
  * between frames without the rig being rebuilt.
  */
 function part(
-  r: GameRenderer,
+  r: RenderStage,
   key: string,
   x: number,
   y: number,
@@ -46,7 +47,7 @@ function part(
  * A grounded pony is lifted by the reach of its lowest hoof so the legs meet
  * the track; an airborne one uses the fixed body offset plus the pose bob.
  */
-function poseBody(r: GameRenderer, s: GameState, pose: Pose, air: boolean) {
+function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
   const grounded = GROUNDED_PHASES.includes(s.phase);
   const bodyY = grounded
     ? -hoofSupport(
@@ -54,6 +55,7 @@ function poseBody(r: GameRenderer, s: GameState, pose: Pose, air: boolean) {
         pose.xScale,
         pose.yScale,
         s.rotation + pose.bodyAngle,
+        r.impactEffects?.gallop,
       )
     : PONY_BODY_Y + pose.bob;
   r.pony.position.set(s.x, s.y + bodyY);
@@ -74,8 +76,10 @@ function poseBody(r: GameRenderer, s: GameState, pose: Pose, air: boolean) {
     );
   }
   const headArt = air ? 'surprisedHead' : 'head';
-  r.ponyParts.head.texture = r.ponyTexture(headArt);
-  part(r, 'head', 47, -27 + pose.headY, 71, 87, pose.headAngle);
+  const mood = flightFace(s);
+  const face = mood && r.textures[mood] ? mood : undefined;
+  r.ponyParts.head.texture = r.ponyTexture(face ?? headArt);
+  part(r, 'head', 47, -27 + pose.headY, face ? 86 : 71, 87, pose.headAngle);
   return headArt;
 }
 
@@ -86,7 +90,7 @@ function poseBody(r: GameRenderer, s: GameState, pose: Pose, air: boolean) {
  * keeps its proportions. `combos` holds the active synergy ids.
  */
 function poseGear(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   pose: Pose,
   combos: string[],
@@ -171,7 +175,7 @@ function poseGear(
 
 /** Recolours the body for the active synergies and refits the headwear. */
 function poseAppearance(
-  r: GameRenderer,
+  r: RenderStage,
   combos: string[],
   headArt: 'head' | 'surprisedHead',
   time: number,
@@ -199,7 +203,7 @@ function poseAppearance(
  * The graphic is cleared on every frame, so the reduced-motion setting leaves
  * an empty halo rather than a frozen one.
  */
-function poseAura(r: GameRenderer, combos: string[], time: number) {
+function poseAura(r: RenderStage, combos: string[], time: number) {
   r.aura.clear();
   if (r.reduced) return;
   if (combos.includes('meteor'))
@@ -229,7 +233,7 @@ function poseAura(r: GameRenderer, combos: string[], time: number) {
  * Mutates the existing rig sprites in place; nothing is created or destroyed,
  * so the call is safe to make on every frame.
  */
-export function poseHorse(r: GameRenderer, s: GameState, time: number) {
+export function poseHorse(r: RenderStage, s: GameState, time: number) {
   const air = AIR_PHASES.includes(s.phase);
   const pose = ponyPose(s, time);
   const headArt = poseBody(r, s, pose, air);

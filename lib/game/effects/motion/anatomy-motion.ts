@@ -1,12 +1,7 @@
+import { clamp, ease } from './easing';
 import type { BodyPose } from '../../crash';
 import type { CarnageCue } from '../../catalogue/escalation';
 import { noise } from '../../catalogue/escalation';
-
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const smooth = (n: number) => {
-  const t = clamp(n);
-  return t * t * (3 - 2 * t);
-};
 
 /** Authored fractions of a centered body sprite, transformed with that body. */
 export function anatomyPoint(body: BodyPose, u: number, v: number) {
@@ -98,7 +93,7 @@ function anticWobble(age: number, reduced: boolean, pop: number, back: number) {
 /** Balloon inflation: swells from 0.75 s, then bursts away at 2.0 s. */
 function balloonSwell(kind: AnatomyAntic, age: number): number {
   if (kind !== 'balloon') return 0;
-  return smooth((age - 0.75) / 1.2) * (1 - smooth((age - 2.0) / 0.18));
+  return ease((age - 0.75) / 1.2) * (1 - ease((age - 2.0) / 0.18));
 }
 
 /** Defibrillator discharge, a sharp spike confined to 1.1 s..1.7 s. */
@@ -112,7 +107,7 @@ function defibShock(kind: AnatomyAntic, age: number): number {
 /** Parachute collapse at 2.35 s, released again as the prop recoils. */
 function chuteSquash(kind: AnatomyAntic, age: number, back: number): number {
   if (kind !== 'parachute') return 0;
-  return smooth((age - 2.35) / 0.13) * (1 - back);
+  return ease((age - 2.35) / 0.13) * (1 - back);
 }
 
 /** A contact-bound pose: compress, spring out, perform, then recoil into the
@@ -128,8 +123,8 @@ export function anatomyAntic(
   const head = body.part.toLowerCase().includes('head');
   const kind = anticKind(head, cue.seed);
   const root = anticRoot(body, head);
-  const pop = smooth((age - 0.1) / 0.42);
-  const back = smooth((age - 2.7) / 0.7);
+  const pop = ease((age - 0.1) / 0.42);
+  const back = ease((age - 2.7) / 0.7);
   const lift = anticRise(reduced, head) * pop * (1 - back);
   const { sway, pulse, compress, jitter } = anticWobble(
     age,

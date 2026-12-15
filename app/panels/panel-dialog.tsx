@@ -1,4 +1,14 @@
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { FreePlay } from '../quick/free-play';
+import { lazy, Suspense, useState, type KeyboardEvent } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { CAMPAIGNS, campaignOf } from '@/lib/game/campaign';
+import { savedRun } from '@/lib/game/session/checkpoints';
+import { DailyPanel } from './daily-panel';
+import { HelpPanel } from './help-panel';
 import { DialogHeading, dialogClassName } from './dialog-heading';
 import { LevelsPanel, UpgradesPanel } from './browse-panels';
 import {
@@ -11,15 +21,28 @@ import { ClipPanel } from './clip-panel';
 import { EquipmentChoice, type ReplacementChoice } from '../equipment-choice';
 import type { ControllerRef, PanelId } from '../screens/types';
 import type { useClipExport } from '../screens/use-clip-export';
-import type { Incident } from '@/lib/game/sharing';
+import type { IncidentShelf } from './use-incidents';
 import type { ViewState } from '@/lib/game/controller';
+
+const Album = lazy(() =>
+  import('../post/album').catch(() => ({ default: AlbumUnavailable })),
+);
+
+function AlbumUnavailable() {
+  return (
+    <p role="alert">
+      Mail delayed. Check your connection and reload to open the stamp book.
+      Your stamps are safe.
+    </p>
+  );
+}
 
 /** The state the dialog owns on behalf of whichever panel is showing. */
 export interface PanelState {
   panel: PanelId;
   open: boolean;
   replacement: ReplacementChoice | null;
-  incidents: Incident[];
+  archive: IncidentShelf;
   settingsTab: SettingsTab;
   remap: RemapTarget;
   portraits: Record<string, string>;
@@ -33,6 +56,7 @@ export interface PanelActions {
   setSettingsTab: (tab: SettingsTab) => void;
   setRemap: (target: RemapTarget) => void;
   retryPortraits: () => void;
+  surprise: () => void;
   close: () => void;
   finishClose: () => void;
   focus: () => void;
@@ -41,39 +65,183 @@ export interface PanelActions {
   replacementFocus: () => HTMLElement | null;
 }
 
-/** Renders whichever panel the dialog currently holds. */
-function PanelBody({
-  view,
-  state,
-  actions,
-  clipExport,
-  controller,
-}: {
+interface DialogProps {
   view: ViewState;
   state: PanelState;
   actions: PanelActions;
   clipExport: ReturnType<typeof useClipExport>;
   controller: ControllerRef;
+}
+
+function ExportPanel({
+  clipExport,
+}: {
+  clipExport: ReturnType<typeof useClipExport>;
 }) {
+  return (
+    <ClipPanel
+      clip={clipExport.clip}
+      duration={clipExport.duration}
+      progress={clipExport.progress}
+      notice={clipExport.notice}
+      portrait={clipExport.portrait}
+      onPortrait={clipExport.setPortrait}
+      clipLength={clipExport.clipLength}
+      onClipLength={clipExport.setClipLength}
+      captions={clipExport.captions}
+      onCaptions={clipExport.setCaptions}
+      canChallenge={clipExport.canChallenge}
+      onChallenge={clipExport.challenge}
+      onCancel={clipExport.cancel}
+      onMakeClip={clipExport.makeClip}
+      onShareVideo={clipExport.shareVideo}
+      onSaveImage={clipExport.saveImage}
+    />
+  );
+}
+
+function avoidRepeatedSubmit(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.repeat && (event.key === 'Enter' || event.code === 'Space'))
+    event.preventDefault();
+}
+
+// Only the checkpoint on the original slip can be retired. Keep its details
+// during the exit animation, even once a new briefing is underneath.
+function RetireTour({ view, state, actions, controller }: DialogProps) {
+  const [tour] = useState(() => savedRun(view.save, 'tour'));
+  const changed = !tour || (state.open && tour !== savedRun(view.save, 'tour'));
+  const campaign = tour && CAMPAIGNS[campaignOf(tour)];
+  return (
+    <>
+      <DialogDescription>
+        {tour && campaign && (
+          <span className="retire-score">
+            {campaign.name} · {tour.stage + Number(tour.status === 'pitstop')}{' '}
+            of {campaign.events} cleared ·{' '}
+            <span>{tour.score.toLocaleString()} points</span>
+          </span>
+        )}
+        {changed
+          ? 'Your saved tour changed. Close this slip to check it.'
+          : 'Starting over erases this tour and its perks. Hats and records stay.'}
+      </DialogDescription>
+      <p className="retire-note">The horse has asked for a solicitor.</p>
+      <div className="retire-actions">
+        <button className="arcade-button" onClick={actions.close}>
+          Keep tour
+        </button>
+        <button
+          className="table-link"
+          disabled={!view.ready || changed || !state.open}
+          onKeyDown={avoidRepeatedSubmit}
+          onClick={() => {
+            actions.close();
+            if (tour) controller.current?.startRun('tour', undefined, tour);
+          }}
+        >
+          Start over
+        </button>
+      </div>
+    </>
+  );
+}
+
+function CoursePicker({
+  state: { panel, open },
+  view,
+  actions,
+  controller,
+}: DialogProps) {
+  return (
+    <>
+      {panel === 'free' && (
+        <FreePlay
+          ready={view.ready && open}
+          onPlay={(world, ids) => {
+            actions.close();
+            void controller.current?.start(world, ids).then(actions.focus);
+          }}
+        />
+      )}
+      {panel === 'levels' && (
+        <LevelsPanel
+          ready={view.ready}
+          onSurprise={() => {
+            actions.close();
+            actions.surprise();
+          }}
+          onPlay={(world) => {
+            actions.close();
+            void controller.current?.start(world).then(actions.focus);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Collection({
+  view,
+  state,
+  actions,
+  clipExport,
+  controller,
+}: DialogProps) {
+  if (state.panel === 'stamps')
+    return (
+      <Suspense fallback={<output>Sorting the post…</output>}>
+        <Album
+          view={view}
+          onBack={() => actions.open('scrapbook')}
+          onPlay={(world) => {
+            actions.close();
+            void controller.current?.start(world).then(actions.focus);
+          }}
+        />
+      </Suspense>
+    );
+  if (state.panel !== 'scrapbook') return null;
+  return (
+    <ScrapbookPanel
+      save={view.save}
+      onStamps={() => actions.open('stamps')}
+      archive={state.archive}
+      onSelectIncident={(recording) => {
+        clipExport.selectIncident(recording);
+        actions.setPanel('clip');
+      }}
+    />
+  );
+}
+
+/** Renders whichever panel the dialog currently holds. */
+function PanelBody(props: DialogProps) {
+  const { view, state, actions, clipExport, controller } = props;
   const { panel } = state;
   return (
-    <div className="dialog-body">
+    <div className="dialog-body" key={panel}>
+      {panel === 'help' && <HelpPanel save={view.save} />}
+      {panel === 'retire' && <RetireTour {...props} />}
+      {panel === 'daily' && (
+        <DailyPanel
+          save={view.save}
+          resume={() => {
+            actions.close();
+            void controller.current?.resumeRun('daily').then(actions.focus);
+          }}
+          start={() => {
+            actions.close();
+            controller.current?.startRun('daily');
+          }}
+        />
+      )}
       {panel === 'replacement' && state.replacement && (
         <EquipmentChoice
           choice={state.replacement}
           onChoose={actions.takeUpgrade}
         />
       )}
-      {panel === 'levels' && (
-        <LevelsPanel
-          ready={view.ready}
-          onPlay={(world) => {
-            actions.close();
-            controller.current?.start(world);
-            actions.focus();
-          }}
-        />
-      )}
+      <CoursePicker {...props} />
       {panel === 'upgrades' && <UpgradesPanel save={view.save} />}
       {panel === 'settings' && (
         <SettingsPanel
@@ -90,36 +258,15 @@ function PanelBody({
           controller={controller}
         />
       )}
-      {panel === 'scrapbook' && (
-        <ScrapbookPanel
-          save={view.save}
-          incidents={state.incidents}
-          onSelectIncident={(incident) => {
-            clipExport.setSelected({ recording: incident.recording });
-            actions.setPanel('clip');
-          }}
-        />
-      )}
-      {panel === 'clip' && (
-        <ClipPanel
-          clip={clipExport.clip}
-          clipVideo={clipExport.clipVideo}
-          progress={clipExport.progress}
-          notice={clipExport.notice}
-          portrait={clipExport.portrait}
-          onPortrait={clipExport.setPortrait}
-          clipLength={clipExport.clipLength}
-          onClipLength={clipExport.setClipLength}
-          captions={clipExport.captions}
-          onCaptions={clipExport.setCaptions}
-          canChallenge={!!clipExport.selected?.challenge}
-          onChallenge={clipExport.challenge}
-          onCancel={() => clipExport.abort.current?.abort()}
-          onMakeClip={clipExport.makeClip}
-          onSaveImage={clipExport.saveImage}
-        />
-      )}
+      <Collection {...props} />
+      {panel === 'clip' && <ExportPanel clipExport={clipExport} />}
     </div>
+  );
+}
+
+function retireFocus() {
+  return document.querySelector<HTMLButtonElement>(
+    '.home-actions .new-tour, .campaign-picker button[aria-pressed="true"]',
   );
 }
 
@@ -130,13 +277,7 @@ export function PanelDialog({
   actions,
   clipExport,
   controller,
-}: {
-  view: ViewState;
-  state: PanelState;
-  actions: PanelActions;
-  clipExport: ReturnType<typeof useClipExport>;
-  controller: ControllerRef;
-}) {
+}: DialogProps) {
   const { panel } = state;
   return (
     <Dialog
@@ -150,8 +291,13 @@ export function PanelDialog({
     >
       <DialogContent
         className={dialogClassName(panel)}
+        showCloseButton={panel !== 'retire'}
         finalFocus={
-          panel === 'replacement' ? actions.replacementFocus : undefined
+          panel === 'retire'
+            ? retireFocus
+            : panel === 'replacement'
+              ? actions.replacementFocus
+              : undefined
         }
       >
         <DialogHeading panel={panel} tab={state.settingsTab} save={view.save} />

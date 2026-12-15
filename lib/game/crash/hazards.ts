@@ -12,6 +12,7 @@ import {
 import type { GameState } from '../simulation';
 import type { Demolition } from './demolition';
 import type { CarnageLog } from './log';
+import { paySpecial } from './specials';
 import type { PropDrops } from './props';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
@@ -52,6 +53,14 @@ export class HazardDirector {
   forget(piece: Piece) {
     this.mechanisms = this.mechanisms.filter(({ piece: p }) => p !== piece);
   }
+  /** A buckled drive comes off its bracket. Once the machine leaves this
+   * list neither its motor nor its scripted grab can take control again. */
+  dislodge(piece: Piece) {
+    if (!this.mechanisms.some((m) => m.piece === piece && m.released)) return;
+    this.forget(piece);
+    piece.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+  }
+
   /** Fires the entrance beats, then advances every machine already on stage. */
   update(spec: Catastrophe, dt: number) {
     this.stepMachineBeats(spec);
@@ -99,6 +108,7 @@ export class HazardDirector {
   }
   private arriveMechanism(spec: Catastrophe) {
     this.log.caption = 'THIS IS PROBABLY FINE.';
+    paySpecial(this.s, this.stage, this.log);
     if (spec.mechanism === 'slide') {
       const slide = this.stage.spawn('bone', 250, 0, 430, 35);
       slide.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
@@ -207,8 +217,7 @@ export class HazardDirector {
       if (p.boss) this.driveBoss(p, dt);
   }
   private driveBoss(boss: Piece, dt: number) {
-    const t = Math.min(this.stage.elapsed, CRASH_DURATION);
-    const at = bossPose(this.s.world, t, boss);
+    const at = bossPose(this.s.world, this.stage.elapsed, boss);
     boss.body.setNextKinematicTranslation({ x: at.x / SCALE, y: at.y / SCALE });
     if (
       this.stage.elapsed < CRASH_DURATION &&

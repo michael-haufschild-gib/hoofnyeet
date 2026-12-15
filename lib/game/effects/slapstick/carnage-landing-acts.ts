@@ -3,7 +3,8 @@ import type { BodyPose } from '../../crash';
 import type { CarnageCue } from '../../catalogue/escalation';
 import type { GameState } from '../../simulation';
 import { anatomyPoint } from '../motion/anatomy-motion';
-import { CREAM, INK, ease, type CarnageBrush } from './carnage-brush';
+import { ease } from '../motion/easing';
+import { CREAM, INK, type CarnageBrush } from './carnage-brush';
 
 /** Washing strung above the fence, with three organs pegged out to dry. */
 export function carnageLaundry(brush: CarnageBrush, x: number, t: number) {

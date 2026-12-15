@@ -5,6 +5,7 @@ import {
   EFFECT_AUDIO,
   MUSIC_AUDIO,
   eventAudio,
+  verdictSound,
   levelAudio,
 } from '../lib/game/catalogue/audio-assets';
 
@@ -45,9 +46,11 @@ void test('the level preload catalog covers every bundled effect and only the se
       normal.filter((id) =>
         MUSIC_AUDIO.includes(id as (typeof MUSIC_AUDIO)[number]),
       ),
-      ['main', world],
+      [world],
     );
-    assert.equal(boss.length, normal.length + 1);
+    assert.equal(boss.length, normal.length);
+    assert.equal(boss.includes(world), false);
+    assert.ok(EFFECT_AUDIO.every((id) => boss.includes(id)));
     assert.equal(
       boss.at(-1),
       `boss-act${world === 'farm' || world === 'candy' ? 1 : world === 'carnival' || world === 'office' ? 2 : 3}`,
@@ -84,4 +87,13 @@ void test('live and recorded event mapping never requests a nonexistent event fi
     }),
     ['squish', 'flap'],
   );
+});
+
+void test('a failed Quick or insured retry gets the raspberry, even with tries left', () => {
+  assert.equal(verdictSound('won', true), 'lose');
+  assert.equal(verdictSound('briefing', false), 'lose');
+  assert.equal(verdictSound('lost', false), 'lose');
+  assert.equal(verdictSound('won', false), 'win');
+  assert.equal(verdictSound('pitstop', false), 'win');
+  assert.equal(verdictSound(undefined, true), 'lose');
 });

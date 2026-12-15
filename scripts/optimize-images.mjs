@@ -11,7 +11,7 @@ export const masterDirectory = path.join(root, 'assets/source-art/masters');
 
 // These parts appear enlarged on the title or in the dressing room. Their
 // existing resolution is already useful on Retina displays.
-const hero = new Set([
+export const hero = new Set([
   'torso',
   'head',
   'tail',
@@ -53,6 +53,10 @@ const sizes = {
   'costumes/disco-skull.webp': 384,
   'costumes/brain-bonnet.webp': 384,
   'costumes/sausage-crown.webp': 384,
+  'costumes/hat-parasite.webp': 256,
+  'costumes/hat-aquarium.webp': 256,
+  'costumes/hat-choir.webp': 256,
+  'costumes/hat-godhead.webp': 256,
   bone: 96,
   eye: 96,
   'eyeball-up': 128,

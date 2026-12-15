@@ -32,9 +32,9 @@ export const BIG_SOUNDS = ['explosion', 'bounce', 'land', 'boneclatter'];
 /** Caption text per impact sound; anything unlisted reads 'CRUNCH!'. */
 export const BURST_LABELS: Record<string, string> = {
   explosion: 'KABLOOEY!',
-  bounce: 'BOI-OI-OING!',
+  bounce: 'SPROING!',
   land: 'OH, HAY NO.',
-  boneclatter: 'SOME ASSEMBLY!',
+  boneclatter: 'FLAT PACK.',
   metalcrash: 'CLONK!',
   piano: 'B FLAT.',
   baler: 'BALED IT!',

@@ -1,0 +1,194 @@
+.clip-dialog.horse-dialog {
+  width: 540px;
+}
+.export-options {
+  border-radius: 14px;
+  background: #ffe8b6;
+  padding: 0.1em 1em;
+}
+.export-options summary {
+  cursor: pointer;
+  font-weight: 1000;
+  min-height: 44px;
+  padding: 0.9em 0;
+  font-size: 0.96em;
+}
+.clip-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.54em;
+  padding-bottom: 1em;
+}
+.clip-options > button {
+  min-height: 44px;
+  padding: 0 3px;
+  font: 400 0.98em/1.12 var(--display);
+  background: white;
+  border: 2px solid;
+  border-radius: 11px;
+}
+.clip-options > button.selected {
+  background: #89edff;
+  box-shadow: 0 2px var(--ink);
+}
+.clip-options label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.91em;
+  margin-top: 0.57em;
+  gap: 5px;
+  cursor: pointer;
+}
+.clip-options label:last-child {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.clip-options select {
+  max-width: 100%;
+  cursor: pointer;
+  font:
+    900 16px/1.2 Nunito,
+    sans-serif;
+  border: 2px solid;
+  border-radius: 11px;
+  padding: 4px;
+  height: 42px;
+  color: var(--ink);
+  background: white;
+}
+.clip-preview {
+  width: 100%;
+  max-height: 36vh;
+  margin: 1.15em auto 0;
+  border-radius: 17px;
+  background: #200824;
+  border: 3px solid var(--ink);
+}
+.clip-stage {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.41em;
+  margin: 1em 0;
+}
+.clip-stage .crew-sticker {
+  font-size: clamp(70px, 14vh, 126px);
+  transform: rotate(-9deg);
+}
+.clip-stage:has(.clip-progress) .crew-sticker {
+  animation: cartwheel 2s ease-in-out infinite;
+}
+.clip-stage output {
+  font: 400 1.79em/1 var(--display);
+}
+.clip-stage p {
+  color: #702854;
+}
+.clip-preview + .clip-stage .crew-sticker {
+  display: none;
+}
+.clip-progress {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  margin: 8px auto;
+  height: 22px;
+  background: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.clip-progress::-webkit-progress-bar {
+  background: var(--ink);
+}
+.clip-progress::-webkit-progress-value {
+  background: linear-gradient(#fff568, #ffba2a);
+  border-radius: 9px;
+}
+.clip-progress::-moz-progress-bar {
+  background: #ffc535;
+  border-radius: 9px;
+}
+.clip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.92em 0.61em;
+  margin-top: 1.35em;
+}
+.clip-actions .start-button {
+  order: -1;
+  flex-basis: 100%;
+}
+.clip-actions button:not(.start-button) {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42em;
+  min-height: 44px;
+  font: 400 1.15em/1.04 var(--display);
+  padding: 0.62em;
+  border-radius: 14px;
+  background: #fff;
+  border: 2.5px solid;
+  box-shadow: 0 2px var(--ink);
+}
+.clip-actions button:enabled:hover:not(.start-button) {
+  background: #a4eaff;
+}
+.clip-actions button svg {
+  stroke-width: 2.8;
+}
+.clip-actions button:disabled,
+.clip-options button:disabled {
+  opacity: 0.68;
+}
+.clip-dialog .inline-notice {
+  display: block;
+  overflow-wrap: break-word;
+  border-radius: 14px;
+  background: #ffdd86;
+  padding: 0.75em 1em;
+  font-size: 1em;
+}
+@media (max-width: 420px) {
+  .clip-actions {
+    gap: 0.79em 0.49em;
+  }
+  .clip-actions button:not(.start-button) {
+    font-size: 15px;
+    padding: 7px;
+  }
+  .clip-options > button {
+    font-size: 13px;
+  }
+  .export-options {
+    padding: 0 0.65em;
+  }
+}
+@media (max-height: 451px) {
+  .clip-stage {
+    margin: 8px 0;
+    gap: 4px;
+  }
+  .clip-stage .crew-sticker {
+    display: none;
+  }
+  .clip-actions {
+    margin-top: 11px;
+    gap: 10px;
+  }
+  .clip-stage output {
+    font-size: 22px;
+  }
+  .clip-actions .start-button {
+    font-size: 18px;
+    min-height: 38px;
+  }
+  .clip-actions button:not(.start-button) {
+    min-height: 37px;
+  }
+}

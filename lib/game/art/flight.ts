@@ -1,5 +1,4 @@
 import type { Graphics } from 'pixi.js';
-import { CONTENT_VERSION } from '../content';
 import { PHYSICS, inJetstream, type GameState } from '../simulation';
 
 /**
@@ -47,7 +46,7 @@ export function drawJetstream(
   time: number,
   reduced: boolean,
 ) {
-  if (s.phase !== 'flight' || s.contentVersion !== CONTENT_VERSION) return;
+  if (s.phase !== 'flight' || (s.contentVersion ?? 0) < 6) return;
   const proximity = Math.max(0, Math.min(1, (-s.y - 110) / 150));
   if (!proximity) return;
   const y = PHYSICS.jetstreamAltitude - 54;
@@ -55,8 +54,10 @@ export function drawJetstream(
   const t = reduced ? 0 : time;
   const spacing = 300;
   const drift = (t * (active ? 170 : 90)) % spacing;
-  const first = Math.floor((left - spacing) / spacing);
-  const last = Math.ceil((right + spacing) / spacing);
+  // Include the full 105-unit contrail and rounded stroke ends, even if
+  // the arrow started in a cell that has already crossed the left edge.
+  const first = Math.ceil((left - drift - 108) / spacing);
+  const last = Math.floor((right - drift + 2) / spacing);
   const ribbon = proximity * (active ? 0.5 : 0.25);
   const arrow = proximity * 0.6;
   for (let i = first; i <= last; i++) {

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Activated by `pnpm install` (package.json prepare). CI runs the full gate,
+# so skipping this hook with --no-verify only moves the failure to CI.
+exec scripts/verify.sh --diff

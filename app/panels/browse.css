@@ -1,0 +1,302 @@
+.browse-intro {
+  color: #7d3756;
+  font-weight: 900;
+  margin: 0 0 15px;
+}
+.level-browser,
+.upgrade-catalogue,
+.replacement-options {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.level-browser button,
+.replacement-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: 17px;
+  background: white;
+  box-shadow: 0 3px var(--ink);
+  border: 3px solid;
+}
+/* A full contact sheet. Keep the name on the photo to allow all twelve
+   destinations to fit, including landscape phones. */
+.horse-dialog.panel-levels {
+  width: 1040px;
+}
+.panel-levels .level-browser {
+  --rows: 3;
+  --room: 261px;
+  --trim: clamp(14px, 1.5vw, 22px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.75vh, 17px) clamp(10px, 1.35vw, 18px);
+}
+.level-browser button {
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-end;
+  background: #412447;
+  min-width: 0;
+  height: clamp(
+    46px,
+    calc((var(--panel-height) - var(--room)) / var(--rows)),
+    176px
+  );
+}
+.level-browser button img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 56%;
+  transition: transform 0.14s ease-out;
+}
+.level-browser button:first-child img {
+  object-position: center 79%;
+}
+.level-browser button > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-shadow: var(--poster-outline);
+  font: 400 var(--trim)/1.03 var(--display);
+  color: white;
+  padding: 1.4em 0.55em 0.51em;
+  background: linear-gradient(transparent, #29072e93 45%, #270c31ee);
+  gap: 0.22em;
+  text-align: left;
+}
+.level-browser button b {
+  font: inherit;
+}
+.level-browser button svg {
+  flex-shrink: 0;
+  color: #ffe655;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .level-browser button:hover img {
+    transform: scale(1.08);
+  }
+}
+@media (min-height: 481px) and (max-width: 749px) {
+  .panel-levels .level-browser {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --rows: 4;
+    --room: 239px;
+    --trim: clamp(16px, 2.85vw, 21px);
+  }
+  .level-browser button svg {
+    display: none;
+  }
+}
+@media (min-height: 481px) and (max-width: 539px) {
+  .panel-levels .level-browser {
+    grid-template-columns: 1fr 1fr;
+    --rows: 6;
+    --room: 195px;
+    --trim: clamp(14px, 4.45vw, 20px);
+    gap: 9px;
+  }
+  .level-browser button {
+    border-radius: 12px;
+  }
+  .level-browser button > span {
+    padding-inline: 0.4em;
+  }
+  .panel-levels .dialog-body {
+    padding: 11px 12px 17px;
+  }
+  .panel-levels .browse-shuffle {
+    margin-bottom: 13px;
+  }
+  .panel-levels .browse-intro {
+    display: none;
+  }
+  .panel-levels .browse-shuffle .shuffle {
+    min-height: 44px;
+    width: 100%;
+  }
+}
+@media (max-height: 480px) {
+  .panel-levels .dialog-body {
+    padding: 10px 12px 15px;
+  }
+  .panel-levels .level-browser {
+    --room: 120px;
+    --trim: clamp(13px, min(3.75vh, 2.55vw), 19px);
+    gap: 8px;
+  }
+  .level-browser button {
+    border: 2px solid;
+    border-radius: 10px;
+  }
+  .level-browser button svg,
+  .panel-levels .browse-intro {
+    display: none;
+  }
+  .panel-levels .dialog-heading {
+    min-height: 61px;
+    padding-right: 48%;
+  }
+  .panel-levels .dialog-heading [data-slot='dialog-title'] {
+    font-size: clamp(18px, 4.15vw, 26px);
+  }
+  .panel-levels .browse-shuffle {
+    position: absolute;
+    top: 4px;
+    right: 57px;
+    width: 34%;
+    margin: 0;
+  }
+  .panel-levels .browse-shuffle .shuffle {
+    width: 100%;
+    padding: 2px 3px 5px;
+    min-height: 44px;
+    font-size: clamp(14px, 2.6vw, 18px);
+    border-width: 2px;
+  }
+}
+@media (hover: hover) {
+  .level-browser button:hover,
+  .replacement-options button:hover {
+    background: #ffe979;
+    transform: translateY(-3px);
+  }
+}
+.upgrade-library {
+  margin-top: 1.5em;
+}
+.upgrade-catalogue {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 14px;
+  gap: 10px;
+}
+.upgrade-catalogue article {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 0.8em;
+  border-radius: 16px;
+  border: 2px solid;
+  background: white;
+}
+.upgrade-catalogue img {
+  width: 4.66em;
+  height: 4.7em;
+}
+.upgrade-catalogue h4 {
+  font: 400 1.28em/1.09 var(--display);
+}
+.upgrade-catalogue p {
+  font-size: 0.93em;
+  line-height: 1.28;
+  margin: 0.26em 0;
+}
+.upgrade-catalogue small {
+  font-weight: 900;
+  color: #226043;
+}
+.upgrade-catalogue .is-locked {
+  background: #ffdfb3;
+  border-color: #ebbf8c;
+}
+.upgrade-catalogue .is-locked img {
+  filter: grayscale(0.94);
+  opacity: 0.7;
+}
+.upgrade-catalogue .is-locked small {
+  color: #8b384f;
+}
+
+.incoming-perk {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  margin: 0 0 1.12em;
+}
+.incoming-perk h3 {
+  font-size: 1.68em;
+}
+.incoming-perk span {
+  color: #7d3756;
+}
+.replacement-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.replacement-options button {
+  gap: 7px;
+  padding: 0.76em;
+  min-height: 48px;
+}
+.outgoing-perk {
+  display: flex;
+  align-items: center;
+  gap: 0.78em;
+  text-align: left;
+}
+.outgoing-perk small {
+  display: block;
+  font-weight: 900;
+  color: #9e2342;
+}
+.outgoing-perk b {
+  display: block;
+  font: 400 1.3em/1 var(--display);
+}
+.pair-change {
+  justify-content: flex-start;
+  font-size: 0.91em;
+  text-align: left;
+}
+.pair-change b {
+  font-weight: 1000;
+}
+.pair-change.kept {
+  color: #733859;
+  background: #fff0ba;
+}
+.equipment-footer {
+  padding: 0 1em 0.59em;
+  text-align: center;
+  border-top: 2px dashed #ebb990;
+}
+@media (max-width: 605px) {
+  .replacement-options,
+  .upgrade-catalogue {
+    grid-template-columns: 1fr;
+  }
+  .replacement-options button {
+    padding: 0.68em;
+  }
+  .incoming-perk {
+    margin-bottom: 0.86em;
+  }
+  .incoming-perk img {
+    width: 54px;
+    height: 50px;
+  }
+  .outgoing-perk img {
+    height: 37px;
+    width: 42px;
+  }
+}
+@media (max-height: 435px) {
+  .incoming-perk {
+    margin-bottom: 10px;
+  }
+  .incoming-perk img {
+    width: 48px;
+    height: 40px;
+  }
+  .incoming-perk h3 {
+    font-size: 20px;
+  }
+  .equipment-footer .text-button {
+    min-height: 36px;
+  }
+}

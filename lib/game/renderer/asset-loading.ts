@@ -1,119 +1,154 @@
-import { Assets, Container, Sprite, type Texture } from 'pixi.js';
-import { Headwear } from '../art/headwear';
-import { PALETTED_PARTS, ponyTexture, terrainTexture } from './textures';
-import type { PonyId } from '../catalogue/cosmetics';
-import type { WorldId } from '../content';
-import type { Hat } from '../simulation';
-import type { GameRenderer } from '../renderer';
+import { getResolutionOfUrl, ImageSource, Texture } from 'pixi.js';
+import { courseMediaPath, decodedImage, loadStep } from '../load-step';
+import { requiredSprites, packed } from './atlas';
 
-/** Gore artwork every world shares, loaded once before the first course. */
-const CARNAGE_KEYS = [
-  'sausage',
-  'bouquet',
-  'skin',
-  'heart',
-  'brain',
-  'turnstile',
-  'droplet',
-  'splat',
-  'tooth',
-];
+const manifestError =
+  'Sprite list unavailable. Check your connection and try again.';
 
-/**
- * Loads the sprite atlas, the title backdrop and both display faces.
- *
- * Resolves only once every texture has decoded, so the caller can publish the
- * whole set at one point rather than showing a half-dressed scene.
- */
-export async function loadArtwork(): Promise<{
-  bg: Texture;
-  textures: Record<string, Texture>;
-}> {
-  const paths = (await fetch('/art/sprites.json').then((response) =>
-    response.json(),
-  )) as Record<string, string>;
-  const [bg, sprites] = await Promise.all([
-    Assets.load<Texture>('/art/countryside.webp'),
-    Promise.all(
-      Object.entries(paths).map(
-        async ([id, path]) => [id, await Assets.load<Texture>(path)] as const,
-      ),
-    ),
-    document.fonts.load('20px "Lilita One"'),
-    document.fonts.load('700 20px "Nunito"'),
-  ]);
-  return { bg, textures: Object.fromEntries(sprites) };
+/** Validate the course manifest before any picture fetch, returning only sprites outside the atlases. */
+export async function spritePaths(signal: AbortSignal) {
+  const response = await fetch('/art/sprites.json', { signal });
+  if (!response.ok) throw new Error(manifestError);
+  const paths: unknown = await response.json();
+  if (!paths || typeof paths !== 'object' || Array.isArray(paths))
+    throw new Error(manifestError);
+  const keys = Object.keys(paths);
+  if (!requiredSprites.every((key) => keys.includes(key)))
+    throw new Error(manifestError);
+  const checked = keys.map((key) => {
+    const path = '/art/sprites/' + key + '.webp';
+    if (!/^[A-Za-z0-9-]+$/.test(key) || Reflect.get(paths, key) !== path)
+      throw new Error(manifestError);
+    return [key, path] as const;
+  });
+  return checked.filter(([key]) => !packed.has(key));
 }
 
-/**
- * Loads the shared gore artwork into the renderer's texture table.
- *
- * A renderer disposed mid-flight keeps its table untouched, so a late arrival
- * cannot resurrect destroyed graphics.
- */
-export function loadCarnageArt(r: GameRenderer): Promise<void> {
-  return Promise.all(
-    CARNAGE_KEYS.map(async (key) => {
-      const texture = await Assets.load<Texture>(`/art/carnage/${key}.webp`);
-      if (!r.disposed) r.textures[key] = texture;
-    }),
-  ).then(() => {});
+interface SharedPicture {
+  owners: Set<ArenaArtwork>;
+  pending: Promise<Texture>;
+  cancel: AbortController;
+  texture?: Texture;
 }
 
-/**
- * Compiles the headwear glint shader against a throwaway head.
- *
- * Run before a newly chosen hat becomes visible, so the first frame wearing it
- * does not stall on shader compilation. The scratch container and its
- * generated texture are always released.
+const pictures = new Map<string, SharedPicture>();
+
+/** Return a disposable snapshot for this renderer's idle texture sweep. */
+export function uploadedPictures(uid: number) {
+  const active: Texture['source'][] = [];
+  for (const { texture } of pictures.values()) {
+    if (texture?.source._gpuData[uid]) active.push(texture.source);
+  }
+  return active;
+}
+
+/** The live stage and a simultaneous clip export can share decoded pixels.
+ * Dispose the source only after both contexts have stopped using it.
  */
-export function warmHatShader(r: GameRenderer, hat: Hat) {
-  const target = new Container();
-  const head = new Sprite({ texture: r.textures.head, anchor: 0.5 });
-  head.width = 71;
-  head.height = 87;
-  const headwear = new Headwear(r.textures);
-  target.addChild(head, headwear.view);
-  try {
-    headwear.fit(hat, head, 'head', false, 0, r.reduced, r.gentle);
-    const warmed = r.app.renderer.generateTexture({
-      target,
-      resolution: 1,
-    });
-    warmed.destroy(true);
-  } finally {
-    headwear.dispose();
-    target.destroy({ children: true });
+export class ArenaArtwork {
+  private readonly held = new Set<string>();
+  private readonly work = new AbortController();
+
+  get signal() {
+    return this.work.signal;
+  }
+
+  /** Every renderer has at most one claim on each picture. */
+  load(path: string): Promise<Texture> {
+    if (this.signal.aborted)
+      return Promise.reject(new DOMException('Arena closed', 'AbortError'));
+    const shared = pictures.get(path) ?? startPicture(path);
+    shared.owners.add(this);
+    this.held.add(path);
+    return shared.pending;
+  }
+
+  /** A source may only be evicted by its last reader. */
+  exclusive(path: string) {
+    const owners = pictures.get(path)?.owners;
+    return owners?.size === 1 && owners.has(this);
+  }
+
+  /** Abort only the last reader's download and drop both CPU and GPU data. */
+  dispose() {
+    this.work.abort();
+    for (const path of this.held) {
+      const shared = pictures.get(path);
+      if (!shared || !shared.owners.delete(this) || shared.owners.size)
+        continue;
+      pictures.delete(path);
+      shared.cancel.abort();
+      shared.texture?.destroy(true);
+    }
+    this.held.clear();
   }
 }
 
-/**
- * Collects every texture one course needs on the GPU before it starts.
- *
- * Generating the ground strip and the pony recolours is part of the call, so
- * it runs while the loading overlay is still up rather than on the first
- * frame. The world background must already be loaded.
- */
-export function levelArtwork(
-  r: GameRenderer,
-  id: WorldId,
-  pony: PonyId,
-): Texture[] {
-  const terrain = terrainTexture(r, id);
-  const appearance = PALETTED_PARTS.map((part) => ponyTexture(r, part, pony));
-  return [
-    ...Object.values(r.textures),
-    r.backgrounds.get(id)!,
-    terrain,
-    ...appearance,
-  ];
+type Pixels = ImageBitmap | HTMLImageElement;
+
+function releasePixels(pixels: Pixels) {
+  if ('close' in pixels) pixels.close();
+  else pixels.removeAttribute('src');
 }
 
-/** Compiles every effect shader the course uses against the live renderer. */
-export function preparePipelines(r: GameRenderer) {
-  r.impactEffects.prepare(r.app.renderer);
-  r.carnageEffects.prepare(r.app.renderer);
-  r.perkEffects.prepare(r.app.renderer);
-  r.combinationShow.prepare(r.app.renderer);
-  r.atmosphere.prepare(r.app.renderer);
+// Keep Pixi's default bitmap colour conversion and premultiplication.
+// Own the request because the worker loader cannot abort a stalled fetch,
+// and attempting to unload it waits on the very same pending promise.
+async function readPixels(path: string, signal: AbortSignal): Promise<Pixels> {
+  if (typeof createImageBitmap !== 'function')
+    return decodedImage(path, signal, true);
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error('Illustration unavailable. Try again.');
+  const blob = await response.blob();
+  if (signal.aborted) throw new DOMException('Image cancelled', 'AbortError');
+  const pixels = await createImageBitmap(blob);
+  if (!signal.aborted) return pixels;
+  pixels.close();
+  throw new DOMException('Image cancelled', 'AbortError');
+}
+
+function pictureTexture(path: string, pixels: Pixels) {
+  const label = new URL(path, document.baseURI).href;
+  const source = new ImageSource({
+    label,
+    resource: pixels,
+    resolution: getResolutionOfUrl(path),
+    alphaMode: 'premultiply-alpha-on-upload',
+  });
+  // Unload can mean temporary GPU eviction or context loss. Keep the CPU
+  // copy available until destruction, when restoration is no longer possible.
+  source.once('destroy', () => releasePixels(pixels));
+  return new Texture({ source, label });
+}
+
+function startPicture(path: string) {
+  const cancel = new AbortController();
+  const shared: SharedPicture = {
+    owners: new Set(),
+    cancel,
+    pending: loadStep(
+      'Illustration',
+      (signal) => readPixels(courseMediaPath(path), signal),
+      cancel.signal,
+    )
+      .then((pixels) => {
+        if (cancel.signal.aborted) {
+          releasePixels(pixels);
+          throw new DOMException('Arena closed', 'AbortError');
+        }
+        try {
+          shared.texture = pictureTexture(path, pixels);
+          return shared.texture;
+        } catch (error) {
+          releasePixels(pixels);
+          throw error;
+        }
+      })
+      .catch((error) => {
+        if (pictures.get(path) === shared) pictures.delete(path);
+        throw error;
+      }),
+  };
+  pictures.set(path, shared);
+  return shared;
 }

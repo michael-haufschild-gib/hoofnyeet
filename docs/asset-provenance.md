@@ -76,3 +76,25 @@ Four new ElevenLabs MCP sound effects accompany real equipment combinations: ana
 Six world atmosphere treatments in `lib/game/effects/shaders/world-atmosphere.ts` adapt the polynomial noise/veil and sweeping spotlight techniques from Slot's `shaders/anticipation/nebulaStarfallVeilFilter.ts` and `shaders/target/celebration/spotlightSweepFilter.ts`, under the same explicit reuse authorization. A single transparent native mesh sits behind the course, samples recorded scene time, and adds no image download or intermediate framebuffer. Reduced motion stops ambient animation; constrained rendering budgets remove the atmosphere before affecting gameplay.
 
 The world encores add three individually authored machine bodies: a carnivorous ice-cream cart, transparent lunar blender, and afterlife toaster. Full generation prompts and original paths are in `assets/source-art/encores.json`; the shared carnage manifest records retained originals, lossless masters, production dimensions, measured alpha bottoms, and runtime paths. `scripts/prepare-encores.mjs` produces the384px WebPs, totaling126,098bytes. They use the established world-specific spectator asset catalog, so none joins initial home startup; each is decoded and uploaded with its selected world. Moving contents reuse existing isolated artwork and the fixed192sprite pool. Paper/toast backing and foreground cords occupy separate native layers. No existing artwork or catastrophe was replaced.
+
+## Arcade illustrations, December 2026
+
+The [prompt catalogue](../assets/source-art/arcade/prompts.json) records the OpenAI image generation prompts for 85 original PNG masters under `assets/source-art/arcade/`. The title uses the original game pony as a character reference. The new cast includes the storm inspector, opera troupe, a very loud singer, a professor with a collapsing universe and a cabaret pin-up with an infatuated streetlight.
+
+The six additional destinations are Royal Flush Reef, Last Supper Club, Jurassic Pork, Mount Falsetto, Lower Intestina and Cuckoo Doomsday. Each has a background, course kit, special encounters and its own shoe. The postcard sets contain three different pictures for each of the twelve destinations. Their four headwear rewards share the outfit attachment system with the earlier costumes.
+
+Run `node scripts/prepare-arcade.mjs` to derive responsive title images, menu art, course sheets, portraits, shoes, stamps and the comedy cast. The cutting recipes in `scripts/art/` account for uneven gutters in the paintings. The run-time views use animated pieces including articulated faces, hands, concertina bellows, unattached organs and the occasional self-propelled piano. The full company has 22 six-cell WebP sheets. The first frame uses a single 576 × 576 print with the same 132 cells at a smaller scale. Other sizes reuse their original logical dimensions.
+
+Run `node scripts/measure-art.mjs` after changing a physical silhouette. Rapier contact outlines come from opaque pixels in the full-size cells. Display resolution and the order in which textures arrive cannot change the body geometry.
+
+The title and menu use local Lilita One and Nunito. The original TTF files are in `assets/source-fonts/`. Run `uv run scripts/prepare-fonts.py` for the WOFF2 builds. Both [Lilita One](../public/fonts/lilitaone-OFL.txt) and [Nunito](../public/fonts/nunito-OFL.txt) ship with the SIL Open Font License.
+
+### Foley pit
+
+The [audio manifest](../public/audio/manifest.json) records 75 samples, including ten music tracks. The later six courses reuse existing backing tracks. There are six new ElevenLabs sources under `assets/audio/pit/` alongside sixteen earlier effects used as mixer inputs.
+
+- The squish is the second of four takes of a rubber boot pulling free of custard. Its [separate receipt](../assets/audio/pit/custard-boot.json) preserves the request.
+- The two barbershop phrases, contralto, wobble and streetlight line have per-track generation records in the audio manifest. The streetlight uses a newly performed French exclamation. All playback is local.
+- The mixer adds original synthesized reeds, wood, bells and bass, with filtering and level correction for small speakers. The 22 mono prints total 232,825 bytes at 22.05 kHz. The underlying source terms above still apply.
+
+Run `node scripts/audio/print.mjs` using FFmpeg with libmp3lame. An optional output directory creates separate audition copies. Then run `node scripts/audio/envelopes.mjs` to derive animation amplitudes from the released prints. Set `FFMPEG` if the executable is outside the search path. The quartet uses four frequency bands. These recorded curves keep the mouths in time on mute, during a freeze and when scrubbing a replay. Wind, storm, crowd and impact accents also use local Web Audio synthesis.

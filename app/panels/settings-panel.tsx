@@ -1,11 +1,9 @@
-import { BookOpen, Check, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { remapIntent } from '@/lib/game/session/session-input';
+import { BookOpen, ChevronRight } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import {
-  HATS,
-  PONIES,
-  hatAsset,
-  ponyUnlocked,
-} from '@/lib/game/catalogue/cosmetics';
+import { PONIES, ponyUnlocked } from '@/lib/game/catalogue/cosmetics';
+import { WardrobeTab } from './wardrobe-tab';
 import {
   CHALLENGE_RULES,
   challengeUnlocked,
@@ -24,23 +22,8 @@ const TABS: SettingsTab[] = ['controls', 'wardrobe', 'rules'];
 
 /** The boolean preferences, in the order the dialog lists them. */
 const TOGGLES = [
-  { key: 'music', label: 'Music', detail: '' },
-  { key: 'effects', label: 'Sound effects', detail: '' },
-  {
-    key: 'reduced',
-    label: 'Less camera chaos',
-    detail: 'Reduce shake, particles, and extra motion',
-  },
-  {
-    key: 'gentle',
-    label: 'Less gruesome nonsense',
-    detail: 'Trade splatter and bones for absurd debris',
-  },
-  {
-    key: 'assisted',
-    label: 'Assisted tapping',
-    detail: 'Hold to gallop. Applies to your next run.',
-  },
+  { key: 'music', label: 'Music' },
+  { key: 'effects', label: 'Sound effects' },
 ] as const;
 
 /** The tab the arrow, Home and End keys move to from `current`. */
@@ -131,8 +114,8 @@ function RulesTab({
   return (
     <div role="tabpanel" id="stable-rules" aria-labelledby="rules-tab">
       <p className="rule-intro">
-        Win tours. Unlock worse terms. These rules apply to your next tour;
-        Daily Disaster and Quick Yeet keep their usual rules.
+        Win tours. Unlock worse terms. Pick a rule for your next tour. Daily
+        Disaster and Quick Play keep their usual rules.
       </p>
       <div className="challenge-choices">
         {CHALLENGE_RULES.map((rule) => (
@@ -173,21 +156,45 @@ function RemapButton({
   onRemap: (target: RemapTarget) => void;
   controller: ControllerRef;
 }) {
-  const role = index === 0 ? 'GALLOP / FLAP / KICK' : 'JUMP / FLIP / ABILITY';
+  const role = index === 0 ? 'RUN / FLAP / BOUNCE' : 'JUMP / TRICK / POWER';
+  const listening = remap === binding;
+  const hint = 'PRESS A KEY · ESC TO CANCEL';
+  const [prompt, setPrompt] = useState(hint);
   return (
     <button
-      onClick={() => onRemap(binding)}
+      aria-pressed={listening}
+      onClick={(e) => {
+        e.currentTarget.focus({ preventScroll: true });
+        setPrompt(hint);
+        onRemap(listening ? null : binding);
+      }}
+      onBlur={() => onRemap(null)}
       onKeyDown={(e) => {
-        if (remap !== binding) return;
+        if (!listening) return;
+        const intent = remapIntent(save, binding, e.nativeEvent);
+        if (intent === 'pass') return;
         e.preventDefault();
         e.stopPropagation();
-        if (!/^(Space|Arrow(Up|Down|Left|Right)|Key[A-Z])$/.test(e.code))
-          return;
-        controller.current?.setPreference(binding, e.code);
-        onRemap(null);
+        switch (intent) {
+          case 'duplicate':
+            setPrompt('KEY IN USE · TRY ANOTHER');
+            break;
+          case 'unsupported':
+            setPrompt('USE A–Z, SPACE OR AN ARROW');
+            break;
+          case 'cancel':
+            onRemap(null);
+            break;
+          case 'bind':
+            controller.current?.setPreference(binding, e.code);
+            onRemap(null);
+            break;
+        }
       }}
     >
-      {remap === binding ? 'PRESS A KEY…' : `${role}: ${save[binding]}`}
+      <span aria-live="polite">
+        {listening ? prompt : `${role}: ${save[binding]}`}
+      </span>
     </button>
   );
 }
@@ -214,8 +221,7 @@ function ControlsTab({
             htmlFor={`setting-${item.key}`}
           >
             <span>
-              <b>{item.label}</b>
-              <small>{item.detail}</small>
+              <b id={`toggle-${item.key}`}>{item.label}</b>
             </span>
             <Switch
               id={`setting-${item.key}`}
@@ -223,7 +229,7 @@ function ControlsTab({
               onCheckedChange={(v) =>
                 controller.current?.setPreference(item.key, v)
               }
-              aria-label={item.label}
+              aria-labelledby={`toggle-${item.key}`}
             />
           </label>
         ))}
@@ -240,119 +246,6 @@ function ControlsTab({
             onRemap={onRemap}
             controller={controller}
           />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Recovery for a hat that failed to fit or a portrait that failed to render. */
-function WardrobeError({
-  wardrobe,
-  portraitError,
-  onRetryHat,
-  onRetryPortrait,
-}: {
-  wardrobe: ViewState['wardrobe'];
-  portraitError: string;
-  onRetryHat: () => void;
-  onRetryPortrait: () => void;
-}) {
-  const message = wardrobe?.error || portraitError;
-  if (!message) return null;
-  return (
-    <div className="wardrobe-error" role="alert">
-      <span>{message}</span>
-      <button onClick={wardrobe?.error ? onRetryHat : onRetryPortrait}>
-        {wardrobe?.error ? 'Retry hat' : 'Retry preview'}
-      </button>
-    </div>
-  );
-}
-
-/** The caption under a hat: fitting, equipped, equippable, or its unlock rule. */
-function hatState(
-  save: SaveData,
-  wardrobe: ViewState['wardrobe'],
-  id: SaveData['hat'],
-  requirement: string,
-) {
-  if (wardrobe?.hat === id && wardrobe.loading) return 'Fitting…';
-  if (save.hat === id) return 'Equipped';
-  return save.hats.includes(id) ? 'Equip' : requirement;
-}
-
-/** Pony and hat selection. Both apply immediately to the live rig. */
-function WardrobeTab({
-  save,
-  wardrobe,
-  portraits,
-  portraitError,
-  onRetryPortrait,
-  controller,
-}: {
-  save: SaveData;
-  wardrobe: ViewState['wardrobe'];
-  portraits: Record<string, string>;
-  portraitError: string;
-  onRetryPortrait: () => void;
-  controller: ControllerRef;
-}) {
-  return (
-    <div role="tabpanel" id="stable-wardrobe" aria-labelledby="wardrobe-tab">
-      <div className="wardrobe-heading">
-        <h3>MEET YOUR LIABILITY</h3>
-        <span>Applied immediately.</span>
-      </div>
-      <WardrobeError
-        wardrobe={wardrobe}
-        portraitError={portraitError}
-        onRetryHat={() =>
-          wardrobe && controller.current?.setPreference('hat', wardrobe.hat)
-        }
-        onRetryPortrait={onRetryPortrait}
-      />
-      <div className="pony-grid">
-        {PONIES.map((pony) => (
-          <button
-            key={pony.id}
-            className={`pony-option ${save.pony === pony.id ? 'selected' : ''}`}
-            disabled={!ponyUnlocked(pony.id, save)}
-            aria-pressed={save.pony === pony.id}
-            onClick={() => controller.current?.setPreference('pony', pony.id)}
-          >
-            <span className="pony-portrait">
-              {portraits[pony.id] && (
-                <img src={portraits[pony.id]} alt="" width={112} height={140} />
-              )}
-              {save.pony === pony.id && <Check size={16} />}
-            </span>
-            <b>{pony.name}</b>
-            <small>
-              {ponyUnlocked(pony.id, save)
-                ? 'Ready for trouble'
-                : pony.requirement}
-            </small>
-          </button>
-        ))}
-      </div>
-      <p className="pony-tagline">
-        {PONIES.find((p) => p.id === save.pony)?.tagline}
-      </p>
-      <h3>DRESS FOR THE DISASTER</h3>
-      <div className="hat-grid">
-        {HATS.map((hat) => (
-          <button
-            key={hat.id}
-            disabled={!save.hats.includes(hat.id)}
-            className={`hat-option ${save.hat === hat.id ? 'selected' : ''}`}
-            aria-pressed={save.hat === hat.id}
-            onClick={() => controller.current?.setPreference('hat', hat.id)}
-          >
-            <img src={hatAsset(hat.id)} alt="" width={72} height={70} />
-            <b>{hat.name}</b>
-            <small>{hatState(save, wardrobe, hat.id, hat.requirement)}</small>
-          </button>
         ))}
       </div>
     </div>

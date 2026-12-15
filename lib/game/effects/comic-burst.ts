@@ -24,7 +24,7 @@ void main() {
     vec4 source = vec4(0.0);
     vec2 centered = vFilterCoord - 0.5;
     float r = length(centered);
-    float ang = atan(centered.y, centered.x);
+    float ang = r > 0.0 ? atan(centered.y, centered.x) : 0.0;
 
     float grow = uProgress < 0.55
         ? mix(0.45, 1.1, smoothstep(0.0, 0.55, uProgress))
@@ -41,7 +41,8 @@ void main() {
     float dots = 1.0 - smoothstep(0.14, 0.3, length(dotCell));
     float dotRing = dots * smoothstep(ringR - 0.1, ringR - 0.02, r) * (1.0 - smoothstep(ringR + 0.02, ringR + 0.1, r));
 
-    float impactFlash = exp(-pow(uProgress / 0.11, 2.0)) * uPunch;
+    float age = uProgress / 0.11;
+    float impactFlash = exp(-age * age) * uPunch;
 
     vec3 color = source.rgb;
     color = mix(color, vec3(1.0), clamp(impactFlash, 0.0, 1.0) * source.a);

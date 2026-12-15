@@ -1,17 +1,14 @@
-import { INCIDENT_WINDOW } from '../catalogue/escalation';
-import { act, applyCrashFrame, STEP } from '../simulation';
-import { CrashWorld } from '../crash';
-import { replayFrame, replayEvent } from '../replay';
+import { sceneRate } from '../data/motion-clock';
+import { timing } from './action-time';
+import { gallop } from './gallop';
+import { recordPose } from './capture';
+import { applyCrashFrame, type GameState, STEP } from '../simulation';
 import { recordPerkEvent } from '../effects/motion/perk-motion';
-import { completeRound } from './session-progress';
-import type { GameState } from '../simulation';
-import type { GameController } from '../controller';
+import { checkpointMiss, completeRound } from './session-progress';
+import type { GameSession } from './session-view';
 
 /** Retained events beyond this count are dropped from the oldest end. */
 const EVENT_LIMIT = 1500;
-
-/** Retained frames beyond this count are dropped from the oldest end. */
-const FRAME_LIMIT = 2400;
 
 /**
  * Delivers the tick's simulation and physics events to audio, effects and the
@@ -21,15 +18,22 @@ const FRAME_LIMIT = 2400;
  * so a replay can re-fire it at the same moment. A freeze request only lands
  * during a reactive landing, where the hit stop is legible.
  */
-export function drainEvents(c: GameController) {
+export function drainEvents(c: GameSession) {
   const events = [...c.state.events, ...(c.crash?.drain() ?? [])];
   c.state.events = [];
+  if (events.length) c.pictureTime = undefined;
   for (const e of events) {
     const recorded = {
       ...recordPerkEvent(e, c.state),
       time: c.recordTime,
     };
-    if (e.freeze && c.state.reactive && c.state.phase === 'landing')
+    // Keep the live meter on beat, even during several simultaneous crashes.
+    if (
+      e.freeze &&
+      c.state.reactive &&
+      c.state.phase === 'landing' &&
+      c.state.wreck?.show?.bank?.state !== 'live'
+    )
       c.state.hitStop = Math.max(c.state.hitStop, e.freeze);
     c.audio.event(recorded);
     c.renderer.event(recorded);
@@ -41,9 +45,9 @@ export function drainEvents(c: GameController) {
 }
 
 /** Matches the drawing buffer and the HUD insets to the current layout. */
-function syncViewport(c: GameController) {
+function syncViewport(c: GameSession) {
   c.resizePending = false;
-  c.pausedPictureReady = false;
+  c.pictureTime = undefined;
   const canvasTop = c.renderer.canvas.getBoundingClientRect().top;
   c.renderer.hudInset = Math.max(
     80,
@@ -56,124 +60,61 @@ function syncViewport(c: GameController) {
   );
 }
 
-/** True when this frame is really painting the game, for the quality budget. */
-function liveShot(c: GameController) {
-  return (
-    !c.exporting &&
-    !c.graphicsLost &&
-    !c.state.paused &&
-    (c.screen === 'game' || c.state.phase === 'replay')
-  );
-}
-
-/**
- * True when the frame should be skipped entirely.
- *
- * Keeps the RAF timestamp current for a smooth resume, but leaves an
- * unchanged paused picture on the compositor instead of repainting it.
- * Layout, preferences, preparation and graphics recovery invalidate it.
- */
-function skipFrame(c: GameController) {
-  return (
-    c.exporting || c.graphicsLost || (c.state.paused && c.pausedPictureReady)
-  );
-}
-
-/** Converts a held control into taps during an assisted run-up. */
-function assistRunup(c: GameController) {
-  if (c.state.phase !== 'runup' || !c.run?.assisted) return;
-  if (c.state.time - c.lastAssist <= 0.15) return;
-  const holding = [...c.held].some(
-    (id) => id === c.save.primaryKey || id.includes('primary'),
-  );
-  if (!holding) return;
-  act(c.state, 'primary');
-  c.lastAssist = c.state.time;
-}
-
 /** Advances the ragdoll world and folds its pose back into the game state. */
-function stepCrash(c: GameController) {
+function stepCrash(c: GameSession) {
   if (c.state.phase !== 'landing' || !c.state.reactive) return;
-  c.crash ??= new CrashWorld(c.state);
+  if (!c.physics) throw new Error('Collision engine was not prepared.');
+  if (!c.crash) {
+    checkpointMiss(c);
+    c.crash = new c.physics(c.state);
+  }
   if (c.state.time > c.previousSimTime) c.crash.step(STEP);
   applyCrashFrame(c.state, c.crash.snapshot());
 }
 
-/** Retains one sampled frame, trimming the window from the oldest end. */
-function recordFrame(c: GameController) {
-  c.frames.push({
-    ...c.state,
-    outfit: { hat: c.renderer.hat, ponyId: c.renderer.ponyId },
-    time: c.recordTime,
-    sceneTime: c.state.time,
-    events: [],
-    rings: [...c.state.rings],
-  });
-  while (
-    c.frames.length > 1 &&
-    c.frames[1].time < c.recordTime - INCIDENT_WINDOW
-  )
-    c.frames.shift();
-  if (c.frames.length > FRAME_LIMIT) c.frames.shift();
-}
-
 /**
- * Runs one fixed simulation step: assistance, physics, events and recording.
+ * Runs one fixed simulation step: galloping, physics, events and recording.
  *
  * Frames are sampled every fourth tick, plus any tick that produced an event,
- * and only while the pony is airborne or wrecked.
+ * starting with ignition, a committed jump or the first crash.
  */
-function stepSimulation(c: GameController) {
-  assistRunup(c);
+function stepSimulation(c: GameSession, wallStep: number) {
+  gallop(c);
   stepCrash(c);
   c.previousSimTime = c.state.time;
-  c.recordTime += STEP;
+  c.recordTime += wallStep;
   const beat = drainEvents(c);
   c.recordTick++;
-  if (
-    (beat || c.recordTick % 4 === 0) &&
-    ['flight', 'landing'].includes(c.state.phase)
-  )
-    recordFrame(c);
+  if (beat || c.recordTick % 4 === 0) recordPose(c);
 }
 
-/** Re-fires the recorded events whose stamps fall inside the played window. */
-function emitReplayEvents(c: GameController, base: number, at: number) {
-  while (c.replayEvent < c.recordedEvents.length) {
-    const e = c.recordedEvents[c.replayEvent];
-    if ((e.time ?? 0) > at) break;
-    if ((e.time ?? 0) >= base) {
-      c.audio.event({
-        ...e,
-        id: `replay-${c.replaySession}-${c.replayEvent}`,
-      });
-      c.renderer.event(replayEvent(e, c.frames));
-    }
-    c.replayEvent++;
-  }
+/** Advance the playback clock once and share the same sample with the HUD. */
+function playbackFrame(c: GameSession, dt: number) {
+  if (!c.playback) return c.state;
+  if (!c.state.paused)
+    c.playback.advance(dt, (event) => {
+      c.audio.event(event);
+      c.renderer.event(event);
+    });
+  return c.playback.sample;
 }
 
-/**
- * Advances the replay clock at 70% speed and returns the frame to draw.
- *
- * Reaching the end of the retained window ends the replay, so the returned
- * frame is the last one the incident holds.
- */
-function playReplay(c: GameController, dt: number): GameState {
-  if (!c.state.paused) c.replayTime += dt * 0.7;
-  const base = c.frames[0].time,
-    at = base + c.replayTime;
-  const render = replayFrame(c.frames, at);
-  emitReplayEvents(c, base, at);
-  if (at >= c.frames.at(-1)!.time) c.skipReplay();
-  return render;
-}
-
-/** Republishes the view on a phase change, or at roughly 14 times a second. */
-function publishFrame(c: GameController, now: number, previous: string) {
-  if (now - c.lastPublish <= 70 && previous === c.state.phase) return;
+function publishFrame(c: GameSession, now: number, changed: boolean) {
+  if (!changed && now - c.lastPublish < 66) return;
   c.publish();
   c.lastPublish = now;
+}
+
+function paintCurrent(c: GameSession, render: GameState, dt: number) {
+  // A hit stop or a refresh between fixed ticks can leave the exact previous
+  // picture on screen. Audio, input, capture and HUD clocks still run. Replay
+  // has its own interpolated clock and always presents its current sample.
+  if (c.playback || c.pictureTime !== c.state.time) {
+    c.renderer.draw(render, c.state.paused ? 0 : dt, render.time);
+    if (!c.state.paused && c.screen === 'game' && (render.contentVersion ?? 0) >= 9 && c.renderer.initialized)
+      c.renderer.streamCompany(true);
+    c.pictureTime = c.state.time;
+  }
 }
 
 /**
@@ -182,35 +123,48 @@ function publishFrame(c: GameController, now: number, previous: string) {
  * A replaying session draws a recorded frame instead of the live state, and a
  * paused one is drawn with a zero delta so nothing animates under it.
  */
-function presentFrame(c: GameController, now: number, dt: number) {
+function presentFrame(c: GameSession, now: number, dt: number) {
   c.fps = c.fps * 0.95 + (1 / Math.max(0.001, dt)) * 0.05;
   const previous = c.state.phase;
-  if (c.ready && c.state.phase !== 'replay')
-    c.clock.advance(c.state, dt, () => stepSimulation(c));
+  const cue = timing(c.state);
+  if (c.ready && c.state.phase !== 'replay') {
+    const rate = c.state.hitStop > 0 ? 1 : sceneRate(c.state);
+    c.clock.advance(c.state, dt * rate, () => stepSimulation(c, STEP / rate));
+  }
   if (c.state.phase !== 'replay') drainEvents(c);
   if (c.state.phase === 'results' && previous !== 'results') completeRound(c);
-  const replaying = c.state.phase === 'replay' && c.frames.length > 0;
-  const render = replaying ? playReplay(c, dt) : c.state;
-  c.renderer.draw(render, c.state.paused ? 0 : dt, render.time);
-  c.pausedPictureReady = c.state.paused;
+  const render = playbackFrame(c, dt);
+  paintCurrent(c, render, dt);
+  if (c.playback?.ended && !c.state.paused) {
+    c.skipReplay();
+    c.audio.tick(c.state);
+    return;
+  }
   c.audio.tick(render);
-  publishFrame(c, now, previous);
+  publishFrame(c, now, previous !== c.state.phase || cue !== timing(c.state));
+}
+
+function presentStill(c: GameSession) {
+  if (c.screen === 'results') paintCurrent(c, c.state, 0);
 }
 
 /**
  * One animation frame, at `now` milliseconds of RAF timestamp.
  *
- * Always schedules the next frame, even when this one paints nothing, so a
- * resume never has to restart the loop. The elapsed time is clamped to 100 ms
- * so a backgrounded tab cannot teleport the simulation on return.
+ * The controller schedules only live play and explicit invalidations. Limit
+ * elapsed time after slow frames so the simulation always remains steerable.
  */
-export function advanceFrame(c: GameController, now: number) {
+export function advanceFrame(c: GameSession, now: number) {
   if (c.disposed) return;
+  if (c.graphicsLost) return;
   if (c.resizePending) syncViewport(c);
+  if (c.exporting) return;
+  if (c.screen !== 'game') return presentStill(c);
   const elapsed = c.last ? (now - c.last) / 1000 : 1 / 60;
   const dt = Math.min(0.1, elapsed);
   c.last = now;
-  c.renderer.observeFrame(elapsed, liveShot(c));
-  if (!skipFrame(c)) presentFrame(c, now, dt);
-  c.raf = requestAnimationFrame(c.frame);
+  if (c.renderer.observeFrame(elapsed, !c.state.paused))
+    c.pictureTime = undefined;
+  if (!c.state.paused || c.pictureTime !== c.state.time)
+    presentFrame(c, now, dt);
 }

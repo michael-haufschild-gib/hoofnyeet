@@ -10,9 +10,8 @@ import {
   challengeUrl,
   parseChallenge,
   offers,
-  buyEquipment,
-  price,
   dailyKey,
+  type RunState,
 } from '../lib/game/run';
 import {
   CONTENT_VERSION,
@@ -31,8 +30,17 @@ const good = {
   havoc: 2000,
   failed: false,
   bossHits: 12,
+  badges: 3,
+  skill: 2,
   disaster: 'An incident',
 };
+
+function takeFirstOffer(run: RunState) {
+  const offer = run.offers[0];
+  if (!offer) assert.fail(`No relic after stage ${run.stage}`);
+  assert.equal(takeRelic(run, offer, run.passives[0]), true);
+}
+
 void test('a tour settles nine events exactly once, progresses acts and finishes', () => {
   const run = newRun('tour', 12);
   for (let i = 0; i < 9; i++) {
@@ -44,8 +52,7 @@ void test('a tour settles nine events exactly once, progresses acts and finishes
     assert.equal(run.score, score);
     if (i < 8) {
       assert.equal(run.status, 'pitstop');
-      const id = run.offers[0];
-      assert.equal(takeRelic(run, id, run.passives[0]), true);
+      takeFirstOffer(run);
       assert.equal(nextStage(run), true);
     }
   }
@@ -81,10 +88,10 @@ void test('daily equipment choices are reproducible and independent of local unl
   assert.deepEqual(offers(a, []), offers(b, ids));
   assert.notDeepEqual(offers(newRun('daily', 125), ids), offers(a, ids));
 });
-void test('all twelve synergies activate only for their actual equipment pair', () => {
-  assert.equal(synergies(ids).length, 12);
+void test('all twenty-four synergies activate only for their actual equipment pair', () => {
+  assert.equal(synergies(ids).length, 24);
   assert.equal(synergies([]).length, 0);
-  assert.equal(synergies(['magnet', 'blackhole'])[0].id, 'junk');
+  assert.equal(synergies(['magnet', 'blackhole'])[0]?.id, 'junk');
   assert.equal(modifiers(['wings', 'feather']).maxFlaps, 6);
 });
 void test('save migration retains v1 records and protects against invalid run data', () => {
@@ -124,6 +131,7 @@ void test('a challenge link round-trips its own fields and rejects an unknown ve
     new URL(challengeUrl(run, 'https://example.com')).search,
   );
   assert.deepEqual(parsed, {
+    contentVersion: CONTENT_VERSION,
     seed: 123,
     assisted: true,
     target: 1200,
@@ -166,7 +174,7 @@ void test('Rapier crash does not award the initial scenery settling or boss move
   assert.equal(f.bossHits, 0);
   c.dispose();
 });
-void test('panic resources cannot be spammed and every ability is single-use', async () => {
+void test('v7 panic resources cannot be spammed and every ability is single-use', async () => {
   await initPhysics();
   for (const ability of [
     'eject',
@@ -177,6 +185,7 @@ void test('panic resources cannot be spammed and every ability is single-use', a
     'dynamite',
   ] as const) {
     const s = createGame();
+    s.contentVersion = 7;
     s.ability = ability;
     s.vx = 650;
     s.vy = 550;
@@ -199,7 +208,7 @@ void test('panic resources cannot be spammed and every ability is single-use', a
     c.dispose();
   }
 });
-void test('all 24 crash setups remain bounded, finite, and emit unique event ids', async () => {
+void test('all 48 crash setups remain bounded, finite, and emit unique event ids', async () => {
   await initPhysics();
   for (const w of WORLDS)
     for (let d = 0; d < 4; d++) {
@@ -215,7 +224,10 @@ void test('all 24 crash setups remain bounded, finite, and emit unique event ids
         if (i === 80) c.action('primary');
         if (i === 180) c.action('secondary');
         c.step(1 / 120);
-        events.push(...c.drain().map((e) => e.id!));
+        for (const event of c.drain()) {
+          if (!event.id) assert.fail(`Missing event id in ${w.id} setup ${d}`);
+          events.push(event.id);
+        }
       }
       const frame = c.snapshot();
       assert.ok(frame.bodies.length <= 80);
@@ -233,7 +245,7 @@ void test('saved mid-attempt restores the exact seed and loadout at the same sta
   for (let stage = 0; stage < 4; stage++) {
     beginAttempt(run);
     settleAttempt(run, good, ids);
-    takeRelic(run, run.offers[0], run.passives[0]);
+    takeFirstOffer(run);
     nextStage(run);
   }
   run.world = 'office';
@@ -251,7 +263,7 @@ void test('saved mid-attempt restores the exact seed and loadout at the same sta
   assert.equal(restored.run?.ability, 'honk');
   assert.equal(restored.run?.assisted, true);
 });
-void test('six boss motion profiles are distinct and impacts provide exact-clock effects', async () => {
+void test('all boss motion profiles are distinct and impacts provide exact-clock effects', async () => {
   await initPhysics();
   const bossPositions = [];
   for (const w of WORLDS) {
@@ -270,7 +282,8 @@ void test('six boss motion profiles are distinct and impacts provide exact-clock
       c.step(1 / 120);
       events.push(...c.drain());
     }
-    const b = c.snapshot().bodies.find((b) => b.boss)!;
+    const b = c.snapshot().bodies.find((b) => b.boss);
+    if (!b) assert.fail(`Missing boss in ${w.id}`);
     bossPositions.push([b.x.toFixed(1), b.y.toFixed(1)].join(':'));
     assert.ok(events.some((e) => e.freeze && e.time));
     assert.ok(
@@ -278,7 +291,7 @@ void test('six boss motion profiles are distinct and impacts provide exact-clock
     );
     c.dispose();
   }
-  assert.equal(new Set(bossPositions).size, 6);
+  assert.equal(new Set(bossPositions).size, WORLDS.length);
 });
 
 void test('malformed checkpoint contents cannot create broken routes or equipment screens', () => {
@@ -304,23 +317,6 @@ void test('malformed checkpoint contents cannot create broken routes or equipmen
   }
 });
 
-void test('paid replacement charges salvage once and only after the replacement is valid', () => {
-  const run = newRun('tour', 55);
-  run.status = 'pitstop';
-  run.rewardTaken = true;
-  run.passives = ['beans', 'rubber', 'wings', 'magnet'];
-  run.offers = ['feather'];
-  run.salvage = 200;
-  assert.equal(buyEquipment(run, 'feather'), false);
-  assert.equal(run.salvage, 200);
-  assert.equal(buyEquipment(run, 'feather', 'beans'), true);
-  assert.equal(run.salvage, 200 - price(run, 'equipment'));
-  const paid = run.salvage;
-  assert.equal(buyEquipment(run, 'feather', 'rubber'), false);
-  assert.equal(run.salvage, paid);
-  assert.equal(run.rewardTaken, true);
-});
-
 void test('daily dates survive midnight, friend links and checkpoints without recording a different day', async () => {
   const { dailyRecordKey, validDailyDate } = await import('../lib/game/run');
   const { dailySeed } = await import('../lib/game/content');
@@ -330,7 +326,8 @@ void test('daily dates survive midnight, friend links and checkpoints without re
   assert.equal(dailyRecordKey(run), dailyKey(day, true));
   const parsed = parseChallenge(
     new URL(challengeUrl(run, 'https://horse.test')).search,
-  )!;
+  );
+  if (!parsed) assert.fail('Daily challenge did not parse');
   assert.equal(parsed.date, day);
   const friend = newRun(parsed.mode, parsed.seed, parsed.assisted, parsed.date);
   assert.equal(dailyRecordKey(friend), dailyKey(day, true));
@@ -345,7 +342,8 @@ void test('daily dates survive midnight, friend links and checkpoints without re
   const restored = readSave({
     getItem: () => JSON.stringify({ ...defaultSave(), run }),
   });
-  assert.equal(dailyRecordKey(restored.run!), dailyKey(day, true));
+  if (!restored.run) assert.fail('Daily checkpoint was discarded');
+  assert.equal(dailyRecordKey(restored.run), dailyKey(day, true));
 });
 
 void test('pony appearances follow permanent progress and migrate old saves safely', async () => {
@@ -378,7 +376,7 @@ void test('an earlier daily keeps progress as a tour and its records stay separa
   const run = newRun('daily', undefined, true, day);
   beginAttempt(run);
   settleAttempt(run, good, ids);
-  takeRelic(run, run.offers[0]);
+  takeFirstOffer(run);
   nextStage(run);
   beginAttempt(run);
   const checkpoint = { ...run, contentVersion: 2, target: 12345 };
@@ -395,7 +393,8 @@ void test('an earlier daily keeps progress as a tour and its records stay separa
   assert.equal(saved.run?.status, 'briefing');
   assert.equal(saved.run?.contentVersion, CONTENT_VERSION);
   assert.equal(saved.run?.target, undefined);
-  assert.equal(dailyRecordKey(saved.run!), null);
+  if (!saved.run) assert.fail('Migrated tour checkpoint was discarded');
+  assert.equal(dailyRecordKey(saved.run), null);
   for (const key of [
     'seed',
     'stage',

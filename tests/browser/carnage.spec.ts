@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import type { GameController } from '../../lib/game/controller';
 import type { RigidBody } from '@dimforge/rapier2d-compat';
 declare global {
@@ -11,10 +11,7 @@ test('all additive finales render, freeze, replay and remain framed with bounded
   page,
 }, info) => {
   test.setTimeout(150000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.addStyleTag({
     content: '.arena > :not(canvas) {display:none!important}',
   });
@@ -124,15 +121,12 @@ test('all additive finales render, freeze, replay and remain framed with bounded
   expect(errors).toEqual([]);
 });
 
-test('six boss finales render at actual hit thresholds and repeated crashes release their scene state', async ({
+test('six legacy boss finales render at v7 contact thresholds and repeated crashes release their scene state', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'chromium');
   test.setTimeout(120000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   const report = await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       crashPath = '/lib/game/crash.ts',
@@ -158,6 +152,7 @@ test('six boss finales render at actual hit thresholds and repeated crashes rele
         phase: 'landing',
         reactive: true,
         world: world.id,
+        contentVersion: 7,
         boss: true,
         mod: content.modifiers([], world.id),
         x: 2800,

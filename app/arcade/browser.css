@@ -1,0 +1,171 @@
+/* Engines without cascade layers skip Tailwind preflight. Supply the small
+   reset used by the game and the interactive parts of its four primitives. */
+@supports not (height: 100dvh) {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border: 0 solid currentColor;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    line-height: 1.5;
+  }
+  body,
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  ol,
+  ul,
+  dl,
+  dd,
+  fieldset,
+  input,
+  select,
+  button,
+  textarea,
+  figure {
+    margin: 0;
+    padding: 0;
+  }
+  fieldset {
+    min-width: 0;
+  }
+  ul,
+  ol {
+    list-style: none;
+  }
+  svg,
+  img,
+  video,
+  canvas {
+    display: block;
+    vertical-align: middle;
+  }
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+  input,
+  select,
+  button,
+  textarea {
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    border-radius: 0;
+  }
+  [hidden] {
+    display: none;
+  }
+  button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    white-space: nowrap;
+    clip: rect(0, 0, 0, 0);
+    overflow: hidden;
+    border: 0;
+  }
+  [data-slot='pause-content'],
+  [data-slot='dialog-content'] {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    translate: none;
+    transform: translate(-50%, -50%);
+    display: grid;
+    z-index: 50;
+    min-height: 0;
+  }
+  [data-slot='dialog-overlay'] {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(40, 8, 42, 0.4);
+  }
+  [data-slot='dialog-close'] {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+  }
+  [data-slot='switch'] {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    border-radius: 24px;
+    width: 32px;
+    height: 19px;
+    padding: 1px;
+    background: #7b697a;
+  }
+  [data-slot='switch-thumb'] {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: white;
+    pointer-events: none;
+    translate: none;
+  }
+  [data-slot='switch'][data-checked] {
+    background: #00844c;
+  }
+  [data-slot='switch'][data-checked] [data-slot='switch-thumb'] {
+    transform: translateX(14px);
+  }
+  @supports not selector(:focus-visible) {
+    button:focus,
+    a:focus,
+    input:focus,
+    select:focus {
+      outline: 3px solid #e26738;
+    }
+  }
+}
+
+/* No flex gap until iOS 14.5. These stay separate touch targets. */
+@supports not (aspect-ratio: 1/1) {
+  .header-actions > button + button {
+    margin-left: 8px;
+  }
+  .home-actions .press > span {
+    margin-left: 0.34em;
+  }
+  .hud > * {
+    margin: 0 6px 6px 0;
+  }
+  .boss-tasks > span {
+    margin-left: 3px;
+  }
+  .pause-options > * {
+    margin: 5px;
+  }
+  .first-run-action > * + * {
+    margin-top: 6px;
+  }
+  .play-controls .pad-icon {
+    margin-right: 8px;
+  }
+  .replay-shuttle button + button {
+    margin-left: 3px;
+  }
+}

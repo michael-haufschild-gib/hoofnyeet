@@ -1,9 +1,5 @@
+import { ease } from './easing';
 import { routineJudges, type Routine } from '../../routine';
-
-const ease = (value: number) => {
-  const p = Math.max(0, Math.min(1, value));
-  return p * p * (3 - 2 * p);
-};
 
 /** One delayed reaction to the actual verdict, sampled without advancing state. */
 export function juryReaction(routine: Routine, age: number) {

@@ -1,5 +1,5 @@
-import { test, expect } from './fixtures';
-import { nativeActions } from './inputs';
+import { test, expect, openArena } from './fixtures';
+import { nativeActions, quickCountdown } from './inputs';
 import { routineScore } from '../../lib/game/routine';
 import type { Container, WebGLRenderer } from 'pixi.js';
 
@@ -7,12 +7,8 @@ test('two native controls build a varied routine and the complete verdict stays 
   page,
 }, info) => {
   test.setTimeout(85000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  const errors = await openArena(page);
+  await quickCountdown(page);
   await page.locator('canvas').focus();
   const tap = await nativeActions(
     page,

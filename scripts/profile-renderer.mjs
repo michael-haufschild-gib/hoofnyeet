@@ -24,10 +24,24 @@ try {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
   }
   await fs.mkdir('output/playwright', { recursive: true });
+  await page.addInitScript(() => {
+    window.__hoofPreload = true;
+  });
   await page.goto(localUrl());
   await page.waitForFunction(() => window.__hoof?.ready);
   const adaptiveOnly = process.env.HOOF_ADAPTIVE === '1';
   const fiery = process.env.HOOF_PROFILE_FIRE === '1';
+  const arcade = process.env.HOOF_PROFILE_ARCADE === '1';
+  // Keep layout boxes for measurement while removing animated overlays and
+  // ensuring the canvas remains visible to the compositor during replay.
+  await page.addStyleTag({
+    content: `
+    .tour-home, .topbar { display: none !important }
+    .arena > :not(canvas), .play-controls { visibility: hidden !important }
+    .arena > canvas { visibility: visible !important }
+    *, *::before, *::after { transition: none !important; animation: none !important }
+  `,
+  });
   const reports = await page.evaluate(
     async (options) => {
       const c = window.__hoof;
@@ -36,12 +50,43 @@ try {
       // Indirect path: a runtime import the dev server resolves and transforms.
       const harnessPath = '/scripts/profile-harness.js';
       const harness = await import(harnessPath);
-      return harness.profile(options);
+      const layout = async (state) => {
+        const r = c.renderer;
+        if (!options.arcade) {
+          // Original portrait benchmark used this exact logical surface.
+          r.canvas.style.width = '368px';
+          r.canvas.style.height = '780px';
+          r.hudInset = 80;
+          r.resize(368, 780, 0);
+          return;
+        }
+        // Give React the recorded first pose, then use the live control row
+        // and HUD geometry. No game loop runs alongside the measurement.
+        c.screen = 'game';
+        c.state = state;
+        c.publish();
+        for (let i = 0; !c.hud && i < 120; i++)
+          await new Promise(requestAnimationFrame);
+        if (!c.hud) throw new Error('Could not measure the game HUD');
+        await document.fonts.ready;
+        await new Promise(requestAnimationFrame);
+        const top = r.canvas.getBoundingClientRect().top;
+        r.hudInset = Math.max(
+          80,
+          c.hud.getBoundingClientRect().bottom - top + 12,
+        );
+        r.resize(
+          undefined,
+          undefined,
+          c.caption?.getBoundingClientRect().height ?? 0,
+        );
+      };
+      return harness.profile({ ...options, layout });
     },
-    { adaptiveOnly, fiery, cpuRate, world },
+    { adaptiveOnly, fiery, cpuRate, world, arcade },
   );
   await fs.writeFile(
-    `output/playwright/renderer-profile${adaptiveOnly ? '-auto' : ''}${headed ? '-headed' : ''}${fiery ? '-fire' : ''}${cpuRate > 1 ? `-cpu${cpuRate}` : ''}${world !== 'farm' ? `-${world}` : ''}.json`,
+    `output/playwright/renderer-profile${arcade ? '-arcade' : ''}${adaptiveOnly ? '-auto' : ''}${headed ? '-headed' : ''}${fiery ? '-fire' : ''}${cpuRate > 1 ? `-cpu${cpuRate}` : ''}${world !== 'farm' ? `-${world}` : ''}.json`,
     JSON.stringify(reports, null, 2),
   );
   console.log(JSON.stringify(reports, null, 2));

@@ -1,8 +1,9 @@
 import { Container, Mesh, Shader, type Renderer } from 'pixi.js';
 import { prepareMesh } from './shaders/prepare-pipelines';
 import type { CarnageCue } from '../catalogue/escalation';
-import { FIRE_NOISE } from './shaders/fire-noise';
+import { FIRE_HASH, FIRE_NOISE } from './shaders/fire-noise';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './shaders/scene-mesh';
+import { proceduralProgram } from './shaders/procedural-program';
 import {
   COMBUSTION_CAP,
   combustionCues,
@@ -12,7 +13,6 @@ import {
 // Slot's upward fire turbulence, adapted to a finite irregular cartoon billow.
 // One tiny local quad per ignition: no framebuffer, texture or global filter.
 const FRAGMENT = `
-precision highp float;
 in vec2 vUV;
 in vec4 vColor;
 out vec4 finalColor;
@@ -68,7 +68,7 @@ export class CombustionEffects {
         visible: false,
         label: 'combustion-flame',
         shader: Shader.from({
-          gl: { vertex: SCENE_MESH_VERTEX, fragment: FRAGMENT },
+          gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH),
           resources: {
             combustion: {
               uAge: { value: 0, type: 'f32' },

@@ -1,0 +1,15 @@
+id: no-raw-fetch
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: Raw `fetch()` is forbidden in app/ and lib/. Load art through
+  lib/game/renderer/asset-loading.ts and sounds through lib/game/audio.ts,
+  which own abort, timeout and failure reporting (see
+  primitives.yaml#asset-loading).
+files: ['app/**', 'lib/**']
+ignores: ['lib/game/audio.ts', 'lib/game/renderer/asset-loading.ts']
+rule:
+  any:
+    - pattern: fetch($$$)
+    - pattern: window.fetch($$$)
+    - pattern: globalThis.fetch($$$)

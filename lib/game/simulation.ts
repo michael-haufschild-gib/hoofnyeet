@@ -1,12 +1,15 @@
-import { ovationReady } from './catalogue/combinations';
+import { GOLD_QUALITY } from './catalogue/encores/runway';
+import { launchStunt } from './equipment/stunts';
+import { popBubble } from './acts/shampoo';
+import { forecast } from './weather/forecast';
+import { sting, sneeze } from './equipment/air';
+import { flingPants, loadWaistband } from './crew/rally';
+import { dip } from './crew/mackerel';
+import { airHorn, commitRoll } from './crew/flight';
+import { boardingOrder } from './catalogue/crew';
+import { stepFlight } from './airborne';
 import { landingTimeline, replayDuration } from './catalogue/landing-timeline';
-import {
-  beginTrick,
-  embellishTrick,
-  completeTrick,
-  routineRing,
-  TRICKS,
-} from './routine';
+import { beginTrick, embellishTrick } from './routine';
 import {
   event,
   land,
@@ -14,7 +17,6 @@ import {
   startGame,
   trampolineDip,
   PHYSICS,
-  RINGS,
   say,
   STEP,
   TRACK,
@@ -65,6 +67,7 @@ function actRunup(s: GameState, action: Action) {
 /** Spends a flap: lift, forward push, and an embellishment on an open trick. */
 function flap(s: GameState) {
   s.flaps--;
+  sneeze(s);
   s.vy -= PHYSICS.flapLift * s.mod.flap;
   s.vx += 28 * s.mod.flap;
   s.flapCooldown = PHYSICS.flapCooldown;
@@ -86,6 +89,7 @@ function flap(s: GameState) {
 
 /** Starts a rotation, opening a trick when a routine is being judged. */
 function startFlip(s: GameState) {
+  commitRoll(s);
   if (s.routine)
     s.routine = beginTrick(s.routine, {
       time: s.time,
@@ -94,16 +98,22 @@ function startFlip(s: GameState) {
       flapPose: s.flapPose,
       beans: s.equipment.includes('beans'),
     });
+  launchStunt(s);
   s.flipActive = true;
   s.flipProgress = 0;
+  if (s.crew?.rally) loadWaistband(s);
 }
 
 /** In flight the primary control flaps and the secondary starts a rotation. */
 function actFlight(s: GameState, action: Action) {
+  if (action === 'primary' && s.crew?.rally) flingPants(s);
   if (action === 'primary' && s.flaps > 0 && s.flapCooldown <= 0) {
+    popBubble(s);
+    dip(s);
     flap(s);
     return;
   }
+  if (action === 'primary' && !s.flaps && s.flapCooldown <= 0) airHorn(s);
   if (action === 'secondary' && !s.flipActive) startFlip(s);
 }
 
@@ -111,7 +121,7 @@ function actFlight(s: GameState, action: Action) {
  * Routes one control press into the current phase: it starts a run from the
  * title or results screen, mashes or commits the jump during the run-up, and
  * flaps or opens a rotation in flight. Presses are ignored while paused, and
- * `repeated` marks an auto-repeat so a held key cannot mash for the player.
+ * native auto-repeat is ignored. The session repeats held gallops on fixed ticks.
  */
 export function act(s: GameState, action: Action, repeated = false) {
   if (s.paused || repeated) return;
@@ -153,24 +163,42 @@ function landOnTrampoline(s: GameState, crossing: number) {
   s.x = crossing;
   s.y = TRACK.surface;
   s.vy = 0;
-  s.quality = Math.max(
-    0,
-    1 - Math.abs(crossing - TRACK.trampoline) / (TRACK.width / 2),
-  );
+  const dx = crossing - TRACK.trampoline;
+  // Only discard sub-pixel integration noise at the two inclusive edges.
+  s.takeoffError =
+    (s.contentVersion ?? 0) >= 9 ? Math.round(dx * 1e7) / 1e7 : dx;
+  s.quality = Math.max(0, 1 - Math.abs(s.takeoffError) / (TRACK.width / 2));
   phase(s, 'compression');
+  if ((s.contentVersion ?? 0) >= 9) strikeSound(s);
   say(s, s.quality > 0.68 ? 'ABSOLUTELY BOING-TIFUL!' : 'WE HAVE LIFTOFF!', 2);
+}
+
+// A wordless verdict during the compression, before the boing.
+function strikeSound(s: GameState) {
+  if (s.quality < GOLD_QUALITY && s.quality > 0.37) return;
+  const sound = s.quality >= GOLD_QUALITY ? 'whoop' : 'fumble';
+  s.events.push({ kind: 'crew', x: s.x, y: s.y, sound, value: 0.68 });
+}
+
+// Solve the final fraction of a tick on the same parabola as the
+// painted star. Linear interpolation used to favour its far edge.
+function surfaceX(s: GameState, oldX: number, oldY: number, dt: number) {
+  const dy = TRACK.surface - oldY;
+  if ((s.contentVersion ?? 0) < 9)
+    return oldX + ((s.x - oldX) * dy) / (s.y - oldY);
+  const g = PHYSICS.approachGravity;
+  const vy = s.vy - g * dt;
+  return oldX + (s.vx * (Math.sqrt(vy * vy + 2 * g * dy) - vy)) / g;
 }
 
 /** The arc between jumping and hitting the trampoline, or the ground. */
 function stepApproach(s: GameState, dt: number) {
-  const oldX = s.x,
-    oldY = s.y;
+  const { x: oldX, y: oldY } = s;
   s.x += s.vx * dt;
   s.y += s.vy * dt + 0.5 * PHYSICS.approachGravity * dt * dt;
   s.vy += PHYSICS.approachGravity * dt;
   if (oldY <= TRACK.surface && s.y >= TRACK.surface && s.vy > 0) {
-    const crossing =
-      oldX + ((s.x - oldX) * (TRACK.surface - oldY)) / (s.y - oldY);
+    const crossing = surfaceX(s, oldX, oldY, dt);
     if (Math.abs(crossing - TRACK.trampoline) <= TRACK.width / 2)
       landOnTrampoline(s, crossing);
   }
@@ -191,139 +219,13 @@ function stepCompression(s: GameState) {
   s.y = TRACK.surface;
   s.vx = (180 + s.speed * 1.65 + s.quality * 120) * s.mod.launch;
   s.vy = -(540 + s.speed * 0.65 + s.quality * 270) * PHYSICS.flightLiftScale;
+  // The gate layout is pitched for this arc. Carry the full extra energy
+  // into ground speed without sailing over the first two delivery rings.
+  sting(s);
   s.launched = true;
+  s.crew = boardingOrder(s.world, s.seed);
   phase(s, 'flight');
   event(s, 'bounce', s.quality);
-}
-
-/** Gravity, wind and drag for one flight tick, returning the previous position. */
-function integrateFlight(s: GameState, dt: number) {
-  const oldX = s.x,
-    oldY = s.y;
-  s.vy += PHYSICS.gravity * s.mod.gravity * dt;
-  s.vx += s.mod.wind * dt;
-  s.vx *= Math.exp(-0.018 * dt);
-  s.x += s.vx * dt;
-  s.y += s.vy * dt;
-  return { oldX, oldY };
-}
-
-/**
- * Lift carries the pony along a visible high-altitude lane. It continues to
- * decay under gravity, so flaps and world gravity still determine airtime.
- * Only entering the lane awards its boost; remaining in it cannot farm one.
- */
-function enterJetstream(s: GameState, oldY: number) {
-  if (s.y >= PHYSICS.jetstreamAltitude) return;
-  s.y = PHYSICS.jetstreamAltitude;
-  if (oldY <= PHYSICS.jetstreamAltitude) return;
-  s.vx += PHYSICS.jetstreamBoost;
-  event(s, 'glide', PHYSICS.jetstreamBoost);
-  say(s, 'THE EXPRESS MANE! +45 MOMENTUM');
-}
-
-/** Adds the applause cue an ovation earns, which refunds one flap. */
-function awardOvation(s: GameState) {
-  const cue = {
-    id: `${s.round}-combo-organ-applause`,
-    kind: 'organ-applause' as const,
-    at: s.time,
-    x: s.x,
-    y: s.y - 65,
-    vx: s.vx,
-    vy: s.vy,
-    seed: s.seed,
-  };
-  s.combinations = [...(s.combinations ?? []), cue];
-  s.flaps++;
-  s.events.push({
-    kind: 'synergy',
-    id: cue.id,
-    sound: cue.kind,
-    x: cue.x,
-    y: cue.y,
-    value: 0.8,
-  });
-}
-
-/** Credits the judged routine for a rotation that has just closed. */
-function scoreCompletedTrick(s: GameState) {
-  if (!s.routine?.active) return;
-  const before = s.routine.artistry;
-  s.routine = completeTrick(s.routine, {
-    time: s.time,
-    x: s.x,
-    y: s.y,
-    base: s.mod.style,
-  });
-  s.style += s.routine.artistry - before;
-}
-
-/** Names a finished rotation: the trick when it was clean, the tally otherwise. */
-function flipHeadline(s: GameState) {
-  const last = s.routine?.elements.at(-1);
-  if (last?.clean) return `${TRICKS[last.trick].name.toUpperCase()}!`;
-  return `${s.flips > 1 ? s.flips + '× ' : ''}UNSTABLE GYMNASTICS! +${s.mod.style}`;
-}
-
-/** Closes a rotation: scores it, may award an ovation, and announces it. */
-function completeFlip(s: GameState) {
-  s.flipActive = false;
-  s.flipProgress = 0;
-  s.rotation = 0;
-  s.flips++;
-  s.style += s.mod.style;
-  scoreCompletedTrick(s);
-  if (
-    ovationReady(
-      s.equipment,
-      s.routine,
-      s.combinations ?? [],
-      s.flaps,
-      s.maxFlaps,
-    )
-  )
-    awardOvation(s);
-  if (s.flips <= 3) s.vx += 30;
-  event(s, 'flip');
-  say(s, flipHeadline(s));
-}
-
-/** Advances an open rotation, closing it on the final turn. */
-function advanceFlip(s: GameState, dt: number) {
-  if (!s.flipActive) return;
-  s.flipProgress += dt / (PHYSICS.flipTime * s.mod.flip);
-  s.rotation = s.flipProgress * Math.PI * 2;
-  if (s.flipProgress >= 1) completeFlip(s);
-}
-
-/** Collects any delivery ring the pony has reached this tick. */
-function collectRings(s: GameState) {
-  RINGS.forEach((ring, i) => {
-    if (s.rings.includes(i)) return;
-    if (Math.hypot(s.x - ring.x, s.y - ring.y) >= 92 * s.mod.reach) return;
-    s.rings.push(i);
-    s.vx += 60;
-    s.vy -= PHYSICS.ringLift;
-    s.style += 75;
-    if (s.routine) s.routine = routineRing(s.routine, 75);
-    event(s, 'ring');
-    say(s, 'EXPRESS DELIVERY! +75');
-  });
-}
-
-/** One airborne tick: physics, the jetstream lane, tricks, rings and touchdown. */
-function stepFlight(s: GameState, dt: number) {
-  const { oldX, oldY } = integrateFlight(s, dt);
-  enterJetstream(s, oldY);
-  advanceFlip(s, dt);
-  collectRings(s);
-  s.maxHeight = Math.max(s.maxHeight, -s.y / 10);
-  s.distance = Math.max(0, (s.x - TRACK.trampoline) / 10);
-  if (oldY < 0 && s.y >= 0) {
-    s.x = oldX + ((s.x - oldX) * -oldY) / (s.y - oldY);
-    land(s);
-  }
 }
 
 /** Fires the scripted crunches and ghost beat as the landing animation passes them. */
@@ -339,10 +241,19 @@ function stepLandingBeats(s: GameState, dt: number) {
   if (s.phaseTime >= timeline.end) phase(s, 'results');
 }
 
+/** A short miss can still hit a pile of moving props. Wait for the actual
+ * strike and keep it visible for at least three frames at 15 Hz. The old
+ * 2.2 s timer remains the fallback if there is no physical receipt. */
+function finishedMiss(s: GameState) {
+  const hit = s.wreck?.show?.stomp?.strike;
+  if (!s.jumpMiss || !s.wreck || !hit) return s.phaseTime >= 2.2;
+  return s.phaseTime >= 1.25 && s.wreck.time - hit.at >= 0.2;
+}
+
 /** A reactive landing is driven by the physics world, not the scripted timeline. */
 function stepLanding(s: GameState, dt: number) {
   if (s.reactive) {
-    if (s.failed && s.phaseTime >= 2.2) phase(s, 'results');
+    if (s.failed && finishedMiss(s)) phase(s, 'results');
     return;
   }
   stepLandingBeats(s, dt);
@@ -378,6 +289,7 @@ export function stepGame(s: GameState, dt = STEP) {
   const step = PHASE_STEPS[s.phase];
   if (step) {
     step(s, dt);
+    forecast(s);
     return;
   }
   if (s.phase === 'replay' && s.phaseTime >= replayDuration(s.landing))
@@ -394,10 +306,9 @@ export function createClock() {
   let accumulator = 0;
   return {
     advance(s: GameState, seconds: number, afterStep?: () => void) {
-      if (s.paused) {
-        accumulator = 0;
-        return;
-      }
+      // Keep the fraction earned before pause. At 144 Hz that can hold
+      // almost a complete physics tick. Paused wall time earns nothing.
+      if (s.paused) return;
       accumulator += Math.min(0.1, Math.max(0, seconds));
       while (accumulator + 1e-10 >= STEP) {
         stepGame(s);

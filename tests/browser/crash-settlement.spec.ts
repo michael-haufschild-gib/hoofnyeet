@@ -1,17 +1,13 @@
-import { test, expect } from './fixtures';
-import { nativeActions } from './inputs';
+import { test, expect, openArena } from './fixtures';
+import { nativeActions, quickCountdown } from './inputs';
 import type { CrashWorld } from '../../lib/game/crash';
 import type { RigidBody } from '@dimforge/rapier2d-compat';
 
 test('a late right-click or touch ability survives the old cutoff, pause and another kick before settling once', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  const errors = await openArena(page);
+  await quickCountdown(page);
   await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       physicsPath = '/lib/game/crash.ts';

@@ -1,0 +1,8 @@
+id: no-wall-clock-in-simulation
+valid:
+  - 'const day = new Date(date);'
+  - 'step(state, frameTime);'
+invalid:
+  - 'const t = Date.now();'
+  - 'const t = performance.now();'
+  - 'const today = new Date();'

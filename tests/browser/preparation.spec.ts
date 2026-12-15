@@ -184,7 +184,12 @@ test('all six prepared worlds play their complete sound catalog without late ass
       };
     }, world);
     expect(proof.missing).toEqual([]);
-    expect(proof.tracks.length).toBe(3);
+    const act = ['farm', 'candy'].includes(world)
+      ? 1
+      : ['carnival', 'office'].includes(world)
+        ? 2
+        : 3;
+    expect(proof.tracks).toEqual(['boss-act' + act]);
     expect(proof.queued).toBe(0);
     playing = false;
   }

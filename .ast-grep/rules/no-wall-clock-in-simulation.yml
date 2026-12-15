@@ -1,0 +1,16 @@
+id: no-wall-clock-in-simulation
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: Wall-clock reads (`Date.now()`, `performance.now()`, `new Date()`)
+  are forbidden in lib/game outside lib/game/session/ and lib/game/sharing.ts.
+  Take the time or date as a parameter supplied by the session layer
+  (lib/game/session/frame-loop.ts owns the clock), so a run stays a pure
+  function of seed and step (see primitives.yaml#frame-clock).
+files: ['lib/game/**']
+ignores: ['lib/game/session/**', 'lib/game/sharing.ts']
+rule:
+  any:
+    - pattern: Date.now()
+    - pattern: performance.now()
+    - pattern: new Date()

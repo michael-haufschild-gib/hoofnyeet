@@ -1,0 +1,38 @@
+{
+  "panicEgg": {
+    "left": 0,
+    "top": 0,
+    "width": 160,
+    "height": 160
+  },
+  "frosty": {
+    "left": 160,
+    "top": 0,
+    "width": 160,
+    "height": 160
+  },
+  "beachBall": {
+    "left": 320,
+    "top": 0,
+    "width": 160,
+    "height": 160
+  },
+  "stamp": {
+    "left": 0,
+    "top": 160,
+    "width": 160,
+    "height": 160
+  },
+  "wedge": {
+    "left": 160,
+    "top": 160,
+    "width": 160,
+    "height": 160
+  },
+  "soap": {
+    "left": 320,
+    "top": 160,
+    "width": 160,
+    "height": 160
+  }
+}

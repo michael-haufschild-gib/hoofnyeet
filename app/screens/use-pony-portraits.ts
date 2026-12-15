@@ -1,48 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ControllerRef } from './types';
 import type { ViewState } from '@/lib/game/controller';
 
-/** Portrait data URLs by pony id, plus the message shown when they fail. */
 interface Portraits {
+  key: string;
   portraits: Record<string, string>;
   error: string;
 }
 
-/** Reads the four previews from the renderer, reporting a lost GPU as a message. */
-function readPortraits(
-  controller: ControllerRef,
-  view: ViewState,
-  active: boolean,
-): Portraits {
-  if (!active || !view.ready) return { portraits: {}, error: '' };
-  try {
-    const portraits =
-      controller.current?.renderer.ponyPortraits(view.save.hat) ?? {};
-    return { portraits, error: '' };
-  } catch {
-    return { portraits: {}, error: 'Pony preview couldn’t load. Try again.' };
-  }
+function requestPortraits(
+  session: NonNullable<ControllerRef['current']>,
+  hat: ViewState['save']['hat'],
+  key: string,
+  publish: (current: Portraits) => void,
+) {
+  let open = true;
+  void session
+    .prepareRenderer()
+    .then((renderer) => {
+      if (!open) return;
+      const portraits = renderer.ponyPortraits(hat);
+      publish({ key, portraits, error: '' });
+    })
+    .catch(() => {
+      if (open)
+        publish({
+          key,
+          portraits: {},
+          error: 'Pony preview couldn’t load. Try again.',
+        });
+    });
+  return () => {
+    open = false;
+  };
 }
 
-/**
- * The four pony previews for the wardrobe tab.
- *
- * They are read during render rather than in an effect. The renderer caches
- * each set under its hat and gore setting, so a repeat read is a map lookup,
- * while an effect would set state synchronously and cascade a second render.
- * The retry counter exists only to schedule another read: nothing is cached
- * when generation throws, so the next render rebuilds the previews.
+/** Ask for pixels only while dressing a pony. The request shares all artwork
+ * with a course started from this menu. A closed panel or a new outfit makes
+ * the previous response obsolete without aborting that shared work.
  */
 export function usePonyPortraits(
   controller: ControllerRef,
   view: ViewState,
   active: boolean,
 ) {
-  const [, scheduleRetry] = useState(0);
-  const { portraits, error } = readPortraits(controller, view, active);
+  const [attempt, retry] = useState(0);
+  const [preview, publish] = useState<Portraits>();
+  const { hat, gentle } = view.save;
+  const key = hat + ':' + gentle + ':' + attempt;
+  const show = active && view.ready;
+  useEffect(() => {
+    const session = controller.current;
+    if (!session || !show) return;
+    return requestPortraits(session, hat, key, publish);
+  }, [controller, show, hat, key]);
+  const current = show && preview?.key === key ? preview : undefined;
   return {
-    portraits,
-    error,
-    retry: () => scheduleRetry((attempt) => attempt + 1),
+    portraits: current?.portraits ?? {},
+    error: current?.error ?? '',
+    retry: () => retry((n) => n + 1),
   };
 }

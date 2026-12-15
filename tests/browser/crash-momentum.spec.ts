@@ -1,13 +1,10 @@
-import { test, expect } from './fixtures';
-import { nativeActions } from './inputs';
+import { test, expect, openArena } from './fixtures';
+import { nativeActions, quickCountdown } from './inputs';
 
 test('explosions and late kicks carry the wreck forward with native controls, visible ground and recorded scores', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   // This fixture injects dynamite after launch; prepare its real rendering
   // pipeline first, just as choosing the ability before a normal round does.
   await page.evaluate(() =>
@@ -18,8 +15,7 @@ test('explosions and late kicks carry the wreck forward with native controls, vi
       'dynamite',
     ),
   );
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  await quickCountdown(page);
   await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       contentPath = '/lib/game/content.ts';

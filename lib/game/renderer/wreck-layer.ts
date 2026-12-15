@@ -1,12 +1,26 @@
-import { Sprite } from 'pixi.js';
+import { runOver } from '../effects/riot/treads';
+import { vibrato } from '../effects/riot/singers';
+import { brakeAt } from '../catalogue/encores/banking';
+import { crashFace } from '../equipment/expressions';
+import { Sprite, Texture } from 'pixi.js';
+import { touchesView } from '../art/visibility';
 import { synergies } from '../content';
-import type { BodyPose } from '../crash';
+import {
+  controlledBody,
+  type BodyPose,
+  type CrashFrame,
+} from '../catalogue/wreck';
+import { FocusMarker } from './focus-marker';
 import type { HeadArt } from '../art/headwear';
 import type { GameState } from '../simulation';
-import type { GameRenderer } from '../renderer';
+import type { RenderStage } from './layers';
 
 /** Debris parts that can still wear the run's headwear. */
-const HEAD_ART = ['head', 'surprisedHead', 'offended-head'];
+function supportsHat(part: string): part is HeadArt {
+  return (
+    part === 'head' || part === 'surprisedHead' || part === 'offended-head'
+  );
+}
 
 /** Debris parts the gentle setting redraws as skeletal stand-ins. */
 const TAME_PARTS = ['jam', 'skeleton', 'bone'];
@@ -23,64 +37,134 @@ const BODY_ALIASES: Record<string, string> = {
   rescue: 'baler',
 };
 
+function buried(s: GameState, wreck: CrashFrame) {
+  return (
+    (s.contentVersion ?? 0) >= 9 &&
+    wreck.time > brakeAt(wreck.show?.bank) + 0.81
+  );
+}
+
 /** Points the marker and its caption at the body the player still controls. */
-export function paintMarker(r: GameRenderer, s: GameState, crash: boolean) {
-  r.playerMarker.clear();
-  r.playerLabel.visible = crash;
-  if (!crash) return;
-  const x = s.wreck!.focusX,
-    y = s.wreck!.focusY;
-  r.playerMarker
-    .ellipse(x, y + 48, 44, 8)
-    .stroke({ color: 0xffe77b, width: 3, alpha: 0.85 });
-  r.playerMarker.poly([x - 5, y - 67, x + 5, y - 67, x, y - 59]).fill(0xffeb83);
-  r.playerLabel.position.set(x, y - 80);
+export function paintMarker(r: RenderStage, s: GameState, crash: boolean) {
+  const marker = r.playerMarker.parent;
+  if (!(marker instanceof FocusMarker)) return;
+  if (!crash || !s.wreck || buried(s, s.wreck)) return marker.hide();
+  const body = controlledBody(s.wreck);
+  marker.draw(r, s.wreck, body, body ? bodyArt(r, body.part) : '');
 }
 
 /** Chooses the artwork key for one debris part under the gentle setting. */
-function bodyArt(r: GameRenderer, part: string) {
+function bodyArt(r: RenderStage, part: string) {
   if (!r.gentle) return part;
+  if (part === 'teeth') return 'jaws';
+  if (part === 'sausage') return 'wedge';
+  if (part === 'eye' || part.startsWith('eyeball-')) return 'beachBall';
   if (!part.startsWith('skeletal') && !TAME_PARTS.includes(part)) return part;
   return part.includes('leg') ? 'straightLeg' : 'cube';
 }
 
 /** Dresses and places one debris sprite, creating it on the part's first frame. */
-function placeBody(r: GameRenderer, b: BodyPose, visible: Set<number>) {
-  visible.add(b.id);
+function placeBody(r: RenderStage, b: BodyPose, depth: number, face?: string) {
   let sprite = r.bodySprites.get(b.id);
-  const key = bodyArt(r, b.part);
-  const texture = r.ponyTexture(key) ?? r.textures[BODY_ALIASES[key] ?? 'cube'];
   if (!sprite) {
-    sprite = new Sprite(texture);
-    sprite.anchor.set(0.5);
+    sprite = new Sprite({ anchor: 0.5 });
     r.actors.addChild(sprite);
     r.bodySprites.set(b.id, sprite);
   }
-  sprite.texture = texture;
-  sprite.visible = true;
+  // A tumbling plank can extend half its diagonal in either direction.
+  // Keep head sockets live since the hat is a separate, overhanging actor.
+  const radius = Math.sqrt(b.w * b.w + b.h * b.h) / 2;
+  sprite.visible = supportsHat(b.part) || touchesView(r, b.x, b.y, radius);
+  if (!sprite.visible) return;
+  const key = face ?? bodyArt(r, b.part);
+  sprite.texture =
+    r.ponyTexture(key) ??
+    r.textures[BODY_ALIASES[key] ?? 'cube'] ??
+    Texture.EMPTY;
+  sprite.zIndex = depth;
   sprite.position.set(b.x, b.y);
   sprite.rotation = b.angle;
-  sprite.width = b.w;
-  sprite.height = b.h;
+  sprite.setSize(face ? Math.max(b.w, b.h) : b.w, b.h);
   sprite.tint = b.tint;
   sprite.alpha = b.alpha;
+  return sprite;
 }
 
-/**
- * Draws the wreck's loose parts and destroys the sprites of parts the physics
- * world no longer reports.
- *
- * Sprites are keyed by body id, so a part that survives across frames keeps
- * the same sprite and its place in the actor layer.
- */
-export function paintBodies(r: GameRenderer, s: GameState, crash: boolean) {
+// The unbroken rig's face, legs and tail must stay in front of its torso.
+// Ordinals restore every previous layer when the player changes bodies.
+function depth(
+  body: BodyPose,
+  focus: BodyPose | undefined,
+  wreck: CrashFrame,
+  index: number,
+) {
+  const count = wreck.bodies.length;
+  if (body === focus) return count + 2;
+  if (
+    focus?.part === 'torso' &&
+    (supportsHat(body.part) ||
+      body.part === 'straightLeg' ||
+      body.part === 'tail')
+  )
+    return count + 3 + index;
+  return index + 1;
+}
+
+function faceOf(b: BodyPose, wreck: CrashFrame, face?: string) {
+  return b.id === wreck.headId && supportsHat(b.part) ? face : undefined;
+}
+function feature(r: RenderStage, s: GameState, wreck: CrashFrame) {
+  if ((s.contentVersion ?? 0) < 9) return;
+  const mood = crashFace(wreck, r.gentle);
+  return mood && r.textures[mood] ? mood : undefined;
+}
+
+/** Track loose parts by body ID, lifting the active one just above its rim.
+ * Pixi only re-sorts on depth changes. */
+export function paintBodies(r: RenderStage, s: GameState, crash: boolean) {
+  const wreck = crash ? s.wreck : null;
+  if (wreck) paintCast(r, s, wreck);
+  if (r.bodySprites.size !== (wreck?.bodies.length ?? 0))
+    retireBodies(r, wreck);
+}
+
+function paintCast(r: RenderStage, s: GameState, wreck: CrashFrame) {
+  const focus = buried(s, wreck) ? undefined : controlledBody(wreck);
+  const face = feature(r, s, wreck);
+  let index = 0;
+  for (const b of wreck.bodies) {
+    const sprite = placeBody(
+      r,
+      b,
+      depth(b, focus, wreck, index++),
+      faceOf(b, wreck, face),
+    );
+    if (sprite && !r.reduced && b.part === 'banshee')
+      sprite.scale.y *= vibrato(wreck, b);
+  }
+  if (!r.reduced) runOver(r.bodySprites, wreck);
+}
+
+// Place new arrivals first. A size mismatch then means at least one old body
+// has vanished, including when a replay seek replaced it with a fresh ID.
+function retireBodies(r: RenderStage, wreck: CrashFrame | null) {
   const visible = new Set<number>();
-  if (crash) for (const b of s.wreck!.bodies) placeBody(r, b, visible);
-  for (const [id, p] of r.bodySprites)
-    if (!visible.has(id)) {
-      p.destroy();
-      r.bodySprites.delete(id);
-    }
+  if (wreck) for (const body of wreck.bodies) visible.add(body.id);
+  for (const [id, sprite] of r.bodySprites) {
+    if (visible.has(id)) continue;
+    sprite.destroy();
+    r.bodySprites.delete(id);
+  }
+}
+
+function headSocket(wreck: CrashFrame) {
+  for (const b of wreck.bodies) {
+    if (
+      wreck.headId === undefined ? supportsHat(b.part) : b.id === wreck.headId
+    )
+      return b;
+  }
+  return undefined;
 }
 
 /**
@@ -90,36 +174,40 @@ export function paintBodies(r: GameRenderer, s: GameState, crash: boolean) {
  * first head-shaped part wears the hat.
  */
 export function paintCrashHat(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   time: number,
   crash: boolean,
 ) {
-  const head = s.wreck?.bodies.find((b) =>
-    s.wreck!.headId !== undefined
-      ? b.id === s.wreck!.headId
-      : HEAD_ART.includes(b.part),
-  );
-  r.crashHeadwear.view.visible = false;
-  if (!crash || !head || !HEAD_ART.includes(head.part)) return;
-  const sprite = r.bodySprites.get(head.id)!;
+  const socket = r.crashHeadwear.view;
+  const head = crash && s.wreck ? headSocket(s.wreck) : undefined;
+  const sprite = head ? r.bodySprites.get(head.id) : undefined;
+  if (
+    !head ||
+    !supportsHat(head.part) ||
+    !sprite ||
+    (s.wreck && buried(s, s.wreck))
+  ) {
+    socket.visible = false;
+    return;
+  }
+  socket.zIndex = Number.MAX_SAFE_INTEGER;
   r.crashHeadwear.fit(
     r.outfit.hat,
     sprite,
-    head.part as HeadArt,
+    head.part,
     synergies(s.equipment).some((c) => c.id === 'party'),
     time,
     r.reduced || r.budget.density < 1,
     r.gentle,
   );
-  r.actors.setChildIndex(r.crashHeadwear.view, r.actors.children.length - 1);
 }
 
 /**
  * Advances the loose confetti particles by `dt` seconds and destroys the ones
  * whose life has run out.
  */
-export function stepParticles(r: GameRenderer, dt: number) {
+export function stepParticles(r: RenderStage, dt: number) {
   for (const p of r.particles) {
     p.life -= dt;
     p.sprite.x += p.vx * dt;
@@ -138,7 +226,7 @@ export function stepParticles(r: GameRenderer, dt: number) {
 }
 
 /** Paints the full-screen impact flash, which reduced motion suppresses. */
-export function paintFlash(r: GameRenderer, s: GameState) {
+export function paintFlash(r: RenderStage, s: GameState) {
   r.screenFx.clear();
   if (!r.reduced && s.wreck && s.wreck.flash > 0)
     r.screenFx
@@ -153,7 +241,7 @@ export function paintFlash(r: GameRenderer, s: GameState) {
  * Each owner reads the adaptive density budget, so a struggling frame thins
  * the effects rather than dropping the whole scene.
  */
-export function updateEffects(r: GameRenderer, s: GameState, time: number) {
+export function updateEffects(r: RenderStage, s: GameState, time: number) {
   r.perkEffects.update(
     s,
     time,
@@ -162,8 +250,9 @@ export function updateEffects(r: GameRenderer, s: GameState, time: number) {
     r.reduced,
     r.budget.density,
     r.gear.jetpack,
+    r,
   );
-  r.impactEffects.update(time, s, r.reduced, r.world, r.gentle);
+  r.impactEffects.update(time, s, r.reduced, r.world, r.gentle, r);
   r.routineShow.update(
     s,
     time,
@@ -174,14 +263,5 @@ export function updateEffects(r: GameRenderer, s: GameState, time: number) {
     r.cameraX,
   );
   r.combinationShow.update(s, time, r.gentle, r.reduced, r.budget.density);
-  r.carnageEffects.update(
-    s,
-    r.gentle,
-    r.reduced,
-    r.budget.density,
-    r.cameraX,
-    r.w,
-    r.zoom,
-    r.h,
-  );
+  r.carnageEffects.update(s, r);
 }

@@ -27,7 +27,12 @@ async function attempt(page: Page, touch = false, mouse = false) {
         const clarity = await page.evaluate(() => {
           const renderer = window.__hoof.renderer;
           const pony = (renderer as unknown as { pony: Container }).pony;
-          const body = pony.getBounds();
+          // At the first thunderclap the skeleton replaces the pony.
+          const subject = pony.visible
+            ? pony
+            : renderer.scene.getChildByLabel('radiograph', true);
+          if (!subject?.visible) throw new Error('Missing flight subject');
+          const body = subject.getBounds();
           const arena = document
             .querySelector('.arena')!
             .getBoundingClientRect();
@@ -191,11 +196,11 @@ test('a saved settings toggle survives a reload, and a repeated key or touch pre
 }, info) => {
   await ready(page);
   await page.getByRole('button', { name: 'Settings and hats' }).click();
-  await page.getByRole('switch', { name: 'Less camera chaos' }).click();
+  await page.getByRole('switch', { name: 'Sound effects' }).click();
   await page.keyboard.press('Escape');
   await page.reload();
   await page.waitForFunction(() => window.__hoof?.ready);
-  expect(await page.evaluate(() => window.__hoof.save.reduced)).toBe(true);
+  expect(await page.evaluate(() => window.__hoof.save.effects)).toBe(false);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   await page.locator('canvas').focus();

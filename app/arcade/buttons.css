@@ -1,0 +1,66 @@
+.table-link {
+  display: inline-flex;
+  gap: 0.45em;
+  align-items: center;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid;
+  padding: 0 0.9em;
+  min-height: 42px;
+  border-radius: 24px;
+  box-shadow: 0 3px;
+}
+
+.arcade-button {
+  --fill: #fff66d;
+  --mid: #ffda34;
+  --base: #ff9a28;
+  --depth: 4px;
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.42em;
+  background: linear-gradient(175deg, var(--fill), var(--mid) 72%);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  padding: 0.43em 0.7em 0.59em;
+  min-height: 48px;
+  box-shadow:
+    inset 0 -0.24em var(--base),
+    inset 0 0.14em #ffffff91,
+    0 var(--depth) var(--ink),
+    0 calc(1.8 * var(--depth)) #47122933;
+  font: 400 clamp(21px, 2vw, 30px)/1 var(--display);
+  color: var(--ink);
+  text-shadow: 0 0.06em #ffffff81;
+  text-transform: uppercase;
+}
+.arcade-button svg {
+  width: 0.89em;
+  height: 0.89em;
+  stroke-width: 3;
+}
+@media (hover: hover) {
+  .arcade-button:enabled:hover,
+  .table-link:enabled:hover {
+    filter: brightness(1.075);
+    transform: translateY(-2px);
+  }
+}
+.arcade-button:enabled:active,
+.table-link:enabled:active {
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 -3px var(--base, #eacf99),
+    0 1px var(--ink);
+}
+.arcade-button:disabled {
+  opacity: 0.68;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arcade-button,
+  .table-link {
+    transition: transform 0.15s ease-out;
+  }
+}

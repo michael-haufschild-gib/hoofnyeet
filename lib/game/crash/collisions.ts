@@ -1,6 +1,6 @@
+import type RAPIER from '@dimforge/rapier2d-compat';
+import type { Avalanche } from './encores/avalanche';
 import type { Catastrophe } from '../catalogue/catastrophes';
-import { BOSS_SOUNDS } from '../catalogue/escalation';
-import { worldById } from '../content';
 import type { GameState } from '../simulation';
 import type { AftermathDirector } from './aftermath';
 import type { Demolition } from './demolition';
@@ -15,10 +15,8 @@ import { SCALE, type CrashStage, type Piece } from './stage';
  * the impact is still scored on how hard it arrived.
  */
 function speedOf(p: Piece) {
-  return Math.max(
-    p.impactSpeed,
-    Math.hypot(p.body.linvel().x, p.body.linvel().y),
-  );
+  const v = p.body.linvel();
+  return Math.max(p.impactSpeed, Math.hypot(v.x, v.y));
 }
 
 /** Impact sound per debris part; anything unlisted clatters as wood. */
@@ -40,6 +38,18 @@ const DEBRIS_SOUNDS: Record<string, string> = {
   baler: 'baler',
   rescue: 'honk',
   jam: 'splat',
+  pearl: 'water',
+  stopper: 'boing',
+  pudding: 'squish',
+  butter: 'splat',
+  fossil: 'boneclatter',
+  truffle: 'squish',
+  bell: 'metalcrash',
+  rose: 'bouquet-chomp',
+  germ: 'blood-bag',
+  pill: 'vacuum-pack',
+  cog: 'metalcrash',
+  alarm: 'tooth-plink',
 };
 
 /** Names the crunch a scored piece of scenery makes when it is written off. */
@@ -67,6 +77,38 @@ export class CollisionRouter {
     private hazards: HazardDirector,
     private grabs: GrabDirector,
   ) {}
+  private markImpactSpeeds() {
+    for (const p of this.stage.pieces.values()) {
+      const velocity = p.body.linvel();
+      p.impactSpeed = Math.hypot(velocity.x, velocity.y);
+      if (p.detonateAt !== undefined)
+        p.tint = Math.floor(this.stage.elapsed * 24) % 2 ? 0xff7050 : 0xfff0a0;
+    }
+  }
+  /** Capture pre-impact speeds and drain both queues before any prop can retire. */
+  solve(
+    spec: Catastrophe,
+    queue: RAPIER.EventQueue,
+    colliders: ReadonlyMap<number, Piece>,
+    avalanche?: Avalanche,
+  ) {
+    this.markImpactSpeeds();
+    this.stage.world.step(queue);
+    queue.drainCollisionEvents((a, b, started) => {
+      if (!started) return;
+      const pa = colliders.get(a),
+        pb = colliders.get(b);
+      avalanche?.contact(pa, pb);
+      this.contact(spec, pa, pb);
+    });
+    queue.drainContactForceEvents((event) => {
+      this.forces(
+        colliders.get(event.collider1()),
+        colliders.get(event.collider2()),
+      );
+    });
+  }
+
   /**
    * Routes one started Rapier contact. Either side may be missing when a body
    * struck the ground rather than another piece.
@@ -77,24 +119,26 @@ export class CollisionRouter {
       return;
     }
     this.after.contact(pa, pb);
-    this.log.contactGore(pa, Math.max(speedOf(pa), speedOf(pb)));
-    this.log.contactGore(pb, Math.max(speedOf(pa), speedOf(pb)));
+    const impact = Math.max(speedOf(pa), speedOf(pb));
+    this.log.contactGore(pa, impact);
+    this.log.contactGore(pb, impact);
     this.machineGrab(spec, pa, pb);
     this.after.helmetGag(pa, pb);
-    if (
-      Math.max(speedOf(pa), speedOf(pb)) < 1.5 ||
-      (!pa.activated && !pb.activated)
-    )
-      return;
+    if (!pa.activated && !pb.activated) return;
+    // The departing helmet can change the ghost's velocity on contact.
+    const speed = Math.max(speedOf(pa), speedOf(pb));
+    if (speed < 1.5) return;
     this.log.combinationContact(pa, pb);
-    this.breakOnContact(pa, pb);
+    this.breakOnContact(pa, pb, speed);
     this.spreadContact(spec, pa, pb);
     this.scoreDebris(pa, pb);
     this.bossHit(pa, pb);
   }
   private singleContact(piece: Piece | undefined) {
-    if (piece?.activated && speedOf(piece) > 1.5) this.demolition.ignite(piece);
-    if (piece) this.log.contactGore(piece, speedOf(piece));
+    if (!piece) return;
+    const speed = speedOf(piece);
+    if (piece.activated && speed > 1.5) this.demolition.ignite(piece);
+    this.log.contactGore(piece, speed);
   }
   private machineGrab(spec: Catastrophe, pa: Piece, pb: Piece) {
     const machine = this.hazards.find(pa, pb);
@@ -106,14 +150,14 @@ export class CollisionRouter {
     )
       this.grabs.offer(machine);
   }
-  private breakOnContact(pa: Piece, pb: Piece) {
+  private breakOnContact(pa: Piece, pb: Piece, speed: number) {
     if (
       this.demolition.broken ||
       this.stage.elapsed <= 0.1 ||
       pa.horse === pb.horse
     )
       return;
-    if (Math.max(speedOf(pa), speedOf(pb)) > 4) this.contactBreak = true;
+    if (speed > 4) this.contactBreak = true;
   }
   private spreadContact(spec: Catastrophe, pa: Piece, pb: Piece) {
     if (
@@ -132,12 +176,8 @@ export class CollisionRouter {
       p.scored = true;
       this.log.havoc += Math.round(60 * this.s.mod.havoc);
       if (this.demolition.explosive(p)) continue;
-      this.log.emit(
-        debrisSound(p.part),
-        p.body.translation().x * SCALE,
-        p.body.translation().y * SCALE,
-        0.5,
-      );
+      const at = p.body.translation();
+      this.log.emit(debrisSound(p.part), at.x * SCALE, at.y * SCALE, 0.5);
     }
   }
   private bossHit(pa: Piece, pb: Piece) {
@@ -147,36 +187,7 @@ export class CollisionRouter {
     const key = String(other.body.handle);
     if (this.bossPairs.has(key)) return;
     this.bossPairs.add(key);
-    this.log.bossHits++;
-    if (
-      this.log.bossHits >= 3 + worldById(this.s.world).act * 2 &&
-      !this.log.done('boss-carnage')
-    )
-      this.bossCarnage(boss);
-    this.log.havoc += 120;
-    boss.tint = 0xffa2ac;
-    this.log.flash = 0.5;
-    this.log.emit(
-      'metalcrash',
-      boss.body.translation().x * SCALE,
-      boss.body.translation().y * SCALE,
-      0.7,
-      0.04,
-    );
-    if (this.stage.elapsed >= this.log.verdictUntil)
-      this.log.caption = `BOSS LIABILITY: ${this.log.bossHits} CONFIRMED INCIDENTS.`;
-  }
-  private bossCarnage(boss: Piece) {
-    this.log.mark('boss-carnage');
-    const p = boss.body.translation();
-    const cue = this.log.gore(
-      'boss',
-      p.x * SCALE,
-      p.y * SCALE,
-      2,
-      boss.body.handle,
-    );
-    this.log.cueSound(cue, BOSS_SOUNDS[this.s.world], 0.06);
+    this.log.hitBoss(boss);
   }
   /** Lights an explosive that took a hard shove without a fresh contact. */
   forces(a: Piece | undefined, b: Piece | undefined) {

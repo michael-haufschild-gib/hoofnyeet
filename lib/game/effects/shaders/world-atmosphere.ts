@@ -1,22 +1,38 @@
-import { Mesh, Shader, type Renderer } from 'pixi.js';
+import { Container, Mesh, MeshGeometry, Shader, type Renderer } from 'pixi.js';
+import { ATMOSPHERE_LIGHT } from './atmosphere-light';
+import { WEATHER_VERTEX } from './atmosphere-motion';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
+import { proceduralProgram } from './procedural-program';
 import type { WorldId } from '../../content';
 import { prepareMesh } from './prepare-pipelines';
 
-const WORLDS: WorldId[] = [
-  'farm',
-  'candy',
-  'carnival',
-  'office',
-  'moon',
-  'afterlife',
-];
+const SKY: Record<WorldId, number> = {
+  farm: 0,
+  candy: 1,
+  carnival: 2,
+  office: 3,
+  moon: 4,
+  afterlife: 5,
+  reef: 6,
+  feast: 7,
+  jurassic: 8,
+  opera: 9,
+  gut: 10,
+  clock: 11,
+};
 
 // Slot nebulaStarfallVeil and spotlightSweep techniques, adapted to a single
 // background mesh. No source texture, filter framebuffer, independent clock,
 // flashing fullscreen color, or shader pass over the pony and controls.
+const WEATHER_HASH = `
+float hash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+`;
+
 const FRAGMENT = `
-precision highp float;
 in vec2 vUV;
 in vec4 vColor;
 out vec4 finalColor;
@@ -26,11 +42,6 @@ uniform float uAspect;
 uniform float uDrift;
 uniform float uDetail;
 
-float hash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
 float noise(vec2 p) {
   vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
@@ -110,33 +121,90 @@ void main() {
 }
 `;
 
+// Three light strips, fourteen local figures and twenty-three tiny motes.
+// The vertex stage moves each piece. The buffers never change after upload.
+function atmosphereBatch() {
+  const count = 40;
+  const positions = new Float32Array(count * 8);
+  const uvs = new Float32Array(count * 8);
+  const indices = new Uint16Array(count * 6);
+  const corners = [0, 0, 1, 0, 1, 1, 0, 1];
+  for (let i = 0; i < count; i++) {
+    const base = i * 4;
+    positions.set(corners, i * 8);
+    const seed = ((i + 0.5) * 0.618033989) % 1;
+    for (let j = 0; j < 4; j++) {
+      uvs[2 * (base + j)] = i;
+      uvs[2 * (base + j) + 1] = seed;
+    }
+    indices.set([base, base + 1, base + 2, base, base + 2, base + 3], i * 6);
+  }
+  // Pixi types the constructor for 32-bit indices. Keep WebGL1's native width.
+  const batch = new MeshGeometry({
+    positions,
+    uvs,
+    indices: new Uint32Array(0),
+  });
+  batch.indexBuffer.data = indices;
+  return batch;
+}
+
+// Some WebGL1 drivers evaluate both sides of a uniform branch. Keep the
+// original fullscreen shader intact and use a separate program for the small
+// moving pieces. Only the selected circuit is prepared before a course.
+function weatherProgram(tour: boolean) {
+  const gl = tour
+    ? proceduralProgram(WEATHER_VERTEX, ATMOSPHERE_LIGHT)
+    : proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, WEATHER_HASH);
+  const field = tour ? new Float32Array([1, 1, 0, 0]) : null;
+  const shader = Shader.from({
+    gl,
+    resources: {
+      weather: {
+        uWorld: { value: tour ? SKY.reef : SKY.farm, type: 'f32' },
+        uAspect: { value: 1, type: 'f32' },
+        uDetail: { value: 1, type: 'f32' },
+        ...(field
+          ? { uField: { value: field, type: 'vec4<f32>' } }
+          : {
+              uTime: { value: 0, type: 'f32' },
+              uDrift: { value: 0, type: 'f32' },
+            }),
+      },
+    },
+  });
+  return {
+    geometry: tour ? atmosphereBatch() : unitMeshQuad(0, 0),
+    shader,
+    field,
+    detail: gl.preferredFragmentPrecision === 'highp' ? 1 : 0.55,
+    prepared: false,
+  };
+}
+
 /**
- * The single background weather mesh, one branch of its shader per world. It
- * paints behind the scene and never samples it, so nothing here can tint the
- * pony or the controls. `update` takes the scene clock in seconds and the
- * layout in pixels, and a `density` below 0.55 hides the mesh outright.
- * `prepare` compiles the pipeline once, `restoreGraphics` re-arms that after a
- * context loss, and `dispose` releases the mesh, shader and geometry it owns.
+ * A single background mesh placed behind all actors. The original six skies
+ * use their existing quad. The second circuit shares a small static batch
+ * and its own shader. Both take the recorded clock and CSS pixel dimensions.
+ * The lowest density skips the draw entirely.
  */
 export class WorldAtmosphere {
-  private geometry = unitMeshQuad(0, 0);
+  private readonly first = weatherProgram(false);
+  private second?: ReturnType<typeof weatherProgram>;
+  private active = this.first;
+  private displayed = false;
   readonly view = new Mesh({
     label: 'world-atmosphere',
-    geometry: this.geometry,
-    shader: Shader.from({
-      gl: { vertex: SCENE_MESH_VERTEX, fragment: FRAGMENT },
-      resources: {
-        weather: {
-          uTime: { value: 0, type: 'f32' },
-          uWorld: { value: 0, type: 'f32' },
-          uAspect: { value: 1, type: 'f32' },
-          uDrift: { value: 0, type: 'f32' },
-          uDetail: { value: 1, type: 'f32' },
-        },
-      },
-    }),
+    geometry: this.first.geometry,
+    shader: this.first.shader,
   });
-  private prepared = false;
+
+  private sky(world: WorldId) {
+    return SKY[world] < SKY.reef
+      ? this.first
+      : (this.second ??= weatherProgram(true));
+  }
+
   update(
     world: WorldId,
     time: number,
@@ -146,27 +214,87 @@ export class WorldAtmosphere {
     reduced: boolean,
     density: number,
   ) {
-    this.view.visible = density >= 0.55;
-    this.view.scale.set(width, Math.max(1, ground));
+    const height = Math.max(1, ground);
+    this.view.scale.set(width, height);
     this.view.alpha = density < 1 ? 0.65 : 1;
-    const u = this.view.shader!.resources.weather.uniforms;
-    u.uWorld = WORLDS.indexOf(world);
-    u.uTime = reduced ? 0 : time;
-    u.uAspect = width / Math.max(1, ground);
-    u.uDrift = cameraX / 4200;
-    u.uDetail = density;
+    this.view.visible = density >= 0.55;
+    if (!this.view.visible) return;
+
+    const sky = this.sky(world);
+    if (sky !== this.active) {
+      this.view.geometry = sky.geometry;
+      this.view.shader = sky.shader;
+      this.active = sky;
+    }
+    const u = sky.shader.resources.weather.uniforms;
+    u.uWorld = SKY[world];
+    u.uAspect = width / height;
+    const clock = reduced ? 0 : time;
+    if (sky.field) {
+      // Keep the single-pixel offsets stable even on long recordings.
+      // All turns and traversals are integral over the 64 second loop.
+      u.uDetail = Math.min(density, sky.detail);
+      sky.field[0] = Math.max(1, width);
+      sky.field[1] = height;
+      sky.field[2] = (clock % 64) / 64;
+      sky.field[3] = reduced ? 0 : cameraX / 4200;
+    } else {
+      u.uDetail = density;
+      u.uTime = clock;
+      u.uDrift = cameraX / 4200;
+    }
   }
-  prepare(renderer: Renderer) {
-    if (this.prepared) return;
-    prepareMesh(renderer, this.view);
-    this.prepared = true;
+
+  /** Submit the new display pipeline once under the course loader.
+   * Some drivers compile separate code for the canvas and render textures.
+   * Keep the probe entirely outside the screen and never clear the frame. */
+  primeDisplay(renderer: Renderer, world: WorldId) {
+    if (this.displayed || SKY[world] < SKY.reef || !('gl' in renderer))
+      return false;
+    const sky = this.sky(world);
+    const container = new Container();
+    try {
+      const probe = new Mesh({ geometry: sky.geometry, shader: sky.shader });
+      probe.position.set(-16, -16);
+      probe.scale.set(6);
+      container.addChild(probe);
+      renderer.render({ container, clear: false });
+      renderer.gl.flush();
+      this.displayed = true;
+      return true;
+    } finally {
+      container.destroy({ children: true });
+    }
+  }
+
+  prepare(renderer: Renderer, world?: WorldId) {
+    const sky = world ? this.sky(world) : this.active;
+    if (sky.prepared) return;
+    // A player can still see the last course while the next one loads.
+    const target =
+      sky === this.active
+        ? this.view
+        : new Mesh({
+            geometry: sky.geometry,
+            shader: sky.shader,
+          });
+    try {
+      prepareMesh(renderer, target);
+      sky.prepared = true;
+    } finally {
+      if (target !== this.view) target.destroy();
+    }
   }
   restoreGraphics() {
-    this.prepared = false;
+    this.displayed = false;
+    this.first.prepared = false;
+    if (this.second) this.second.prepared = false;
   }
   dispose() {
-    this.view.shader!.destroy();
     this.view.destroy();
-    this.geometry.destroy();
+    for (const sky of [this.first, this.second]) {
+      sky?.shader.destroy();
+      sky?.geometry.destroy(true);
+    }
   }
 }

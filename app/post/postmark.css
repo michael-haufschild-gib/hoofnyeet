@@ -1,0 +1,82 @@
+.mail-cutout {
+  display: block;
+  width: 1.7em;
+  height: 1.7em;
+  position: relative;
+  overflow: hidden;
+}
+.mail-cutout img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  width: 300%;
+  height: 100%;
+}
+.mail-cutout[data-kind='crash'] img {
+  left: -100%;
+}
+.mail-cutout[data-kind='boss'] img {
+  left: -200%;
+}
+.result-links {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(5px, 1.4vw, 10px);
+}
+.result-links button {
+  min-width: 0;
+  gap: 0.3em;
+}
+.result-links .mail-receipt[data-new='true'] {
+  background: #ffdf57;
+}
+.mail-album {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-top: 0.8em;
+  padding: 0.32em 0.5em;
+  gap: 0.5em;
+  border: 2.5px solid;
+  border-radius: 16px;
+  box-shadow: 0 3px var(--ink);
+  background: #aff2d7;
+  font: 400 1.7em/1 var(--display);
+  text-align: left;
+}
+.mail-album:hover {
+  background: #d0ff8d;
+}
+.mail-album span:nth-child(2) {
+  flex: 1;
+}
+.mail-album small {
+  display: block;
+  font:
+    900 0.55em/1.2 Nunito,
+    sans-serif;
+  margin-top: 0.15em;
+}
+.mail-album svg {
+  stroke-width: 3.5;
+}
+@media (max-width: 960px) and (orientation: landscape), (max-width: 430px) {
+  .result-links button {
+    font-size: 16px;
+    gap: 0.2em;
+  }
+  .result-links svg {
+    width: 0.85em;
+  }
+  .mail-album {
+    gap: 0.25em;
+  }
+}
+@media (max-width: 640px) and (orientation: landscape), (max-width: 360px) {
+  .result-links svg {
+    display: none;
+  }
+  .mail-album {
+    font-size: 1.4em;
+  }
+}

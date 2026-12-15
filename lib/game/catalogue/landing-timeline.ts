@@ -1,4 +1,80 @@
-import type { LandingId } from '../simulation';
+/**
+ * Selects which landing set plays: its copy in `LANDINGS`, its beat timeline
+ * and the carnage the renderer stages. `land` picks one; nothing else may.
+ */
+export type LandingId =
+  | 'haystack'
+  | 'mud'
+  | 'accordion'
+  | 'cartwheel'
+  | 'fence'
+  | 'sheep'
+  | 'ballet'
+  | 'dignified';
+/**
+ * Presentation copy per landing: the headline, the award banner `land`
+ * announces, the results-screen description and three judge cards. Text only —
+ * none of it feeds the physics or the score.
+ */
+export const LANDINGS: Record<
+  LandingId,
+  { name: string; award: string; description: string; judges: string[] }
+> = {
+  haystack: {
+    name: 'Farm to stable.',
+    award: 'THE FLAT-PACK THOROUGHBRED',
+    description:
+      'A walking horse parcel. Returned to the baler for extra packaging.',
+    judges: ['9.2', 'CUBE', '?!'],
+  },
+  mud: {
+    name: 'Moistly dead.',
+    award: 'THE SPECIAL DELIVERY',
+    description:
+      'Premium rescue, express re-injury, and an invoice you cannot outrun.',
+    judges: ['8.7', 'BURP', '10'],
+  },
+  accordion: {
+    name: 'Unidentified falling object.',
+    award: 'REJECTED BY RECYCLING',
+    description:
+      'An alien collects your skeleton, checks its quality, and returns it.',
+    judges: ['8.4', 'OOF', 'RIP'],
+  },
+  cartwheel: {
+    name: 'Bone voyage.',
+    award: 'SOME ASSEMBLY REQUIRED',
+    description: 'One piano for the performance. Another for the encore.',
+    judges: ['10', '???', 'WHEE'],
+  },
+  fence: {
+    name: 'Out of bodywork.',
+    award: 'THE DELICATE WASH',
+    description:
+      'Hung out to dry. The care label specifically forbade tumble-drying.',
+    judges: ['7.8', 'ART', '9.1'],
+  },
+  sheep: {
+    name: 'The replacement has arrived.',
+    award: 'EMPLOYEE OF THE MUTTON',
+    description: 'A sheep gets your helmet, your job, and a standing ovation.',
+    judges: ['BAA', 'YUM', 'BAA'],
+  },
+  ballet: {
+    name: 'Pointe of impact.',
+    award: 'THE PUNCHLINE PIROUETTE',
+    description:
+      'A crown for the prima ballerina. A boxing glove for the encore.',
+    judges: ['10', 'BRAVO', 'RIP'],
+  },
+  dignified: {
+    name: 'Famous last hooves.',
+    award: 'THE TWO SECONDS OF DIGNITY',
+    description:
+      'The ghost was leaving peacefully. Its helmet filed an objection.',
+    judges: ['10', '10', 'BONK'],
+  },
+};
 
 const CONTACT: Record<LandingId, number> = {
   haystack: 0.8,
@@ -96,3 +172,36 @@ export const AFTERMATHS: Record<
     sound: 'metalcrash',
   },
 };
+
+/** Threshold in world units per second between a splash and an accordion. */
+export const HARD_IMPACT = 1130;
+
+/**
+ * Original landing selector for scripted flights and older versions. Order is the
+ * contract: an interrupted rotation, then a triple-flip flourish, then a clean
+ * high-quality launch, then a hard impact, each pre-empting the distance-keyed
+ * fallback. `distance` is metres, `impactSpeed` world units per second and
+ * `quality` a 0..1 launch accuracy.
+ */
+export function chooseLanding(
+  distance: number,
+  impactSpeed: number,
+  interruptedFlip: boolean,
+  flips: number,
+  quality: number,
+): LandingId {
+  if (interruptedFlip) return 'cartwheel';
+  if (flips >= 3 && Math.floor(distance) % 3 === 0) return 'ballet';
+  if (quality > 0.88 && flips === 0) return 'dignified';
+  if (impactSpeed > HARD_IMPACT) return 'accordion';
+  const deck: readonly LandingId[] = [
+    'haystack',
+    'mud',
+    'accordion',
+    'fence',
+    'sheep',
+    'ballet',
+  ];
+  const index = Math.floor(Math.max(0, distance) / 37) % deck.length;
+  return deck[index] ?? 'haystack';
+}

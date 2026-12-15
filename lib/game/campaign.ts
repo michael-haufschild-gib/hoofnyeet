@@ -1,3 +1,4 @@
+import { isKitWorld } from './catalogue/kits';
 import { WORLDS, type WorldId } from './content';
 
 /**
@@ -16,7 +17,7 @@ export const CAMPAIGNS = {
     name: 'Grand Tour',
     events: 18,
     legs: 6,
-    detail: '18 events · all 6 worlds',
+    detail: '18 events · 6 bosses',
   },
 } as const;
 
@@ -34,6 +35,8 @@ export function isCampaign(value: unknown): value is Campaign {
  */
 export interface CampaignState {
   campaign?: Campaign;
+  /** One bit per act chooses the second pair. Absent on original v7 runs. */
+  pairs?: number;
   mode: string;
   stage: number;
   route: readonly WorldId[];
@@ -66,11 +69,79 @@ export function campaignStep(
     boss: run.mode !== 'quick' && run.stage % 3 === 2,
   };
 }
+const DAILY_OPEN = Date.UTC(2026, 11, 16);
+const rotations = [7, 0, 1, 6, 3, 4, 5, 2];
+
+/** Calendar day zero starts the twelve-course schedule, in UTC. */
+export function dailyIndex(date?: string) {
+  if (!date) return -1;
+  const n = Math.floor(
+    (Date.parse(date + 'T00:00:00Z') - DAILY_OPEN) / 86400000,
+  );
+  return Number.isFinite(n) ? n : -1;
+}
+
+/** Two consecutive days in each block cover all twelve destinations.
+ * Published v7 dates through 15 December keep their exact original route. */
+export function dailyPairs(date?: string) {
+  const day = dailyIndex(date);
+  return day < 0 ? 0 : (rotations[day % rotations.length] ?? 0);
+}
+
+/** Only three bits are available. Validate before any bitwise coercion. */
+export function validPairs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 7
+  );
+}
+
+function actPair(pairs: number | undefined, act: number) {
+  const alternate = Boolean((pairs ?? 0) & (1 << act));
+  return WORLDS.filter((w) => w.act === act && isKitWorld(w.id) === alternate);
+}
+
+/** The first briefing in each unplayed personal act allows a new pairing.
+ * Retries, Grand partners, Dailies and linked routes stay fixed. */
+export function canSwitchPair(
+  run: CampaignState & {
+    status: string;
+    result: unknown;
+    target?: number;
+  },
+) {
+  if (
+    run.mode !== 'tour' ||
+    run.status !== 'briefing' ||
+    run.target !== undefined
+  )
+    return false;
+  if (run.result !== null || run.route.length !== run.stage) return false;
+  const { campaign, events } = campaignStep(run);
+  return run.stage < events && run.stage % (campaign === 'grand' ? 6 : 3) === 0;
+}
+
+/** Set the active briefing and its default course together. Omit zero so
+ * switching back emits precisely the same setup as an original v7 tour. */
+export function selectPairs(
+  run: CampaignState & { world: WorldId },
+  pairs: number,
+) {
+  if (!validPairs(pairs)) return;
+  const first = actPair(pairs, campaignStep(run).act)[0];
+  if (!first) return;
+  if (pairs) run.pairs = pairs;
+  else delete run.pairs;
+  run.world = first.id;
+}
+
 /** Grand Tour visits the chosen world first, then its partner. The route already
  * records every attempt's world, so no second route or shuffle state is needed. */
 export function campaignWorlds(run: CampaignState) {
   const { campaign, leg, act } = campaignStep(run);
-  const pair = WORLDS.filter((w) => w.act === act);
+  const pair = actPair(run.pairs, act);
   if (campaign === 'classic') return pair;
   const chosen = run.route[leg * 3];
   if (chosen) return pair.filter((w) => w.id === chosen);
@@ -90,7 +161,7 @@ export function validCampaignRoute(run: CampaignState) {
   const { campaign } = campaignStep(run);
   return run.route.every((world, stage) => {
     const { act, leg } = campaignStep({ ...run, stage });
-    if (!WORLDS.some((w) => w.id === world && w.act === act)) return false;
+    if (!actPair(run.pairs, act).some((w) => w.id === world)) return false;
     if (campaign === 'classic') return true;
     if (world !== run.route[leg * 3]) return false;
     return leg % 2 === 0 || world !== run.route[(leg - 1) * 3];
@@ -113,12 +184,12 @@ function itineraryWorld(
   campaign: Campaign,
   leg: number,
   act: number,
-): WorldId {
+): WorldId | undefined {
   const chosen = run.route[leg * 3];
   if (chosen || campaign !== 'grand' || leg % 2 === 0) return chosen;
   const first = run.route[(leg - 1) * 3];
   return first
-    ? WORLDS.find((w) => w.act === act && w.id !== first)!.id
+    ? actPair(run.pairs, act).find((w) => w.id !== first)?.id
     : chosen;
 }
 

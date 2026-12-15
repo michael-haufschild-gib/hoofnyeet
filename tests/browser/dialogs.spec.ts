@@ -67,10 +67,19 @@ test('closing settings leaves gameplay paused and native resume reclaims both co
   await page.getByRole('button', { name: 'Pause game', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(true);
+  await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(
+    1,
+  );
+  const toggles = page.getByRole('switch');
+  await expect(toggles.first()).toHaveAccessibleName('Music');
+  await expect(toggles).toHaveCount(2);
+  await expect(toggles.last()).toHaveAccessibleName('Sound effects');
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(true);
-  await page.getByRole('button', { name: 'RESUME', exact: true }).click();
+  const resume = page.getByRole('button', { name: 'RESUME', exact: true });
+  await expect(resume).toBeFocused();
+  await resume.click();
   const before = await page.evaluate(() => window.__hoof.state.taps);
   await page.keyboard.press('Space');
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(before + 1);

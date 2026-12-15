@@ -1,4 +1,10 @@
-import { test, expect, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  openTitleAt,
+  tourViewports,
+  type Page,
+} from './fixtures';
 import type { Container, Text, WebGLRenderer } from 'pixi.js';
 import type { WorldId } from '../../lib/game/content';
 import type { GameController } from '../../lib/game/controller';
@@ -40,7 +46,7 @@ test('menus keep primary actions visible and flight keeps the whole landing plan
   page,
 }, info) => {
   test.setTimeout(120000);
-  const sizes =
+  const sizes: [number, number][] =
     info.project.name === 'chromium'
       ? [
           [1280, 720],
@@ -64,9 +70,7 @@ test('menus keep primary actions visible and flight keeps the whole landing plan
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height });
-    await page.goto('/');
-    await page.waitForFunction(() => window.__hoof?.ready);
+    await openTitleAt(page, width, height);
     await visibleAction(page, '.home-actions > .start-button');
     await page.getByRole('button', { name: /^(PLAY TOUR|New tour)/ }).click();
     for (const act of [0, 1, 2]) {
@@ -275,19 +279,9 @@ test('a completed tour with all equipment slots keeps replay and sharing visible
   test.skip(
     !['chromium', 'phone', 'phone-landscape'].includes(info.project.name),
   );
-  const sizes =
-    info.project.name === 'phone'
-      ? [
-          [375, 667],
-          [390, 844],
-        ]
-      : info.project.name === 'phone-landscape'
-        ? [[915, 412]]
-        : [[1280, 600]];
+  const sizes = tourViewports(info.project.name);
   for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height });
-    await page.goto('/');
-    await page.waitForFunction(() => window.__hoof?.ready);
+    await openTitleAt(page, width, height);
     await page.getByRole('button', { name: /^(PLAY TOUR|New tour)/ }).click();
     await page.evaluate(() => {
       const c = window.__hoof;

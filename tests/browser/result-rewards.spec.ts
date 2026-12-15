@@ -194,3 +194,60 @@ test('earned outfits, failed objectives and expanded skating verdicts keep separ
     }
   }
 });
+
+test('a missed jump teaches the retry beside the score on short screens', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.setViewportSize({ width: 667, height: 375 });
+  await page.waitForFunction(() => window.__hoof?.ready);
+  await page.evaluate(() => {
+    const c = window.__hoof;
+    c.save.rounds = 8;
+    c.setPreference('pony', 'pistachio');
+  });
+  // The interview has venue-specific jokes. Fix the venue for this exchange.
+  await page.getByRole('button', { name: 'Levels', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Play Borrowed Farm', exact: true })
+    .click();
+  await page.waitForFunction(
+    () => window.__hoof.screen === 'results' && window.__hoof.state.failed,
+  );
+  const results = page.getByRole('region', { name: 'Attempt results' });
+  const coach = results.getByText(/jump.*green/i);
+  await expect(results).toBeVisible();
+  await expect(coach).toBeInViewport({ timeout: 1500 });
+  const map = await results.evaluate((el) => {
+    const read = (selector: string) =>
+      el.querySelector(selector)!.getBoundingClientRect();
+    const note = read('.retry-tip');
+    return (
+      note.left >= read('.result-overview').right &&
+      note.bottom <= read('.result-links').top
+    );
+  });
+  expect(map).toBe(true);
+  await page.setViewportSize({ width: 900, height: 670 });
+  const interview = page.getByRole('button', { name: 'Interview Pistachio' });
+  await expect(interview).toBeVisible({ timeout: 1500 });
+  await expect(interview).toHaveAccessibleDescription(
+    'Was that the practice one?',
+  );
+  await expect(interview.locator('img')).toHaveAttribute(
+    'src',
+    '/arcade/curtain-pistachio-dizzy.webp',
+  );
+  await interview.click();
+  await expect(interview).toHaveAccessibleDescription(
+    'The barn was there when I arrived.',
+  );
+  for (const line of [
+    'The stewards have my other half.',
+    'We train separately.',
+    'I count six legs.',
+  ]) {
+    await interview.click();
+    await expect(interview).toHaveAccessibleDescription(line);
+  }
+});

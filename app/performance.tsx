@@ -1,3 +1,4 @@
+import { LandingLesson } from './scoreboard/landing-lesson';
 import type { GameState } from '@/lib/game/simulation';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
@@ -34,7 +35,7 @@ export function StyleReadout({ game }: { game: GameState }) {
   const r = game.routine;
   if (!r || !game.launched) return null;
   const chain = routineChain(r, game.sceneTime ?? game.time);
-  const last = r.elements.at(-1);
+  const last = r.elements[r.elements.length - 1];
   const trick = r.active?.trick ?? last?.trick;
   return (
     <div
@@ -250,6 +251,14 @@ function RoutineLedger({
           <b>+{rings}</b>
         </li>
       )}
+      {!!r.crewPoints && (
+        <li>
+          <span>
+            Crash crew<small>Included in flair</small>
+          </span>
+          <b>+{r.crewPoints}</b>
+        </li>
+      )}
       <li className="routine-finish">
         <span>
           Variety & finish
@@ -284,10 +293,12 @@ export function RoutineVerdict({ game }: { game: GameState }) {
     r.technical +
       r.artistry -
       rings -
+      (r.crewPoints ?? 0) -
       r.elements.reduce((sum, e) => sum + (e.clean ? e.base + e.bonus : 0), 0),
   );
   return (
     <Collapsible className="routine-verdict" onOpenChange={setExpanded}>
+      <LandingLesson game={game} />
       <CollapsibleTrigger
         className="routine-summary"
         aria-label="Judges and routine breakdown"

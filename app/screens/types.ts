@@ -10,8 +10,13 @@ import type { Campaign } from '@/lib/game/campaign';
 export type PanelId =
   | 'settings'
   | 'scrapbook'
+  | 'stamps'
   | 'clip'
+  | 'help'
+  | 'daily'
+  | 'retire'
   | 'levels'
+  | 'free'
   | 'upgrades'
   | 'replacement'
   | null;
@@ -33,6 +38,7 @@ export interface ShellActions {
   open: (panel: PanelId) => void;
   start: (mode: RunMode, campaign?: Campaign) => void;
   launch: () => void;
+  surprise: () => void;
   takeUpgrade: (id: string, replace?: string) => void;
   continueTour: () => void;
   setShopping: (shopping: boolean) => void;

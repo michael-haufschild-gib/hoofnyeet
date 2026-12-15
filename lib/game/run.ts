@@ -1,11 +1,13 @@
 import {
   CONTENT_VERSION,
-  RELICS,
+  playableVersion,
+  availableRelics,
+  WORLDS,
   dailySeed,
   modifiers,
-  random,
   type WorldId,
 } from './content';
+import { dealRelics, eligibleRelics, salvageAward } from './catalogue/pit-stop';
 import {
   insuranceCapacity,
   isChallengeRule,
@@ -15,28 +17,35 @@ import {
   campaignOf,
   campaignStep,
   campaignWorlds,
+  dailyPairs,
+  selectPairs,
   isCampaign,
   type Campaign,
 } from './campaign';
+import {
+  parseChallenge,
+  validChallengeTarget,
+  validDailyDate,
+} from './catalogue/challenge-links';
+import {
+  attemptCleared,
+  attemptScore,
+  eventObjective,
+  type RunResult,
+} from './catalogue/crowd-goals';
+
+export { challengeUrl } from './catalogue/challenge-links';
+export { parseChallenge, validChallengeTarget, validDailyDate };
+export { attemptCleared, attemptScore, type RunResult };
+export { crowdProgress } from './catalogue/crowd-goals';
+export { pitOffer, rerollHint } from './catalogue/pit-stop';
+
 /**
  * Which structure a run follows: a multi-event tour, the shared daily seed, or
  * a single throwaway event. Persisted in saves and share links verbatim.
  */
 export type RunMode = 'tour' | 'daily' | 'quick';
 
-/**
- * What one attempt achieved. `distance` is in world units, `style` and `havoc`
- * are raw point totals, `bossHits` counts landed blows on the act's boss,
- * `failed` marks a wipeout, and `disaster` is the comic headline to show.
- */
-export interface RunResult {
-  distance: number;
-  style: number;
-  havoc: number;
-  failed: boolean;
-  bossHits: number;
-  disaster: string;
-}
 /**
  * The entire persisted run. `version` and `contentVersion` gate migration;
  * `seed` is the uint32 the generators branch from; `stage` counts cleared
@@ -49,8 +58,12 @@ export interface RunState {
   version: 2;
   contentVersion: number;
   updatedDaily?: boolean;
+  /** At least one event in the bank was played on an earlier course. */
+  previousPoints?: boolean;
   mode: RunMode;
   campaign: Campaign;
+  /** Alternate world pairs by act. An absent mask means the original circuit. */
+  pairs?: number;
   seed: number;
   stage: number;
   world: WorldId;
@@ -76,28 +89,15 @@ export interface RunState {
   rules: ChallengeRule;
 }
 /**
- * Narrows untrusted input to a `YYYY-MM-DD` UTC date that both round-trips
- * through `Date` and actually derives `seed`. Guards saves and share links
- * against a date and seed that were never generated together.
- */
-export function validDailyDate(date: unknown, seed: number): date is string {
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
-    return false;
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  return (
-    Number.isFinite(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === date &&
-    dailySeed(parsed) === seed
-  );
-}
-/**
  * Storage key this run's best daily score belongs under, or null when the run
  * is not a current-content daily whose date matches its seed.
  */
 export function dailyRecordKey(run: RunState) {
   return run.mode === 'daily' &&
+    !run.previousPoints &&
     run.contentVersion === CONTENT_VERSION &&
-    validDailyDate(run.dailyDate, run.seed)
+    validDailyDate(run.dailyDate, run.seed) &&
+    (run.pairs ?? 0) === dailyPairs(run.dailyDate)
     ? dailyKey(run.dailyDate, run.assisted)
     : null;
 }
@@ -114,6 +114,7 @@ export function dailyKey(date: string, assisted = false) {
  * and assistance each get their own key.
  */
 export function tourRecordKey(run: RunState) {
+  if (run.previousPoints) return null;
   return run.mode === 'tour' && run.contentVersion === CONTENT_VERSION
     ? `v${CONTENT_VERSION}:${campaignOf(run)}:${run.rules}${run.assisted ? ':assisted' : ''}`
     : null;
@@ -169,17 +170,20 @@ export function newRun(
   date = new Date().toISOString().slice(0, 10),
   rules: ChallengeRule = 'standard',
   campaign: Campaign = 'classic',
+  contentVersion = CONTENT_VERSION,
 ): RunState {
   if (mode !== 'tour') rules = 'standard';
   if (mode !== 'tour') campaign = 'classic';
   seed ??=
     mode === 'daily'
-      ? dailySeed(new Date(`${date}T00:00:00.000Z`))
+      ? dailySeed(new Date(`${date}T00:00:00.000Z`), contentVersion)
       : Math.floor(Math.random() * 0xffffffff);
-  return {
+  const dated = mode === 'daily' && validDailyDate(date, seed, contentVersion);
+  const run: RunState = {
     version: 2,
-    contentVersion: CONTENT_VERSION,
+    contentVersion,
     updatedDaily: false,
+    previousPoints: false,
     mode,
     campaign,
     seed: seed >>> 0,
@@ -187,7 +191,7 @@ export function newRun(
     world: 'farm',
     route: [],
     passives: [],
-    pool: RELICS.map((r) => r.id),
+    pool: availableRelics(contentVersion).map((r) => r.id),
     ability: 'spring',
     insurance: insuranceCapacity(rules),
     salvage: 0,
@@ -203,57 +207,70 @@ export function newRun(
     assisted,
     luckyUsed: false,
     rules,
-    dailyDate:
-      mode === 'daily' && validDailyDate(date, seed) ? date : undefined,
+    dailyDate: dated ? date : undefined,
   };
+  if (run.dailyDate && contentVersion >= 8)
+    selectPairs(run, dailyPairs(run.dailyDate));
+  return run;
 }
 /**
- * What the current event must produce to count as cleared: a `distance` in
- * world units that climbs across the nine-event ladder (with a Grand Tour
- * surcharge on second legs), and, on a boss event, minimum `havoc` points and
- * `bossHits`. Quick play demands nothing.
+ * The current event's distance, havoc, boss contact and crowd targets.
+ * Quick Play has no requirements.
  */
 export function objective(run: RunState) {
-  const { act, leg, eventInLeg, boss, campaign } = campaignStep(run);
-  return {
-    boss,
-    distance:
-      run.mode === 'quick'
-        ? 0
-        : [120, 180, 240, 240, 280, 320, 320, 380, 420][act * 3 + eventInLeg] +
-          (campaign === 'grand' && leg % 2 === 1 ? 40 : 0),
-    havoc: boss ? 400 + act * 200 : 0,
-    bossHits: boss ? 3 + act * 2 : 0,
-  };
+  return eventObjective(run);
 }
-/** Courses the player may choose from for the current event. */
+/** A friend's link reopens a briefing where personal resume would jump
+ * straight into play. Keep the same course on those retries and mid-leg. */
 export function availableWorlds(run: RunState) {
-  return campaignWorlds(run);
+  const quick = run.mode === 'quick';
+  const worlds = quick ? WORLDS : campaignWorlds(run);
+  const retry = run.status === 'briefing' && run.result !== null;
+  const pin =
+    run.target !== undefined && (quick || run.stage % 3 !== 0 || retry);
+  return worlds.filter((world) => !pin || world.id === run.world);
 }
 /** Every equipped relic id: the passives followed by the active ability. */
 export function items(run: RunState) {
   return [...run.passives, run.ability];
 }
 /**
- * Three relic ids to offer at the pitstop, drawn deterministically from the
- * run seed, stage and reroll count, so the same run always offers the same
- * cards. Relics already equipped are excluded, as are ids outside the run's
- * pool — or outside `unlocked` when the run has no pool. Daily runs draw from
- * the full catalogue regardless of what the player has unlocked.
+ * Up to three useful relics drawn from this run's pool. Daily runs draw from
+ * every relic. Legacy runs without a pool fall back to `unlocked`.
  */
 export function offers(run: RunState, unlocked: string[]) {
-  const rng = random(run.seed + run.stage * 9137 + run.rerolls * 1213);
-  const pool = RELICS.filter(
-    (r) =>
-      !items(run).includes(r.id) &&
-      (run.mode === 'daily' || (run.pool ?? unlocked).includes(r.id)),
-  );
-  return pool
-    .map((r) => ({ id: r.id, n: rng() }))
-    .sort((a, b) => a.n - b.n)
-    .slice(0, 3)
-    .map((r) => r.id);
+  return dealRelics(run, unlocked);
 }
+
+/**
+ * Migrated saves counted redraws across all stops. Reset those at briefing.
+ * Keep a paid pick spent, pruning expired cards. If no useful free choices
+ * remain, Continue is ready even on a tiny shared pool.
+ */
+export function restorePitStop(run: RunState) {
+  if (run.status === 'briefing') run.rerolls = 0;
+  if (run.status !== 'pitstop') return run;
+  const eligible = eligibleRelics(run, run.pool);
+  if (run.rewardTaken) {
+    const equipped = items(run);
+    run.offers = run.offers.filter(
+      (card) =>
+        eligible.includes(card) ||
+        (equipped.includes(card) &&
+          (run.mode === 'daily' || run.pool.includes(card))),
+    );
+    return run;
+  }
+  if (
+    !run.offers.length ||
+    new Set(run.offers).size !== run.offers.length ||
+    run.offers.some((id) => !eligible.includes(id))
+  )
+    run.offers = offers(run, run.pool);
+  run.rewardTaken = run.offers.length === 0;
+  return run;
+}
+
 /**
  * Starts an attempt on `world`, mutating the run into `playing` and bumping
  * the attempt counter. Returns false, changing nothing, when the run is not
@@ -261,8 +278,7 @@ export function offers(run: RunState, unlocked: string[]) {
  */
 export function beginAttempt(run: RunState, world = run.world) {
   if (run.status !== 'briefing' && run.status !== 'playing') return false;
-  if (!availableWorlds(run).some((w) => w.id === world) && run.mode !== 'quick')
-    return false;
+  if (!availableWorlds(run).some((w) => w.id === world)) return false;
   run.world = world;
   run.route[run.stage] = world;
   run.status = 'playing';
@@ -272,21 +288,6 @@ export function beginAttempt(run: RunState, world = run.world) {
 }
 /** The thresholds one attempt is judged against. */
 type Objective = ReturnType<typeof objective>;
-
-/** True when the attempt met every part of the event's objective. */
-function attemptCleared(result: RunResult, goal: Objective) {
-  return (
-    !result.failed &&
-    result.distance >= goal.distance &&
-    result.havoc >= goal.havoc &&
-    result.bossHits >= goal.bossHits
-  );
-}
-
-/** Points one attempt is worth: distance dominates, style and havoc top up. */
-function attemptScore(result: RunResult) {
-  return Math.round(result.distance * 10 + result.style + result.havoc);
-}
 
 /**
  * Books a missed objective, mutating the run. The lucky relic absorbs the
@@ -313,14 +314,13 @@ function settleSuccess(
 ) {
   run.history.push({ ...result });
   run.score += attemptScore(result);
-  run.salvage += Math.round(
-    (35 + result.havoc / 30) * modifiers(items(run), run.world).salvage,
-  );
+  const payout = salvageAward(run.contentVersion, result.havoc, goal.boss);
+  run.salvage += Math.round(payout * modifiers(items(run), run.world).salvage);
   if (campaignOf(run) === 'grand' && goal.boss && run.rules !== 'uninsured')
     run.insurance = Math.min(insuranceCapacity(run.rules), run.insurance + 1);
   run.status = run.stage === campaignStep(run).events - 1 ? 'won' : 'pitstop';
   run.offers = offers(run, unlocked);
-  run.rewardTaken = false;
+  run.rewardTaken = run.status === 'pitstop' && run.offers.length === 0;
 }
 
 /**
@@ -339,11 +339,12 @@ export function settleAttempt(
   run.settledAttempt = run.attempt;
   run.result = { ...result };
   const goal = objective(run);
+  if (goal.boss) run.result.badges ??= 0;
   if (run.mode === 'quick') {
     run.status = 'won';
-    run.score = attemptScore(result);
-  } else if (!attemptCleared(result, goal)) settleFailure(run);
-  else settleSuccess(run, result, goal, unlocked);
+    run.score = attemptScore(run.result);
+  } else if (!attemptCleared(run.result, goal)) settleFailure(run);
+  else settleSuccess(run, run.result, goal, unlocked);
   return true;
 }
 /**
@@ -354,9 +355,14 @@ export function settleAttempt(
  * valid replacement exist.
  */
 export function takeRelic(run: RunState, id: string, replace?: string) {
-  if (run.status !== 'pitstop' || run.rewardTaken || !run.offers.includes(id))
+  if (
+    run.status !== 'pitstop' ||
+    run.rewardTaken ||
+    !run.offers.includes(id) ||
+    items(run).includes(id)
+  )
     return false;
-  const relic = RELICS.find((r) => r.id === id);
+  const relic = availableRelics(run.contentVersion).find((r) => r.id === id);
   if (!relic) return false;
   if (relic.category === 'active') run.ability = id;
   else if (run.passives.length < 4) run.passives.push(id);
@@ -365,6 +371,21 @@ export function takeRelic(run: RunState, id: string, replace?: string) {
     if (i < 0) return false;
     run.passives[i] = id;
   }
+  run.rewardTaken = true;
+  return true;
+}
+/** A full build can decline the free pick instead of breaking a pair. */
+export function canKeepLoadout(run: RunState) {
+  return (
+    run.status === 'pitstop' &&
+    !run.rewardTaken &&
+    run.passives.length === 4 &&
+    run.offers.length > 0
+  );
+}
+/** Forfeit only the free pick. No payout, refunds or extra rerolls. */
+export function keepLoadout(run: RunState) {
+  if (!canKeepLoadout(run)) return false;
   run.rewardTaken = true;
   return true;
 }
@@ -385,13 +406,7 @@ export function price(
  */
 export function buyEquipment(run: RunState, id: string, replace?: string) {
   const cost = price(run, 'equipment');
-  if (
-    run.status !== 'pitstop' ||
-    !run.rewardTaken ||
-    run.salvage < cost ||
-    !run.offers.includes(id) ||
-    items(run).includes(id)
-  )
+  if (run.status !== 'pitstop' || !run.rewardTaken || run.salvage < cost)
     return false;
   run.rewardTaken = false;
   const taken = takeRelic(run, id, replace);
@@ -415,157 +430,108 @@ export function buyInsurance(run: RunState) {
   run.insurance++;
   return true;
 }
+/** True when salvage can buy at least one choice missing from the rack. */
+export function canReroll(run: RunState, unlocked = run.pool) {
+  return (
+    run.status === 'pitstop' &&
+    !run.rewardTaken &&
+    run.rerolls < Number.MAX_SAFE_INTEGER &&
+    run.offers.length > 0 &&
+    run.salvage >= price(run, 'reroll') &&
+    eligibleRelics(run, unlocked).some((id) => !run.offers.includes(id))
+  );
+}
+
 /**
- * Spends salvage to draw a fresh set of offers, mutating the run. Returns
- * false, spending nothing, once the reward is taken or funds are short.
+ * Spends salvage to advance through this stop's deck. An exhausted shop
+ * leaves the player's salvage and reroll count untouched.
  */
 export function reroll(run: RunState, unlocked: string[]) {
-  const cost = price(run, 'reroll');
-  if (run.status !== 'pitstop' || run.rewardTaken || run.salvage < cost)
-    return false;
-  run.salvage -= cost;
+  if (!canReroll(run, unlocked)) return false;
+  run.salvage -= price(run, 'reroll');
   run.rerolls++;
-  run.offers = offers(run, unlocked);
+  run.offers = dealRelics(run, unlocked, run.offers);
   return true;
 }
 /**
  * Closes the pitstop and moves the run to the next event's briefing, mutating
- * it. The selected world falls back to the first available course when the old
- * one no longer belongs to this act. Returns false before a reward is taken.
+ * it. The selected world falls back to the first course in a new act. A free
+ * pick is required whenever the pool still has something to offer.
  */
 export function nextStage(run: RunState) {
-  if (run.status !== 'pitstop' || !run.rewardTaken) return false;
-  run.stage++;
+  const stage = run.stage + 1;
+  if (run.status !== 'pitstop' || stage >= campaignStep(run).events)
+    return false;
+  if (!run.rewardTaken && eligibleRelics(run, run.pool).length) return false;
+  const worlds = availableWorlds({ ...run, stage });
+  const first = worlds[0];
+  if (!first) return false;
+  run.stage = stage;
+  run.rerolls = 0;
   run.status = 'briefing';
   run.result = null;
-  if (!availableWorlds(run).some((w) => w.id === run.world))
-    run.world = availableWorlds(run)[0].id;
+  if (!worlds.some((w) => w.id === run.world)) run.world = first.id;
   return true;
 }
 /**
- * An absolute URL on `origin` that recreates this run's setup for someone
- * else: content revision, mode, tour length, rule set, daily date, relic pool,
- * seed, assistance, and the score to beat. Any existing query is discarded.
+ * Starts a shared challenge at its briefing, or returns null for an invalid
+ * query. An undated daily stays unranked even if its seed matches today.
  */
-export function challengeUrl(run: RunState, origin: string) {
-  const u = new URL(origin);
-  u.search = '';
-  u.searchParams.set('v', String(CONTENT_VERSION));
-  u.searchParams.set('mode', run.mode);
-  if (campaignOf(run) === 'grand') u.searchParams.set('campaign', 'grand');
-  if (run.rules !== 'standard') u.searchParams.set('rules', run.rules);
-  if (run.mode === 'daily' && validDailyDate(run.dailyDate, run.seed))
-    u.searchParams.set('date', run.dailyDate);
-  if (run.mode === 'tour')
-    u.searchParams.set(
-      'pool',
-      run.pool.map((id) => RELICS.findIndex((r) => r.id === id)).join('.'),
-    );
-  u.searchParams.set('seed', String(run.seed));
-  u.searchParams.set('assist', run.assisted ? '1' : '0');
-  if (run.score) u.searchParams.set('target', String(run.score));
-  return u.href;
+export function runFromChallenge(search: string): RunState | null {
+  const challenge = parseChallenge(search);
+  if (!challenge) return null;
+  const run = newRun(
+    challenge.mode,
+    challenge.seed,
+    challenge.assisted,
+    challenge.date ?? '',
+    challenge.rules,
+    challenge.campaign,
+    challenge.contentVersion,
+  );
+  if (challenge.mode !== 'quick') selectPairs(run, challenge.pairs ?? 0);
+  run.target = challenge.target;
+  run.pool = challenge.pool;
+  run.dailyDate = challenge.date;
+  if (challenge.world) run.world = challenge.world;
+  if (challenge.deal) Object.assign(run, challenge.deal);
+  return run;
 }
+
+function sameOuting(a: RunState, b: RunState) {
+  return (
+    a.world === b.world &&
+    a.ability === b.ability &&
+    a.passives.length === b.passives.length &&
+    a.passives.every((id, i) => b.passives[i] === id)
+  );
+}
+
 /**
- * The seed and target score carried by a challenge link, or null when the
- * revision does not match or either number is outside its accepted range:
- * `seed` a uint32, `target` a finite score of at most one billion.
+ * True when a shared link and a checkpoint describe the same challenge.
+ * Progress and tour route choices can differ. Draws depend on membership of
+ * the relic pool, so the order the two players unlocked it is immaterial.
  */
-function challengeNumbers(p: URLSearchParams) {
-  const seed = Number(p.get('seed')),
-    target = Number(p.get('target') ?? 0);
+export function sameChallenge(a: RunState, b: RunState) {
   if (
-    p.get('v') !== String(CONTENT_VERSION) ||
-    !Number.isSafeInteger(seed) ||
-    seed < 0 ||
-    seed > 0xffffffff ||
-    !Number.isFinite(target) ||
-    target < 0 ||
-    target > 1e9
+    !validChallengeTarget(a.target) ||
+    a.target !== b.target ||
+    !playableVersion(a.contentVersion) ||
+    b.contentVersion !== a.contentVersion ||
+    a.mode !== b.mode ||
+    a.seed !== b.seed ||
+    a.assisted !== b.assisted ||
+    a.campaign !== b.campaign ||
+    (a.pairs ?? 0) !== (b.pairs ?? 0) ||
+    a.rules !== b.rules
   )
-    return null;
-  return { seed, target };
-}
-
-/** The link's run mode, defaulting to daily, or null when unrecognised. */
-function challengeMode(p: URLSearchParams) {
-  const mode = p.get('mode') ?? 'daily';
-  return ['daily', 'tour', 'quick'].includes(mode) ? (mode as RunMode) : null;
-}
-
-/**
- * The link's tour length, defaulting to Classic. Null when unrecognised, or
- * when a non-tour link tries to carry anything but the default.
- */
-function challengeCampaign(p: URLSearchParams, mode: RunMode) {
-  const campaign = p.get('campaign') ?? 'classic';
-  if (!isCampaign(campaign)) return null;
-  return mode === 'tour' || campaign === 'classic' ? campaign : null;
-}
-
-/**
- * The link's rule set, defaulting to standard. Null when unrecognised, or when
- * a non-tour link tries to carry anything but the default.
- */
-function challengeRules(p: URLSearchParams, mode: RunMode) {
-  const rules = p.get('rules') ?? 'standard';
-  if (!isChallengeRule(rules)) return null;
-  return mode === 'tour' || rules === 'standard' ? rules : null;
-}
-
-/**
- * True when the link either omits a date or carries one that belongs to a
- * daily and derives `seed`. A date on any other mode is a forgery.
- */
-function validChallengeDate(date: string | null, mode: RunMode, seed: number) {
-  if (!date) return true;
-  return mode === 'daily' && validDailyDate(date, seed);
-}
-
-/**
- * Relic ids the link's pool decodes to. Non-tour links always use the whole
- * catalogue. A tour pool is encoded as catalogue positions and must hold
- * between 5 and 30 distinct in-range indices; anything else returns null.
- */
-function challengePool(p: URLSearchParams, mode: RunMode) {
-  const indices = (p.get('pool') ?? '').split('.').filter(Boolean).map(Number);
-  if (mode !== 'tour') return RELICS.map((r) => r.id);
-  if (
-    indices.length < 5 ||
-    indices.length > 30 ||
-    new Set(indices).size !== indices.length ||
-    indices.some((i) => !Number.isInteger(i) || i < 0 || i >= RELICS.length)
-  )
-    return null;
-  return indices.map((i) => RELICS[i].id);
-}
-
-/**
- * Reads a challenge link's query string back into the setup it encodes, or
- * null when the seed is absent or any field fails validation. Pure and
- * total: hostile input yields null rather than an exception or a partial run.
- */
-export function parseChallenge(search: string) {
-  const p = new URLSearchParams(search);
-  if (!p.has('seed')) return null;
-  const numbers = challengeNumbers(p);
-  const mode = challengeMode(p);
-  if (!numbers || !mode) return null;
-  const campaign = challengeCampaign(p, mode);
-  const rules = challengeRules(p, mode);
-  const date = p.get('date');
-  if (!campaign || !rules || !validChallengeDate(date, mode, numbers.seed))
-    return null;
-  const pool = challengePool(p, mode);
-  if (!pool) return null;
-  return {
-    seed: numbers.seed,
-    assisted: p.get('assist') === '1',
-    target: numbers.target,
-    mode,
-    campaign,
-    rules,
-    date: date ?? undefined,
-    pool,
-  };
+    return false;
+  if (a.mode === 'daily') return a.dailyDate === b.dailyDate;
+  if (a.mode === 'quick') return sameOuting(a, b);
+  const remaining = new Set(a.pool);
+  return (
+    remaining.size === a.pool.length &&
+    a.pool.length === b.pool.length &&
+    b.pool.every((id) => remaining.delete(id))
+  );
 }

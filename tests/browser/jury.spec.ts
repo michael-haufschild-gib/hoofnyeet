@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import type { Container } from 'pixi.js';
-import { writeFile } from 'node:fs/promises';
+import { writeProof } from './proof';
 
 test('hungry score paddles preserve the verdict, swallow only their own judge and replay exactly', async ({
   page,
@@ -137,7 +137,7 @@ test('hungry score paddles preserve the verdict, swallow only their own judge an
   expect(report.restored).toBe(true);
   expect(report.reset).toBe(true);
   for (const shot of report.shots)
-    await writeFile(
+    await writeProof(
       `output/playwright/polish-20260910/jury-${info.project.name}-${shot.name}.png`,
       Buffer.from(shot.data.split(',')[1], 'base64'),
     );

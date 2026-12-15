@@ -1,0 +1,209 @@
+import { test, expect, openArena, type Page } from './fixtures';
+import { quickCountdown } from './inputs';
+import { MOVES } from '../../lib/game/equipment/second';
+
+async function impact(page: Page) {
+  const errors = await openArena(page);
+  await quickCountdown(page);
+  await page.evaluate(async () => {
+    const c = window.__hoof;
+    c.setExporting(true);
+    const simPath = '/lib/game/simulation.ts',
+      path = '/lib/game/catalogue/crew.ts';
+    const { land }: typeof import('../../lib/game/simulation') = await import(
+      simPath
+    );
+    const { boardingOrder }: typeof import('../../lib/game/catalogue/crew') =
+      await import(path);
+    if (!c.physics || !c.run) throw Error('No active course');
+    const s = c.state;
+    Object.assign(s, {
+      launched: true,
+      x: 7587,
+      vx: 798,
+      vy: 339,
+      crew: boardingOrder(s.world, s.seed),
+    });
+    land(s);
+    c.crash = new c.physics(s);
+    c.publish();
+  });
+  return errors;
+}
+
+async function pose(
+  page: Page,
+  move: 'charge' | 'spend' | 'wide' | 'burn' | 'end' | 'stomp',
+) {
+  await page.evaluate(async (move) => {
+    const c = window.__hoof,
+      w = c.crash,
+      s = c.state;
+    if (!w) throw Error('No wreck');
+    const simPath = '/lib/game/simulation.ts',
+      path = '/lib/game/catalogue/encores/banking.ts';
+    const {
+      applyCrashFrame,
+      STEP,
+    }: typeof import('../../lib/game/simulation') = await import(simPath);
+    const { aimAt }: typeof import('../../lib/game/catalogue/encores/banking') =
+      await import(path);
+    const before = w.snapshot().show?.bank;
+    if (!before) throw Error('The active course needs the bounce rules');
+    const until =
+      move === 'charge'
+        ? aimAt(before)
+        : move === 'stomp'
+          ? 22
+          : w.elapsed + 0.21;
+    if (move !== 'wide' && move !== 'end') {
+      for (let tick = 0; tick < 22 / STEP && w.elapsed < until - 1e-8; tick++) {
+        // The last piano waits for the roll to slow. Check the actual shoe cue.
+        if (move === 'stomp' && w.elapsed >= 13 && w.snapshot().show?.stomp)
+          break;
+        w.step(STEP);
+        w.drain();
+        s.time += STEP;
+      }
+    }
+    applyCrashFrame(s, w.snapshot());
+    if (move === 'wide') {
+      s.distance = 2713.6;
+      s.havoc = 31200;
+    }
+    if (move === 'end') {
+      s.phase = 'results';
+      c.screen = 'results';
+      const show = s.wreck?.show;
+      if (!show) throw Error('Missing score');
+      show.bounces = show.perfect = 10;
+      show.bank = {
+        turn: 10,
+        untimed: true,
+        encore: true,
+        state: 'banked',
+        paid: 26000,
+        pot: 0,
+      };
+      s.routine = undefined;
+    }
+    c.publish();
+    await document.fonts.ready;
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+    c.renderer.draw(s, 0, s.time);
+  }, move);
+}
+
+test('a real paid burst leaves control live and the last bounce spends the rest', async ({
+  page,
+}, info) => {
+  const touch = info.project.name.startsWith('phone');
+  const errors = await impact(page);
+  const rail = page.locator('.action-pad.primary'),
+    cash = page.locator('.action-pad.secondary');
+  async function tap(selector: string) {
+    const target = page.locator(selector);
+    if (touch) await target.tap();
+    else await target.click();
+  }
+  await pose(page, 'charge');
+  await expect(rail).toBeEnabled();
+  const prompt = page.locator('.field-prompt');
+  if (touch) await expect(prompt).toBeHidden();
+  else await expect(prompt).toHaveText('Press Space');
+  await expect(page.locator('.bank-rail,.field-meter,.pad-clock')).toHaveCount(
+    0,
+  );
+  await tap('.action-pad.primary');
+  await expect(cash).toBeDisabled();
+  await pose(page, 'spend');
+  await expect(cash).toBeEnabled();
+  if (touch) await expect(prompt).toBeHidden();
+  else await expect(prompt).toHaveText('Press Up');
+  await tap('.action-pad.secondary');
+  await pose(page, 'burn');
+  expect(
+    await page.evaluate(() => {
+      const c = window.__hoof;
+      return [
+        c.renderer.jet?.view.visible,
+        c.state.wreck?.show?.bank?.boosts?.length,
+        c.state.wreck?.show?.bank?.state,
+      ];
+    }),
+  ).toEqual([true, 1, 'live']);
+  for (let i = 1; i < 10; i++) {
+    await pose(page, 'charge');
+    await expect(rail).toBeEnabled();
+    if (i === 1 && !touch) await page.keyboard.press('Space');
+    else await tap('.action-pad.primary');
+  }
+  await expect(rail).toHaveAccessibleName('FULL TILT');
+  expect(
+    await page.evaluate(() => {
+      const bank = window.__hoof.state.wreck?.show?.bank;
+      return [bank?.boosts?.length, bank?.turn, window.__hoof.held.size];
+    }),
+  ).toEqual([3, 10, 0]);
+  await expect(rail).toBeDisabled();
+  await expect(cash).toBeDisabled();
+  await expect(page.locator('.pad-clock')).toHaveCount(0);
+  await expect(page.locator('.bank-field,.field-signal')).toHaveCount(0);
+  await pose(page, 'stomp');
+  await expect(page.locator('.field-prompt')).toBeHidden();
+  expect(
+    await page.evaluate(() => !!window.__hoof.state.wreck?.show?.stomp),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('high scores never displace the next phone target or clip the reward and its lesson', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors = await impact(page);
+  await pose(page, 'charge');
+  const hud = page.locator('.hud');
+  const start = await hud.boundingBox();
+  if (!start) throw Error('missing hud');
+  await pose(page, 'wide');
+  const wide = await hud.boundingBox();
+  if (!wide) throw Error('missing hud');
+  expect.soft(wide.height).toBeCloseTo(start.height, 0);
+  const power = await page.evaluate(() => window.__hoof.state.ability);
+  await pose(page, 'end');
+  await expect(page.locator('.landing-lesson strong')).toHaveText(
+    '+26,000 ' + MOVES[power].ground,
+  );
+  for (const [width, height] of [
+    [320, 568],
+    [375, 812],
+    [568, 320],
+    [1280, 720],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(
+        () =>
+          page.locator('.result-content').evaluate((area) => {
+            const lesson = area.querySelector('.landing-lesson');
+            if (!lesson) return false;
+            const parent = lesson.parentElement;
+            if (!parent) return false;
+            const box = lesson.getBoundingClientRect(),
+              clip = parent.getBoundingClientRect();
+            return (
+              box.right <= clip.right + 1 &&
+              box.left >= clip.left - 1 &&
+              area.scrollWidth <= area.clientWidth + 1 &&
+              lesson.scrollWidth <= lesson.clientWidth + 1
+            );
+          }),
+        { timeout: 1800, message: width + '×' + height },
+      )
+      .toEqual(true);
+  }
+  expect(errors).toEqual([]);
+});

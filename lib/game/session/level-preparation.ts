@@ -1,8 +1,10 @@
+import { eventCast, type Playbill } from '../acts/casting';
 import { startGame } from '../simulation';
 import { applyChallenge } from '../catalogue/challenge-rules';
-import { modifiers, relicArt, type Ability, type WorldId } from '../content';
+import { modifiers, relicArt, relicById, type WorldId } from '../content';
+import { decodedImage, loadStep } from '../load-step';
 import { beginAttempt, items, objective, type RunState } from '../run';
-import type { GameController } from '../controller';
+import type { GameSession } from './session-view';
 
 /**
  * Keeps the ability illustration resident before the in-game hint mounts.
@@ -10,28 +12,19 @@ import type { GameController } from '../controller';
  * Rejects after 20 seconds so a stalled image cannot hold the course loader
  * open indefinitely. Already-decoded artwork returns at once.
  */
-export async function prepareAbilityIcon(c: GameController, ability: string) {
+export async function prepareAbilityIcon(
+  c: GameSession,
+  ability: string,
+  signal?: AbortSignal,
+) {
   const src = relicArt(ability);
   if (c.abilityIcons.has(src)) return;
-  // Pixi's ImageBitmap cache is separate from HTML <img> decoding. Keep the
-  // actual HUD image resident before React mounts the in-game ability hint.
-  const image = new Image();
-  image.src = src;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      image.decode(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Ability illustration timed out. Try again.')),
-          20000,
-        );
-      }),
-    ]);
-    if (!c.disposed) c.abilityIcons.set(src, image);
-  } finally {
-    clearTimeout(timer);
-  }
+  const image = await loadStep(
+    'Ability illustration',
+    (request) => decodedImage(src, request),
+    signal,
+  );
+  if (!c.disposed && !signal?.aborted) c.abilityIcons.set(src, image);
 }
 
 /**
@@ -42,34 +35,69 @@ export async function prepareAbilityIcon(c: GameController, ability: string) {
  * cannot drive the visible bar.
  */
 async function prepareCourse(
-  c: GameController,
+  c: GameSession,
   run: RunState,
   selected: WorldId,
-  preparationId: number,
+  signal: AbortSignal,
+  bill: Playbill,
 ) {
-  const completion = [0, 0, 0];
+  const preparation = c.preparation;
+  if (!preparation) return;
+  const ability = relicById(run.ability)?.ability;
+  if (!ability) throw new Error('The equipped ability is unavailable.');
+  const active = () =>
+    !signal.aborted &&
+    !c.disposed &&
+    c.run === run &&
+    c.preparation === preparation;
+  const completion: [number, number, number, number] = [0, 0, 0, 0];
   const progress = (part: number, value: number) => {
-    if (c.disposed || preparationId !== c.preparationId || !c.preparation)
-      return;
+    if (!active()) return;
     completion[part] = value;
-    c.preparation.progress =
-      completion[0] * 0.48 + completion[1] * 0.48 + completion[2] * 0.04;
+    preparation.progress =
+      completion[0] * 0.48 +
+      completion[1] * 0.38 +
+      completion[2] * 0.04 +
+      completion[3] * 0.1;
     c.publish();
   };
-  await Promise.all([
-    c.renderer.prepareLevel(
-      selected,
-      c.save.pony,
-      (p) => progress(0, p),
-      run.ability as Ability,
-    ),
+  // Back releases this attempt immediately. The shared renderer and physics
+  // may still finish and be reused by the next launch.
+  const cancelled = new Promise<void>((resolve) => {
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+  // Kick off both imports before the synchronous audio device open. Never
+  // await a request first. The original tap must also unlock the context.
+  const equipment = items(run);
+  const drawing = c.prepareRenderer({ ability, bill, equipment });
+  const physics = c.preparePhysics();
+  void c.audio.unlock();
+  const loading = Promise.all([
+    drawing.then((renderer) => {
+      if (!active()) return;
+      progress(0, 0.25);
+      return renderer.prepareLevel(
+        selected,
+        c.save.pony,
+        (p) => progress(0, 0.25 + 0.75 * p),
+        ability,
+        signal,
+        bill,
+        equipment,
+      );
+    }),
+    physics.then(() => progress(3, 1)),
     c.audio.prepareLevel(
       selected,
       objective({ ...run, world: selected }).boss,
       (p) => progress(1, p),
+      signal,
+      bill,
+      run.mode === 'quick' ? equipment : undefined,
     ),
-    prepareAbilityIcon(c, run.ability).then(() => progress(2, 1)),
+    prepareAbilityIcon(c, ability, signal).then(() => progress(2, 1)),
   ]);
+  await Promise.race([loading, cancelled]);
 }
 
 /**
@@ -79,7 +107,7 @@ async function prepareCourse(
  * A first-time player starts paused behind the control guide; a returning one
  * starts part-way through the countdown.
  */
-function dressAttempt(c: GameController, run: RunState) {
+function dressAttempt(c: GameSession, run: RunState, bill: Playbill) {
   c.attemptAppearance = {
     hat: c.save.hat,
     ponyId: c.save.pony,
@@ -88,15 +116,22 @@ function dressAttempt(c: GameController, run: RunState) {
   };
   Object.assign(c.renderer, c.attemptAppearance);
   startGame(c.state);
-  c.tutorial = !c.save.controlsSeen && c.save.rounds === 0;
+  // An early opt-in belongs only to this launch. A failure or Back must
+  // leave the first lesson available, even if the next call is a retry.
+  if (c.preparation?.guide === 'queued') c.save.controlsSeen = true;
+  c.tutorial = c.preparation?.guide === 'reading';
   c.state.paused = c.tutorial || c.preparationInterrupted || document.hidden;
-  if (run.attempt > 1 || c.save.rounds > 0) c.state.phaseTime = 1.45;
+  const reveal = run.mode === 'quick' && c.quickDeck.isNew(run);
+  if (!reveal && (run.attempt > 1 || c.save.rounds > 0))
+    c.state.phaseTime = 1.45;
   const equipment = items(run),
     mod = applyChallenge(modifiers(equipment, run.world), run.rules);
   Object.assign(c.state, {
     world: run.world,
+    contentVersion: run.contentVersion,
+    bill,
     equipment,
-    ability: run.ability as Ability,
+    ability: run.ability,
     mod,
     reactive: true,
     boss: objective(run).boss,
@@ -108,7 +143,7 @@ function dressAttempt(c: GameController, run: RunState) {
 }
 
 /** Clears the recording buffers, physics and celebration flags of the last go. */
-function resetAttempt(c: GameController) {
+function resetAttempt(c: GameSession) {
   c.screen = 'game';
   c.preparation = null;
   c.clock.reset();
@@ -117,37 +152,65 @@ function resetAttempt(c: GameController) {
   c.previousSimTime = 0;
   c.recordTick = 0;
   c.recordTime = 0;
-  c.lastAssist = 0;
+  c.lastGallop = -Infinity;
+  c.playInput = undefined;
   c.crash?.dispose();
   c.crash = null;
   c.renderer.reset();
   c.audio.reset();
-  c.pausedPictureReady = false;
+  c.pictureTime = undefined;
   c.held.clear();
   c.newBest = false;
+  c.newQuickBest = false;
   c.newTourBest = false;
   c.newHats = [];
-  c.persist();
+  c.newStamps = [];
+  c.archiveFailed = false;
+  c.persist(c.run);
   if (c.state.paused) c.audio.pause();
 }
 
 /** Surfaces a preparation failure on the loader, unless it was superseded. */
 function reportPreparationFailure(
-  c: GameController,
-  error: Error,
+  c: GameSession,
+  error: unknown,
   preparationId: number,
 ) {
   if (c.disposed || preparationId !== c.preparationId) return;
-  c.error = error.message;
+  c.error =
+    error instanceof Error && error.message.trim()
+      ? error.message
+      : 'Course preparation was interrupted. Try again.';
   if (c.preparation) c.preparation.failed = true;
 }
 
 /** Hands control back to the player once this preparation is the current one. */
-function finishPreparation(c: GameController, preparationId: number) {
+function finishPreparation(c: GameSession, preparationId: number) {
   if (!c.disposed && preparationId === c.preparationId) {
     c.ready = true;
     c.publish();
   }
+}
+
+function startCourse(
+  c: GameSession,
+  run: RunState,
+  selected: WorldId,
+  bill: Playbill,
+) {
+  if (c.graphicsLost)
+    throw new Error(
+      'Course preparation was interrupted. Try again when the picture recovers.',
+    );
+  if (!beginAttempt(run, selected)) {
+    c.preparation = null;
+    return;
+  }
+  dressAttempt(c, run, bill);
+  resetAttempt(c);
+  void c.audio.prepareComedy(run.contentVersion);
+  c.repertoire.played(bill);
+  if (run.mode === 'quick') c.quickDeck.played(run);
 }
 
 /**
@@ -158,38 +221,46 @@ function finishPreparation(c: GameController, preparationId: number) {
  * or a swapped run abandons this one silently; a lost picture fails loudly,
  * because the course cannot be drawn.
  */
-export async function launchLevel(c: GameController, world?: WorldId) {
-  if (!c.ready || !c.run || c.graphicsLost) return;
-  const selected = world ?? c.run.world,
-    run = c.run;
-  if (!['briefing', 'playing'].includes(run.status)) return;
+export async function launchLevel(c: GameSession, world?: WorldId) {
+  const run = c.run;
+  if (
+    c.disposed ||
+    !c.ready ||
+    !run ||
+    c.graphicsLost ||
+    !['briefing', 'playing'].includes(run.status) ||
+    !c.refreshProgress(true)
+  )
+    return;
+  const selected = world ?? run.world;
+  const bill = eventCast(run);
   c.ready = false;
   c.error = '';
   const preparationId = ++c.preparationId;
+  const job = new AbortController();
+  c.preparing = job;
   c.preparationInterrupted = false;
   c.preparation = { world: selected, progress: 0, failed: false };
+  if (!c.save.controlsSeen && c.save.rounds === 0)
+    c.preparation.guide = 'reading';
   c.clearInputs();
-  // Invoke inside the original click/tap, before awaiting any network work.
-  // Context creation is synchronous; suspended contexts can still decode.
-  void c.audio.unlock();
   c.publish();
   try {
-    await prepareCourse(c, run, selected, preparationId);
-    if (c.disposed || preparationId !== c.preparationId || c.run !== run)
+    await prepareCourse(c, run, selected, job.signal, bill);
+    if (
+      job.signal.aborted ||
+      c.disposed ||
+      preparationId !== c.preparationId ||
+      c.run !== run ||
+      !c.refreshProgress(true)
+    )
       return;
-    if (c.graphicsLost)
-      throw new Error(
-        'Course preparation was interrupted. Try again when the picture recovers.',
-      );
-    if (!beginAttempt(run, selected)) {
-      c.preparation = null;
-      return;
-    }
-    dressAttempt(c, run);
-    resetAttempt(c);
+    startCourse(c, run, selected, bill);
   } catch (e) {
-    reportPreparationFailure(c, e as Error, preparationId);
+    reportPreparationFailure(c, e, preparationId);
   } finally {
+    job.abort();
+    if (c.preparing === job) c.preparing = undefined;
     finishPreparation(c, preparationId);
   }
 }

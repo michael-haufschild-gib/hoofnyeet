@@ -1,14 +1,11 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import type { GameState } from '../../lib/game/simulation';
 import type { CarnageEffects } from '../../lib/game/effects/slapstick/carnage-effects';
 
 test('six boss cartoons have staged births, rooted props and recorded-clock playback', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   const proof = await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       geometryPath = '/lib/game/art/geometry.ts',
@@ -117,9 +114,12 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
         const live = r.canvas.toDataURL('image/webp', 0.9);
         if (![0.36, 0.76].includes(age))
           captures.push({ id: `${world}-${age}`, url: live });
-        const actors = effects.front.children.find(
-          (p) => p.label === 'carnage-sprite-pool',
-        )!;
+        const actors = effects.front.getChildByLabel(
+          'carnage-sprite-pool',
+          true,
+        );
+        if (!actors)
+          throw new Error('Missing cast in front of the legacy stage');
         const count = actors.children.filter(
           (p) =>
             p.visible &&
@@ -142,9 +142,11 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
         replay &&= r.canvas.toDataURL('image/webp', 0.9) === live;
         immutable &&= JSON.stringify(s) === before;
         bounded &&= effects.stats().visibleSprites <= 192;
-        const ink = effects.front.children.find(
-          (p) => p.label === 'animated-mouths-and-machinery',
-        )!;
+        const ink = effects.front.getChildByLabel(
+          'animated-mouths-and-machinery',
+          true,
+        );
+        if (!ink) throw new Error('Missing front-stage ink');
         const bounds = ink.getLocalBounds();
         if (bounds.width)
           inkBounds.push(Math.abs(bounds.x - s.wreck.bodies[1].x));

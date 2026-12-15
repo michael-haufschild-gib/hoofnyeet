@@ -1,26 +1,18 @@
-import { test, expect } from './fixtures';
+import { test, expect, openTitleAt, tourViewports } from './fixtures';
 import { challengeUrl, newRun } from '../../lib/game/run';
 
 test('tour length is an inline choice, saved across reloads, and later legs show the real route', async ({
   page,
 }, info) => {
-  const sizes =
-    info.project.name === 'phone'
-      ? [
-          [375, 667],
-          [390, 844],
-        ]
-      : info.project.name === 'phone-landscape'
-        ? [[915, 412]]
-        : [
-            [1280, 600],
-            [1440, 900],
-          ];
-  for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height });
-    await page.goto('/');
-    await page.waitForFunction(() => window.__hoof?.ready);
+  const sizes = tourViewports(info.project.name);
+  for (const [index, [width, height]] of sizes.entries()) {
+    await openTitleAt(page, width, height);
     await page.getByRole('button', { name: /^(PLAY TOUR|New tour)/ }).click();
+    if (index > 0) {
+      const saved = page.getByRole('dialog', { name: 'Retire this tour?' });
+      await expect(saved).toContainText('3 of 18 cleared');
+      await saved.getByRole('button', { name: 'Start over' }).click();
+    }
     await page.getByRole('button', { name: 'Grand Tour 18 events' }).click();
     await expect(
       page.getByRole('button', { name: 'Grand Tour 18 events' }),
@@ -69,12 +61,16 @@ test('tour length is an inline choice, saved across reloads, and later legs show
         style: 1000,
         havoc: 2000,
         bossHits: 12,
+        badges: 3,
         failed: false,
         disaster: 'review',
       };
       for (let i = 0; i < 3; i++) {
         api.beginAttempt(r, 'candy');
-        api.settleAttempt(r, result, c.save.unlocked);
+        const skill = api.objective(r).skill?.need;
+        api.settleAttempt(r, { ...result, skill }, c.save.unlocked);
+        if (r.stage !== i || r.status !== 'pitstop')
+          throw Error('Expected to clear event ' + (i + 1));
         api.takeRelic(r, r.offers[0], r.passives[0]);
         api.nextStage(r);
       }
@@ -130,8 +126,20 @@ test('shared Grand Tour cannot change length and Play Again preserves that lengt
   });
   await expect(page.locator('.result-stamp')).toHaveText('GRAND TOUR COMPLETE');
   await page.getByRole('button', { name: 'PLAY AGAIN' }).click();
+  await expect(page.getByText('ACT 1 / 3 · EVENT 1 / 18')).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Grand Tour 18 events' }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => window.__hoof.run?.stage)).toBe(0);
+    page.getByRole('list', { name: 'Grand Tour route' }),
+  ).toBeVisible();
+  await expect(page.locator('.campaign-picker')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Same course. Your turn.' }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => {
+      const c = window.__hoof;
+      c.selectCampaign('classic');
+      const { stage, campaign, seed, target } = c.run!;
+      return { stage, campaign, seed, target };
+    }),
+  ).toEqual({ stage: 0, campaign: 'grand', seed: 118, target: 0 });
 });

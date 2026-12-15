@@ -1,4 +1,4 @@
-import type { LandingId } from '../simulation';
+import type { LandingId } from './landing-timeline';
 import type { WorldId } from '../content';
 
 /**
@@ -80,6 +80,16 @@ export interface CarnageCue {
   stage?: number;
   /** Recorded opt-in: legacy footage retains its original supporting cast. */
   encore?: 1;
+  /** The travelling platform. Older films tethered it to the active body. */
+  carriage?: 1;
+  /** One initial speed in pixels per second. Independent of later taps. */
+  runout?: number;
+  /** One-off havoc earned by the flight challenge, recorded on its confetti. */
+  special?: number;
+  /** Live defeats opt in. Older films keep the original camera. */
+  cutaway?: true;
+  /** A distant skyline detonation travels behind the wreck in parallax. */
+  airmail?: true;
 }
 /**
  * The grip a machine has on the pony: `at` and `until` are crash-clock seconds,
@@ -162,6 +172,12 @@ export const BOSS_SOUNDS: Record<WorldId, string> = {
   office: 'receipt-rip',
   moon: 'ufo-sneeze',
   afterlife: 'soul-reject',
+  reef: 'vacuum-pack',
+  feast: 'sausage-march',
+  jurassic: 'monster-belch',
+  opera: 'organ-windup',
+  gut: 'wringer',
+  clock: 'tooth-plink',
 };
 
 /**

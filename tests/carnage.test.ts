@@ -212,7 +212,7 @@ void test('grab reservations are bounded, preserve action order, and cannot inve
   assert.deepEqual(empty.queued, []);
 });
 
-void test('contact gore and full finales are deterministic across all 24 encounters', async () => {
+void test('contact gore and full finales are deterministic across all 48 encounters', async () => {
   await initPhysics();
   for (const world of WORLDS)
     for (let disaster = 0; disaster < 4; disaster++) {
@@ -255,12 +255,13 @@ void test('contact gore and full finales are deterministic across all 24 encount
     }
 });
 
-void test('each boss signature requires its real contact threshold and emits only one scene', async () => {
+void test('each v7 boss signature requires its real contact threshold and emits only one scene', async () => {
   await initPhysics();
   for (const world of WORLDS) {
     const s = createGame();
     Object.assign(s, {
       world: world.id,
+      contentVersion: 7,
       boss: true,
       vx: 720,
       vy: 550,
@@ -268,14 +269,7 @@ void test('each boss signature requires its real contact threshold and emits onl
       mod: modifiers([], world.id),
     });
     const c = new CrashWorld(s);
-    const pieces = (
-      c as unknown as {
-        pieces: Map<
-          number,
-          { body: RigidBody; boss: boolean; activated: boolean }
-        >;
-      }
-    ).pieces;
+    const { pieces } = c;
     const boss = [...pieces.values()].find((p) => p.boss)!;
     const candidates = [...pieces.values()].filter((p) => !p.boss);
     const needed = 3 + world.act * 2;
@@ -301,10 +295,16 @@ void test('each boss signature requires its real contact threshold and emits onl
       `${world.id} must exercise the hit threshold`,
     );
     for (let i = 0; i < 200; i++) c.step(STEP);
-    assert.equal(
-      c.snapshot().carnage!.cues.filter((c) => c.kind === 'boss').length,
-      1,
+    const { cues } = c.snapshot().carnage!;
+    const scenes = cues.filter((cue) => cue.kind === 'boss');
+    assert.equal(scenes.length, 1);
+    assert.equal(scenes[0]?.cutaway, true, world.id);
+    assert.deepEqual(
+      cues.filter((cue) => cue.cutaway),
+      scenes,
     );
+    const audio = c.drain().find((e) => e.carnage?.kind === 'boss');
+    assert.deepEqual(audio?.carnage, scenes[0]);
     c.dispose();
   }
 });

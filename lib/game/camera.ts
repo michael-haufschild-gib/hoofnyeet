@@ -1,209 +1,22 @@
+import { companyShot, opticalHeadroom, soloistLead } from './art/optics';
 import { TRACK, jumpTarget, type GameState } from './simulation';
 import { GROUND_Y } from './art/geometry';
-import { nuclearPose } from './effects/motion/nuclear-motion';
-import { ENCORE_LIFE } from './effects/motion/encore-motion';
-import type { BodyPose, CrashFrame } from './crash';
-import type { CarnageCue } from './catalogue/escalation';
+import { ease } from './effects/motion/easing';
+import {
+  gatherSubjects,
+  sceneSpan,
+  focusRadii,
+  sceneTopOf,
+  type SceneSubjects,
+} from './art/scene-bounds';
+import {
+  flightLead,
+  titleFrame,
+  type CameraFrame,
+  type RigBounds,
+} from './art/framing';
 
-/**
- * One resolved camera shot in screen space: `x`/`y` are the world point under
- * the lens, `zoom` scales world units to pixels, and `ground`, `subjectTop` and
- * `safeTop` are pixel rows the HUD lays itself out against.
- */
-export interface CameraFrame {
-  x: number;
-  y: number;
-  zoom: number;
-  ground: number;
-  subjectTop: number;
-  safeTop: number;
-}
-
-/** Painted rig bounds relative to the controlled pony's simulation position. */
-export interface RigBounds {
-  left: number;
-  right: number;
-  top: number;
-}
-
-/** World x of the pony on the title screen, where nothing tracks it. */
-export const TITLE_PONY_X = 180;
-
-/** Everything the shot must contain besides the tracked subject. */
-interface SceneSubjects {
-  focusX: number;
-  focusY: number;
-  focusBody?: BodyPose;
-  afterProp?: BodyPose;
-  scene?: CarnageCue;
-  showScene: boolean;
-  showEncore: boolean;
-  blast: ReturnType<typeof nuclearPose>;
-  showBlast: boolean;
-}
-
-/** Keeps the whole painted rig on screen while the menu shares the width. */
-function titlePonyX(
-  width: number,
-  zoom: number,
-  stacked: boolean,
-  rig?: RigBounds,
-): number {
-  const x = TITLE_PONY_X - (stacked ? 0 : (width * 0.25) / zoom);
-  if (!rig) return x;
-  const reach = (width / 2 - 20) / zoom;
-  return Math.max(
-    TITLE_PONY_X + rig.right - reach,
-    Math.min(TITLE_PONY_X + rig.left + reach, x),
-  );
-}
-
-/** Frames the title, where the pony stands beside the menu rather than moving. */
-function titleFrame(
-  width: number,
-  height: number,
-  headroom: number,
-  rig?: RigBounds,
-): CameraFrame {
-  // Match the title's container query, including portrait tablets.
-  const stacked = width <= 600 || (width <= 900 && height >= width);
-  const zoom = Math.min(
-    (width * (stacked ? 0.68 : 0.42)) /
-      Math.max(180, rig ? rig.right - rig.left : 180),
-    (height * (stacked ? (width > 600 ? 0.33 : 0.29) : 0.62)) /
-      Math.max(135, headroom),
-    stacked ? 3.4 : 4.6,
-  );
-  // Centre the pony beside the menu, with its hooves on the track. Anchoring
-  // the track to 80% of the screen separated them in tall desktop windows.
-  // The compact title reserves room below the hooves for the control guide
-  // and navigation, instead of letting the extra buttons cover the pony.
-  const ground = stacked
-    ? Math.min(height * 0.48, height - 355)
-    : height * 0.5 + (135 * zoom) / 2;
-  return {
-    x: titlePonyX(width, zoom, stacked, rig),
-    y: GROUND_Y - (ground - height * 0.58) / zoom,
-    zoom,
-    ground,
-    subjectTop: ground - Math.max(135, headroom) * zoom,
-    safeTop: 0,
-  };
-}
-
-/** The landing set, and whether it is close enough to belong in the shot. */
-function sceneInShot(wreck: CrashFrame, focusX: number) {
-  const scene = wreck.carnage?.cues.find(
-    (c) => c.kind === 'landing' && c.stage === 0,
-  );
-  const showScene = !!scene && Math.abs(scene.x - focusX) < 600;
-  // Reserve the supporting cast's final positions as they enter from outside
-  // the shot. Incoming travel itself never forces a distant object into view.
-  const showEncore =
-    showScene && !!scene.encore && wreck.time - scene.at < ENCORE_LIFE + 0.4;
-  return { scene, showScene, showEncore };
-}
-
-/** The nuclear cloud pose, and whether it is bright and close enough to frame. */
-function blastInShot(wreck: CrashFrame, focusX: number, reduced: boolean) {
-  const cue = wreck.carnage?.cues.find((c) => c.kind === 'nuclear');
-  const blast = cue ? nuclearPose(cue, wreck.time, reduced) : null;
-  const showBlast =
-    !!blast && Math.abs(blast.x - focusX) < 950 && blast.alpha > 0.08;
-  return { blast, showBlast };
-}
-
-/** Collects the subject and every extra the lens has to reserve room for. */
-function gatherSubjects(
-  s: GameState,
-  crash: boolean,
-  reduced: boolean,
-): SceneSubjects {
-  if (!crash) {
-    return {
-      focusX: s.x,
-      focusY: s.y,
-      showScene: false,
-      showEncore: false,
-      blast: null,
-      showBlast: false,
-    };
-  }
-  const wreck = s.wreck!;
-  const { focusX, focusY } = wreck;
-  return {
-    focusX,
-    focusY,
-    focusBody: wreck.bodies.find(
-      (body) =>
-        body.id === wreck.focusId || (body.x === focusX && body.y === focusY),
-    ),
-    afterProp: wreck.bodies.find((body) => body.id === wreck.aftermath?.propId),
-    ...sceneInShot(wreck, focusX),
-    ...blastInShot(wreck, focusX, reduced),
-  };
-}
-
-/** Half-extents of the tracked subject, rotated into screen axes. */
-function focusRadii(
-  focusBody: BodyPose | undefined,
-  headroom: number,
-  headId?: number,
-  rig?: RigBounds,
-) {
-  const hatClearance = headroom > 120 ? 60 : 0;
-  if (!focusBody) {
-    return {
-      radiusX: rig ? Math.max(Math.abs(rig.left), Math.abs(rig.right)) : 50,
-      radiusY: 70,
-      hatClearance,
-    };
-  }
-  const cos = Math.abs(Math.cos(focusBody.angle));
-  const sin = Math.abs(Math.sin(focusBody.angle));
-  const radiusY = (sin * focusBody.w + cos * focusBody.h) / 2;
-  return {
-    radiusX: (cos * focusBody.w + sin * focusBody.h) / 2,
-    radiusY: focusBody.id === headId ? radiusY + hatClearance : radiusY,
-    hatClearance,
-  };
-}
-
-/** Horizontal span the shot must cover, in world units. */
-function sceneSpan(subjects: SceneSubjects, radiusX: number) {
-  const { focusX, scene, showScene, showEncore, blast, showBlast } = subjects;
-  let left = showScene
-    ? Math.min(focusX - radiusX, scene!.x - (showEncore ? 335 : 230))
-    : focusX - radiusX;
-  let right = showScene
-    ? Math.max(focusX + radiusX, scene!.x + (showEncore ? 335 : 240))
-    : focusX + radiusX;
-  if (showBlast) {
-    left = Math.min(left, blast!.x - blast!.width / 2);
-    right = Math.max(right, blast!.x + blast!.width / 2);
-  }
-  return { left, right };
-}
-
-/** Top of the desired shot: the subject, the set, the blast and any incoming prop. */
-function sceneTopOf(subjects: SceneSubjects, subjectTop: number): number {
-  const { blast, showBlast, showScene, afterProp, focusX, focusY } = subjects;
-  // Incoming machinery may begin above the frame. It influences the desired
-  // shot, never the immediate visibility clamp: forcing a newly spawned piano
-  // into view used to shrink the entire scene by almost half in one frame.
-  const propTop =
-    afterProp &&
-    Math.abs(afterProp.x - focusX) < 900 &&
-    afterProp.y > focusY - 420
-      ? afterProp.y - Math.hypot(afterProp.w, afterProp.h) * 0.5 - 20
-      : 0;
-  return Math.min(
-    subjectTop,
-    showScene ? -250 : -110,
-    showBlast ? blast!.cloudY - Math.max(blast!.height, 650) - 20 : 0,
-    propTop,
-  );
-}
+export { TITLE_PONY_X, type CameraFrame, type RigBounds } from './art/framing';
 
 /**
  * Room reserved for the physical handoff and headwear while a displacement
@@ -214,7 +27,7 @@ function handoffRoom(
   crash: boolean,
   hatClearance: number,
 ): number {
-  if (!crash || !s.wreck!.abilityReady) return 0;
+  if (!crash || !s.wreck?.abilityReady) return 0;
   if (!['eject', 'ghost'].includes(s.ability)) return 0;
   return 64 + (s.ability === 'eject' ? hatClearance : 0);
 }
@@ -228,7 +41,7 @@ function anticipatedTopOf(
   hatClearance: number,
 ): number {
   // Anticipate upward motion so a flap does not push the pony into the HUD.
-  const velocityY = crash ? (s.wreck!.velocityY ?? 0) : s.vy;
+  const velocityY = crash ? (s.wreck?.velocityY ?? 0) : s.vy;
   return Math.min(
     sceneTopOf(subjects, subjectTop),
     subjectTop -
@@ -245,6 +58,10 @@ function nominalZoom(
   width: number,
 ): number {
   if (crash) {
+    // A little more roadway on narrow screens lets a vehicle enter
+    // the frame before it reaches the player.
+    if (portrait && s.wreck?.show?.bank && (s.contentVersion ?? 0) >= 9)
+      return Math.min(2.8, width / 350);
     return portrait ? Math.min(2.8, width / 260) : Math.min(1.65, width / 460);
   }
   if (s.phase === 'flight') return Math.min(1.15, width / 620);
@@ -274,18 +91,27 @@ function desiredShot(
   top: number,
   subjects: SceneSubjects,
   span: { left: number; right: number },
+  rig?: RigBounds,
 ) {
   const framed = subjects.showScene || subjects.showBlast;
-  return {
+  const target = {
     zoom: Math.min(
       nominalZoom(s, crash, portrait, width),
       available / (GROUND_Y - top),
-      framed ? (width - 36) / (span.right - span.left) : Infinity,
+      framed ? Math.max(1, width - 36) / (span.right - span.left) : Infinity,
     ),
     x: framed
       ? (span.left + span.right) / 2
       : subjects.focusX + subjectLead(s, crash, portrait),
   };
+  if (crash && s.wreck) {
+    target.x = soloistLead(s.wreck, target.x, width / target.zoom);
+    if ((s.contentVersion ?? 0) >= 9)
+      return companyShot(s.wreck, target, width, available);
+  }
+  if (['runup', 'approach', 'compression'].includes(s.phase))
+    return applyLaunchFraming(s, width, available, target, rig);
+  return target;
 }
 
 /** Blends toward the launch framing as the pony closes on the trampoline. */
@@ -302,7 +128,7 @@ function applyLaunchFraming(
   const launchRight = TRACK.trampoline + 165;
   const launchZoom = Math.min(
     target.zoom,
-    (width - 40) / Math.max(260, launchRight - launchLeft),
+    Math.max(1, width - 40) / Math.max(260, launchRight - launchLeft),
     available / 215,
   );
   return {
@@ -344,18 +170,32 @@ function smoothShot(
     radiusX: number;
     focusX: number;
     portrait: boolean;
+    tracking: boolean;
+    recruiting: boolean;
+    lead?: number;
   },
 ) {
-  const blend = previous ? 1 - Math.exp(-dt * (reduced ? 3 : 5)) : 1;
+  const rate = reduced ? 3 : 5;
+  const blend = previous ? 1 - Math.exp(-dt * rate) : 1;
   // Smoothing must never override visibility, including after a resize or ejection.
   const zoom = Math.min(
     easeZoom(previous, target.zoom, blend, dt, reduced),
     limits.available / (GROUND_Y - limits.subjectTop),
-    (limits.width - 36) / (limits.radiusX * 2),
+    Math.max(1, limits.width - 36) / (limits.radiusX * 2),
   );
-  const panned = previous
-    ? previous.x + (target.x - previous.x) * blend
+  // Follow travelled distance exactly. Smoothing the entire world x left fast
+  // ponies glued to the right edge on phones, hiding incoming friends.
+  const lastX = previous?.x ?? target.x;
+  const carry = limits.tracking
+    ? limits.focusX - (previous?.followX ?? limits.focusX)
+    : 0;
+  const lead = limits.lead ?? (limits.portrait ? 0.035 : 0.093);
+  const goalX = limits.recruiting
+    ? limits.focusX + (limits.width * lead) / zoom
     : target.x;
+  const panned = previous
+    ? lastX + carry + (goalX - lastX - carry) * blend
+    : goalX;
   // Possession and ejection can change the subject in a single tick.
   const margin = Math.max(
     limits.portrait ? 55 : 80,
@@ -372,6 +212,41 @@ function smoothShot(
 function defaultSafeTop(short: boolean, portrait: boolean): number {
   if (short) return 96;
   return portrait ? 174 : 148;
+}
+
+/** Allow room below the track for the running feet as the orchestra arrives.
+ * Distant shots already have that space above the caption. */
+function footClearance(
+  subjects: SceneSubjects,
+  width: number,
+  available: number,
+  time: number,
+) {
+  const { scene } = subjects;
+  if (!scene?.carriage || (scene.runout !== undefined && !subjects.showScene))
+    return 0;
+  const fit = Math.min(1.65, width / 670, available / 290);
+  return Math.max(0, fit * 58 - 28) * ease((time - scene.at) * 2);
+}
+
+/** Leave the live controls and the feet below the plane. */
+function landingPlane(
+  s: GameState,
+  subjects: SceneSubjects,
+  width: number,
+  height: number,
+  short: boolean,
+  bottomInset: number,
+  safeTop: number,
+) {
+  const floor = height - Math.max(short ? 46 : 74, bottomInset + 32);
+  return (
+    floor - footClearance(subjects, width, floor - safeTop, s.wreck?.time ?? 0)
+  );
+}
+
+function trackWreck(s: GameState, subjects: SceneSubjects, crash: boolean) {
+  return !!subjects.scene?.carriage || !!(crash && s.wreck?.show?.bank);
 }
 
 /** Keep the landing plane in view. Flight height changes scale, not the horizon. */
@@ -394,20 +269,32 @@ export function frameGame(
   if (s.phase === 'title') return titleFrame(width, height, headroom, rig);
 
   const safeTop = topInset ?? defaultSafeTop(short, portrait);
-  const ground = height - Math.max(short ? 46 : 74, bottomInset + 32);
   const subjects = gatherSubjects(s, crash, reduced);
+  const ground = landingPlane(
+    s,
+    subjects,
+    width,
+    height,
+    short,
+    bottomInset,
+    safeTop,
+  );
   const { radiusX, radiusY, hatClearance } = focusRadii(
     subjects.focusBody,
     headroom,
     s.wreck?.headId,
     rig,
   );
-  const subjectTop = Math.min(
-    -110,
-    subjects.focusY - (crash ? Math.max(100, radiusY + 30) : headroom),
+  const subjectTop = opticalHeadroom(
+    crash,
+    s.wreck,
+    Math.min(
+      -110,
+      subjects.focusY - (crash ? Math.max(100, radiusY + 30) : headroom),
+    ),
   );
   const available = Math.max(45, ground - safeTop);
-  let target = desiredShot(
+  const target = desiredShot(
     s,
     crash,
     portrait,
@@ -416,10 +303,10 @@ export function frameGame(
     anticipatedTopOf(s, crash, subjects, subjectTop, hatClearance),
     subjects,
     sceneSpan(subjects, radiusX),
+    rig,
   );
-  if (['runup', 'approach', 'compression'].includes(s.phase)) {
-    target = applyLaunchFraming(s, width, available, target, rig);
-  }
+  const recruiting = s.phase === 'flight' && !!s.crew;
+  const tracking = recruiting || trackWreck(s, subjects, crash);
   const { x, zoom } = smoothShot(previous, target, dt, reduced, {
     available,
     subjectTop,
@@ -427,8 +314,12 @@ export function frameGame(
     radiusX,
     focusX: subjects.focusX,
     portrait,
+    tracking,
+    recruiting,
+    lead: flightLead(s, height > width, reduced),
   });
   return {
+    followX: tracking ? subjects.focusX : undefined,
     x,
     y: GROUND_Y - (ground - height * 0.58) / zoom,
     zoom,

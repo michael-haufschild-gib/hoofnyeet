@@ -1,0 +1,9 @@
+id: no-type-assertion
+valid:
+  - 'const a = [1, 2] as const;'
+  - 'const b = value satisfies Shape;'
+  - 'const c = isShape(value) ? value : fallback;'
+invalid:
+  - 'const a = value as Shape;'
+  - 'const b = (e as Error).message;'
+  - 'const c = value as unknown as Shape;'

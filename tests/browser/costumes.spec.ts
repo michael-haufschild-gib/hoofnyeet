@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { returnHome } from './inputs';
+import { returnHome, quickCountdown } from './inputs';
 
 test('lazy hat preparation keeps the current outfit until ready and discards stale selections', async ({
   page,
@@ -76,8 +76,7 @@ test('lazy hat preparation keeps the current outfit until ready and discards sta
     path: `output/playwright/polish-20260910/costume-${info.project.name}-home.png`,
   });
   const before = costumeRequests;
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  await quickCountdown(page);
   expect(
     await page.evaluate(() => window.__hoof.recording().appearance?.hat),
   ).toBe('sausage');

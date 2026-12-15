@@ -2,7 +2,8 @@ import { GROUND_Y } from '../../art/geometry';
 import type { BodyPose } from '../../crash';
 import type { CarnageCue } from '../../catalogue/escalation';
 import type { GameState } from '../../simulation';
-import { CREAM, INK, clamp, ease, type CarnageBrush } from './carnage-brush';
+import { clamp, ease } from '../motion/easing';
+import { CREAM, INK, type CarnageBrush } from './carnage-brush';
 
 /**
  * One sausage in the marching line, `i` running 0..4. `local` is seconds since

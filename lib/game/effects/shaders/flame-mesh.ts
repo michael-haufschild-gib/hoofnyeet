@@ -1,12 +1,12 @@
 import { Mesh, type MeshGeometry, Shader } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
-import { FIRE_NOISE } from './fire-noise';
+import { proceduralProgram } from './procedural-program';
+import { FIRE_HASH, FIRE_NOISE } from './fire-noise';
 
 // Three-octave fire noise and warm/hot grading adapted from the authorized
 // Slot fireShaderFilter. Local mesh UVs keep the plume attached through rolls;
 // unlike a filter this requires no temporary framebuffer or rotated crop.
 const FRAGMENT = `
-precision highp float;
 in vec2 vUV;
 in vec4 vColor;
 out vec4 finalColor;
@@ -18,7 +18,7 @@ void main() {
   float t = uTime * 2.4 + uSeed;
   float turbulence = fbm(vec2(x * 6.0 - t * 3.0, vUV.y * 5.0 + uSeed));
   float center = 0.5 + (turbulence - 0.4) * x * 0.38;
-  float radius = (0.18 + sin(x * 3.14159) * 0.14) * pow(max(0.0, 1.0 - x), 0.65);
+  float radius = (0.18 + sin(x * 3.14159) * 0.14) * pow(max(0.001, 1.0 - x), 0.65);
   radius *= 0.8 + turbulence * 0.7;
   float edge = abs(vUV.y - center);
   float body = 1.0 - smoothstep(radius * 0.56, radius, edge);
@@ -49,7 +49,7 @@ export function flameGeometry() {
  */
 export function flameMesh(geometry: MeshGeometry, seed: number) {
   const shader = Shader.from({
-    gl: { vertex: SCENE_MESH_VERTEX, fragment: FRAGMENT },
+    gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH),
     resources: {
       flame: {
         uTime: { value: 0, type: 'f32' },

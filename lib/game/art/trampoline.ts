@@ -1,3 +1,4 @@
+import { GOLD_RADIUS, goldBand } from '../catalogue/encores/runway';
 import type { Graphics } from 'pixi.js';
 import {
   TRACK,
@@ -5,6 +6,7 @@ import {
   jumpTarget,
   type GameState,
 } from '../simulation';
+import { touchesView, type WorldView } from './visibility';
 
 const HALF_BED = 88;
 const BED_DEPTH = 13;
@@ -41,7 +43,7 @@ export function trampolineBed(s: Pick<GameState, 'phase' | 'phaseTime' | 'x'>) {
 }
 
 /** The sagging bed the paint has to follow, as the simulation reports it. */
-type TrampolineBed = ReturnType<typeof trampolineBed>;
+export type TrampolineBed = ReturnType<typeof trampolineBed>;
 
 /** The window where a jump counts, plus chevrons leading the pony into it. */
 function drawTakeoffLane(
@@ -63,6 +65,41 @@ function drawTakeoffLane(
   }
 }
 
+function bullseye(g: Graphics, x: number, active: boolean) {
+  g.star(x, 15, 5, active ? 13 : 9, active ? 6 : 4)
+    .fill(0xfffdc7)
+    .stroke({ color: 0x421331, width: 1.9, join: 'round' });
+  if (active) g.ellipse(x, 15, 26, 18).stroke({ color: 0xfffc9c, width: 3 });
+}
+
+// The centre mark is measured from the same crossing as launch velocity.
+// Gold remains visible while approaching, even before the lane goes green.
+function goldMark(
+  g: Graphics,
+  cue: ReturnType<typeof jumpTarget>,
+  s: GameState,
+) {
+  const { start, end, center: x } = cue;
+  const band = goldBand(cue);
+  const ink = 0x421331;
+  const active = cue.ready && Math.abs(s.x - x) <= GOLD_RADIUS;
+  if (band && band.right - band.left > 2) {
+    const { left, right } = band;
+    const width = right - left;
+    g.roundRect(left, 3, width, 24, 4)
+      .fill(0xffb515)
+      .stroke({ color: ink, width: 2.3 });
+    g.rect(left + 1, 4, width - 2, 4).fill(0xfff685);
+    if (x < end - 6) bullseye(g, x, active);
+  }
+  // A ground pin under the saddle makes the actual centre unambiguous.
+  if (s.x < start - 185) return;
+  const y = 1;
+  g.poly([s.x - 7, y - 7, s.x + 7, y - 7, s.x, y + 5])
+    .fill(active ? 0xffef3a : 0xfffcee)
+    .stroke({ color: ink, width: 2.6, join: 'round' });
+}
+
 /** The bobbing marker over the cue, ringed once the jump would actually land. */
 function drawJumpArrow(
   g: Graphics,
@@ -73,7 +110,7 @@ function drawJumpArrow(
   green: boolean,
 ) {
   const y = -187 + (reduced ? 0 : Math.sin(time * 5) * 5);
-  const x = cue.center;
+  const x = cue.center < cue.end ? cue.center : (cue.start + cue.end) / 2;
   g.poly([
     x - 10,
     y,
@@ -92,6 +129,10 @@ function drawJumpArrow(
   ])
     .fill(accent)
     .stroke({ color: 0x254b3d, width: 4, join: 'round' });
+  if (cue.center < cue.end)
+    g.star(x, y + 17, 5, 11, 5)
+      .fill(0xffe450)
+      .stroke({ color: 0x481626, width: 2.5, join: 'round' });
   if (green)
     g.ellipse(x, 14, 67, 17).stroke({
       color: 0xedffcd,
@@ -157,81 +198,74 @@ function coilOffset(coil: number) {
   return coil === 6 ? 0 : coil % 2 ? 3 : -3;
 }
 
-/** Nine coiled springs, each stretched from the rail to the bed above it. */
+/** A pair of springs show outside the gumline and compress with the back
+ * molars. The inner coils would be completely covered by the teeth. */
 function drawSprings(g: Graphics, center: number, bed: TrampolineBed) {
-  for (let i = 0; i < 9; i++) {
-    const x = -72 + i * 18;
-    const top = bed.top(x) + BED_DEPTH;
-    const length = Math.max(0, SPRING_FOOT - top);
-    g.moveTo(center + x, top);
+  for (const side of [-1, 1]) {
+    const x = center + side * 99;
+    const top = bed.top(side * 65) + 5;
+    const length = SPRING_FOOT - top;
+    g.moveTo(x, top);
     for (let coil = 1; coil <= 6; coil++)
-      g.lineTo(center + x + coilOffset(coil), top + (length * coil) / 6);
-    g.stroke({ color: 0x645a42, width: 3, cap: 'round', join: 'round' });
+      g.lineTo(x + coilOffset(coil), top + (length * coil) / 6);
+    g.stroke({ color: 0xffcd4e, width: 3, cap: 'round', join: 'round' });
   }
 }
 
-/** Traces the bed's centre line, sagging toward wherever the weight sits. */
-function bedPath(
-  g: Graphics,
-  center: number,
-  bed: TrampolineBed,
-  offset: number,
+const TAKEOFF = ['countdown', 'runup', 'approach', 'compression'];
+
+function laneVisible(
+  view: WorldView | undefined,
+  cue: ReturnType<typeof jumpTarget>,
 ) {
-  const y = TRACK.surface + BED_DEPTH / 2 + offset;
-  g.moveTo(center - HALF_BED, y)
-    .bezierCurveTo(
-      center - HALF_BED + (bed.load + HALF_BED) / 3,
-      y,
-      center - HALF_BED + ((bed.load + HALF_BED) * 2) / 3,
-      y + bed.dip,
-      center + bed.load,
-      y + bed.dip,
-    )
-    .bezierCurveTo(
-      center + bed.load + (HALF_BED - bed.load) / 3,
-      y + bed.dip,
-      center + bed.load + ((HALF_BED - bed.load) * 2) / 3,
-      y,
-      center + HALF_BED,
-      y,
-    );
+  // Last chevron reaches 163 units before the window. The green oval can
+  // hang 69 past it. Include the arrow at the very top of its bounce.
+  const x = (cue.start + cue.end) / 2 - 48;
+  const radius = (cue.end - cue.start) / 2 + 120;
+  return !view || touchesView(view, x, -80, radius, 116);
 }
 
-/** Rim, shell and face stroked over one another, then a highlight above them. */
-function drawBed(
+/** Keep the window independent of the frame. The arrow can enter before
+ * either pennant, and a broken tooth can leave after both of them. */
+function takeoff(
   g: Graphics,
-  center: number,
-  bed: TrampolineBed,
-  accent: number,
+  s: GameState,
+  time: number,
+  reduced: boolean,
+  view?: WorldView,
 ) {
-  bedPath(g, center, bed, 0);
-  g.stroke({ color: accent, width: BED_DEPTH + 9, cap: 'round' });
-  bedPath(g, center, bed, 0);
-  g.stroke({ color: 0x244337, width: BED_DEPTH, cap: 'round' });
-  bedPath(g, center, bed, 0);
-  g.stroke({ color: 0x408573, width: 8, cap: 'round' });
-  bedPath(g, center, bed, -3);
-  g.stroke({ color: 0x9ed4ab, width: 2, alpha: 0.8, cap: 'round' });
-}
-
-/** Padded rim, fixed feet and actual coiled springs share the simulation's bed. */
-export function drawTrampoline(g: Graphics, s: GameState, reduced = false) {
-  const bed = trampolineBed(s);
-  const center = TRACK.trampoline;
-  const cue = jumpTarget(s),
-    time = s.sceneTime ?? s.time;
-  const active = ['countdown', 'runup', 'approach', 'compression'].includes(
-    s.phase,
-  );
-  const green = s.phase === 'runup' && cue.ready;
-  const accent = green ? 0x78efae : 0xffd54f;
-  if (active) {
+  const cue = TAKEOFF.includes(s.phase) ? jumpTarget(s) : undefined;
+  const green = s.phase === 'runup' && !!cue?.ready;
+  const accent = green ? 0x81ff5a : 0xffd54f;
+  if (cue && laneVisible(view, cue)) {
     drawTakeoffLane(g, cue, accent);
-    if (s.phase === 'runup')
+    if (s.phase === 'runup') {
       drawJumpArrow(g, cue, accent, time, reduced, green);
+      goldMark(g, cue, s);
+    }
   }
+  return { accent, distance: (cue?.start ?? TRACK.trampoline) - s.x };
+}
+
+/** Paint the cues and frame, and hand the live surface to the mouth rig. */
+export function drawTrampoline(
+  g: Graphics,
+  s: GameState,
+  reduced = false,
+  view?: WorldView,
+) {
+  const center = TRACK.trampoline;
+  const time = s.sceneTime ?? s.time;
+  const { accent, distance } = takeoff(g, s, time, reduced, view);
+  const loose =
+    !reduced &&
+    ((s.phase === 'flight' && s.phaseTime < 0.72) ||
+      (s.failed && s.phaseTime < 1));
+  const reach = loose ? 290 : 158;
+  if (view && !touchesView(view, center, -134, reach, 152)) return;
+  const bed = trampolineBed(s);
   drawPennantPosts(g, center, accent, time, reduced);
   drawFrame(g, center);
   drawSprings(g, center, bed);
-  drawBed(g, center, bed, accent);
+  return { bed, distance };
 }

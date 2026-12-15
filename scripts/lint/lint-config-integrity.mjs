@@ -45,6 +45,7 @@ const EXPECTED_RULES = {
   'max-lines-per-function': { severity: 'error', max: 85 },
   'max-depth': { severity: 'error', max: 4 },
   'max-nested-callbacks': { severity: 'error', max: 4 },
+  complexity: { severity: 'error', max: 20 },
   'hoof/cognitive-complexity': { severity: 'error', max: 10 },
   'hoof/no-commented-out-code': { severity: 'error' },
   'hoof/no-deferred-work-comments': { severity: 'error' },
@@ -84,6 +85,7 @@ const REQUIRED_LINT_STEPS = [
   'oxlint',
   'scripts/lint/lint-folder-structure.mjs',
   'scripts/lint/lint-config-integrity.mjs',
+  'scripts/guardrails/check-wiring.mjs',
 ];
 
 const SUPPRESSION_PATTERNS = [
@@ -94,6 +96,8 @@ const SUPPRESSION_PATTERNS = [
   /@ts-nocheck\b/,
   /@ts-expect-error\b/,
   /\b(?:istanbul|c8|v8)\s+ignore\b/,
+  /\bast-grep-ignore\b/,
+  /\bjscpd:ignore-(?:start|end)\b/,
 ];
 
 /**

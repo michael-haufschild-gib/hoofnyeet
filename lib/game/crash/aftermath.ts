@@ -1,11 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import {
-  ESCALATION_AT,
-  ESCALATION_BEATS,
-  LANDING_SOUNDS,
-  type CarnageCue,
-} from '../catalogue/escalation';
 import { artFoot, fitArt, GROUND_Y } from '../art/geometry';
+import { advanceFinale } from './finale';
 import { AFTERMATHS } from '../catalogue/landing-timeline';
 import type { GameState, LandingId } from '../simulation';
 import type { CarnageLog } from './log';
@@ -23,22 +18,25 @@ function afterRolePair(a: Piece, b: Piece) {
 /**
  * The scripted show that plays out after the wreck stops being funny on its
  * own: a warning at 3.8 s, the landing's set piece at 4.2 s, the punchline at
- * 7.4 s (6.4 s for a dignified exit), and the three escalation cues that carry
- * the incident to its verdict. Every time here is a second on the crash clock.
+ * 7.4 s (6.4 s for a dignified exit), and the five escalation cues that carry
+ * the incident to its verdict.
  */
 export class AftermathDirector {
+  private readonly quick: boolean;
   private anchor = 0;
   private entryY = 0;
   private laundry: Piece | undefined;
   private laundryJoint: RAPIER.ImpulseJoint | null = null;
   private helmetPunchline = false;
-  private escalationProp: Piece | undefined;
   constructor(
     private s: GameState,
     private stage: CrashStage,
     private log: CarnageLog,
     private props: PropDrops,
-  ) {}
+    quick = false,
+  ) {
+    this.quick = quick;
+  }
   /** World x, in pixels, the landing's set piece was anchored to. */
   get anchorX() {
     return this.anchor;
@@ -353,60 +351,7 @@ export class AftermathDirector {
       0.1,
     );
   }
-  /** Fires the three landing cues that carry the incident to its verdict. */
   escalate() {
-    for (const [stage, delay] of ESCALATION_BEATS.entries())
-      this.log.beat(`escalation-${stage}`, ESCALATION_AT + delay, () => {
-        this.escalationBeat(stage);
-      });
-  }
-  private landingCue() {
-    const found = this.log.carnage.find((c) => c.kind === 'landing');
-    if (found) return found;
-    const at = this.stage.focus.translation();
-    const origin = this.log.gore(
-      'landing',
-      at.x * SCALE,
-      Math.min(-70, at.y * SCALE),
-      1,
-      this.stage.focus.handle,
-      this.props.prop?.body.handle,
-    );
-    origin.landing = this.s.landing;
-    origin.encore = 1;
-    return origin;
-  }
-  private escalationBeat(stage: number) {
-    const origin = this.landingCue();
-    // Stage cue captures the physical location on its own tick. It never
-    // moves an escaped player back to the scripted scene.
-    const cue =
-      stage === 0
-        ? origin
-        : this.log.gore(
-            'landing',
-            origin.x - this.stage.origin,
-            origin.y,
-            1,
-            origin.bodyId,
-            origin.propId,
-          );
-    cue.landing = this.s.landing;
-    cue.stage = stage;
-    this.log.cueSound(
-      cue,
-      LANDING_SOUNDS[this.s.landing][stage],
-      stage === 2 ? 0.04 : 0,
-    );
-    if (stage === 2) this.finaleCue(cue);
-  }
-  private finaleCue(cue: CarnageCue) {
-    this.log.gore('impact', cue.x - this.stage.origin, cue.y, 2.1, cue.bodyId);
-    if (this.s.landing !== 'cartwheel') return;
-    this.props.fallingPunchline('piano', 215, 210, 'surprise');
-    this.escalationProp = this.props.prop ?? undefined;
-    if (!this.escalationProp) return;
-    this.escalationProp.protected = true;
-    cue.propId = this.escalationProp.body.handle;
+    advanceFinale(this.s, this.stage, this.log, this.props, this.quick);
   }
 }

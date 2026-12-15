@@ -25,7 +25,7 @@ export const TRICKS = {
   spiral: {
     name: 'Death spiral',
     short: 'Low!',
-    instruction: 'Roll low; finish before touchdown',
+    instruction: 'Roll low on descent. Finish before impact.',
     difficulty: 55,
     color: 0xff8776,
   },
@@ -97,6 +97,8 @@ export interface Routine {
   ringCount: number;
   /** Optional for incidents recorded before the detailed verdict was added. */
   ringPoints?: number;
+  /** The part of artistry earned from catching guest stars. */
+  crewPoints?: number;
   settled: boolean;
   cleanFinish: boolean;
   verdictAt: number | null;
@@ -137,6 +139,19 @@ interface TrickEntry {
   beans: boolean;
 }
 
+const FRESH_FLAP = 0.18;
+
+/** The last 18 m still count on slow descents. At 9 m/s down, open at 24 m
+ * to leave room for a reaction and a full turn even after a slow takeoff.
+ * A fresh flap keeps its axel in that extra space. Entry alone earns nothing. */
+export function spiralEntry(
+  context: Pick<TrickEntry, 'y' | 'vy' | 'flapPose'>,
+) {
+  if (context.vy <= 0) return false;
+  if (context.y > -180) return true;
+  return context.y > -240 && context.vy >= 90 && context.flapPose <= FRESH_FLAP;
+}
+
 /**
  * Names the manoeuvre a roll becomes, from altitude, vertical speed and what
  * else the pony is doing. The tests run in priority order: a low descent is
@@ -145,8 +160,8 @@ interface TrickEntry {
  * unless it lands inside the link window, which makes it a corkscrew.
  */
 function selectTrick(context: TrickEntry, linked: boolean): Trick {
-  if (context.y > -180 && context.vy > 0) return 'spiral';
-  if (context.flapPose > 0.18) return context.beans ? 'bean' : 'axel';
+  if (spiralEntry(context)) return 'spiral';
+  if (context.flapPose > FRESH_FLAP) return context.beans ? 'bean' : 'axel';
   if (Math.abs(context.vy) < 115) return 'layback';
   return linked ? 'corkscrew' : 'tuck';
 }
@@ -156,16 +171,7 @@ function selectTrick(context: TrickEntry, linked: boolean): Trick {
  * once the routine has settled or while another trick is still running, in
  * which case the same snapshot comes back unchanged.
  */
-export function beginTrick(
-  r: Routine,
-  context: {
-    time: number;
-    y: number;
-    vy: number;
-    flapPose: number;
-    beans: boolean;
-  },
-): Routine {
+export function beginTrick(r: Routine, context: TrickEntry): Routine {
   if (r.settled || r.active) return r;
   const linked =
     r.lastAt !== null && context.time - r.lastAt <= ROUTINE_LINK_WINDOW;

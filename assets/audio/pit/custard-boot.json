@@ -1,0 +1,13 @@
+{
+  "id": "squish",
+  "kind": "sfx",
+  "generator": "mcp__codex_apps__elevenlabs_creative_run_flow_nodes",
+  "model": "eleven_text_to_sound_v2",
+  "receipt": "joUBqEhjMgyWMmuyqaof",
+  "prompt": "One enormous rubber boot pulling free of deep thick custard with a low juicy glurrrp and a small soft plop, warm rounded muffled close-up studio foley, gentle bassy comedy.",
+  "durationRequested": 1.15,
+  "originalDuration": 1.12,
+  "originalPath": "assets/audio/pit/custard-boot.mp3",
+  "generationSuccess": true,
+  "generatedAt": "2026-12-15"
+}

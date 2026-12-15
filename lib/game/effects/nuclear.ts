@@ -9,11 +9,12 @@ import {
   type Renderer,
 } from 'pixi.js';
 import type { CarnageCue } from '../catalogue/escalation';
-import { nuclearPose } from './motion/nuclear-motion';
+import type { ImpactShot } from './impact-caption';
+import { nuclearPose, skyline } from './motion/nuclear-motion';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './shaders/scene-mesh';
+import { proceduralProgram } from './shaders/procedural-program';
 
 const FRAGMENT = `
-precision highp float;
 in vec2 vUV;
 in vec4 vColor;
 out vec4 finalColor;
@@ -22,7 +23,7 @@ uniform float uGentle;
 void main() {
   vec2 p = vUV - 0.5;
   float r = length(p);
-  float a = atan(p.y, p.x);
+  float a = r > 0.0 ? atan(p.y, p.x) : 0.0;
   float rays = pow(max(0.0, sin(a * 19.0 + uAge * 0.6)), 7.0);
   float mask = pow(max(0.0, 1.0 - r * 2.0), 2.1) * (0.6 + rays * 0.4);
   vec3 hot = mix(vec3(1.0, 0.8, 0.27), vec3(0.65, 1.0, 0.88), uGentle);
@@ -31,6 +32,15 @@ void main() {
 }`;
 
 type NuclearPose = NonNullable<ReturnType<typeof nuclearPose>>;
+
+/** Read the last blast reached by this frame without reversing replay history. */
+function latestBlast(cues: readonly CarnageCue[], time: number) {
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (cue?.kind === 'nuclear' && cue.at <= time) return cue;
+  }
+  return undefined;
+}
 
 /**
  * Pressure rings and the debris fan, drawn in the blast's local space so the
@@ -110,7 +120,7 @@ export class NuclearEffects {
     geometry: this.geometry,
     label: 'nuclear-heat-rays',
     shader: Shader.from({
-      gl: { vertex: SCENE_MESH_VERTEX, fragment: FRAGMENT },
+      gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT),
       resources: {
         nuclear: {
           uAge: { value: 0, type: 'f32' },
@@ -148,9 +158,9 @@ export class NuclearEffects {
       texture: Texture.EMPTY,
       vertices,
       uvs,
-      indices: new Uint32Array(indices),
       label: 'nuclear-mushroom-cloud',
     });
+    this.cloud.geometry.indexBuffer.data = new Uint16Array(indices);
     this.view.addChild(this.glow, this.rings, this.cloud);
     this.reset();
   }
@@ -202,16 +212,16 @@ export class NuclearEffects {
     reduced: boolean,
     gentle: boolean,
     density: number,
+    shot?: ImpactShot,
   ) {
-    const cue = cues.findLast((c) => c.kind === 'nuclear' && c.at <= time);
+    const cue = latestBlast(cues, time);
     const pose = cue && nuclearPose(cue, time, reduced);
     this.view.visible = !!pose;
     this.rings.clear();
     this.foreground.clear();
     this.foreground.visible = !!pose && pose.duck > 0;
-    if (!pose) return;
-    this.view.position.set(pose.x, pose.y);
-    this.foreground.position.set(pose.x, pose.y);
+    if (!pose || !cue) return;
+    this.place(pose, cue, shot, reduced);
     this.view.alpha = pose.alpha;
     this.glow.visible = pose.glow > 0.01 && density >= 0.55;
     this.glow.position.set(0, -130);
@@ -222,9 +232,23 @@ export class NuclearEffects {
     u.uGentle = gentle ? 1 : 0;
     const texture = this.art['nuclear-cloud'];
     this.cloud.visible = !!texture;
-    if (texture) this.billow(texture, pose, cue!, gentle, reduced);
+    if (texture) this.billow(texture, pose, cue, gentle, reduced);
     if (pose.shock > 0.001) drawShock(this.rings, pose, gentle, density);
     if (pose.duck > 0) drawDuck(this.foreground, pose);
+    return { age: pose.age, x: cue.x, y: cue.y };
+  }
+  private place(
+    pose: NuclearPose,
+    cue: CarnageCue,
+    shot: ImpactShot | undefined,
+    reduced: boolean,
+  ) {
+    const sky =
+      cue?.airmail && shot ? skyline(shot, pose.age, reduced) : undefined;
+    this.view.position.set(sky?.x ?? pose.x, sky?.y ?? pose.y);
+    this.view.scale.set(sky?.scale ?? 1);
+    this.foreground.position.copyFrom(this.view.position);
+    this.foreground.scale.copyFrom(this.view.scale);
   }
 
   /** Re-poses the cloud's fixed grid in place: the vertex buffer is written,

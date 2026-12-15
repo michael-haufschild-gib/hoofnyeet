@@ -14,7 +14,13 @@ test('a completed Grand Tour settles one personal record and the next route reta
     const path = '/lib/game/run.ts';
     const { newRun } = await import(path);
     c.run = newRun('tour', 81, false, undefined, 'standard', 'grand');
+    const teamPath = '/lib/game/catalogue/crew.ts';
+    const showPath = '/lib/game/catalogue/crash-show.ts';
+    const { boardingOrder, passGate } = await import(teamPath);
+    const { crashLineup } = await import(showPath);
+    const crew = passGate(boardingOrder('afterlife', 81), 1.25, true, 0.5);
     const result = {
+      badges: 3,
       distance: 800,
       style: 1500,
       havoc: 2200,
@@ -67,6 +73,22 @@ test('a completed Grand Tour settles one personal record and the next route reta
       style: 1500,
       havoc: 2200,
       bossHits: 9,
+      crew,
+      wreck: {
+        bodies: [],
+        time: 14,
+        kicks: 0,
+        abilityReady: false,
+        abilityAge: 5,
+        focusX: 400,
+        focusY: -80,
+        havoc: 2200,
+        bossHits: 9,
+        caption: '',
+        flash: 0,
+        synergy: '',
+        show: { ...crashLineup(crew), waiting: [], calls: 1, bounces: 2, perfect: 2 },
+      },
       landing: 'cartwheel',
     });
     c.screen = 'game';
@@ -88,15 +110,14 @@ test('a completed Grand Tour settles one personal record and the next route reta
   );
   expect(before.record).toBe(211500);
   expect(before.wins).toBe(1);
-  // A repeated phase boundary cannot settle the same attempt twice.
-  await page.evaluate(() => {
-    Object.assign(window.__hoof.state, {
-      phase: 'landing',
-      phaseTime: 100,
-      reactive: false,
-    });
+  // The results screen parks the loop. Deliver the same completion
+  // directly to the round boundary without waking a second simulation.
+  await page.evaluate(async () => {
+    const path = '/lib/game/session/session-progress.ts';
+    const { completeRound } = await import(path);
+    completeRound(window.__hoof);
   });
-  await page.waitForFunction(() => window.__hoof.state.phase === 'results');
+  expect(await page.evaluate(() => window.__hoof.state.phase)).toBe('results');
   expect(
     await page.evaluate(() => ({
       records: window.__hoof.save.tourBests,

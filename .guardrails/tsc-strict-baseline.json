@@ -1,0 +1,662 @@
+[
+  {
+    "file": "app/panels/settings-panel.tsx",
+    "code": "TS2322",
+    "count": 3
+  },
+  {
+    "file": "app/performance.tsx",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "lib/game/art/geometry.ts",
+    "code": "TS18048",
+    "count": 4
+  },
+  {
+    "file": "lib/game/art/headwear.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/art/headwear.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "lib/game/crash.ts",
+    "code": "TS2345",
+    "count": 2
+  },
+  {
+    "file": "lib/game/crash/abilities.ts",
+    "code": "TS1294",
+    "count": 4
+  },
+  {
+    "file": "lib/game/crash/aftermath.ts",
+    "code": "TS1294",
+    "count": 4
+  },
+  {
+    "file": "lib/game/crash/collisions.ts",
+    "code": "TS1294",
+    "count": 7
+  },
+  {
+    "file": "lib/game/crash/demolition.ts",
+    "code": "TS1294",
+    "count": 4
+  },
+  {
+    "file": "lib/game/crash/demolition.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/crash/grab.ts",
+    "code": "TS1294",
+    "count": 2
+  },
+  {
+    "file": "lib/game/crash/hazards.ts",
+    "code": "TS1294",
+    "count": 5
+  },
+  {
+    "file": "lib/game/crash/log.ts",
+    "code": "TS1294",
+    "count": 2
+  },
+  {
+    "file": "lib/game/crash/log.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "lib/game/crash/momentum.ts",
+    "code": "TS1294",
+    "count": 5
+  },
+  {
+    "file": "lib/game/crash/props.ts",
+    "code": "TS1294",
+    "count": 3
+  },
+  {
+    "file": "lib/game/crash/rig.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/crash/rig.ts",
+    "code": "TS2532",
+    "count": 4
+  },
+  {
+    "file": "lib/game/effects/combustion.ts",
+    "code": "TS18048",
+    "count": 6
+  },
+  {
+    "file": "lib/game/effects/combustion.ts",
+    "code": "TS2345",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/impact-effects.ts",
+    "code": "TS18048",
+    "count": 7
+  },
+  {
+    "file": "lib/game/effects/impact-effects.ts",
+    "code": "TS2322",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/impact-effects.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/impact-lens.ts",
+    "code": "TS18048",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/impact-lens.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/motion/jury-motion.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "lib/game/effects/nuclear.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/perk-effects.ts",
+    "code": "TS2345",
+    "count": 3
+  },
+  {
+    "file": "lib/game/effects/perk-effects.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/rocket-exhaust.ts",
+    "code": "TS18048",
+    "count": 7
+  },
+  {
+    "file": "lib/game/effects/rocket-exhaust.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/shows/afterlife-queue.ts",
+    "code": "TS1294",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/shows/boss-show.ts",
+    "code": "TS1294",
+    "count": 5
+  },
+  {
+    "file": "lib/game/effects/shows/combination-show.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/shows/encore-scenes.ts",
+    "code": "TS2345",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/shows/encore-show.ts",
+    "code": "TS1294",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/shows/encore-show.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/shows/routine-show.ts",
+    "code": "TS18048",
+    "count": 12
+  },
+  {
+    "file": "lib/game/effects/shows/routine-show.ts",
+    "code": "TS2322",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/shows/routine-show.ts",
+    "code": "TS2345",
+    "count": 3
+  },
+  {
+    "file": "lib/game/effects/shows/spectator-show.ts",
+    "code": "TS1294",
+    "count": 2
+  },
+  {
+    "file": "lib/game/effects/slapstick/carnage-anatomy-show.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/slapstick/carnage-brush.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/slapstick/carnage-brush.ts",
+    "code": "TS18048",
+    "count": 8
+  },
+  {
+    "file": "lib/game/effects/slapstick/carnage-brush.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/slapstick/carnage-landing-scenes.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/effects/spray-effects.ts",
+    "code": "TS1294",
+    "count": 1
+  },
+  {
+    "file": "lib/game/renderer/course-layer.ts",
+    "code": "TS18048",
+    "count": 6
+  },
+  {
+    "file": "lib/game/renderer/pony-rig.ts",
+    "code": "TS18048",
+    "count": 18
+  },
+  {
+    "file": "lib/game/renderer/pony-rig.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/renderer/pony-rig.ts",
+    "code": "TS2532",
+    "count": 6
+  },
+  {
+    "file": "lib/game/renderer/textures.ts",
+    "code": "TS2322",
+    "count": 1
+  },
+  {
+    "file": "lib/game/renderer/wreck-layer.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "lib/game/simulation.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/accessories.spec.ts",
+    "code": "TS18048",
+    "count": 14
+  },
+  {
+    "file": "tests/browser/accessories.spec.ts",
+    "code": "TS2345",
+    "count": 6
+  },
+  {
+    "file": "tests/browser/accessories.spec.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/accessories.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/afterlife.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/anatomy.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/animation.spec.ts",
+    "code": "TS2345",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/animation.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/animation.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/atmosphere.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/boss-show.spec.ts",
+    "code": "TS18048",
+    "count": 3
+  },
+  {
+    "file": "tests/browser/boss-show.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/boss-show.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/camera-handoff.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/carnage.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/combinations.spec.ts",
+    "code": "TS18048",
+    "count": 4
+  },
+  {
+    "file": "tests/browser/combinations.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/combinations.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/combustion.spec.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/combustion.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/costumes.spec.ts",
+    "code": "TS2769",
+    "count": 3
+  },
+  {
+    "file": "tests/browser/distance.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/encores.spec.ts",
+    "code": "TS18048",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/encores.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/encores.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/equipment-choice.spec.ts",
+    "code": "TS2322",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/graphics-allocation.spec.ts",
+    "code": "TS18048",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/inputs.ts",
+    "code": "TS18048",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/jump-pad.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/jury.spec.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "tests/browser/jury.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/layout.spec.ts",
+    "code": "TS18048",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/layout.spec.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/navigation.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/nuclear.spec.ts",
+    "code": "TS2769",
+    "count": 2
+  },
+  {
+    "file": "tests/browser/perks.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/pipeline-preparation.spec.ts",
+    "code": "TS18048",
+    "count": 8
+  },
+  {
+    "file": "tests/browser/pipeline-preparation.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/rocket.spec.ts",
+    "code": "TS18048",
+    "count": 11
+  },
+  {
+    "file": "tests/browser/rocket.spec.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/rocket.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/routine.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/spectators.spec.ts",
+    "code": "TS2532",
+    "count": 4
+  },
+  {
+    "file": "tests/browser/spectators.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/spray.spec.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/spray.spec.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "tests/browser/spray.spec.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/terrain.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/browser/tour.spec.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/camera.test.ts",
+    "code": "TS18048",
+    "count": 22
+  },
+  {
+    "file": "tests/camera.test.ts",
+    "code": "TS2345",
+    "count": 10
+  },
+  {
+    "file": "tests/camera.test.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/camera.test.ts",
+    "code": "TS2769",
+    "count": 1
+  },
+  {
+    "file": "tests/campaign.test.ts",
+    "code": "TS2345",
+    "count": 3
+  },
+  {
+    "file": "tests/campaign.test.ts",
+    "code": "TS2532",
+    "count": 6
+  },
+  {
+    "file": "tests/carnage.test.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "tests/combinations.test.ts",
+    "code": "TS18048",
+    "count": 8
+  },
+  {
+    "file": "tests/combinations.test.ts",
+    "code": "TS2345",
+    "count": 3
+  },
+  {
+    "file": "tests/combinations.test.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "tests/combustion-motion.test.ts",
+    "code": "TS2532",
+    "count": 1
+  },
+  {
+    "file": "tests/costumes.test.ts",
+    "code": "TS18048",
+    "count": 1
+  },
+  {
+    "file": "tests/costumes.test.ts",
+    "code": "TS2322",
+    "count": 4
+  },
+  {
+    "file": "tests/crash-distance.test.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "tests/explosives.test.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "tests/flight.test.ts",
+    "code": "TS18048",
+    "count": 7
+  },
+  {
+    "file": "tests/flight.test.ts",
+    "code": "TS2345",
+    "count": 1
+  },
+  {
+    "file": "tests/flight.test.ts",
+    "code": "TS2532",
+    "count": 5
+  },
+  {
+    "file": "tests/machinery.test.ts",
+    "code": "TS18048",
+    "count": 17
+  },
+  {
+    "file": "tests/nuclear.test.ts",
+    "code": "TS18048",
+    "count": 10
+  },
+  {
+    "file": "tests/nuclear.test.ts",
+    "code": "TS2345",
+    "count": 10
+  },
+  {
+    "file": "tests/nuclear.test.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "tests/perk-feedback.test.ts",
+    "code": "TS2345",
+    "count": 4
+  },
+  {
+    "file": "tests/perk-feedback.test.ts",
+    "code": "TS2532",
+    "count": 6
+  },
+  {
+    "file": "tests/pose.test.ts",
+    "code": "TS2532",
+    "count": 2
+  },
+  {
+    "file": "tests/replay.test.ts",
+    "code": "TS2532",
+    "count": 3
+  },
+  {
+    "file": "tests/routine.test.ts",
+    "code": "TS2532",
+    "count": 5
+  },
+  {
+    "file": "tests/scenery.test.ts",
+    "code": "TS2532",
+    "count": 1
+  }
+]

@@ -1,36 +1,28 @@
 import { Graphics } from 'pixi.js';
+import { kitVerges } from './tour-ground';
+import { runningLane } from './running-lane';
 import { random, worldById, type WorldId } from '../content';
+
+/** Distance in world units between audience seats before perspective scaling. */
+export const SEAT_SPACING = 145;
 
 /** Stable world cells. Recycling a sprite never changes the animal at that location. */
 export function spectatorCells(left: number, right: number) {
-  const stride = Math.max(1, Math.ceil((right - left) / (145 * 94)));
-  const first = Math.floor(left / (145 * stride));
-  const last = Math.ceil(right / (145 * stride));
+  const stride = Math.max(1, Math.ceil((right - left) / (SEAT_SPACING * 94)));
+  const first = Math.floor(left / (SEAT_SPACING * stride));
+  const last = Math.ceil(right / (SEAT_SPACING * stride));
   return Array.from(
     { length: Math.max(0, Math.min(96, last - first + 1)) },
     (_, i) => (first + i) * stride,
   );
 }
 
-/** Running-surface colour per world, painted over the world's ground fill. */
-const TRACK_COLORS: Record<WorldId, number> = {
-  farm: 0xd4b66b,
-  candy: 0xe7a4b6,
-  carnival: 0x81728c,
-  office: 0x718c87,
-  moon: 0xd5b755,
-  afterlife: 0x659ba5,
-};
-
 /** Ground, track and the speckle every world shares, drawn before its scenery. */
 function paintGround(g: Graphics, id: WorldId, rng: () => number) {
   g.rect(0, 0, 1024, 360).fill(worldById(id).ground);
-  g.rect(0, 0, 1024, 48).fill(TRACK_COLORS[id]);
-  g.rect(0, 0, 1024, 2).fill({ color: 0x233c39, alpha: 0.2 });
-  g.rect(0, 48, 1024, 5).fill({ color: 0x233c39, alpha: 0.26 });
   for (let i = 0; i < 165; i++) {
     const x = 8 + rng() * 1008,
-      y = 18 + rng() * 335;
+      y = 63 + rng() * 290;
     g.ellipse(x, y, 1 + rng() * 6, 1 + rng() * 2).fill({
       color: i % 3 ? 0x263d36 : 0xffedb0,
       alpha: 0.14,
@@ -62,7 +54,6 @@ function paintFarm(g: Graphics, rng: () => number) {
 
 /** A scalloped icing rim above the track and scattered sprinkles below it. */
 function paintCandy(g: Graphics, rng: () => number) {
-  for (let x = 0; x < 1024; x += 32) g.circle(x + 16, 5, 17).fill(0xfce8d0);
   for (let i = 0; i < 150; i++) {
     const x = 8 + rng() * 1008,
       y = 70 + rng() * 260;
@@ -78,8 +69,6 @@ function paintCandy(g: Graphics, rng: () => number) {
 /** Boardwalk planking with bulb lights, over litter dropped on the fairground. */
 function paintCarnival(g: Graphics, rng: () => number) {
   for (let x = 0; x < 1024; x += 64) {
-    g.rect(x, 17, 32, 10).fill(0xd8ab72);
-    g.circle(x + 16, 5, 4).fill(0xffe999);
     g.moveTo(x, 65)
       .lineTo(x, 360)
       .stroke({ color: 0x302c42, width: 2, alpha: 0.25 });
@@ -169,6 +158,7 @@ const WORLD_SCENERY: Record<WorldId, (g: Graphics, rng: () => number) => void> =
     office: paintOffice,
     moon: paintMoon,
     afterlife: paintAfterlife,
+    ...kitVerges,
   };
 
 /**
@@ -181,5 +171,6 @@ export function terrainGraphic(id: WorldId) {
     rng = random(7847);
   paintGround(g, id, rng);
   WORLD_SCENERY[id](g, rng);
+  runningLane(g, id, rng);
   return g;
 }

@@ -409,7 +409,7 @@ export class RoutineShow {
     density: number,
   ) {
     const active = r.active;
-    const latest = r.elements.at(-1);
+    const latest = r.elements[r.elements.length - 1];
     const age = latest ? time - latest.at : 10;
     const celebrate = latest?.clean && age >= 0 && age < 0.7;
     if (!active && !celebrate) return;

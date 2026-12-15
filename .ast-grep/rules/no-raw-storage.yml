@@ -1,0 +1,18 @@
+id: no-raw-storage
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: Raw `localStorage`, `sessionStorage` or `indexedDB` access is
+  forbidden in app/ and lib/. Persist progress through `readSave`/`writeSave` in
+  lib/game/storage.ts (GameController in lib/game/controller.ts owns the
+  Storage handle) and incidents through lib/game/sharing.ts, so versioned
+  migrations and corrupt-save recovery stay in one place (see
+  primitives.yaml#save-storage).
+files: ['app/**', 'lib/**']
+ignores:
+  ['lib/game/controller.ts', 'lib/game/storage.ts', 'lib/game/sharing.ts']
+rule:
+  any:
+    - kind: identifier
+    - kind: property_identifier
+  regex: '^(?:localStorage|sessionStorage|indexedDB)$'

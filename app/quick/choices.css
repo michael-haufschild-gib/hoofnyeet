@@ -1,0 +1,152 @@
+.quick-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-column: 1/-1;
+  column-gap: max(7px, 2.5%);
+}
+.home-actions .quick-choices .press {
+  grid-column: auto;
+  gap: 0.26em;
+  padding: 0 0 0.17em;
+  font-size: max(16px, calc(var(--u) * 2.38));
+}
+.home-actions .quick-choices .free-play {
+  --shine: #ffc1e0;
+  --mid: #ff84ba;
+  --foot: #e7337e;
+  --stroke: calc(var(--rim)*1.22);
+  --depth: calc(var(--lift)*1.22);
+  height: auto;
+}
+.home-actions .quick-choices .press svg {
+  height: 1.02em;
+  width: 1.02em;
+}
+.home-actions .quick-choices .press .loaded-die {
+  width: 1.42em;
+  height: 1.42em;
+  transform: rotate(-4deg);
+}
+.quick-choices .press small {
+  margin-top: 0.15em;
+  font:
+    1000 max(10px, 0.48em)/1 Nunito,
+    sans-serif;
+}
+@media (orientation: portrait) {
+  .home-actions .quick-choices .press {
+    font-size: max(17px, calc(var(--u) * 5.8));
+  }
+}
+@media (orientation: landscape) and (max-width: 620px) {
+  .home-actions .quick-choices .press {
+    font-size: clamp(12px, 2.8vw, 16px);
+  }
+  .home-actions .quick-choices .press small {
+    font-size: 9px;
+  }
+}
+.loaded-die {
+  overflow: visible;
+  flex-shrink: 0;
+}
+.result-main-actions.quick-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 0.86fr);
+  gap: clamp(6px, 1.6vw, 14px);
+}
+.quick-options .arcade-button,
+.browse-shuffle .arcade-button {
+  gap: 0.25em;
+  min-height: 48px;
+  padding: 0.34em 0.12em 0.53em;
+  font-size: clamp(16px, min(5.35vw, 2.2vw + 6px), 25px);
+}
+.arcade-button.shuffle {
+  --fill: #ccff78;
+  --mid: #90f751;
+  --base: #49c744;
+}
+.arcade-button.shuffle .loaded-die {
+  width: 1.8em;
+  height: 1.8em;
+  stroke-width: 1;
+  transform: rotate(-5deg);
+}
+.quick-options small,
+.arcade-button.shuffle small {
+  display: block;
+  font:
+    1000 max(11px, 0.63em)/1.1 Nunito,
+    sans-serif;
+  text-transform: none;
+  margin-top: 0.16em;
+}
+.browse-shuffle {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.browse-shuffle .browse-intro {
+  margin: 0;
+}
+.browse-shuffle .shuffle {
+  min-width: 49%;
+  padding-inline: 0.5em;
+}
+@media (max-width: 380px), (orientation: landscape) and (max-width: 690px) {
+  .quick-options .arcade-button {
+    font-size: 15px;
+    border-radius: 13px;
+  }
+  .quick-options .arcade-button svg:not(.loaded-die) {
+    display: none;
+  }
+  .quick-options .arcade-button.shuffle .loaded-die {
+    height: 1.53em;
+    width: 1.53em;
+  }
+  .quick-options small,
+  .quick-options .arcade-button.shuffle small {
+    font-size: 10px;
+  }
+  .browse-shuffle {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+}
+@media (max-height: 500px) and (min-width: 510px) {
+  .quick-options .arcade-button {
+    font-size: clamp(14px, 2.35vw, 20px);
+    padding-block: 0.27em 0.47em;
+    min-height: 44px;
+  }
+}
+@media (max-width: 350px), (orientation: landscape) and (max-width: 551px) {
+  .quick-options .arcade-button.shuffle .loaded-die {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-active:not(.reduced-motion)
+    :is(.shuffle, .quick-play):is(:hover, :focus-visible)
+    .loaded-die {
+    animation: loaded-die 0.42s cubic-bezier(0.12, 0.56, 0.36, 1.38);
+  }
+  .is-active:not(.reduced-motion)
+    :is(.shuffle, .quick-play):is(:hover, :focus-visible)
+    .pip {
+    transform: translateX(-5px);
+  }
+}
+@keyframes loaded-die {
+  46% {
+    transform: translateY(-21%) rotate(22deg) scale(1.12);
+  }
+  76% {
+    transform: rotate(-17deg);
+  }
+}

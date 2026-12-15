@@ -1,0 +1,446 @@
+.planning-screen.pitstop {
+  --paper: #fff9e8;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0;
+  padding-bottom: calc(var(--floor) + 6px);
+}
+.pitstop-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0 0.4em;
+  scroll-padding-block: 15px;
+  scrollbar-width: thin;
+  gap: 0.85em;
+}
+.pitstop-content > * {
+  flex-shrink: 0;
+}
+.pitstop-content > :first-child {
+  margin-top: auto;
+  padding-top: 3px;
+}
+.pitstop-content > :last-child {
+  margin-bottom: auto;
+}
+.boss-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.56em;
+  min-height: 42px;
+  margin: 0.18em 0;
+  text-align: left;
+  line-height: 1.2;
+  padding: 0.32em 0.72em;
+  border-radius: 15px;
+  border: 2px solid var(--ink);
+  background: #ffeb80;
+  box-shadow: 0 2px var(--ink);
+  font-size: 0.95em;
+}
+.boss-alert svg {
+  width: 1.68em;
+  height: 1.68em;
+  stroke-width: 2.7;
+}
+.boss-alert b {
+  display: block;
+  color: #90203a;
+}
+.relic-offers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: clamp(12px, 1.6vw, 27px);
+  width: min(100%, 66em);
+  padding: 7px 12px 9px;
+}
+.relic-card {
+  --offer: #ffc938;
+  padding: 0.64em 0.78em 1.07em;
+  gap: 0.47em;
+  line-height: 1.16;
+  scroll-margin-block: 18px;
+}
+.relic-card:nth-child(2) {
+  --offer: #ff8da9;
+}
+.relic-card:nth-child(3) {
+  --offer: #73daf4;
+}
+.relic-card:nth-child(4) {
+  --offer: #c8aaed;
+}
+.relic-card.chosen {
+  --offer: #94ed6c;
+  background: #effac5;
+}
+.relic-card:disabled:not(.chosen) {
+  background: #ffeaba;
+  filter: saturate(0.62);
+}
+.relic-card:enabled:focus-visible {
+  transform: translateY(-4px);
+}
+.relic-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  height: clamp(82px, 16.8vh, 218px);
+  isolation: isolate;
+}
+.relic-art::before {
+  content: '';
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  height: 86%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  background:
+    repeating-conic-gradient(#ffffff33 0 12deg, transparent 12deg 24deg),
+    var(--offer);
+  border-radius: 50%;
+  z-index: -1;
+}
+.relic-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 0.2s cubic-bezier(0.2, 1.6, 0.7, 1);
+}
+@media (hover: hover) {
+  .relic-card:enabled:hover .relic-art img {
+    transform: rotate(7deg) scale(1.06);
+  }
+}
+.relic-card h3 {
+  font: 400 1.61em/1 var(--display);
+}
+.relic-card p {
+  font-size: 0.98em;
+  text-wrap: balance;
+  color: #6f304f;
+}
+.relic-card > b {
+  font: 400 1.17em/1 var(--display);
+  padding: 0.42em 0.34em 0.51em;
+  margin-top: auto;
+  background: var(--offer);
+  border: 2px solid var(--ink);
+  border-radius: 13px;
+  box-shadow:
+    inset 0 -0.2em #6d23321f,
+    0 1.5px var(--ink);
+}
+.relic-card > b small {
+  display: block;
+  margin-top: 0.25em;
+}
+.offer-pairs {
+  display: grid;
+  gap: 0.3em;
+}
+.synergy-opportunity,
+.pair-change {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.39em 0.5em;
+  background: #d0f697;
+  border-radius: 0.72em;
+  color: #2e5225;
+  font-size: max(12px, 0.9em);
+  line-height: 1.16;
+  font-weight: 900;
+}
+.offer-pairs svg,
+.pair-change svg {
+  flex-shrink: 0;
+  stroke-width: 2.6;
+}
+.loses-pair,
+.pair-change.lost {
+  background: #ffcdc5;
+  color: #8f2147;
+}
+.equipped-perks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.12em 1em;
+  background: var(--cream);
+  font-size: 0.9em;
+  padding: 0.47em 1em;
+  border-radius: 24px;
+  box-shadow: 0 2px var(--ink);
+  border: 2px solid;
+}
+.equipped-perks > span {
+  display: flex;
+  align-items: center;
+  gap: 0.38em;
+}
+.equipped-perks > span:first-child {
+  font: 400 1.16em var(--display);
+}
+.equipped-perks img {
+  width: 2em;
+  height: 2em;
+  object-fit: contain;
+}
+.empty-rack {
+  font: 400 1.55em/1.13 var(--display);
+  margin: auto;
+  background: var(--paper);
+  padding: 2em;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+}
+.pitstop-shop {
+  width: min(100%, 35em);
+  padding: 0.83em;
+  border: var(--rim) solid;
+  background: var(--cream);
+  border-radius: 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.84em;
+  box-shadow: 0 3px var(--ink);
+}
+.pitstop-shop small {
+  grid-column: 1/-1;
+  font-weight: 900;
+  font-size: 0.94em;
+}
+.pitstop-shop button {
+  border: 2.5px solid;
+  border-radius: 13px;
+  min-height: 44px;
+  background: #ffafbb;
+  display: flex;
+  gap: 0.44em;
+  align-items: center;
+  justify-content: center;
+  font: 400 1.2em/1 var(--display);
+  box-shadow: 0 3px var(--ink);
+}
+.pitstop-shop button + button {
+  background: #7fe5fc;
+}
+.pitstop-shop button:disabled {
+  opacity: 0.56;
+}
+.pitstop-shop button:enabled:hover {
+  transform: translateY(-2px);
+}
+.pitstop-shop button:enabled:active {
+  transform: translateY(2px);
+}
+.pitstop-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85em;
+  margin-top: 10px;
+  border: var(--rim) solid;
+  background: var(--cream);
+  box-shadow: 0 4px var(--ink);
+  padding: 0.3em 0.5em 0.45em 0.88em;
+  border-radius: 22px;
+}
+.pocket-money {
+  display: flex;
+  align-items: center;
+  gap: 0.26em;
+  font: 400 1.57em/1 var(--display);
+}
+.pocket-money svg {
+  width: 1.1em;
+  height: 1.1em;
+  fill: #ffcb19;
+  stroke-width: 2.3;
+}
+.pitstop-tools .text-button {
+  font-weight: 1000;
+  text-decoration: none;
+}
+.pitstop-tools [aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.pitstop-tools .start-button {
+  font-size: 1.28em;
+  min-height: 41px;
+  padding: 0.38em 0.7em 0.53em;
+  border-radius: 13px;
+}
+@media (max-width: 860px) {
+  .equipped-perks .equipped-name {
+    display: none;
+  }
+  .relic-offers {
+    gap: 11px;
+  }
+}
+@media (max-width: 675px) and (min-height: 501px) {
+  .pitstop {
+    --margin: 8px;
+    padding-left: max(3px, env(safe-area-inset-left));
+    padding-right: max(3px, env(safe-area-inset-right));
+  }
+  .pitstop-content {
+    gap: 6px;
+  }
+  .relic-offers {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 490px);
+    grid-auto-columns: auto;
+    margin: 4px 0;
+    gap: 14px;
+    justify-content: center;
+    padding: 3px 11px 11px;
+  }
+  .relic-card {
+    display: grid;
+    grid-template-columns: 22% auto;
+    gap: 4px 12px;
+    text-align: left;
+    padding: 10px 10px 14px 4px;
+    border-radius: 20px;
+  }
+  .relic-art {
+    grid-row: 1/6;
+    height: auto;
+    max-height: 95px;
+    align-self: center;
+  }
+  .relic-art::before {
+    width: 100%;
+    height: auto;
+    top: 0;
+  }
+  .relic-card h3 {
+    font-size: 21px;
+  }
+  .relic-card p {
+    font-size: 13px;
+    margin: 0;
+    text-wrap: pretty;
+  }
+  .relic-card > b {
+    font-size: 15px;
+    text-align: center;
+    padding: 4px 6px 6px;
+    margin-top: 2px;
+  }
+  .offer-pairs .synergy-opportunity {
+    justify-content: flex-start;
+  }
+  .pitstop-tools {
+    gap: 6px;
+    padding-left: 8px;
+    margin-top: 5px;
+    border-radius: 18px;
+  }
+  .equipped-perks {
+    max-width: 94%;
+    gap: 4px;
+  }
+  .equipped-perks > span:first-child {
+    margin-right: 6px;
+  }
+  .pitstop-shop {
+    width: 94%;
+    gap: 9px;
+    padding: 10px;
+  }
+  .pitstop-shop button {
+    font-size: 16px;
+  }
+  .pitstop-content > .event-heading {
+    max-width: 94%;
+  }
+}
+@media (max-width: 425px) {
+  .shop-detail {
+    display: none;
+  }
+  .pitstop-tools .start-button {
+    font-size: 16px;
+    padding: 7px 9px 9px;
+  }
+  .pitstop-tools .text-button {
+    gap: 2px;
+    padding: 2px 4px;
+  }
+  .pocket-money {
+    font-size: 19px;
+  }
+}
+@media (max-height: 620px) {
+  .pitstop-content {
+    gap: 8px;
+  }
+  .relic-offers {
+    padding-top: 7px;
+  }
+  .relic-card {
+    gap: 4px 9px;
+  }
+  .relic-card > b {
+    font-size: 15px;
+  }
+  .relic-card h3 {
+    font-size: 19px;
+  }
+}
+@media (max-height: 500px) {
+  .pitstop-content {
+    padding-bottom: 3px;
+  }
+  .pitstop .event-heading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px 13px;
+  }
+  .pitstop .event-heading h2 {
+    font-size: 25px;
+  }
+  .pitstop .event-heading .eyebrow {
+    display: none;
+  }
+  .relic-art {
+    height: 16vh;
+  }
+  .relic-card {
+    padding: 5px 8px 12px;
+    border-radius: 16px;
+  }
+  .pitstop-tools {
+    margin-top: 5px;
+    font-size: 14px;
+    border-width: 2px;
+    padding: 0 6px 3px 10px;
+    border-radius: 15px;
+  }
+  .pitstop-tools .start-button {
+    min-height: 35px;
+    font-size: 16px;
+  }
+  .equipped-perks img {
+    width: 23px;
+    height: 23px;
+  }
+  .equipped-perks .equipped-name {
+    display: none;
+  }
+}

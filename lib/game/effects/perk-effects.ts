@@ -2,11 +2,13 @@ import {
   Container,
   Graphics,
   Sprite,
-  Text,
   type Texture,
   type Renderer,
 } from 'pixi.js';
 import { RINGS, type GameEvent, type GameState } from '../simulation';
+import { inkTitle } from '../crew/ink';
+import { drawBoostWord, type ImpactShot } from './impact-caption';
+import { eventSceneTime } from './motion/impact-motion';
 import { propulsionPuff, PUFF_LIFE } from './motion/perk-motion';
 import { ponyPose } from '../art/pose';
 import { LEG_HIPS } from '../art/geometry';
@@ -36,16 +38,7 @@ export class PerkEffects {
   private bursts: GameEvent[] = [];
   private seen = new Set<string>();
   private reactions: GameEvent[] = [];
-  private label = new Text({
-    text: '',
-    style: {
-      fontFamily: 'Lilita One',
-      fontSize: 25,
-      fill: '#f3ffc9',
-      stroke: { color: '#365735', width: 5 },
-    },
-    anchor: 0.5,
-  });
+  private label = inkTitle('', 36);
 
   constructor(cloud: Texture) {
     this.behind.addChild(this.wind, this.trails, this.exhaust.view);
@@ -87,6 +80,8 @@ export class PerkEffects {
     this.weather.addChild(face);
     this.behind.addChild(this.weather);
     this.attached.addChild(this.wear);
+    this.label.tint = 0xf3ffc9;
+    this.label.rotation = -0.095;
     this.front.addChild(this.label);
     this.label.visible = false;
   }
@@ -111,6 +106,7 @@ export class PerkEffects {
     reduced: boolean,
     density: number,
     jetpack: Sprite,
+    shot?: ImpactShot,
   ) {
     const has = (id: string) => s.equipment.includes(id);
     const air = s.phase === 'flight';
@@ -127,8 +123,7 @@ export class PerkEffects {
     this.wear.clear();
     this.wind.clear();
     this.trails.clear();
-    this.weather.visible = air && has('tailwind');
-    this.label.visible = false;
+    this.weather.visible = air && s.y < -170 && has('tailwind');
     this.drawWear(s, reduced ? 0 : time);
     if (this.weather.visible)
       this.drawWeather(has('beans'), x, y, time, readable, reduced, density);
@@ -141,7 +136,13 @@ export class PerkEffects {
       density,
     );
     this.flightAccents(s, time, x, y, readable, reduced);
-    this.drawPuffs(time, readable, reduced, density);
+    const boost = this.drawPuffs(time, readable, reduced, density);
+    this.label.visible =
+      !!shot &&
+      air &&
+      !reduced &&
+      !!boost &&
+      drawBoostWord(this.label, boost, time, shot, s);
     this.drawMagnetField(s, time, reduced, has('magnet'));
     if (!moving && s.phase !== 'landing') this.trails.clear();
   }
@@ -211,13 +212,15 @@ export class PerkEffects {
   ) {
     for (const p of this.puffs) p.visible = false;
     this.bursts = this.bursts.filter(
-      (e) => time - (e.sceneTime ?? e.time ?? 0) < PUFF_LIFE + 0.4,
+      (e) => time - eventSceneTime(e) < PUFF_LIFE + 0.4,
     );
     let cursor = 0;
+    let boost: GameEvent | undefined;
     for (const event of this.bursts) {
       cursor = this.placePuffs(event, time, readable, reduced, density, cursor);
-      this.puffLabel(event, time, readable, reduced);
+      if (time - eventSceneTime(event) >= 0.08) boost = event;
     }
+    return boost;
   }
 
   /** Poses this burst's puffs starting at pool index `cursor` and returns the
@@ -240,27 +243,6 @@ export class PerkEffects {
       posePuff(this.puffs[cursor++], at, readable, reduced);
     }
     return cursor;
-  }
-
-  /** Shows the comic caption over a burst between 0.08 s and 0.85 s after it,
-   * never in reduced motion. Reuses the one pooled caption, so a later burst
-   * in the same frame simply takes it over. */
-  private puffLabel(
-    event: GameEvent,
-    time: number,
-    readable: number,
-    reduced: boolean,
-  ) {
-    const age = time - (event.sceneTime ?? event.time ?? 0);
-    if (!reduced && age >= 0.08 && age < 0.85) {
-      const at = propulsionPuff(event, 0, time)!;
-      this.label.visible = true;
-      this.label.text = event.propulsion!.power > 1 ? 'BRRRAAAP!' : 'PFFT!';
-      this.label.position.set(at.x - 20, at.y - 42 * readable);
-      this.label.rotation = -0.12;
-      this.label.scale.set(readable * (0.85 + Math.min(age * 4, 0.25)));
-      this.label.alpha = Math.min(1, (0.85 - age) * 5);
-    }
   }
 
   private flightAccents(

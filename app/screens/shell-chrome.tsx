@@ -1,11 +1,13 @@
-import { ArrowUp, Play, Zap } from 'lucide-react';
+import { Play } from 'lucide-react';
+import { ChickenRun } from './rehearsal';
+import type { ViewState } from '@/lib/game/controller';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ControlHint } from './control-hint';
+import { RunHint } from './control-hint';
 import type { GameState } from '@/lib/game/simulation';
 import type { SaveData } from '@/lib/game/storage';
 import type { Derived } from './derive-view';
@@ -14,45 +16,69 @@ import type { Derived } from './derive-view';
 export function TutorialDialog({
   open,
   save,
+  assisted,
   onDismiss,
+  onBack,
+  preparation,
+  legacy = false,
 }: {
   open: boolean;
+  legacy?: boolean;
   save: SaveData;
+  assisted: boolean;
   onDismiss: () => void;
+  onBack: () => void;
+  preparation: ViewState['preparation'];
 }) {
+  const close = preparation ? onBack : onDismiss;
+  const queued = preparation?.guide === 'queued';
+  const waiting = queued ? 'Starting soon' : 'Play when ready';
   return (
     <Dialog
       open={open}
+      disablePointerDismissal
       onOpenChange={(next) => {
-        if (!next) onDismiss();
+        if (!next) close();
       }}
     >
       <DialogContent className="first-run-guide" showCloseButton={false}>
         <DialogTitle>How to play</DialogTitle>
         <DialogDescription>
-          Keep tapping to build speed. Jump when the arrow turns green.
+          <RunHint code={save.primaryKey} assisted={assisted} /> to build speed.
+          Jump on green. Gold flies farthest.
         </DialogDescription>
-        <div className="first-run-actions">
-          <div className="first-run-action">
-            <Zap className="lesson-icon" size={34} aria-hidden="true" />
-            <b>Tap to run</b>
-            <ControlHint action="primary" keyCode={save.primaryKey} />
-            <span>
-              In air: <strong>Flap</strong>
-            </span>
-          </div>
-          <div className="first-run-action jump-lesson">
-            <ArrowUp className="lesson-icon" size={34} aria-hidden="true" />
-            <b>Jump on green</b>
-            <ControlHint action="secondary" keyCode={save.secondaryKey} />
-            <span>
-              In air: <strong>Roll</strong>
-            </span>
-          </div>
+        <ChickenRun save={save} assisted={assisted} />
+        <p className="lesson-after">
+          {legacy
+            ? 'On landing, kick three times. Then bounce on green!'
+            : 'Bounce to charge your power. Fire it to go farther!'}
+        </p>
+        <div className="lesson-foot">
+          <button className="table-link lesson-back" onClick={onBack}>
+            Back
+          </button>
+          <button
+            className="arcade-button"
+            disabled={queued}
+            onClick={onDismiss}
+          >
+            {preparation ? waiting : 'LET’S GO'}
+            {!queued && (
+              <Play aria-hidden="true" fill="currentColor" size={18} />
+            )}
+          </button>
         </div>
-        <button className="start-button" onClick={onDismiss}>
-          LET’S GO <Play size={20} />
-        </button>
+        {preparation && (
+          <div className="loading-track">
+            <span>Preparing course</span>
+            <progress
+              aria-label="Course assets"
+              max={1}
+              value={preparation.progress}
+            />
+            <strong>{Math.round(preparation.progress * 100)}%</strong>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -63,6 +89,7 @@ function announcement(game: GameState, derived: Derived) {
   if (derived.results) {
     return `Attempt complete. ${game.distance.toFixed(1)} metres. ${game.havoc} havoc.`;
   }
+  if (game.paused || derived.replay) return '';
   if (game.phase === 'runup' && derived.jump.ready) return 'Jump now';
   return game.phase === 'countdown' ? 'Get ready' : '';
 }

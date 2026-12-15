@@ -87,3 +87,10 @@ void test('boss signatures reveal staggered props only after birth and expire on
     assert.equal(bossShow(c, 5.1, body)!.reverse, 1);
   }
 });
+
+void test('cargo aimed after choreography still intercepts the stationary boss', () => {
+  const stopped = bossPose('farm', 14, body);
+  assert.notDeepEqual(bossPose('farm', 13.6, body), stopped);
+  assert.deepEqual(bossPose('farm', 14.27, body), stopped);
+  assert.deepEqual(bossPose('farm', 26, body), stopped);
+});

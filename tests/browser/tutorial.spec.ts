@@ -1,14 +1,11 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 
 test.use({ firstRun: true });
 
 test('first-run instructions use the device controls, hold the countdown, and are remembered', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   const guide = page.getByRole('dialog', { name: 'How to play' });
   await expect(guide).toBeVisible();
@@ -50,4 +47,31 @@ test('first-run instructions use the device controls, hold the countdown, and ar
   await expect(guide).not.toBeVisible();
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(false);
   expect(errors).toEqual([]);
+});
+
+test('a first shared run teaches its own assisted controls and again keeps the exact course', async ({
+  page,
+}) => {
+  await page.goto('/?v=7&mode=quick&seed=943&assist=1&world=office&target=0');
+  await page
+    .getByRole('button', { name: 'Play Ministry of Horse Affairs' })
+    .click();
+  const guide = page.getByRole('dialog', { name: 'How to play' });
+  await expect(guide.getByText('Hold to run', { exact: true })).toBeVisible();
+  await guide.getByRole('button', { name: 'LET’S GO' }).click();
+  await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
+  await page.keyboard.press('ArrowUp');
+  await page.getByRole('button', { name: 'AGAIN', exact: true }).click();
+  await page.waitForFunction(
+    () => window.__hoof.screen === 'game' && window.__hoof.ready,
+  );
+  expect(await page.evaluate(() => window.__hoof.run)).toMatchObject({
+    world: 'office',
+    seed: 943,
+    assisted: true,
+    target: 0,
+    score: 0,
+    attempt: 1,
+  });
+  expect(await page.evaluate(() => window.__hoof.save.assisted)).toBe(false);
 });

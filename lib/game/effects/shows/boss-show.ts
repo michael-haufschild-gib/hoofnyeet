@@ -2,6 +2,7 @@ import { Graphics } from 'pixi.js';
 import type { BodyPose } from '../../crash';
 import { type CarnageCue, noise } from '../../catalogue/escalation';
 import { artFoot, GROUND_Y } from '../../art/geometry';
+import { tourBoss } from './tour-bosses';
 import type { Illustration } from './spectator-show';
 import {
   bossBirth,
@@ -32,10 +33,11 @@ type Mouth = (
 const INK = 0x502638,
   CREAM = 0xffedbf;
 
-/** The existing six boss signatures, attached to their single recorded defeat
+/** Course boss signatures attach to their single recorded defeat
  * cue. Machinery keeps moving; released props keep their own release point. */
 export class BossShow {
   private opacity = 1;
+  private stamped = false;
   private readonly kit: BossKit;
   constructor(
     private g: Graphics,
@@ -106,13 +108,13 @@ export class BossShow {
     return this.g.save().setTransform(c, s, -s, c, x, y);
   }
   private flash(x: number, y: number, age: number) {
-    if (this.kit.reduced || age < 0 || age > 0.22) return;
+    if (this.stamped || this.kit.reduced || age < 0 || age > 0.22) return;
     this.g
       .star(x, y, 9, 18 + age * 120, 8 + age * 30, 0.3)
       .fill({ color: CREAM, alpha: (1 - age / 0.22) * 0.9 });
   }
   private bits(x: number, y: number, age: number, seed: number, count = 9) {
-    if (this.kit.reduced || age < 0 || age > 1.45) return;
+    if (this.stamped || this.kit.reduced || age < 0 || age > 1.45) return;
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + noise(seed, i) * 0.4;
       this.art(
@@ -375,25 +377,22 @@ export class BossShow {
     this.kit.reduced = reduced;
     this.kit.red = gentle ? 0xa472e5 : 0xbd1742;
     this.opacity = p.alpha;
+    this.stamped = !!cue.cutaway;
     switch (cue.world) {
       case 'farm':
-        this.farm(cue, body, p);
-        break;
+        return this.farm(cue, body, p);
       case 'candy':
-        this.candy(cue, body, p);
-        break;
+        return this.candy(cue, body, p);
       case 'carnival':
-        this.carnival(cue, body, p);
-        break;
+        return this.carnival(cue, body, p);
       case 'office':
-        office(this.kit, cue, body, p);
-        break;
+        return office(this.kit, cue, body, p);
       case 'moon':
-        moon(this.kit, cue, body, p);
-        break;
+        return moon(this.kit, cue, body, p);
       case 'afterlife':
-        afterlife(this.kit, cue, body, p);
-        break;
+        return afterlife(this.kit, cue, body, p);
+      default:
+        tourBoss(this.kit, cue.world, cue, body, p);
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { Graphics, Sprite } from 'pixi.js';
-import { easeEncore as ease, type EncorePose } from '../motion/encore-motion';
+import { ease } from '../motion/easing';
+import type { EncorePose } from '../motion/encore-motion';
 
 const INK = 0x502638,
   CREAM = 0xffefcb,

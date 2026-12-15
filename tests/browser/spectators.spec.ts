@@ -1,7 +1,10 @@
 import { test, expect } from './fixtures';
 import type { Graphics, Sprite } from 'pixi.js';
 import type { GameState } from '../../lib/game/simulation';
-import type { WorldDefinition } from '../../lib/game/content';
+import {
+  WORLDS as courses,
+  type WorldDefinition,
+} from '../../lib/game/content';
 
 test('each world keeps its original reactions and adds a recorded, grounded spectator disaster', async ({
   page,
@@ -203,7 +206,7 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
       expect(row.bounds[3]).toBeLessThan(40);
     }
   }
-  expect(proof.reducedRest).toHaveLength(6);
+  expect(proof.reducedRest).toHaveLength(courses.length);
   for (const rest of proof.reducedRest)
     expect(rest.stable, rest.world).toBe(true);
   expect(proof.cleared).toBe(true);
@@ -214,5 +217,5 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
         .filter((row) => row.bounds[1] > row.bounds[0])
         .map((row) => row.world),
     ).size,
-  ).toBe(6);
+  ).toBe(courses.length);
 });

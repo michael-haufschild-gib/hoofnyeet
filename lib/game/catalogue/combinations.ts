@@ -28,6 +28,9 @@ export interface CombinationCue {
  */
 export const METAL_PARTS = new Set([
   'cabinet',
+  'bell',
+  'alarm',
+  'cog',
   'piano',
   'helmet',
   'drum',
@@ -47,10 +50,9 @@ export const COMBINATION_LIFE: Record<Combination, number> = {
   'organ-applause': 2.1,
 };
 /**
- * True when a completed flip may be cashed as an ovation: acrobat and confetti
- * are both equipped, the routine has landed three distinct tricks and is
- * neither running nor already scored, fewer than `capacity` flaps are spent,
- * and no ovation cue has fired yet. Awarding it is the caller's job.
+ * Acrobat and Confetti refund one spent flap after three distinct tricks,
+ * once per routine. A capacity of one means the tour's one-flap rule applies
+ * and the event allows no refunds. Awarding the ovation is the caller's job.
  */
 export function ovationReady(
   equipment: readonly string[],
@@ -60,13 +62,14 @@ export function ovationReady(
   capacity: number,
 ) {
   return (
+    capacity > 1 &&
+    flaps < capacity &&
     equipment.includes('acrobat') &&
     equipment.includes('confetti') &&
     !!routine &&
     !routine.settled &&
     !routine.active &&
     Object.values(routine.counts).filter((n) => n > 0).length >= 3 &&
-    flaps < capacity &&
     !cues.some((cue) => cue.kind === 'organ-applause')
   );
 }

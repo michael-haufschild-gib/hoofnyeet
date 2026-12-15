@@ -1,0 +1,10 @@
+id: no-inline-style-declarations
+valid:
+  - "const a = <li style={{ '--stop-color': color }} />;"
+  - "const b = <li style={{ '--stop-color': color } as React.CSSProperties} />;"
+  - 'const c = <i className="bar" />;'
+invalid:
+  - 'const a = <i style={{ width: `${progress * 100}%` }} />;'
+  - "const b = <div style={{ color: 'red', '--x': 1 }} />;"
+  - 'const c = <div style={{ ...base }} />;'
+  - 'const d = <div style={{ width } as React.CSSProperties} />;'

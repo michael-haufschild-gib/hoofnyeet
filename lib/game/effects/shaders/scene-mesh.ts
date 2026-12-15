@@ -1,4 +1,4 @@
-import { MeshGeometry } from 'pixi.js';
+import { MeshGeometry, type Texture } from 'pixi.js';
 
 // Pixi v8 native mesh bindings, shared by locally articulated shader effects.
 /**
@@ -30,7 +30,7 @@ void main() {
  * caller scales the node to world units and must destroy the geometry.
  */
 export function unitMeshQuad(left: number, top: number) {
-  return new MeshGeometry({
+  const geometry = new MeshGeometry({
     positions: new Float32Array([
       left,
       top,
@@ -42,6 +42,21 @@ export function unitMeshQuad(left: number, top: number) {
       top + 1,
     ]),
     uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-    indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
+    // MeshGeometry options require Uint32Array. Start empty so assigning
+    // the native short indices below also updates the buffer's byte size.
+    indices: new Uint32Array(0),
   });
+  geometry.indexBuffer.data = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  return geometry;
+}
+
+/** Normalized coordinates of a single painting in a shared atlas. */
+export function atlasBox(portrait: Texture) {
+  const { frame, source } = portrait;
+  return new Float32Array([
+    frame.x / source.width,
+    frame.y / source.height,
+    frame.width / source.width,
+    frame.height / source.height,
+  ]);
 }

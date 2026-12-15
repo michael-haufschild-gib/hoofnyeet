@@ -1,15 +1,12 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import { nativeActions, returnHome } from './inputs';
-import { WORLDS } from '../../lib/game/content';
+import { RELICS, WORLDS } from '../../lib/game/content';
 import type { Sprite } from 'pixi.js';
 
 test('home exposes levels, pony customization and the complete upgrade collection', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await expect(page.getByRole('button', { name: /^PLAY TOUR/ })).toBeVisible();
   for (const name of ['Levels', 'Pony & hats', 'Upgrades'])
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
@@ -17,7 +14,9 @@ test('home exposes levels, pony customization and the complete upgrade collectio
   await expect(
     page.getByRole('heading', { name: 'Choose a level' }),
   ).toBeVisible();
-  await expect(page.locator('.level-browser button')).toHaveCount(6);
+  await expect(page.locator('.level-browser button')).toHaveCount(
+    WORLDS.length,
+  );
   for (const world of WORLDS)
     await expect(
       page.getByRole('button', { name: `Play ${world.name}`, exact: true }),
@@ -59,15 +58,17 @@ test('home exposes levels, pony customization and the complete upgrade collectio
   ).toBeVisible();
   await expect(
     page.locator('.upgrade-catalogue').first().locator('article'),
-  ).toHaveCount(6);
+  ).toHaveCount(RELICS.filter(r=>r.category==='active').length);
   await expect(
     page.locator('.upgrade-catalogue').last().locator('article'),
-  ).toHaveCount(24);
+  ).toHaveCount(RELICS.filter(r=>r.category!=='active').length);
   const dynamite = page.getByRole('article').filter({
     has: page.getByRole('heading', { name: 'Dynamite Diaper', exact: true }),
   });
   await dynamite.scrollIntoViewIfNeeded();
-  await expect(dynamite).toContainText('Use the right control after landing.');
+  await expect(dynamite).toContainText(
+    'Your landing sends the whole neighbourhood flying.',
+  );
   await expect(dynamite).toContainText('Available in tours');
   await page.screenshot({
     path: `output/playwright/navigation-${info.project.name}-upgrades.png`,
@@ -83,7 +84,7 @@ test('home exposes levels, pony customization and the complete upgrade collectio
   expect(errors).toEqual([]);
 });
 
-test('a selected quick level survives retry and preserves the saved tour', async ({
+test('Quick play deals a new level and extras after a manual pick without changing the saved tour', async ({
   page,
 }) => {
   await page.goto('/');
@@ -104,7 +105,10 @@ test('a selected quick level survives retry and preserves the saved tour', async
   await returnHome(page);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.screen === 'game');
-  expect(await page.evaluate(() => window.__hoof.state.world)).toBe('moon');
+  const fresh = await page.evaluate(() => window.__hoof.state);
+  expect(fresh.world).not.toBe('moon');
+  expect(fresh.equipment).toHaveLength(4);
+  expect(fresh.ability).not.toBe('spring');
   await returnHome(page);
   expect(await page.evaluate(() => window.__hoof.save.run)).toEqual(saved);
   await page.reload();
@@ -114,14 +118,11 @@ test('a selected quick level survives retry and preserves the saved tour', async
   expect(await page.evaluate(() => window.__hoof.run!.world)).toBe('farm');
 });
 
-test('choosing dynamite equips visible gear and the landing control detonates it once', async ({
+test('dynamite erupts on impact and a charged DETONATE sends a second volley', async ({
   page,
 }, info) => {
   test.setTimeout(70000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.getByRole('button', { name: /^PLAY TOUR/ }).click();
   // Seed the earned reward boundary; use the actual choice and next-event flow.
   await page.evaluate(() => {
@@ -176,32 +177,27 @@ test('choosing dynamite equips visible gear and the landing control detonates it
       expect(s.distance).toBeGreaterThanOrEqual(lastDistance);
       lastDistance = s.distance;
       if (!fired) {
-        await expect(page.getByLabel('Equipped ability')).toContainText(
-          'Use the right control now',
-        );
+        expect(await page.evaluate(()=>window.__hoof.state.wreck?.abilityReady)).toBe(false);
+        const left=page.locator('.action-pad.primary');
+        const right=page.locator('.action-pad.secondary');
+        await expect(left).toBeEnabled();
+        await expect(left).toHaveAccessibleName('BOUNCE');
         const landingAction = await nativeActions(
           page,
           info.project.name.startsWith('phone'),
           info.project.name === 'firefox',
         );
+        await landingAction('primary');
+        await expect(right).toBeEnabled();
+        await expect(right).toHaveAccessibleName('DETONATE');
         await landingAction('secondary');
         fired = true;
-        await expect
-          .poll(() =>
-            page.evaluate(() => window.__hoof.state.wreck?.abilityReady),
-          )
-          .toBe(false);
-        await expect(page.getByLabel('Equipped ability')).toContainText('Used');
+        await expect.poll(()=>page.evaluate(()=>window.__hoof.state.wreck?.show?.bank?.boosts?.length)).toBe(1);
         await page.screenshot({
           path: `output/playwright/navigation-${info.project.name}-explosion.png`,
         });
-        const age = await page.evaluate(
-          () => window.__hoof.state.wreck!.abilityAge,
-        );
-        await action('secondary');
-        expect(
-          await page.evaluate(() => window.__hoof.state.wreck!.abilityAge),
-        ).toBeGreaterThanOrEqual(age);
+        await landingAction('secondary');
+        expect(await page.evaluate(()=>window.__hoof.state.wreck?.show?.bank?.boosts?.length)).toBe(1);
       }
     }
     if (s.phase === 'results') break;
@@ -216,6 +212,8 @@ test('choosing dynamite equips visible gear and the landing control detonates it
     const recording = c.recording();
     const events = recording.events.filter((e) => e.sound === 'explosion');
     return {
+      nuclear: recording.events.filter(e=>e.sound==='nuclear').length,
+      bursts: c.state.wreck?.show?.bank?.boosts?.length,
       explosions: events.length,
       unique: new Set(events.map((e) => e.id)).size,
       distance: c.state.distance,
@@ -224,6 +222,8 @@ test('choosing dynamite equips visible gear and the landing control detonates it
         .length,
     };
   });
+  expect(incident.nuclear).toBe(1);
+  expect(incident.bursts).toBe(1);
   expect(incident.explosions).toBeGreaterThan(0);
   expect(incident.unique).toBe(incident.explosions);
   expect(incident.distance).toBeGreaterThan(contactDistance!);

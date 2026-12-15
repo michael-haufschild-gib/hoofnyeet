@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Texture } from 'pixi.js';
+import { soloistLead } from '../lib/game/art/optics';
+import { boardingOrder } from '../lib/game/catalogue/crew';
+import { crashLineup, type StitchUp } from '../lib/game/catalogue/crash-show';
+import type { CrashFrame } from '../lib/game/catalogue/wreck';
+import type { ArcadeShot } from '../lib/game/crew/sightlines';
+import {
+  operatingPose,
+  projectTie,
+} from '../lib/game/effects/surgery/blocking';
+import { OperatingTheatre } from '../lib/game/effects/surgery/stage';
+
+const phone = {
+  w: 320,
+  h: 568,
+  top: 93,
+  bottom: 412,
+  x: 228,
+  y: 293,
+  zoom: 0.51,
+};
+const squashed = {
+  w: 568,
+  h: 211,
+  top: 63,
+  bottom: 154,
+  x: 409,
+  y: 113,
+  zoom: 0.16,
+};
+const tall = {
+  w: 390,
+  h: 844,
+  top: 121,
+  bottom: 659,
+  x: 273,
+  y: 408,
+  zoom: 0.84,
+};
+const broad = {
+  w: 1440,
+  h: 900,
+  top: 103,
+  bottom: 746,
+  x: 1020,
+  y: 409,
+  zoom: 1.33,
+};
+const links = [
+  { at: 7.65, bodyId: 11 },
+  { at: 9.4, bodyId: 12 },
+];
+
+function subject(time: number, surgery?: StitchUp): CrashFrame {
+  return {
+    time,
+    focusId: 10,
+    headId: 10,
+    focusX: 800,
+    focusY: -120,
+    kicks: 0,
+    abilityAge: 4,
+    abilityReady: false,
+    havoc: 0,
+    bossHits: 0,
+    caption: '',
+    synergy: '',
+    flash: 0,
+    show: {
+      ...crashLineup(boardingOrder('farm', 877)),
+      duet: undefined,
+      surgery,
+    },
+    bodies: ['head', 'frank', 'frank', 'surgeon'].map((part, i) => ({
+      id: 10 + i,
+      part,
+      x: 800 - 77 * i,
+      y: -120 - 24 * i,
+      angle: i === 3 ? 1.55 : 0.36,
+      w: 128,
+      h: 128,
+      tint: 0xffffff,
+      alpha: i === 3 ? 0 : 1,
+      boss: false,
+    })),
+  };
+}
+
+function pose(shot: ArcadeShot, w: CrashFrame, still = false) {
+  const p = operatingPose(shot, w, still);
+  if (!p) assert.fail('Operating table never arrived');
+  return p;
+}
+
+void test('the clinic clears the player lane and both phone bars at all four aspect ratios', () => {
+  for (const shot of [phone, squashed, tall, broad]) {
+    const patient = subject(9.4, { links, leadId: 10 });
+    const p = pose(shot, patient);
+    assert.equal(p.x - p.size * 0.77 > 0, true);
+    assert.equal(p.x + p.size * 0.76 < shot.x - 30, true);
+    assert.equal(p.y - p.size * 0.49 >= shot.top, true);
+    assert.equal(p.y + p.size * 0.68 < shot.bottom, true);
+    assert.equal(soloistLead(patient, 860, 700) < 700, true);
+    assert.equal(soloistLead(subject(9.4), 860, 700), 860);
+  }
+});
+
+void test('the same tied end follows an angled link at the magnifier’s projected size', () => {
+  const w = subject(9.4, { links, leadId: 10 });
+  const b = w.bodies[1];
+  if (!b) assert.fail('Missing pastry');
+  b.angle = Math.PI / 2;
+  b.w = 180;
+  const knot = projectTie(phone, w, b, { x: -0.31, y: 0.11 });
+  assert.equal(
+    Math.abs(knot.x - (phone.x + (-77 - 0.11 * 180) * phone.zoom)) < 1e-6,
+    true,
+  );
+  assert.equal(
+    Math.abs(knot.y - (phone.y + (-24 - 0.31 * 180) * phone.zoom)) < 1e-6,
+    true,
+  );
+});
+
+void test('the yanked surgeon transfers to a real body and rewinds without an extra actor', () => {
+  const early = subject(11.2, { links, leadId: 10 });
+  const attached = subject(13.4, {
+    links,
+    leadId: 10,
+    yank: { at: 12.9, bodyId: 13 },
+    cutAt: 13.2,
+  });
+  const before = pose(phone, early);
+  const doctor = pose(phone, attached);
+  assert.equal(doctor.x, phone.x - 231 * phone.zoom);
+  assert.equal(doctor.y, phone.y - 72 * phone.zoom);
+  assert.equal(doctor.size, 128 * phone.zoom);
+  assert.equal(doctor.angle, 1.55);
+  assert.deepEqual(pose(phone, early), before);
+  assert.equal(
+    operatingPose(phone, subject(6.1, { links: [] }), false),
+    undefined,
+  );
+  assert.equal(operatingPose(phone, subject(11.2), false), undefined);
+  assert.equal(pose(phone, early, true).angle, 0);
+  assert.equal(
+    pose(phone, subject(13.84, { links: [], cutAt: 13.28 })).blunder,
+    1,
+  );
+});
+
+void test('late kit loading starts cold, then reset and reverse seek hide every surgical layer', () => {
+  const art: Record<string, Texture> = {};
+  const clinic = new OperatingTheatre(art);
+  const w = subject(10, { links, leadId: 10 });
+  try {
+    clinic.draw(phone, w, false);
+    assert.equal(clinic.view.children.length, 0);
+    for (const key of [
+      'surgeon',
+      'snip',
+      'pincers',
+      'needle',
+      'frank',
+      'bobbin',
+    ])
+      art[key] = Texture.WHITE;
+    clinic.draw(phone, w, false);
+    const count = clinic.view.children.length;
+    assert.equal(count > 0, true);
+    for (let i = 0; i < 80; i++) {
+      w.time = 7.9 + i * 0.061;
+      clinic.draw(phone, w, false);
+    }
+    assert.equal(clinic.view.visible, true);
+    assert.equal(clinic.view.children.length, count);
+    clinic.draw(phone, subject(5, { links: [] }), false);
+    assert.equal(clinic.view.visible, false);
+    clinic.draw(tall, w, true);
+    assert.equal(clinic.view.visible, true);
+    clinic.reset();
+    assert.equal(clinic.view.visible, false);
+  } finally {
+    clinic.dispose();
+    clinic.view.destroy({ children: true });
+  }
+});

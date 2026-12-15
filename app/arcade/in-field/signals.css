@@ -1,0 +1,57 @@
+.field-prompt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+  width: 0;
+  height: 0;
+  color: #bbff58;
+  font: 400 clamp(26px, 4.4vw, 72px)/1 var(--display);
+  white-space: nowrap;
+  transform: translate3d(50vw, 42vh, 0);
+  will-change: transform;
+}
+.field-prompt[hidden] {
+  display: none;
+}
+.field-prompt[data-action='secondary'] {
+  color: #ffef4e;
+}
+.field-prompt span {
+  display: block;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-shadow:
+    var(--poster-outline),
+    0 0.087em var(--ink),
+    0 0.14em 0.05em #320a2675;
+}
+@supports (paint-order: stroke fill) and (-webkit-text-stroke: 2px black) {
+  .field-prompt span {
+    -webkit-text-stroke: 0.153em var(--ink);
+    paint-order: stroke fill;
+    text-shadow:
+      0 0.083em var(--ink),
+      0 0.125em 0.05em #320a2699;
+  }
+}
+@media (pointer: coarse) {
+  .field-prompt {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-active:not(.reduced-motion) .field-prompt span {
+    animation: word-hit 0.15s ease-out;
+  }
+}
+@keyframes word-hit {
+  from {
+    transform: translate(-50%, -50%) scale(0.87) rotate(-3deg);
+  }
+  56% {
+    transform: translate(-50%, -50%) scale(1.055);
+  }
+}

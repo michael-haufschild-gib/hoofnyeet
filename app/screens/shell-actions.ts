@@ -1,5 +1,4 @@
 import type { RefObject } from 'react';
-import { listIncidents } from '@/lib/game/sharing';
 import type { Campaign } from '@/lib/game/campaign';
 import type { RunMode, RunState } from '@/lib/game/run';
 import { relicById } from '@/lib/game/content';
@@ -57,13 +56,14 @@ function replacementFocus(ctx: ShellContext) {
  * animation, so identity and contents are preserved until `finishClose`.
  */
 function closePanel(ctx: ShellContext) {
-  ctx.clipExport.abort.current?.abort();
-  ctx.panels.setOpen(false);
+  if (ctx.panels.panel === 'clip') ctx.clipExport.dismiss();
+  ctx.panels.close();
   ctx.panels.setRemap(null);
 }
 
 /** Drops the closed panel's contents once its exit animation has finished. */
 function finishClose(ctx: ShellContext) {
+  if (ctx.panels.panel === 'clip') ctx.clipExport.clear();
   ctx.panels.setPanel(null);
   ctx.panels.setReplacement(null);
 }
@@ -72,10 +72,9 @@ function finishClose(ctx: ShellContext) {
 function openPanel(ctx: ShellContext, panel: PanelId) {
   if (ctx.playing) ctx.controller.current?.pause(true);
   ctx.panels.setPanel(panel);
-  ctx.panels.setOpen(panel !== null);
-  ctx.clipExport.setNotice('');
-  if (panel === 'scrapbook') void listIncidents().then(ctx.panels.setIncidents);
   if (panel === 'clip') ctx.clipExport.selectCurrent(ctx.run);
+  else if (ctx.panels.panel === 'clip') ctx.clipExport.clear();
+  else ctx.clipExport.setNotice('');
 }
 
 /** Equips an offer, closing the replace dialog and moving on unless shopping. */
@@ -111,14 +110,16 @@ function chooseOffer(
 
 /** Starts a run, clearing any notice left over from the previous one. */
 function startRun(ctx: ShellContext, mode: RunMode, campaign?: Campaign) {
-  ctx.controller.current?.startRun(mode, campaign);
-  ctx.clipExport.setNotice('');
+  const retained = ctx.controller.current?.startRun(mode, campaign);
+  if (retained) openPanel(ctx, 'retire');
+  else ctx.clipExport.setNotice('');
 }
 
 /** Leaves the pit stop for the next event. */
 function continueTour(ctx: ShellContext) {
   ctx.setShopping(false);
-  void ctx.controller.current?.next(true).then(() => focusField(ctx));
+  const reward = ctx.run?.rewardTaken ? undefined : 'keep';
+  void ctx.controller.current?.next(true, reward).then(() => focusField(ctx));
 }
 
 /** Opens the wardrobe, which lives behind the settings dialog's second tab. */
@@ -133,6 +134,11 @@ export function shellActions(context: ShellContextFactory) {
     focus: () => focusField(context()),
     open: (panel) => openPanel(context(), panel),
     start: (mode, campaign) => startRun(context(), mode, campaign),
+    surprise: () => {
+      const ctx = context();
+      ctx.clipExport.setNotice('');
+      void ctx.controller.current?.surprise().then(() => focusField(ctx));
+    },
     launch: () => {
       const ctx = context();
       void ctx.controller.current?.launch().then(() => focusField(ctx));

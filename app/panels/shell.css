@@ -1,0 +1,285 @@
+/* Tailwind places popups with the individual translate property. The
+   legacy CSS build can lower an explicit "translate: none" to transform,
+   doubling the offset. Cancel the utility variables at the same source. */
+[data-slot='pause-content'],
+[data-slot='dialog-content'],
+[data-slot='switch-thumb'] {
+  --tw-translate-x: 0px;
+  --tw-translate-y: 0px;
+}
+[data-slot='dialog-overlay'] {
+  background: rgba(27, 8, 42, 0.56);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-slot='pause-content'],
+[data-slot='dialog-content'] {
+  position: fixed;
+  left: 50%;
+  top: calc(
+    0.5 *
+      (var(--screen-h) + env(safe-area-inset-top) - env(safe-area-inset-bottom)) -
+      3px
+  );
+  translate: none;
+  transform: translate(-50%, -50%);
+  animation: none;
+}
+.horse-dialog[data-slot='dialog-content'] {
+  --side: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --inside: clamp(15px, 3vw, 28px);
+  --panel-height: calc(
+    var(--screen-h) - max(16px, env(safe-area-inset-top)) -
+      max(22px, env(safe-area-inset-bottom))
+  );
+  font:
+    800 16px/1.3 'Nunito',
+    sans-serif;
+  color: var(--ink);
+  width: 685px;
+  max-width: calc(100vw - var(--side) * 2);
+  max-height: var(--panel-height);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  background: var(--cream);
+  border: 4px solid;
+  border-radius: 30px;
+  box-shadow:
+    inset 0 -7px #ffc88a,
+    0 6px var(--ink),
+    0 14px #35142c3f;
+}
+.horse-dialog.browse-dialog,
+.horse-dialog.panel-scrapbook {
+  width: 910px;
+}
+.horse-dialog.panel-daily,
+.horse-dialog.panel-retire {
+  width: 472px;
+}
+.panel-retire .dialog-heading {
+  justify-content: center;
+  padding-right: var(--inside);
+}
+.panel-retire .dialog-body {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+.panel-retire [data-slot='dialog-description'] {
+  color: var(--ink);
+  font: inherit;
+}
+.retire-score {
+  display: block;
+  font: 400 20px/1.12 var(--display);
+  margin-bottom: 8px;
+}
+.retire-score span {
+  white-space: nowrap;
+}
+.retire-note {
+  color: #833b55;
+  font-size: 0.94em;
+}
+.retire-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.retire-actions .table-link {
+  justify-content: center;
+  color: #8e173e;
+  min-height: 44px;
+}
+.retire-actions .arcade-button {
+  font-size: 19px;
+}
+/* A second tap where New tour stood must land on the safe side. */
+@media (orientation: portrait) {
+  .retire-actions .arcade-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .retire-actions .table-link {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+.horse-dialog.panel-help {
+  width: 585px;
+}
+.horse-dialog.equipment-dialog {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.dialog-heading {
+  background: linear-gradient(176deg, #fff778, #ffd63d 78%);
+  border-bottom: 3px solid;
+  border-radius: 26px 26px 0 0;
+  box-shadow:
+    inset 0 -0.32em #ffa322,
+    inset 0 0.25em #fff7a9;
+  display: flex;
+  align-items: center;
+  min-height: 70px;
+  padding: 0.84em 66px 1.02em var(--inside);
+}
+.dialog-heading [data-slot='dialog-title'] {
+  font: 400 clamp(30px, 4vw, 40px)/1 var(--display);
+  letter-spacing: -0.018em;
+  text-shadow: 0 0.07em #fff992;
+}
+.horse-dialog [data-slot='dialog-close'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 1;
+  width: 42px;
+  height: 42px;
+  background: #ff5465;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 3px #ff9593,
+    inset 0 -4px #cf2656,
+    0 2px var(--ink);
+  color: var(--ink);
+  opacity: 1;
+}
+.horse-dialog [data-slot='dialog-close'] svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 4;
+}
+.horse-dialog [data-slot='dialog-close']:hover {
+  background: #ff747e;
+  transform: rotate(10deg);
+}
+.horse-dialog [data-slot='dialog-close']:active {
+  transform: translateY(2px);
+}
+.dialog-body {
+  padding: 1.13em var(--inside) max(25px, var(--inside));
+  scroll-padding-block: 15px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 0 0 25px 25px;
+  min-width: 0;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #b8767e transparent;
+}
+.dialog-body h3 {
+  font: 400 1.44em/1.12 var(--display);
+}
+.dialog-body h3 small {
+  display: block;
+  margin-top: 0.32em;
+  color: #8a3653;
+  font:
+    900 0.64em/1.22 'Nunito',
+    sans-serif;
+}
+.dialog-body .text-button {
+  color: #782267;
+}
+.dialog-body button {
+  scroll-margin-block: 14px;
+}
+.dialog-body img {
+  object-fit: contain;
+}
+.dialog-body button:enabled:active {
+  transform: translateY(2px);
+}
+.dialog-body button:focus-visible {
+  outline-offset: 3px;
+}
+.dialog-body button:disabled {
+  cursor: default;
+}
+.daily-progress {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+  justify-items: center;
+}
+.daily-progress .sticker {
+  font-size: 95px;
+}
+.daily-progress .arcade-button {
+  width: 100%;
+  margin-top: 4px;
+}
+.daily-progress p:last-child {
+  font-size: 14px;
+  color: #833b55;
+}
+@media (max-width: 540px), (max-height: 465px) {
+  .horse-dialog[data-slot='dialog-content'] {
+    --panel-height: calc(
+      var(--screen-h) - max(8px, env(safe-area-inset-top)) -
+        max(15px, env(safe-area-inset-bottom))
+    );
+    font-size: 14px;
+    border-width: 3px;
+    border-radius: 21px;
+  }
+  .dialog-heading {
+    border-radius: 18px 18px 0 0;
+    min-height: 57px;
+    padding: 8px 54px 10px var(--inside);
+  }
+  .dialog-heading [data-slot='dialog-title'] {
+    font-size: 27px;
+  }
+  .horse-dialog [data-slot='dialog-close'] {
+    width: 37px;
+    height: 37px;
+    right: 9px;
+    top: 7px;
+  }
+  .horse-dialog [data-slot='dialog-close'] svg {
+    width: 19px;
+    height: 19px;
+  }
+  .dialog-body {
+    border-radius: 0 0 19px 19px;
+    padding-top: 14px;
+  }
+}
+@media (max-width: 365px) {
+  .dialog-heading [data-slot='dialog-title'] {
+    font-size: 24px;
+  }
+  .horse-dialog[data-slot='dialog-content'] {
+    --inside: 12px;
+  }
+}
+@media (max-height: 400px) {
+  .panel-retire .dialog-heading {
+    min-height: 43px;
+    padding-block: 5px 8px;
+  }
+  .panel-retire .dialog-heading [data-slot='dialog-title'] {
+    font-size: 24px;
+  }
+  .panel-retire .dialog-body {
+    line-height: 1.13;
+    gap: 4px;
+    padding: 5px 12px 12px;
+  }
+  .retire-score {
+    font-size: 17px;
+    margin-bottom: 4px;
+  }
+  .retire-actions .arcade-button {
+    padding-block: 0;
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,272 @@
+/* Let the live picture run edge to edge. Only the two controls claim a row. */
+.game-page.play-first.is-active {
+  --edge: clamp(10px, 1.3vw, 26px);
+  --safe-top: max(var(--edge), env(safe-area-inset-top));
+  --safe-right: max(var(--edge), env(safe-area-inset-right));
+  --safe-left: max(var(--edge), env(safe-area-inset-left));
+  --border: 3px;
+  --shadow: 4px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: var(--screen-h);
+  max-width: none;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 0;
+  color: var(--ink);
+  background: #321133;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.is-active .topbar,
+.ticker,
+.arena-top:empty {
+  display: none;
+}
+
+.play-first.is-active .arena {
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.arena-top {
+  position: absolute;
+  top: var(--safe-top);
+  right: var(--safe-right);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  pointer-events: none;
+  z-index: 8;
+}
+.arena-pause {
+  width: clamp(42px, 4vw, 64px);
+  height: clamp(42px, 4vw, 64px);
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  font-size: 18px;
+  color: var(--ink);
+  background-color: var(--cream);
+  border: var(--border) solid;
+  box-shadow:
+    0 var(--shadow) var(--ink),
+    inset 0 -4px #ffc88d;
+  border-radius: 50%;
+}
+.arena-pause svg {
+  fill: currentColor;
+  width: 50%;
+  height: 50%;
+  stroke-width: 3;
+}
+.event-chip {
+  font: 400 17px/1 var(--display);
+  border: 2px solid var(--ink);
+  padding: 7px 12px;
+  border-radius: 32px;
+  background: var(--cream);
+  box-shadow: 0 2px var(--ink);
+}
+.countdown {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  text-align: center;
+  pointer-events: none;
+  font-family: var(--display);
+  font-weight: 400;
+  line-height: 1;
+}
+.countdown {
+  top: 41%;
+  transform: translateY(-50%);
+}
+.countdown b {
+  display: inline-block;
+  color: #ffe83c;
+  font: 400 clamp(84px, min(32vw, 22vh), 205px)/1 var(--display);
+  text-shadow:
+    var(--poster-outline),
+    0 0.12em #d74071,
+    0 0.165em var(--ink);
+  transform: rotate(-6deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-active:not(.reduced-motion) .countdown b {
+    animation: count-pop 0.42s cubic-bezier(0.3, 1.7, 0.48, 1) both;
+  }
+}
+@keyframes count-pop {
+  from {
+    transform: rotate(8deg) scale(0.58);
+  }
+  to {
+    transform: rotate(-6deg) scale(1);
+  }
+}
+
+.ticker.has-commentary {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 7px var(--safe-right) 7px var(--safe-left);
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  pointer-events: none;
+  justify-content: center;
+  color: var(--cream);
+  /* Opaque full-width strips can make Chromium cull the opposite edge of
+     a vertically flipped WebGL canvas. Keep the sky in the composite. */
+  background: #361337fe;
+  border-top: 3px solid var(--ink);
+}
+.ticker.has-commentary::before,
+.ticker.has-commentary::after {
+  content: '';
+  flex: 0 0 auto;
+  width: 14px;
+  height: 18px;
+  background: #ffdd46;
+  clip-path: polygon(
+    50% 0,
+    65% 39%,
+    100% 50%,
+    65% 62%,
+    50% 100%,
+    35% 62%,
+    0 50%,
+    35% 39%
+  );
+}
+.play-caption {
+  text-align: center;
+  font: 400 clamp(14px, 1.5vw, 21px)/1.1 var(--display);
+  letter-spacing: 0.015em;
+}
+
+@media (max-width: 650px) {
+  .game-page.play-first.is-active {
+    --edge: 10px;
+    --border: 2px;
+    --shadow: 3px;
+  }
+  .ticker.has-commentary {
+    gap: 7px;
+    padding-block: 6px;
+  }
+  .event-chip {
+    font-size: 13px;
+    padding: 5px 7px;
+  }
+  .arena-top {
+    gap: 6px;
+    flex-direction: column-reverse;
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .game-page.play-first.is-active {
+    --edge: 7px;
+    --border: 2px;
+    --shadow: 2px;
+  }
+  .ticker.has-commentary {
+    min-height: 21px;
+    padding-block: 3px;
+    gap: 8px;
+  }
+  .play-caption {
+    font-size: 13px;
+  }
+  .ticker.has-commentary::before,
+  .ticker.has-commentary::after {
+    width: 8px;
+    height: 11px;
+  }
+  .arena-top {
+    gap: 5px;
+    flex-direction: row;
+  }
+  .arena-pause {
+    width: 38px;
+    height: 38px;
+  }
+  .event-chip {
+    font-size: 13px;
+    padding: 5px 7px;
+  }
+}
+@media (orientation: landscape) and (max-height: 320px) {
+  .arena-pause {
+    height: 34px;
+    width: 34px;
+  }
+}
+.pause-card[data-slot='pause-content'] {
+  background: var(--cream);
+  color: var(--ink);
+  gap: 0;
+  overflow-y: auto;
+  text-align: center;
+  width: 420px;
+  max-width: calc(
+    100vw - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))
+  );
+  max-height: calc(
+    var(--screen-h) - max(14px, env(safe-area-inset-top)) -
+      max(20px, env(safe-area-inset-bottom))
+  );
+  border: 4px solid var(--ink);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 -6px #fdc28e,
+    0 6px var(--ink),
+    0 13px #68204846;
+  padding: clamp(12px, 4vh, 36px);
+  font:
+    900 clamp(14px, 1.15vw, 20px)/1.1 Nunito,
+    sans-serif;
+}
+.pause-card [data-slot='dialog-title'] {
+  font: 400 clamp(34px, 8vh, 64px)/1 var(--display);
+  color: var(--ink);
+  margin: 0 0 0.4em;
+}
+.pause-card .arcade-button {
+  width: 100%;
+}
+.pause-options {
+  display: flex;
+  justify-content: center;
+  margin: 20px 0 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* Keep the pony and its newly equipped hat visible behind the pause card.
+   On a short phone the clear space is to the right of the runway. */
+@media (min-height: 500px) {
+  .pause-card[data-slot='pause-content'] {
+    top: calc(var(--screen-h) * 0.36 + env(safe-area-inset-top));
+    max-height: calc(var(--screen-h) * 0.65);
+  }
+}
+@media (min-width: 530px) and (max-height: 499px) {
+  .pause-card[data-slot='pause-content'] {
+    width: min(350px, 51vw);
+    left: calc(68% - env(safe-area-inset-right));
+  }
+  .pause-options {
+    gap: 6px;
+  }
+}

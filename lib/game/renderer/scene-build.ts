@@ -1,4 +1,15 @@
-import { Graphics, Rectangle, Sprite } from 'pixi.js';
+import { Riot } from '../effects/riot/stage';
+import { GearShow } from '../effects/gear/stage';
+import { Deluge } from '../effects/deluge/stage';
+import { Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import { CoinJet } from '../effects/shaders/coin-jet';
+import { Monocle } from '../effects/opera/monocle';
+import { OperaTheatre } from '../effects/opera/stage';
+import { OperatingTheatre } from '../effects/surgery/stage';
+import { StageScenery } from '../effects/scenery/stage';
+import { WeatherStage } from '../weather/stage';
+import { Gnashers } from '../art/gnashers';
+import { Headwear } from '../art/headwear';
 import { CarnageEffects } from '../effects/slapstick/carnage-effects';
 import { ImpactEffects } from '../effects/impact-effects';
 import { PerkEffects } from '../effects/perk-effects';
@@ -7,7 +18,8 @@ import { CombinationShow } from '../effects/shows/combination-show';
 import { WorldAtmosphere } from '../effects/shaders/world-atmosphere';
 import { ROCKET_ART } from '../art/rocket-rig';
 import { LEG_SIZE } from '../art/geometry';
-import type { GameRenderer } from '../renderer';
+import type { RenderStage } from './layers';
+import { FocusMarker } from './focus-marker';
 
 /** Pony sprites in painting order, back to front. */
 const PONY_PART_ORDER = [
@@ -44,8 +56,12 @@ const GEAR_ANCHORS: Record<string, readonly [number, number]> = {
  * The order set here is the scene's depth order and every later insertion is
  * positioned relative to it, so changing it changes what covers what.
  */
-export function buildSceneGraph(r: GameRenderer) {
-  r.app.stage.addChild(r.scene);
+export function buildSceneGraph(r: RenderStage) {
+  r.app.stage.addChild(r.scene, r.cast.overlay);
+  // The track crosses Pixi's automatic batching threshold as the coils enter
+  // the frame. Exercise that pipeline on the ground below the opening pose.
+  r.groundBase.context.batchMode = 'no-batch';
+  r.groundBase.rect(0, 0, 1, 1).fill(0xffffff);
   r.scene.addChild(r.background, r.world, r.screenFx);
   r.world.addChild(
     r.terrain,
@@ -53,6 +69,7 @@ export function buildSceneGraph(r: GameRenderer) {
     r.track,
     r.decor,
     r.shadow,
+    r.cast.parade.wake,
     r.actors,
     r.fx,
   );
@@ -65,24 +82,87 @@ export function buildSceneGraph(r: GameRenderer) {
  * textures it was handed. The full-scene lens filter is installed here, so the
  * filter area must be resized with the canvas afterwards.
  */
-export function buildEffects(r: GameRenderer) {
-  r.impactEffects = new ImpactEffects(r.app, r.textures);
-  r.scene.filters = [r.impactEffects.lens.filter];
+function buildEffects(r: RenderStage) {
+  const impactEffects = r.own(new ImpactEffects(r.app, r.textures));
+  r.scene.filters = [impactEffects.lens.filter, impactEffects.breach.filter];
   r.scene.filterArea = new Rectangle(0, 0, r.w, r.h);
-  r.perkEffects = new PerkEffects(r.textures['bean-propulsion-cloud']);
-  r.carnageEffects = new CarnageEffects(r.textures);
-  r.routineShow = new RoutineShow(r.textures);
-  r.combinationShow = new CombinationShow(r.textures);
-  r.atmosphere = new WorldAtmosphere();
-  r.world.addChildAt(r.routineShow.behind, r.world.getChildIndex(r.actors));
-  r.fx.addChild(r.routineShow.front);
-  r.world.addChildAt(r.carnageEffects.behind, r.world.getChildIndex(r.actors));
-  r.fx.addChild(r.carnageEffects.front);
-  r.fx.addChild(r.combinationShow.view);
-  r.scene.addChild(r.carnageEffects.screen);
-  r.world.addChildAt(r.perkEffects.behind, r.world.getChildIndex(r.actors));
-  r.world.addChildAt(r.impactEffects.backdrop, r.world.getChildIndex(r.actors));
-  r.fx.addChild(r.impactEffects.container);
+  const cloud = r.textures['bean-propulsion-cloud'];
+  if (!cloud) throw new Error('Propulsion artwork missing. Try again.');
+  const perkEffects = r.own(new PerkEffects(cloud));
+  const carnageEffects = r.own(new CarnageEffects(r.textures));
+  const routineShow = new RoutineShow(r.textures);
+  const combinationShow = new CombinationShow(r.textures);
+  const atmosphere = r.own(new WorldAtmosphere());
+  r.world.addChildAt(routineShow.behind, r.world.getChildIndex(r.actors));
+  r.fx.addChild(routineShow.front);
+  r.world.addChildAt(carnageEffects.behind, r.world.getChildIndex(r.actors));
+  r.fx.addChild(carnageEffects.front);
+  r.fx.addChild(combinationShow.view);
+  r.scene.addChild(carnageEffects.screen, carnageEffects.getaway.view);
+  r.world.addChildAt(perkEffects.behind, r.world.getChildIndex(r.actors));
+  r.world.addChildAt(impactEffects.backdrop, r.world.getChildIndex(r.actors));
+  r.fx.addChild(impactEffects.container);
+  return {
+    impactEffects,
+    perkEffects,
+    carnageEffects,
+    routineShow,
+    combinationShow,
+    atmosphere,
+  };
+}
+
+/** Publish the assembled effects together only after every constructor succeeds. */
+export function assembleScene(r: RenderStage) {
+  const effects = buildEffects(r);
+  r.terrain.addChild(r.groundBase);
+  r.decor.addChild(r.landingLabel);
+  // Assign the real print at draw time. Assembly can finish before a course
+  // arrives, or without any course at all for the wardrobe.
+  const scenery = r.own(new StageScenery(r, Texture.WHITE));
+  buildActors(r, effects.perkEffects);
+  buildDecor(r);
+  buildEquipment(r);
+  const headwear = r.own(new Headwear(r.textures));
+  const crashHeadwear = r.own(new Headwear(r.textures));
+  r.pony.addChild(headwear.view);
+  r.actors.addChild(crashHeadwear.view);
+  const gnashers = r.own(new Gnashers(r.textures));
+  r.world.addChildAt(gnashers.view, r.world.getChildIndex(r.decor));
+  const opera = r.own(new OperaTheatre(r.textures));
+  r.cast.opera = opera;
+  r.scene.addChildAt(opera.view, r.scene.getChildIndex(r.world));
+  r.cast.overlay.addChildAt(opera.response, 0);
+  const ward = r.own(new OperatingTheatre(r.textures));
+  r.cast.surgery = ward;
+  r.world.addChildAt(ward.view, r.world.getChildIndex(r.actors));
+  const deluge = r.own(new Deluge(r.textures));
+  r.world.addChildAt(deluge.view, r.world.getChildIndex(ward.view));
+  const gearShow = r.own(new GearShow(r.textures));
+  r.world.addChildAt(gearShow.view, r.world.getChildIndex(r.actors));
+  r.world.addChildAt(gearShow.props.view, r.world.getChildIndex(r.fx));
+  const riot = r.own(new Riot(r.textures));
+  r.world.addChildAt(riot.wings, r.world.getChildIndex(r.actors));
+  r.world.addChildAt(riot.air.view, r.world.getChildIndex(r.fx));
+  r.world.addChildAt(riot.apron, r.world.getChildIndex(r.fx));
+  const jet = r.own(new CoinJet());
+  r.world.addChildAt(jet.view, r.world.getChildIndex(r.actors));
+  const monocle = r.own(new Monocle());
+  r.world.addChildAt(monocle.view, r.world.getChildIndex(r.actors));
+  const weather = r.own(new WeatherStage(r));
+  return {
+    ...effects,
+    scenery,
+    headwear,
+    crashHeadwear,
+    weather,
+    gnashers,
+    monocle,
+    jet,
+    gearShow,
+    riot,
+    deluge,
+  };
 }
 
 /**
@@ -91,7 +171,7 @@ export function buildEffects(r: GameRenderer) {
  * Legs share one straight-leg texture; the far pair is tinted darker so the
  * near pair reads in front of the body.
  */
-export function buildActors(r: GameRenderer) {
+export function buildActors(r: RenderStage, perks = r.perkEffects) {
   for (const key of PONY_PART_ORDER) {
     const part = key.includes('Leg') ? 'straightLeg' : key;
     const sprite = new Sprite(r.textures[part]);
@@ -101,14 +181,16 @@ export function buildActors(r: GameRenderer) {
     r.ponyParts[key] = sprite;
   }
   r.pony.addChildAt(r.aura, 0);
-  r.actors.addChild(r.pony, r.playerMarker, r.playerLabel);
-  r.actors.addChild(r.perkEffects.attached);
-  r.fx.addChild(r.perkEffects.front);
-  r.playerLabel.anchor.set(0.5);
+  const locator = new FocusMarker(r.playerMarker, r.playerLabel);
+  r.actors.addChild(r.pony, perks.attached, locator.outline);
+  r.fx.addChild(perks.front);
+  // Keep the label crisp through camera moves and impact filters. Crew
+  // reactions and timing prompts still have the last word.
+  r.app.stage.addChildAt(locator, r.app.stage.getChildIndex(r.cast.overlay));
 }
 
 /** Creates the reusable scoring rings and roadside hazard props. */
-export function buildDecor(r: GameRenderer) {
+export function buildDecor(r: RenderStage) {
   for (let i = 0; i < 3; i++) {
     const ring = new Graphics()
       .circle(0, 0, 65)
@@ -133,10 +215,10 @@ export function buildDecor(r: GameRenderer) {
 }
 
 /** Inserts one accessory at the depth its silhouette needs within the rig. */
-function addGear(r: GameRenderer, key: string, sprite: Sprite) {
-  if (key === 'wing-right')
+function addGear(r: RenderStage, key: string, sprite: Sprite) {
+  if (key === 'wing-right' && r.ponyParts.torso)
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.torso));
-  else if (key === 'wing-left')
+  else if (key === 'wing-left' && r.ponyParts.head)
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.head));
   else r.pony.addChild(sprite);
 }
@@ -148,7 +230,7 @@ function addGear(r: GameRenderer, key: string, sprite: Sprite) {
  * Must run after the pony rig exists, because the wings are inserted relative
  * to the torso and head.
  */
-export function buildEquipment(r: GameRenderer) {
+export function buildEquipment(r: RenderStage) {
   for (const key of GEAR_KEYS) {
     const sprite = new Sprite(r.textures[key]);
     const anchor = GEAR_ANCHORS[key] ?? [0.5, 0.5];

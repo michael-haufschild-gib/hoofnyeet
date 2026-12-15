@@ -1,18 +1,26 @@
+import { eventObjective, skillProgress } from '../catalogue/crowd-goals';
+import { verdictSound } from '../catalogue/audio-assets';
+import { recordPose } from './capture';
+import { restartChallenge, savedRun } from './checkpoints';
+import { copyData } from '../data/copy';
 import { createGame } from '../simulation';
 import { worldById } from '../content';
 import { finishRound } from '../storage';
 import { saveIncident } from '../sharing';
-import { isCampaign, type Campaign } from '../campaign';
+import { incidentDetails } from '../sharing/story';
+import { isCampaign, selectPairs, type Campaign } from '../campaign';
 import {
   newRun,
-  parseChallenge,
+  crowdProgress,
+  runFromChallenge,
+  sameChallenge,
   settleAttempt,
   recordTourBest,
   dailyRecordKey,
   type RunMode,
   type RunState,
 } from '../run';
-import type { GameController } from '../controller';
+import type { GameSession } from './session-view';
 
 /**
  * Restores a shared challenge from the page's query string, leaving the
@@ -21,50 +29,88 @@ import type { GameController } from '../controller';
  * A link that carries no challenge is ignored, so a plain visit still opens
  * on the home screen.
  */
-export function startChallengeLink(c: GameController, search: string) {
-  const challenge = parseChallenge(search);
-  if (!challenge) return;
-  c.run = newRun(
-    challenge.mode,
-    challenge.seed,
-    challenge.assisted,
-    challenge.date,
-    challenge.rules,
-    challenge.campaign,
+export function startChallengeLink(c: GameSession, search: string) {
+  const linked = runFromChallenge(search);
+  if (!linked) return;
+  const saved = c.save.linked;
+  c.run = saved && sameChallenge(linked, saved) ? copyData(saved) : linked;
+  c.screen = c.run.status === 'pitstop' ? 'pitstop' : 'briefing';
+}
+
+// Stage zero already has something to lose at its first pit stop.
+// An unscored opening attempt and a friend's own rematch cost nothing.
+function earnedTour(c: GameSession, mode: RunMode, challenge?: RunState) {
+  if (mode !== 'tour' || challenge) return;
+  const tour = savedRun(c.save, 'tour');
+  if (!tour || tour.target !== undefined) return;
+  return tour.stage > 0 || tour.status === 'pitstop' || tour.score > 0
+    ? tour
+    : undefined;
+}
+
+function canBegin(
+  c: GameSession,
+  mode: RunMode,
+  challenge?: RunState,
+  retire?: RunState,
+) {
+  if (!c.ready || c.graphicsLost) return false;
+  if (retire && c.screen !== 'home') return false;
+  const daily = savedRun(c.save, 'daily');
+  if (!c.refreshProgress(c.screen === 'results')) return false;
+  // A suspended title's Daily button may still mean Play. Refresh it before
+  // letting the player replace a stop they haven't seen yet.
+  return (
+    mode !== 'daily' ||
+    challenge !== undefined ||
+    daily === savedRun(c.save, 'daily')
   );
-  c.run.target = challenge.target;
-  c.run.pool = challenge.pool;
-  c.screen = 'briefing';
+}
+
+// Newcomers start at the farm. Roll the three pairs in advance on later
+// tours, so a friend's link carries the same choices, including swaps.
+function personalSetup(c: GameSession, run: RunState) {
+  if (run.mode === 'tour' && c.save.rounds > 0) selectPairs(run, run.seed & 7);
+  if (run.mode !== 'daily') run.pool = [...c.save.unlocked];
 }
 
 /**
- * Starts a fresh run and returns the session to its briefing.
+ * Starts a fresh run or returns the exact personal checkpoint at risk.
+ * Each save replaces its checkpoint with a new object. A late or repeated
+ * confirmation cannot spend approval for a different tour.
  *
- * Does nothing while the renderer is still loading or the picture is lost,
+ * Does nothing while a stage is still loading or the picture is lost,
  * because the first course could not be prepared. The daily run keeps its own
  * fixed pool rather than the save's unlocked set.
  */
-export function beginRun(c: GameController, mode: RunMode, campaign: Campaign) {
-  if (!c.ready || c.graphicsLost) return;
+export function beginRun(
+  c: GameSession,
+  mode: RunMode,
+  campaign: Campaign = c.save.campaign,
+  challenge?: RunState,
+  retire?: RunState,
+) {
+  if (!canBegin(c, mode, challenge, retire)) return;
+  const protectedTour = earnedTour(c, mode, challenge);
+  if (protectedTour !== retire) return protectedTour;
   c.error = '';
   c.preparation = null;
-  c.run = newRun(
-    mode,
-    undefined,
-    c.save.assisted,
-    undefined,
-    c.save.challenge,
-    campaign,
-  );
-  if (mode !== 'daily') c.run.pool = [...c.save.unlocked];
+  c.run = challenge
+    ? restartChallenge(challenge)
+    : newRun(mode, undefined, false, undefined, c.save.challenge, campaign);
+  if (!challenge) personalSetup(c, c.run);
+  // Unscored Quick rematches keep the same venue and kit but book new acts.
+  if (mode === 'quick' && c.run.target === undefined)
+    c.run.seed = c.repertoire.pick(c.run.seed);
   c.state = createGame(c.state.round);
   c.screen = 'briefing';
-  c.crash?.dispose();
-  c.crash = null;
-  c.renderer.reset();
+  c.releaseAttempt();
+  if (c.graphics?.ready) c.graphics.reset();
   c.persist();
-  void c.audio.unlock();
+  // Quick goes straight into launchLevel in this same gesture.
+  if (mode !== 'quick') void c.audio.unlock();
   c.publish();
+  return undefined;
 }
 
 /**
@@ -73,7 +119,7 @@ export function beginRun(c: GameController, mode: RunMode, campaign: Campaign) {
  * Ignored once the first attempt is under way, or on a shared challenge whose
  * storyline came with the link, so a run's identity cannot change mid-flight.
  */
-export function chooseCampaign(c: GameController, campaign: Campaign) {
+export function chooseCampaign(c: GameSession, campaign: Campaign) {
   const run = c.run;
   if (
     !isCampaign(campaign) ||
@@ -87,34 +133,19 @@ export function chooseCampaign(c: GameController, campaign: Campaign) {
   )
     return;
   run.campaign = campaign;
-  c.save = { ...c.save, campaign };
+  c.save = c.settings.edit(c.save, 'campaign', campaign);
   c.persist();
   c.publish();
 }
 
-/** Appends the settled landing pose so the recording ends where the pony did. */
-function recordFinalFrame(c: GameController) {
-  // Include the final physics tick even when it falls between replay samples.
-  // Keep its landing pose; the results phase resets phaseTime to zero.
-  const last = c.frames.at(-1);
-  if (!last) return;
-  c.frames.push({
-    ...c.state,
-    outfit: { hat: c.renderer.hat, ponyId: c.renderer.ponyId },
-    phase: 'landing',
-    phaseTime:
-      last.phaseTime +
-      Math.max(0, c.state.time - (last.sceneTime ?? last.time)),
-    time: c.recordTime,
-    sceneTime: c.state.time,
-    events: [],
-    rings: [...c.state.rings],
-  });
-  if (c.frames.length > 2400) c.frames.shift();
+function disasterName(game: GameSession['state']) {
+  const world = worldById(game.world);
+  return world.disasters[game.disaster % world.disasters.length] ?? world.name;
 }
 
-/** Scores the attempt against the run, then banks any record it just set. */
-function settleRun(c: GameController, run: RunState) {
+/** Settle this frame against a live run or a detached retry checkpoint. */
+function scoreAttempt(c: GameSession, run: RunState) {
+  const goal = eventObjective(run);
   settleAttempt(
     run,
     {
@@ -123,10 +154,36 @@ function settleRun(c: GameController, run: RunState) {
       havoc: c.state.havoc,
       failed: c.state.failed,
       bossHits: c.state.bossHits,
-      disaster: worldById(c.state.world).disasters[c.state.disaster % 4],
+      badges: crowdProgress(c.state).count,
+      ...(goal.skill ? { skill: skillProgress(c.state, goal).count } : {}),
+      disaster: disasterName(c.state),
     },
     c.save.unlocked,
   );
+}
+
+/**
+ * A missed launch cannot recover. Spend Lucky or insurance on a copy so
+ * reloading cannot refund the miss. The live run still needs the final
+ * wreck totals, and only results should grant unlocks or write the clip.
+ */
+export function checkpointMiss(c: GameSession) {
+  const run = c.run;
+  if (
+    !c.state.failed ||
+    !run ||
+    run.mode === 'quick' ||
+    run.status !== 'playing'
+  )
+    return;
+  const retry = copyData(run);
+  scoreAttempt(c, retry);
+  c.persist(retry);
+}
+
+/** Scores the attempt against the run, then banks any record it just set. */
+function settleRun(c: GameSession, run: RunState) {
+  scoreAttempt(c, run);
   if (run.status !== 'won' || run.mode === 'quick') return;
   c.save.wins++;
   const records = recordTourBest(c.save.tourBests, run);
@@ -143,30 +200,44 @@ function settleRun(c: GameController, run: RunState) {
  * Guarded by the round number, so a phase that settles across several frames
  * only ever scores once. Saving the incident is fire-and-forget.
  */
-export function completeRound(c: GameController) {
+export function completeRound(c: GameSession) {
   if (c.savedRound === c.state.round) return;
   c.savedRound = c.state.round;
-  recordFinalFrame(c);
-  c.newBest = c.state.distance > c.save.best;
-  const next = finishRound(c.save, c.state);
-  c.newHats = next.hats.filter((h) => !c.save.hats.includes(h));
-  c.save = next;
-  if (c.run) settleRun(c, c.run);
+  recordPose(c);
+  bankAttempt(c);
   c.screen = 'results';
-  void saveIncident({
-    id: `incident-${Date.now()}`,
-    name: worldById(c.state.world).disasters[c.state.disaster % 4],
-    distance: c.state.distance,
-    havoc: c.state.havoc,
-    created: Date.now(),
-    recording: c.recording(),
-  });
-  c.persist();
-  c.syncPreferences();
   c.audio.event({
     kind: 'record',
-    sound: c.run?.status === 'lost' ? 'lose' : 'win',
+    sound: verdictSound(c.run?.status, c.state.failed),
     x: c.state.x,
     y: 0,
   });
+}
+
+/** Award permanent unlocks and save this attempt to the scrapbook. */
+function bankAttempt(c: GameSession) {
+  c.refreshProgress();
+  c.newBest = c.state.distance > c.save.best;
+  const next = finishRound(c.save, c.state, c.run);
+  c.newQuickBest = next.bestQuick > c.save.bestQuick;
+  c.newStamps = next.stamps.filter((id) => !c.save.stamps.includes(id));
+  c.newHats = next.hats.filter((h) => !c.save.hats.includes(h));
+  c.save = next;
+  if (c.run) settleRun(c, c.run);
+  const created = Date.now();
+  const attempt = c.attemptAppearance;
+  void saveIncident({
+    id: `incident-${created}`,
+    name: incidentDetails(c.state).headline,
+    distance: c.state.distance,
+    havoc: c.state.havoc,
+    created,
+    recording: c.shareRecording(),
+  }).then((saved) => {
+    if (saved || c.disposed || c.attemptAppearance !== attempt) return;
+    c.archiveFailed = true;
+    c.publish();
+  });
+  c.persist();
+  c.syncPreferences();
 }

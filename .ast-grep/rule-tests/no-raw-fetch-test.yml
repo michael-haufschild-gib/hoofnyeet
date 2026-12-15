@@ -1,0 +1,8 @@
+id: no-raw-fetch
+valid:
+  - 'const textures = await loadSprites();'
+  - "const sound = audio.play('boing');"
+invalid:
+  - "const r = await fetch('/api');"
+  - 'window.fetch(url);'
+  - 'globalThis.fetch(url, init);'

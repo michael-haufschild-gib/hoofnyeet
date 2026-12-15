@@ -1,0 +1,247 @@
+[
+  {
+    "rule": "no-math-random",
+    "file": "lib/game/run.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/art/headwear.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/catalogue/challenge-rules.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/catalogue/cosmetics.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/catalogue/relics.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/content.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/crash/aftermath.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/crash/grab.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/combustion.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/impact-effects.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/nuclear.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/perk-effects.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/rocket-exhaust.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/shaders/pony-palette.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/shows/combination-show.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/shows/routine-show.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/slapstick/carnage-effects.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/slapstick/carnage-landing-acts.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-non-null-assertion",
+    "file": "lib/game/effects/slapstick/carnage-landing-props.ts",
+    "count": 4
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "app/panels/panel-dialog.tsx",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "app/screens/pit-stop.tsx",
+    "count": 5
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "app/screens/shell-actions.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "app/screens/types.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/catalogue/combinations.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/catalogue/escalation.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/catalogue/relics.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/content.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/controller.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/crash.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/crash/log.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/crash/stage.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/effects/perk-effects.ts",
+    "count": 4
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/game-state.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/renderer/pony-rig.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/run.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-raw-string-id",
+    "file": "lib/game/storage.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-silent-catch",
+    "file": "lib/game/renderer.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-silent-catch",
+    "file": "lib/game/storage.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-silent-catch",
+    "file": "lib/game/webmcp.ts",
+    "count": 2
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "app/campaign-route.tsx",
+    "count": 2
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "app/panels/scrapbook-panel.tsx",
+    "count": 1
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "app/screens/briefing.tsx",
+    "count": 1
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "lib/game/art/geometry.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "lib/game/effects/impact-lens.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "lib/game/session/session-preferences.ts",
+    "count": 3
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "lib/game/storage.ts",
+    "count": 5
+  },
+  {
+    "rule": "no-type-assertion",
+    "file": "lib/game/webmcp.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-wall-clock-in-simulation",
+    "file": "lib/game/content.ts",
+    "count": 1
+  },
+  {
+    "rule": "no-wall-clock-in-simulation",
+    "file": "lib/game/run.ts",
+    "count": 1
+  }
+]

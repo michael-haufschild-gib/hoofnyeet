@@ -7,18 +7,21 @@ import { SCALE, type CrashStage, type Piece } from './stage';
 /**
  * The short window where a machine has hold of the wreck. While `grab` is set
  * the player's inputs are parked in `queued` and replayed the instant the joint
- * lets go, so a kick pressed mid-grab is never silently lost. A grab lasts 0.85
- * crash-clock seconds and ends with a forward shove.
+ * lets go, so a kick pressed mid-grab is never silently lost. A grab ends in a forward shove after the machine's bite.
  */
 export class GrabDirector {
   grab: GrabState | undefined;
   private joint: RAPIER.ImpulseJoint | undefined;
   private candidate: Piece | undefined;
   private queued: Action[] = [];
+  private readonly bite: number;
   constructor(
     private stage: CrashStage,
     private log: CarnageLog,
-  ) {}
+    rolling = false,
+  ) {
+    this.bite = rolling ? 0.39 : 0.85;
+  }
   /** How many player inputs are parked behind the current grab. */
   get pending() {
     return this.queued.length;
@@ -38,7 +41,7 @@ export class GrabDirector {
     this.candidate = undefined;
   }
   /**
-   * Joints the wreck to a machine within reach, for 0.85 s. Refused while
+   * Joints the wreck to a machine within reach. Refused while
    * another grab runs, during a boost, before 0.3 s, and after 12 s.
    */
   begin(prop: Piece) {
@@ -81,7 +84,7 @@ export class GrabDirector {
       bodyId: this.stage.focus.handle,
       propId: prop.body.handle,
       at: this.stage.elapsed,
-      until: this.stage.elapsed + 0.85,
+      until: this.stage.elapsed + this.bite,
       queued: [],
     };
     this.log.cueSound(
@@ -96,6 +99,22 @@ export class GrabDirector {
       'tissue-stretch',
     );
   }
+  /** A judged bounce rips free on the press. Never defer it to a later ring. */
+  breakFree() {
+    if (!this.grab) return;
+    if (this.joint?.isValid())
+      this.stage.world.removeImpulseJoint(this.joint, true);
+    this.joint = undefined;
+    const p = this.stage.focus.translation();
+    this.log.gore(
+      'release',
+      p.x * SCALE,
+      p.y * SCALE,
+      1.2,
+      this.stage.focus.handle,
+    );
+    this.grab = undefined;
+  }
   /** Ends an expired grab with a shove and replays whatever was queued. */
   update() {
     if (
@@ -103,19 +122,8 @@ export class GrabDirector {
       (this.stage.elapsed >= this.grab.until ||
         !this.stage.pieces.has(this.grab.propId))
     ) {
-      if (this.joint?.isValid())
-        this.stage.world.removeImpulseJoint(this.joint, true);
-      this.joint = undefined;
       this.queued.push(...this.grab.queued);
-      const p = this.stage.focus.translation();
-      this.log.gore(
-        'release',
-        p.x * SCALE,
-        p.y * SCALE,
-        1.2,
-        this.stage.focus.handle,
-      );
-      this.grab = undefined;
+      this.breakFree();
       this.stage.propel(8, 7);
     }
     if (
@@ -124,6 +132,6 @@ export class GrabDirector {
       (this.queued[0] !== 'primary' ||
         this.stage.elapsed - this.stage.kickAt > 0.35)
     )
-      this.stage.action(this.queued.shift()!);
+      this.stage.action(this.queued.shift()!, true);
   }
 }

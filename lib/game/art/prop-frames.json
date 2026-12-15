@@ -1,0 +1,488 @@
+{
+  "props-548a7372cbcf": {
+    "ghost": {
+      "left": 2,
+      "top": 2,
+      "width": 116,
+      "height": 192,
+      "logicalWidth": 193,
+      "logicalHeight": 320
+    },
+    "cheese": {
+      "left": 122,
+      "top": 2,
+      "width": 224,
+      "height": 197,
+      "logicalWidth": 256,
+      "logicalHeight": 225
+    },
+    "straightLeg": {
+      "left": 350,
+      "top": 2,
+      "width": 91,
+      "height": 224,
+      "logicalWidth": 149,
+      "logicalHeight": 366
+    },
+    "astronaut-helmet": {
+      "left": 446,
+      "top": 2,
+      "width": 308,
+      "height": 320,
+      "logicalWidth": 346,
+      "logicalHeight": 360
+    },
+    "surprisedHead": {
+      "left": 758,
+      "top": 2,
+      "width": 264,
+      "height": 320,
+      "logicalWidth": 383,
+      "logicalHeight": 464
+    },
+    "offended-head": {
+      "left": 2,
+      "top": 204,
+      "width": 288,
+      "height": 266,
+      "logicalWidth": 320,
+      "logicalHeight": 296
+    },
+    "cube": {
+      "left": 294,
+      "top": 326,
+      "width": 235,
+      "height": 256,
+      "logicalWidth": 353,
+      "logicalHeight": 384
+    },
+    "tooth": {
+      "left": 534,
+      "top": 326,
+      "width": 103,
+      "height": 128,
+      "logicalWidth": 103,
+      "logicalHeight": 128
+    },
+    "skeleton": {
+      "left": 642,
+      "top": 326,
+      "width": 208,
+      "height": 256,
+      "logicalWidth": 312,
+      "logicalHeight": 384
+    },
+    "ghost-portal-ring": {
+      "left": 2,
+      "top": 474,
+      "width": 204,
+      "height": 256,
+      "logicalWidth": 339,
+      "logicalHeight": 425
+    },
+    "officeGoose": {
+      "left": 854,
+      "top": 326,
+      "width": 167,
+      "height": 224,
+      "logicalWidth": 362,
+      "logicalHeight": 487
+    },
+    "reaper": {
+      "left": 210,
+      "top": 586,
+      "width": 194,
+      "height": 256,
+      "logicalWidth": 350,
+      "logicalHeight": 463
+    },
+    "rescue": {
+      "left": 408,
+      "top": 586,
+      "width": 256,
+      "height": 231,
+      "logicalWidth": 391,
+      "logicalHeight": 353
+    },
+    "tail": {
+      "left": 668,
+      "top": 586,
+      "width": 174,
+      "height": 256,
+      "logicalWidth": 283,
+      "logicalHeight": 416
+    },
+    "jam": {
+      "left": 2,
+      "top": 734,
+      "width": 192,
+      "height": 130,
+      "logicalWidth": 192,
+      "logicalHeight": 130
+    },
+    "jaws": {
+      "left": 846,
+      "top": 586,
+      "width": 175,
+      "height": 224,
+      "logicalWidth": 372,
+      "logicalHeight": 476
+    },
+    "magnetic-horseshoe": {
+      "left": 846,
+      "top": 814,
+      "width": 168,
+      "height": 192,
+      "logicalWidth": 168,
+      "logicalHeight": 192
+    },
+    "splat": {
+      "left": 408,
+      "top": 822,
+      "width": 192,
+      "height": 60,
+      "logicalWidth": 192,
+      "logicalHeight": 60
+    },
+    "skin": {
+      "left": 604,
+      "top": 846,
+      "width": 224,
+      "height": 175,
+      "logicalWidth": 320,
+      "logicalHeight": 250
+    },
+    "droplet": {
+      "left": 294,
+      "top": 204,
+      "width": 43,
+      "height": 96,
+      "logicalWidth": 43,
+      "logicalHeight": 96
+    },
+    "bonepile": {
+      "left": 198,
+      "top": 846,
+      "width": 192,
+      "height": 146,
+      "logicalWidth": 320,
+      "logicalHeight": 243
+    },
+    "eye": {
+      "left": 534,
+      "top": 458,
+      "width": 93,
+      "height": 96,
+      "logicalWidth": 93,
+      "logicalHeight": 96
+    },
+    "swimring": {
+      "left": 2,
+      "top": 868,
+      "width": 192,
+      "height": 149,
+      "logicalWidth": 256,
+      "logicalHeight": 199
+    },
+    "eyeball-right": {
+      "left": 394,
+      "top": 886,
+      "width": 126,
+      "height": 128,
+      "logicalWidth": 126,
+      "logicalHeight": 128
+    },
+    "bone": {
+      "left": 342,
+      "top": 230,
+      "width": 96,
+      "height": 60,
+      "logicalWidth": 96,
+      "logicalHeight": 60
+    }
+  },
+  "props-f2dd34d5150d": {
+    "crate": {
+      "left": 2,
+      "top": 2,
+      "width": 219,
+      "height": 224,
+      "logicalWidth": 250,
+      "logicalHeight": 256
+    },
+    "crown": {
+      "left": 226,
+      "top": 2,
+      "width": 224,
+      "height": 223,
+      "logicalWidth": 309,
+      "logicalHeight": 308
+    },
+    "sheep": {
+      "left": 454,
+      "top": 2,
+      "width": 205,
+      "height": 224,
+      "logicalWidth": 335,
+      "logicalHeight": 366
+    },
+    "ufo": {
+      "left": 664,
+      "top": 2,
+      "width": 224,
+      "height": 211,
+      "logicalWidth": 379,
+      "logicalHeight": 357
+    },
+    "baler": {
+      "left": 664,
+      "top": 218,
+      "width": 195,
+      "height": 224,
+      "logicalWidth": 366,
+      "logicalHeight": 421
+    },
+    "piano": {
+      "left": 2,
+      "top": 230,
+      "width": 193,
+      "height": 224,
+      "logicalWidth": 387,
+      "logicalHeight": 449
+    },
+    "bouquet": {
+      "left": 200,
+      "top": 230,
+      "width": 188,
+      "height": 224,
+      "logicalWidth": 268,
+      "logicalHeight": 320
+    },
+    "teeth": {
+      "left": 392,
+      "top": 230,
+      "width": 159,
+      "height": 192,
+      "logicalWidth": 212,
+      "logicalHeight": 256
+    },
+    "donut": {
+      "left": 392,
+      "top": 426,
+      "width": 186,
+      "height": 192,
+      "logicalWidth": 248,
+      "logicalHeight": 256
+    },
+    "cabinet": {
+      "left": 582,
+      "top": 446,
+      "width": 176,
+      "height": 192,
+      "logicalWidth": 293,
+      "logicalHeight": 320
+    },
+    "wing-left": {
+      "left": 892,
+      "top": 2,
+      "width": 115,
+      "height": 192,
+      "logicalWidth": 191,
+      "logicalHeight": 320
+    },
+    "glove": {
+      "left": 762,
+      "top": 446,
+      "width": 177,
+      "height": 192,
+      "logicalWidth": 295,
+      "logicalHeight": 320
+    },
+    "skeletal-front-leg-bent": {
+      "left": 892,
+      "top": 198,
+      "width": 92,
+      "height": 192,
+      "logicalWidth": 131,
+      "logicalHeight": 273
+    },
+    "jetpack": {
+      "left": 2,
+      "top": 458,
+      "width": 173,
+      "height": 192,
+      "logicalWidth": 289,
+      "logicalHeight": 320
+    },
+    "turnstile": {
+      "left": 944,
+      "top": 394,
+      "width": 74,
+      "height": 224,
+      "logicalWidth": 84,
+      "logicalHeight": 256
+    },
+    "skeletal-hind-leg": {
+      "left": 556,
+      "top": 230,
+      "width": 103,
+      "height": 192,
+      "logicalWidth": 155,
+      "logicalHeight": 289
+    },
+    "helmet": {
+      "left": 180,
+      "top": 458,
+      "width": 174,
+      "height": 192,
+      "logicalWidth": 203,
+      "logicalHeight": 224
+    },
+    "skeletal-hind-leg-flailing": {
+      "left": 358,
+      "top": 622,
+      "width": 127,
+      "height": 192,
+      "logicalWidth": 175,
+      "logicalHeight": 265
+    },
+    "goose": {
+      "left": 490,
+      "top": 642,
+      "width": 129,
+      "height": 192,
+      "logicalWidth": 150,
+      "logicalHeight": 224
+    },
+    "tnt": {
+      "left": 624,
+      "top": 642,
+      "width": 134,
+      "height": 192,
+      "logicalWidth": 224,
+      "logicalHeight": 320
+    },
+    "grave": {
+      "left": 762,
+      "top": 642,
+      "width": 170,
+      "height": 192,
+      "logicalWidth": 226,
+      "logicalHeight": 256
+    },
+    "party-cone": {
+      "left": 2,
+      "top": 654,
+      "width": 148,
+      "height": 192,
+      "logicalWidth": 279,
+      "logicalHeight": 363
+    },
+    "pastry": {
+      "left": 154,
+      "top": 654,
+      "width": 192,
+      "height": 168,
+      "logicalWidth": 224,
+      "logicalHeight": 196
+    },
+    "ghost-head": {
+      "left": 154,
+      "top": 826,
+      "width": 180,
+      "height": 192,
+      "logicalWidth": 300,
+      "logicalHeight": 320
+    },
+    "skeletal-front-leg-straight": {
+      "left": 944,
+      "top": 622,
+      "width": 76,
+      "height": 192,
+      "logicalWidth": 107,
+      "logicalHeight": 271
+    },
+    "drum": {
+      "left": 338,
+      "top": 838,
+      "width": 192,
+      "height": 160,
+      "logicalWidth": 256,
+      "logicalHeight": 213
+    },
+    "wings": {
+      "left": 534,
+      "top": 838,
+      "width": 192,
+      "height": 158,
+      "logicalWidth": 320,
+      "logicalHeight": 263
+    },
+    "barrel": {
+      "left": 730,
+      "top": 838,
+      "width": 192,
+      "height": 155,
+      "logicalWidth": 256,
+      "logicalHeight": 206
+    },
+    "bentLeg": {
+      "left": 936,
+      "top": 818,
+      "width": 86,
+      "height": 192,
+      "logicalWidth": 150,
+      "logicalHeight": 334
+    },
+    "eyeball-up": {
+      "left": 2,
+      "top": 850,
+      "width": 123,
+      "height": 128,
+      "logicalWidth": 123,
+      "logicalHeight": 128
+    }
+  },
+  "props-6ab700c70a64": {
+    "hay": {
+      "left": 2,
+      "top": 2,
+      "width": 192,
+      "height": 137,
+      "logicalWidth": 256,
+      "logicalHeight": 182
+    },
+    "bean-propulsion-cloud": {
+      "left": 198,
+      "top": 2,
+      "width": 192,
+      "height": 125,
+      "logicalWidth": 320,
+      "logicalHeight": 208
+    },
+    "skeletal-torso": {
+      "left": 198,
+      "top": 132,
+      "width": 192,
+      "height": 116,
+      "logicalWidth": 320,
+      "logicalHeight": 194
+    },
+    "wing-right": {
+      "left": 394,
+      "top": 2,
+      "width": 115,
+      "height": 192,
+      "logicalWidth": 192,
+      "logicalHeight": 320
+    },
+    "sausage": {
+      "left": 2,
+      "top": 144,
+      "width": 192,
+      "height": 100,
+      "logicalWidth": 192,
+      "logicalHeight": 100
+    }
+  }
+}

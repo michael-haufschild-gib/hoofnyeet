@@ -1,15 +1,15 @@
 // Shared three-octave fire turbulence adapted from the authorized Slot effect.
-/**
- * GLSL source the fire shaders share: a `hash`, a value `noise`, and the
- * three-octave `fbm` they sample, which returns roughly 0..1. Interpolate it
- * into a fragment stage above the first function that calls `fbm`.
- */
-export const FIRE_NOISE = `
+/** Full-precision lattice hash shared by combustion and rocket exhaust. */
+export const FIRE_HASH = `
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
+`;
+
+/** Three octaves of value noise using the program's selected lattice hash. */
+export const FIRE_NOISE = `
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);

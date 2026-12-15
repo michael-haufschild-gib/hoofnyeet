@@ -52,14 +52,15 @@ export class RenderBudget {
     this.maximumResolution = Math.max(0.5, Math.min(2, resolution || 1));
   }
   get resolution() {
-    const scale = [1, 1, 0.75, 0.5][this.level];
+    const scale = this.level < 2 ? 1 : this.level === 2 ? 0.75 : 0.5;
     return Math.min(
       this.maximumResolution,
       Math.max(1, this.maximumResolution * scale),
     );
   }
   get density() {
-    return [1, 0.55, 0.55, 0.35][this.level];
+    if (this.level === 0) return 1;
+    return this.level === 3 ? 0.35 : 0.55;
   }
   resetSampling() {
     this.seconds = this.frames = this.lateFrames = 0;

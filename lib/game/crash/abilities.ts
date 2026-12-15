@@ -1,3 +1,4 @@
+import { LandingKit } from '../equipment/landing';
 import { CRASH_DURATION } from '../catalogue/escalation';
 import type { GameState } from '../simulation';
 import type { Demolition } from './demolition';
@@ -11,6 +12,7 @@ import { SCALE, type CrashStage, type Piece } from './stage';
  * releases finish the moves that resolve a beat or a second later.
  */
 export class Abilities {
+  readonly kit: LandingKit;
   ready = true;
   at = -10;
   private springSpeed = 0;
@@ -19,10 +21,14 @@ export class Abilities {
     private stage: CrashStage,
     private log: CarnageLog,
     private demolition: Demolition,
-  ) {}
+  ) {
+    this.kit = new LandingKit({ s, stage, log });
+  }
   /** Spends the signature move and plays it out from the wreck's position. */
   use() {
+    if (!this.ready) return;
     this.ready = false;
+    this.kit.open(this.demolition);
     this.at = this.stage.elapsed;
     const pos = this.stage.focus.translation();
     const at = { x: pos.x, y: pos.y };
@@ -111,7 +117,19 @@ export class Abilities {
           );
         };
         return distance(a) - distance(b);
-      })[0];
+      })
+      .find((p) => !this.pinned(p));
+  }
+  // A dynamic suit can still be pegged to the fence. It is fair game once
+  // the peg releases, as are loose props reserved for later punchlines.
+  private pinned(p: Piece) {
+    const joints = this.stage.world.impulseJoints;
+    let pinned = false;
+    joints.forEachJointHandleAttachedToRigidBody(p.body.handle, (handle) => {
+      const joint = joints.get(handle);
+      if (joint?.body1().isFixed() || joint?.body2().isFixed()) pinned = true;
+    });
+    return pinned;
   }
   private abilityBlackhole() {
     this.log.caption = 'PLEASE KEEP ALL LIMBS INSIDE THE SINGULARITY.';
@@ -143,10 +161,15 @@ export class Abilities {
     )
       return;
     this.log.mark('spring-release');
+    const turns =
+      (this.s.contentVersion ?? 0) >= 9 ? Math.min(this.s.flips, 4) : 0;
     this.stage.propel(
-      this.stage.has('beans') ? 14 : 8,
-      15,
-      Math.max(this.stage.has('beans') ? 30 : 24, this.springSpeed),
+      (this.stage.has('beans') ? 14 : 8) + turns * 2,
+      15 + turns,
+      Math.max(
+        (this.stage.has('beans') ? 30 : 24) + 2 * turns,
+        this.springSpeed,
+      ),
     );
     if (this.stage.has('beans')) this.log.combination('gas-spring');
     this.log.caption = 'SPINAL TAP. THE SEQUEL.';
@@ -162,6 +185,7 @@ export class Abilities {
   }
   /** Pulls loose scenery toward the wreck for one tick of `dt` seconds. */
   applyAttraction(dt: number) {
+    this.kit.step(dt);
     if (!this.attracting()) return;
     const center = this.stage.focus.translation();
     const reach = this.stage.has('magnet') ? 15 : 10;

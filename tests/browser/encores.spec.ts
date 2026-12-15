@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { writeFile } from 'node:fs/promises';
+import { writeProof } from './proof';
 import type { GameState } from '../../lib/game/simulation';
 import type { CarnageEffects } from '../../lib/game/effects/slapstick/carnage-effects';
 import type { Sprite, Graphics } from 'pixi.js';
@@ -229,7 +229,7 @@ test('six encores retain the original cartoons, animate recorded poses and clear
     }
   }
   for (const shot of report.pictures)
-    await writeFile(
+    await writeProof(
       `output/playwright/polish-20260910/encore-${info.project.name}-${shot.world}-${shot.gentle ? 'gentle' : 'normal'}-${shot.age}.png`,
       Buffer.from(shot.data.split(',')[1], 'base64'),
     );

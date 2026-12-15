@@ -1,21 +1,21 @@
+import { ScreenBreak } from './shaders/screen-break';
 import {
   Application,
   Container,
   Graphics,
   Sprite,
-  Text,
   Texture,
   type Renderer,
 } from 'pixi.js';
 import { prepareFilters } from './shaders/prepare-pipelines';
-import { comicBurst } from './comic-burst';
+import { ImpactBurst, type ImpactShot } from './impact-caption';
 import { ImpactLens } from './impact-lens';
 import { portalVortex } from './shaders/portal-vortex';
+import { GallopEffects } from './gallop/gallop';
 import { NuclearEffects } from './nuclear';
 import { eventSceneTime, impactMote } from './motion/impact-motion';
 import {
   BIG_SOUNDS,
-  BURST_LABELS,
   debrisKind,
   debrisTint,
   drawAbilityRings,
@@ -30,15 +30,6 @@ import {
 import { hashSeed, random } from '../content';
 import type { GameEvent, GameState } from '../simulation';
 type Wreck = NonNullable<GameState['wreck']>;
-interface Burst {
-  sprite: Sprite;
-  filter: ReturnType<typeof comicBurst>;
-  age: number;
-  born: number;
-  life: number;
-  label: Text;
-  labelY: number;
-}
 // Short burst/shard and sparkle-tail curves adapted from Slot's pixi-runtime
 // particle presets. One manually advanced clock, no ticker or asynchronous replay.
 /**
@@ -55,12 +46,12 @@ export class ImpactEffects {
   backdrop = new Container();
   readonly lens = new ImpactLens();
   readonly nuclear: NuclearEffects;
+  readonly breach: ScreenBreak;
+  readonly gallop: GallopEffects;
   private front = new Container();
   private motes: Mote[] = [];
-  private bursts: Burst[] = [];
+  private readonly bursts = [new ImpactBurst(), new ImpactBurst()] as const;
   private textures: Texture[] = [];
-  private lastBurst = -Infinity;
-  private lastExplosion = -Infinity;
   private elapsed = 0;
   private shakeBorn = -Infinity;
   private shakePower = 0;
@@ -76,7 +67,9 @@ export class ImpactEffects {
   private portalFilter = portalVortex();
   constructor(app: Application, artwork: Record<string, Texture>) {
     this.nuclear = new NuclearEffects(artwork);
-    this.backdrop.addChild(this.nuclear.view);
+    this.breach = new ScreenBreak(artwork);
+    this.gallop = new GallopEffects(artwork);
+    this.backdrop.addChild(this.gallop, this.nuclear.view);
     this.container.addChild(
       this.waves,
       this.portal,
@@ -85,55 +78,22 @@ export class ImpactEffects {
     );
     this.portal.filters = [this.portalFilter];
     this.portal.visible = false;
-    this.textures = this.createTextures(app);
     for (let i = 0; i < 12; i++) {
-      const sprite = new Sprite({
-        texture: this.textures[1],
-        anchor: 0.5,
-        label: 'flight-spark',
-      });
+      const sprite = new Sprite({ anchor: 0.5, label: 'flight-spark' });
       sprite.tint = 0xffe798;
       sprite.visible = false;
       this.front.addChild(sprite);
       this.flightTrail.push(sprite);
     }
-    for (let i = 0; i < 3; i++) {
-      const sprite = new Sprite(Texture.WHITE),
-        filter = comicBurst();
-      sprite.anchor.set(0.5);
-      sprite.width = sprite.height = 300;
-      sprite.filters = [filter];
-      sprite.visible = false;
-      const label = new Text({
-        text: '',
-        style: {
-          fontFamily: 'Lilita One',
-          fontSize: 36,
-          fill: '#fff8d3',
-          stroke: { color: '#283f37', width: 7 },
-          dropShadow: {
-            color: '#2a242a',
-            alpha: 0.35,
-            blur: 0,
-            angle: 1.2,
-            distance: 5,
-          },
-        },
-      });
-      label.anchor.set(0.5);
-      label.visible = false;
-      this.backdrop.addChild(sprite);
-      this.front.addChild(label);
-      this.bursts.push({
-        sprite,
-        filter,
-        label,
-        age: 10,
-        born: -Infinity,
-        life: 0.65,
-        labelY: 0,
-      });
+    for (const burst of this.bursts) {
+      this.backdrop.addChild(burst.sprite);
+      this.front.addChild(burst.label);
     }
+    // Acquire GPU targets last. A failed shader constructor leaves no owner
+    // the caller could ask to release them.
+    this.textures = this.createTextures(app);
+    const spark = this.textures[1] ?? Texture.EMPTY;
+    for (const sprite of this.flightTrail) sprite.texture = spark;
   }
   private createTextures(app: Application) {
     const shapes = [
@@ -174,6 +134,7 @@ export class ImpactEffects {
   prepare(renderer: Renderer, force = false) {
     // The cloud may arrive on a later course when dynamite is first equipped.
     this.nuclear.prepare(renderer, force);
+    this.breach.prepare(renderer, force);
     if (this.prepared && !force) return;
     prepareFilters(renderer, [
       this.bursts[0].filter,
@@ -209,18 +170,6 @@ export class ImpactEffects {
     return true;
   }
 
-  /** Dust under a hoof tap or the launch jump, thrown behind and below it. */
-  private tapDust(
-    e: GameEvent,
-    rng: () => number,
-    reduced: boolean,
-    born: number,
-  ) {
-    const count = Math.ceil((reduced ? 1 : 4) * this.density);
-    for (let i = 0; i < count; i++)
-      this.mote(e.x - 35, e.y + 5, rng, 'dust', 0xffe3a9, reduced, born);
-  }
-
   /** Sparkles above a flourish, in ghost green when the pony phases through. */
   private glideSparkles(
     e: GameEvent,
@@ -233,20 +182,6 @@ export class ImpactEffects {
     const tint = sound === 'ghost' ? 0x8dfbe0 : 0xffdf72;
     for (let i = 0; i < count; i++)
       this.mote(e.x, e.y - 30, rng, 'star', tint, reduced, born);
-  }
-
-  /** Routes a weightless cue to the flourish that suits it, if any. */
-  private flourishMotes(
-    e: GameEvent,
-    sound: string,
-    rng: () => number,
-    reduced: boolean,
-    born: number,
-  ) {
-    if (sound === 'tap' || sound === 'jump')
-      this.tapDust(e, rng, reduced, born);
-    else if (sparkleCue(e, sound))
-      this.glideSparkles(e, sound, rng, reduced, born);
   }
 
   /** The full debris spread of one impact, widest for the heaviest sounds. */
@@ -271,59 +206,34 @@ export class ImpactEffects {
       );
   }
 
-  /** Claims the caption slot for this impact, or reports that the cooldown
-   * still holds it. A landing or disassembly in the same frame must not
-   * swallow the blast, so explosions run their own cooldown; chain explosions
-   * still share a short one to keep the captions legible. */
-  private takeBurstSlot(
-    sound: string,
-    big: boolean,
-    born: number,
-    reduced: boolean,
-  ) {
-    const last = sound === 'explosion' ? this.lastExplosion : this.lastBurst;
-    if (born - last < (big ? 0.15 : 0.55) || reduced) return false;
-    if (sound === 'explosion') this.lastExplosion = born;
-    this.lastBurst = born;
-    return true;
-  }
-
-  /** Restarts the least recently used burst on the impact, reusing its pooled
-   * sprite and caption rather than adding anything to the scene. */
-  private captionBurst(
-    e: GameEvent,
-    sound: string,
-    rng: () => number,
-    big: boolean,
-    born: number,
-  ) {
-    const b = this.bursts.reduce((a, b) => (a.born < b.born ? a : b));
-    b.born = born;
-    b.age = 0;
-    b.life = big ? 0.7 : 0.48;
-    b.sprite.position.set(e.x, e.y - 20);
-    b.sprite.width = b.sprite.height = big ? 370 : 240;
-    b.sprite.visible = b.label.visible = true;
-    b.label.text = BURST_LABELS[sound] ?? 'CRUNCH!';
-    b.label.position.set(
-      e.x,
-      e.y - (sound === 'land' || sound === 'bounce' ? 175 : 100),
-    );
-    b.labelY = b.label.y;
-    b.label.rotation = -0.12 + rng() * 0.2;
-    b.label.style.fontSize = big ? 33 : 25;
+  /** One readable impact at a time. A blast can interrupt an ordinary
+   * hit, including one recorded on the very same tick. Debris and pressure
+   * waves still fire even when the lettering is already occupied. */
+  private takeBurstSlot(sound: string, born: number) {
+    const [hit, blast] = this.bursts;
+    if (sound === 'explosion') {
+      if (born - blast.born < 0.15) return;
+      hit.cut(born);
+      return blast;
+    }
+    if (born >= hit.until && born >= blast.until) return hit;
+    return undefined;
   }
 
   event(e: GameEvent, reduced: boolean, gentle: boolean) {
     if (!this.remember(e)) return;
     const born = eventSceneTime(e, this.elapsed);
+    const sound = e.sound ?? e.kind;
+    if (sound === 'tap' || sound === 'jump') {
+      this.gallop.kick(e.x, born);
+      return;
+    }
     // Capacity is evaluated at the contact tick, including when several ticks
     // arrive between renders. Slow rendering must not discard different debris.
     this.motes = pruneMotes(this.motes, born);
-    const sound = e.sound ?? e.kind,
-      rng = random(hashSeed(e.id ?? `${sound}:${e.x}:${born}`));
+    const rng = random(hashSeed(e.id ?? `${sound}:${e.x}:${born}`));
     this.lens.event(e, this.elapsed);
-    this.flourishMotes(e, sound, rng, reduced, born);
+    if (sparkleCue(e, sound)) this.glideSparkles(e, sound, rng, reduced, born);
     if (!IMPACT_SOUNDS.includes(sound)) return;
     this.shakePower = Math.max(
       this.shakeAt(born),
@@ -332,8 +242,14 @@ export class ImpactEffects {
     this.shakeBorn = born;
     const big = BIG_SOUNDS.includes(sound);
     this.impactMotes(e, rng, reduced, born, big, gentle);
-    if (!this.takeBurstSlot(sound, big, born, reduced)) return;
-    this.captionBurst(e, sound, rng, big, born);
+    if (reduced) return;
+    this.takeBurstSlot(sound, born)?.start(
+      e,
+      sound,
+      -0.095 + rng() * 0.14,
+      big,
+      born,
+    );
   }
   shakeAt(time: number) {
     if (time < this.shakeBorn) return 0;
@@ -345,18 +261,29 @@ export class ImpactEffects {
     reduced: boolean,
     world: Container,
     gentle = false,
+    shot?: ImpactShot,
   ) {
     this.elapsed = time;
-    this.nuclear.update(
+    this.gallop.draw(s, time, world, reduced, this.density, gentle);
+    const blast = this.nuclear.update(
       s.wreck?.carnage?.cues ?? [],
       s.wreck?.time ?? 0,
       reduced,
       gentle,
       this.density,
+      shot,
     );
-    this.lens.update(time, s, world, reduced, this.density);
+    this.breach.draw(shot, s.bill, blast, reduced, gentle, this.density);
+    // One framebuffer per frame even when the volley starts on a collision.
+    this.lens.update(
+      time,
+      s,
+      world,
+      reduced || this.breach.filter.enabled,
+      this.density,
+    );
     this.updateFlightTrail(time, s, reduced);
-    this.updateBursts(time, reduced);
+    for (const burst of this.bursts) burst.draw(time, s, reduced, shot);
     this.updateMotes(time);
     this.waves.clear();
     const wreck = s.wreck;
@@ -384,25 +311,6 @@ export class ImpactEffects {
       p.rotation = time * 3 + i * 1.7;
       p.width = p.height = (7 + Math.sin(i * 3.7) * 3) * (1 - age);
       p.alpha = (1 - age / 0.6) * 0.75;
-    }
-  }
-
-  /** Advances each pooled burst over its own life, hiding the ones that have
-   * not started or have finished. Reduced motion hides every one of them. */
-  private updateBursts(time: number, reduced: boolean) {
-    for (const b of this.bursts) {
-      b.age = time - b.born;
-      const p = b.age / b.life;
-      b.sprite.visible = b.label.visible = p >= 0 && p < 1 && !reduced;
-      if (!b.sprite.visible) continue;
-      const u = b.filter.resources.burst.uniforms;
-      u.uProgress = p;
-      u.uTime = time;
-      b.label.alpha = Math.min(1, (1 - p) * 4);
-      b.label.scale.set(
-        0.8 + Math.sin((Math.min(1, p * 4) * Math.PI) / 2) * 0.2,
-      );
-      b.label.y = b.labelY - b.age * 18;
     }
   }
 
@@ -463,26 +371,24 @@ export class ImpactEffects {
     this.shakeBorn = -Infinity;
     this.shakePower = 0;
     this.seen.clear();
+    this.breach.filter.enabled = false;
     this.lens.reset();
     this.nuclear.reset();
+    this.gallop.reset();
     this.portal.visible = false;
     this.portalFilter.resources.portal.uniforms.uOpacity = 0;
     for (const p of this.flightTrail) p.visible = false;
     for (const m of this.motes) m.sprite.destroy();
     this.motes = [];
-    for (const b of this.bursts) {
-      b.age = 10;
-      b.born = -Infinity;
-      b.sprite.visible = b.label.visible = false;
-    }
-    this.lastBurst = -Infinity;
-    this.lastExplosion = -Infinity;
+    for (const burst of this.bursts) burst.reset();
     this.waves.clear();
   }
   dispose() {
     this.reset();
+    this.breach.filter.destroy();
     this.lens.dispose();
     this.nuclear.dispose();
+    this.gallop.destroy({ children: true });
     this.portalFilter.destroy();
     for (const b of this.bursts) b.filter.destroy();
     for (const t of this.textures) t.destroy(true);

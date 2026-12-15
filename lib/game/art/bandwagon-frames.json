@@ -1,0 +1,56 @@
+{
+  "soprano": {
+    "left": 4,
+    "top": 4,
+    "width": 368,
+    "height": 368
+  },
+  "wagonWheel": {
+    "left": 380,
+    "top": 4,
+    "width": 128,
+    "height": 130
+  },
+  "stocking": {
+    "left": 4,
+    "top": 378,
+    "width": 108,
+    "height": 59
+  },
+  "buckle": {
+    "left": 120,
+    "top": 378,
+    "width": 108,
+    "height": 59
+  },
+  "valance": {
+    "left": 4,
+    "top": 442,
+    "width": 450,
+    "height": 65
+  },
+  "bellows": {
+    "left": 380,
+    "top": 142,
+    "width": 128,
+    "height": 144
+  },
+  "operaPoint": {
+    "left": 380,
+    "top": 294,
+    "width": 56,
+    "height": 92
+  },
+  "baton": {
+    "left": 440,
+    "top": 294,
+    "width": 68,
+    "height": 84
+  },
+  "quaver": {
+    "left": 236,
+    "top": 378,
+    "width": 64,
+    "height": 60
+  }
+}

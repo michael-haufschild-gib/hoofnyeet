@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { holdRun } from '@/lib/game/session/gallop';
 import { Topbar } from './screens/topbar';
 import { Arena } from './screens/arena';
+import { PauseScreen } from './arcade/pause';
+import { ReplayDeck } from './arcade/replay-deck';
 import { ActionPads } from './screens/action-pads';
 import { LiveAnnouncer, TutorialDialog } from './screens/shell-chrome';
 import { PanelDialog } from './panels/panel-dialog';
-import { deriveView } from './screens/derive-view';
+import { deriveView, type Derived } from './screens/derive-view';
 import { shellActions } from './screens/shell-actions';
 import { useClipExport } from './screens/use-clip-export';
 import { usePanelState, type PanelStateStore } from './screens/use-panel-state';
@@ -20,6 +23,7 @@ const initial: ViewState = {
   game: createGame(),
   save: defaultSave(),
   run: null,
+  playback: null,
   screen: 'home',
   ready: false,
   error: '',
@@ -29,6 +33,8 @@ const initial: ViewState = {
   newBest: false,
   newTourBest: false,
   newHats: [],
+  newStamps: [],
+  archiveFailed: false,
   wardrobe: null,
   fps: 60,
 };
@@ -59,11 +65,13 @@ function attachController(
   exportAbort: { current: AbortController | null },
   setView: (view: ViewState) => void,
 ) {
-  const session = new GameController(canvas, setView);
+  const preload =
+    import.meta.env.DEV && Reflect.get(window, '__hoofPreload') === true;
+  const session = new GameController(canvas, setView, preload);
   controller.current = session;
   const unregister = registerGameTools(session);
   if (import.meta.env.DEV) {
-    (window as Window & { __hoof?: GameController }).__hoof = session;
+    Reflect.set(window, '__hoof', session);
   }
   return () => {
     exportAbort.current?.abort();
@@ -74,7 +82,20 @@ function attachController(
   };
 }
 
-/** The two dialogs the page can raise over the arena. */
+/** Esc dismisses exactly one modal. While a panel is open or animating
+ * out, the pause card must not intercept its keystrokes underneath. */
+function showPause(view: ViewState) {
+  return (
+    view.screen === 'game' &&
+    view.game.paused &&
+    !view.playback &&
+    !view.tutorial &&
+    !view.graphicsLost &&
+    !view.error
+  );
+}
+
+/** The dialogs the page can raise over the arena. */
 function Dialogs({
   view,
   panels,
@@ -92,13 +113,25 @@ function Dialogs({
 }) {
   return (
     <>
+      {!panels.panel && showPause(view) && (
+        <PauseScreen
+          save={view.save}
+          run={view.run}
+          onResume={() => {
+            controller.current?.pause(false);
+            actions.focus();
+          }}
+          onSettings={() => actions.open('settings')}
+          onHome={() => controller.current?.home()}
+        />
+      )}
       <PanelDialog
         view={view}
         state={{
           panel: panels.panel,
           open: panels.open,
           replacement: panels.replacement,
-          incidents: panels.incidents,
+          archive: panels.archive,
           settingsTab: panels.tab,
           remap: panels.remap,
           portraits: portraits.portraits,
@@ -109,14 +142,50 @@ function Dialogs({
         controller={controller}
       />
       <TutorialDialog
-        open={view.tutorial}
+        open={
+          !view.graphicsLost &&
+          !view.error &&
+          (view.tutorial || !!view.preparation?.guide)
+        }
+        preparation={view.preparation}
+        legacy={(view.run?.contentVersion ?? 8) < 8}
+        onBack={() => controller.current?.home()}
         save={view.save}
+        assisted={holdRun(view.run)}
         onDismiss={() => {
           controller.current?.dismissTutorial();
-          actions.focus();
+          if (!view.preparation) actions.focus();
         }}
       />
     </>
+  );
+}
+
+function FieldControls({
+  view,
+  derived,
+  controller,
+}: {
+  view: ViewState;
+  derived: Derived;
+  controller: ControllerRef;
+}) {
+  if (view.playback)
+    return (
+      <ReplayDeck
+        controller={controller}
+        reading={view.playback}
+        paused={view.game.paused}
+      />
+    );
+  if (!derived.playing) return null;
+  return (
+    <ActionPads
+      game={derived.game}
+      save={view.save}
+      assisted={holdRun(view.run)}
+      controller={controller}
+    />
   );
 }
 
@@ -169,6 +238,10 @@ export default function Home() {
   return (
     <main className={pageClassName(view, derived.home, derived.playing)}>
       <Topbar
+        home={derived.home}
+        best={view.save.best}
+        onHelp={() => actions.open('help')}
+        onRecord={() => actions.open('scrapbook')}
         soundOn={!!(view.save.music || view.save.effects)}
         onHome={() => controller.current?.home()}
         onToggleSound={() => {
@@ -190,15 +263,7 @@ export default function Home() {
         notice={clipExport.notice}
         actions={actions}
       />
-      {derived.playing ? (
-        <ActionPads
-          game={derived.game}
-          save={view.save}
-          crashing={derived.crashing}
-          air={derived.air}
-          controller={controller}
-        />
-      ) : null}
+      <FieldControls view={view} derived={derived} controller={controller} />
       <Dialogs
         view={view}
         panels={panels}

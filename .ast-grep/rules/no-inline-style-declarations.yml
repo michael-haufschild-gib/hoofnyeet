@@ -1,0 +1,35 @@
+id: no-inline-style-declarations
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: Inline `style={{ ... }}` declarations are forbidden in app/. Put
+  styling in app/game-ui.css (or Tailwind classes) and pass only dynamic values
+  as CSS custom properties, `style={{ '--stop-color': value }}`, as
+  app/campaign-route.tsx does (see primitives.yaml#css-custom-properties).
+files: ['app/**']
+rule:
+  all:
+    - kind: jsx_attribute
+    - has:
+        kind: property_identifier
+        regex: '^style$'
+    - has:
+        kind: jsx_expression
+        has:
+          any:
+            - kind: object
+              has: &declaration
+                any:
+                  - kind: pair
+                    has:
+                      field: key
+                      not:
+                        regex: '^[''"]--'
+                  - kind: shorthand_property_identifier
+                  - kind: spread_element
+            - any:
+                - kind: as_expression
+                - kind: satisfies_expression
+              has:
+                kind: object
+                has: *declaration

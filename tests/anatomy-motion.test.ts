@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { CarnageBrush } from '../lib/game/effects/slapstick/carnage-brush';
 import assert from 'node:assert/strict';
 import {
   anatomyPoint,
@@ -90,4 +91,26 @@ void test('organ antics keep deterministic original timing through inversion, pa
     null,
   );
   assert.equal(JSON.stringify({ body, cue }), before);
+});
+
+void test('offstage strands skip all three strokes but retain a round cap or a span crossing the view', (t) => {
+  const brush = new CarnageBrush({});
+  t.after(() => {
+    brush.actors.destroy({ children: true });
+    brush.tissue.destroy();
+    brush.drawings.destroy();
+    brush.dispose();
+  });
+  brush.left = 100;
+  brush.right = 350;
+  const paint = (from: number, to: number) => {
+    brush.clear();
+    brush.ribbon(from, -80, to, -95, 0.25, 10);
+    return brush.tissue.getBounds();
+  };
+  assert.equal(paint(90, 40).width, 0);
+  assert.equal(paint(400, 358).width, 0);
+  assert.ok(paint(96, 40).maxX > 100);
+  assert.ok(paint(400, 354).minX < 350);
+  assert.ok(paint(60, 400).width > 330);
 });

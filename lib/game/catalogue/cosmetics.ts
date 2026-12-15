@@ -1,5 +1,20 @@
-import type { Hat } from '../simulation';
-
+/**
+ * Headwear ids shared by the cosmetics catalogue, the save file and the
+ * renderer's texture cache. A stored hat outside this union is dropped on
+ * load, so an id may be added but never quietly repurposed.
+ */
+export type Hat =
+  | 'helmet'
+  | 'party'
+  | 'crown'
+  | 'space'
+  | 'brain'
+  | 'disco'
+  | 'sausage'
+  | 'parasite'
+  | 'aquarium'
+  | 'choir'
+  | 'godhead';
 /**
  * Every playable pony, in unlock order. `rounds` and `wins` are the attempt and
  * completed-tour totals a save must reach, and `mane` and `coat` are RGB
@@ -142,8 +157,40 @@ export const HATS: HatDefinition[] = [
     name: 'Wurst in show',
     art: 'sausage-crown',
     extra: true,
-    requirement: 'Land in all 6 worlds',
+    requirement: 'Land in 6 different worlds',
     mount: { anchor: [0.53, 0.9], width: 0.88, angle: 0.12 },
+  },
+  {
+    id: 'parasite',
+    name: 'Head of State',
+    art: 'hat-parasite',
+    extra: true,
+    requirement: 'Earn 3 stamps',
+    mount: { anchor: [0.45, 0.93], width: 0.85, angle: -0.12 },
+  },
+  {
+    id: 'aquarium',
+    name: 'Fish tank',
+    art: 'hat-aquarium',
+    extra: true,
+    requirement: 'Earn 3 boss stamps',
+    mount: { anchor: [0.5, 0.92], width: 0.78, angle: 0.13 },
+  },
+  {
+    id: 'choir',
+    name: 'Second opinion',
+    art: 'hat-choir',
+    extra: true,
+    requirement: 'Earn 6 boss stamps',
+    mount: { anchor: [0.5, 0.9], width: 0.94, angle: -0.15 },
+  },
+  {
+    id: 'godhead',
+    name: 'Horse of the Apocalypse',
+    art: 'hat-godhead',
+    extra: true,
+    requirement: 'Earn all 12 boss stamps',
+    mount: { anchor: [0.5, 0.91], width: 1.08, angle: -0.06 },
   },
 ];
 /**

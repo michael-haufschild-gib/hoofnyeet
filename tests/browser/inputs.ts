@@ -1,5 +1,11 @@
 import type { Page } from './fixtures';
 
+/** Start an unmodified quick run and yield before the starting gun. */
+export async function quickCountdown(page: Page) {
+  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
+  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+}
+
 /** Resolve the fixed control locations before play; deliver real device taps promptly. */
 export async function nativeActions(page: Page, touch = false, mouse = false) {
   const pads = touch

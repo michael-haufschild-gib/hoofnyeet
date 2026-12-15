@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { writeFile } from 'node:fs/promises';
+import { writeProof } from './proof';
 import type { WorldAtmosphere } from '../../lib/game/effects/shaders/world-atmosphere';
 import type { WebGLRenderer } from 'pixi.js';
 
@@ -88,7 +88,7 @@ test('six world atmospheres preserve painted scenes, freeze with footage and rec
     expect(row.animated, row.world).toBe(true);
     expect(row.reduced, row.world).toBe(true);
     expect(row.budget, row.world).toBe(true);
-    await writeFile(
+    await writeProof(
       `output/playwright/polish-20260910/atmosphere-${info.project.name}-${row.world}.png`,
       Buffer.from(row.picture.split(',')[1], 'base64'),
     );

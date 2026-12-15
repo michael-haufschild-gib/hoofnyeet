@@ -1,3 +1,4 @@
+import { UpNext } from '../arcade/crowd';
 import type { RefObject } from 'react';
 import {
   ChevronRight,
@@ -10,7 +11,13 @@ import {
 import { CampaignRoute } from '../campaign-route';
 import { insuranceCapacity } from '@/lib/game/catalogue/challenge-rules';
 import { relicArt, relicById, synergyChanges } from '@/lib/game/content';
-import { price, type RunState } from '@/lib/game/run';
+import {
+  canKeepLoadout,
+  canReroll,
+  price,
+  rerollHint,
+  type RunState,
+} from '@/lib/game/run';
 import { campaignStep } from '@/lib/game/campaign';
 
 type Route = ReturnType<typeof campaignStep> | null;
@@ -108,6 +115,9 @@ function PitStopShop({
   onInsurance: () => void;
   onReroll: () => void;
 }) {
+  const free = canKeepLoadout(run)
+    ? 'Keep kit skips the free pick.'
+    : 'First pick free.';
   return (
     <div className="pitstop-shop" ref={shopRef}>
       <button
@@ -119,16 +129,13 @@ function PitStopShop({
       >
         <Heart size={15} /> Extra try · {price(run, 'insurance')}
       </button>
-      <button
-        disabled={run.rewardTaken || run.salvage < price(run, 'reroll')}
-        onClick={onReroll}
-      >
+      <button disabled={!canReroll(run)} onClick={onReroll}>
         <RotateCcw size={15} /> Reroll · {price(run, 'reroll')}
       </button>
       <small>
         {run.rewardTaken
           ? 'Extra perks cost salvage. Continue when ready.'
-          : 'Your first pick is free. Stay to shop, or close this for a quick getaway.'}
+          : `${free} ${rerollHint(run)}.`}
       </small>
     </div>
   );
@@ -164,9 +171,18 @@ function PitStopTools({
         </span>{' '}
         <ChevronRight size={15} />
       </button>
-      {run.rewardTaken && (
-        <button className="start-button" disabled={!ready} onClick={onContinue}>
-          CONTINUE <MoveRight size={20} />
+      {(run.rewardTaken || canKeepLoadout(run)) && (
+        <button
+          className="start-button arcade-button"
+          title={
+            run.rewardTaken
+              ? undefined
+              : 'Keep current gear and skip this free pick'
+          }
+          disabled={!ready}
+          onClick={onContinue}
+        >
+          {run.rewardTaken ? 'CONTINUE' : 'KEEP KIT'} <MoveRight size={20} />
         </button>
       )}
     </div>
@@ -208,8 +224,12 @@ export function PitStop({
           </span>
           <h2>{run.rewardTaken ? 'Ready to roll?' : 'Pick a perk'}</h2>
           <CampaignRoute run={run} />
+          <UpNext run={run} />
         </div>
         <div className="relic-offers">
+          {!run.offers.length && (
+            <p className="empty-rack">You’re wearing the entire shop.</p>
+          )}
           {run.offers.map((id) => (
             <RelicOffer
               key={id}

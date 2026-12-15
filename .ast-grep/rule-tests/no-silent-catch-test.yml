@@ -1,0 +1,15 @@
+id: no-silent-catch
+valid:
+  - 'try { run(); } catch (error) { report(error); }'
+  - 'try { run(); } catch (e) { if (isAbort(e)) return; throw e; }'
+  - 'promise.catch((error) => setNotice(error.message));'
+  - 'try { run(); } finally { close(); }'
+invalid:
+  - 'try { run(); } catch {}'
+  - "try { run(); } catch (e) {\n  /* ignored */\n}"
+  - "try { run(); } catch {\n  // never mind\n}"
+  - 'function f() { try { return read(); } catch { return null; } }'
+  - 'function f() { try { return list(); } catch { return []; } }'
+  - 'function f() { try { return ok(); } catch { return false; } }'
+  - 'void context.close().catch(() => {});'
+  - 'load().catch(() => undefined);'

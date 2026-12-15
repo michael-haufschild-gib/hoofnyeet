@@ -1,13 +1,14 @@
+import { CONTENT_VERSION } from '@/lib/game/content';
 import type { RefObject } from 'react';
+import { FieldSignals } from '../arcade/in-field/signals';
 import { ArenaTop, GameCanvas } from './game-canvas';
-import { TitleScreen } from './title-screen';
-import { Briefing } from './briefing';
-import { PitStop } from './pit-stop';
+import { PlanningScreens } from './planning';
 import { PlayHud } from './play-hud';
 import { AttemptResults } from './attempt-results';
-import { CourseLoading, ErrorPanel, PauseScreen, Ticker } from './overlays';
+import { CourseLoading, ErrorPanel, Ticker } from './overlays';
 import type { ControllerRef, ShellActions } from './types';
 import type { Derived } from './derive-view';
+import { HOME_TEAM } from '@/lib/game/catalogue/crew';
 import type { ViewState } from '@/lib/game/controller';
 
 /** The class list the arena carries, which drives its per-screen layout. */
@@ -16,119 +17,30 @@ function arenaClassName(view: ViewState, derived: Derived) {
   return `arena ${title} ${derived.air ? 'in-air' : ''} screen-${view.screen}`;
 }
 
-/** The screens the player navigates between: title, briefing and pit stop. */
-function PlanningScreens({
-  view,
-  derived,
-  controller,
-  shopRef,
-  challengeWarning,
-  shopping,
-  actions,
-}: {
-  view: ViewState;
-  derived: Derived;
-  controller: ControllerRef;
-  shopRef: RefObject<HTMLDivElement | null>;
-  challengeWarning: string;
-  shopping: boolean;
-  actions: ShellActions;
-}) {
-  const { run, goal, route } = derived;
-  return (
-    <>
-      {derived.home && (
-        <TitleScreen
-          save={view.save}
-          ready={view.ready}
-          challengeWarning={challengeWarning}
-          dailyBest={derived.dailyBest}
-          onPlayTour={() => {
-            if (view.save.run) {
-              void controller.current?.resumeRun().then(actions.focus);
-              return;
-            }
-            actions.start('tour');
-          }}
-          onNewTour={() => actions.start('tour')}
-          onQuickPlay={() => {
-            controller.current?.start();
-            actions.focus();
-          }}
-          onDaily={() => actions.start('daily')}
-          onLevels={() => actions.open('levels')}
-          onWardrobe={actions.openWardrobe}
-          onUpgrades={() => actions.open('upgrades')}
-        />
-      )}
-      {view.screen === 'briefing' && run && (
-        <Briefing
-          run={run}
-          route={route}
-          goal={goal}
-          worlds={derived.worlds}
-          ready={view.ready}
-          tourBest={derived.tourBest}
-          onSelectCampaign={(campaign) =>
-            controller.current?.selectCampaign(campaign)
-          }
-          onPlayWorld={(world) => {
-            void controller.current?.launch(world).then(actions.focus);
-          }}
-        />
-      )}
-      {view.screen === 'pitstop' && run && (
-        <PitStop
-          run={run}
-          route={route}
-          build={derived.build}
-          ready={view.ready}
-          shopping={shopping}
-          shopRef={shopRef}
-          onChooseOffer={actions.chooseOffer}
-          onToggleShopping={() => actions.setShopping(!shopping)}
-          onInsurance={() => controller.current?.insurance()}
-          onReroll={() => controller.current?.reroll()}
-          onContinue={actions.continueTour}
-        />
-      )}
-    </>
-  );
-}
-
-/** Pause, course loading and recoverable failures, none of which are screens. */
+/** Loading and failures share a surface, without a second modal owner. */
 function TransientOverlays({
   view,
-  derived,
   controller,
-  actions,
 }: {
   view: ViewState;
-  derived: Derived;
   controller: ControllerRef;
-  actions: ShellActions;
 }) {
-  const game = derived.game;
   return (
     <>
-      {game.paused && derived.playing && !view.tutorial && (
-        <PauseScreen
-          onResume={() => {
-            controller.current?.pause(false);
-            actions.focus();
-          }}
-          onSettings={() => actions.open('settings')}
-          onHome={() => controller.current?.home()}
-        />
-      )}
       {view.preparation && !view.preparation.failed && !view.graphicsLost && (
         <CourseLoading
+          run={view.run}
+          world={view.preparation.world}
           progress={view.preparation.progress}
+          guide={!!view.preparation.guide}
           onBack={() => controller.current?.home()}
         />
       )}
       {(view.error || view.graphicsLost) && (
         <ErrorPanel
+          onBack={
+            view.preparation ? () => controller.current?.home() : undefined
+          }
           error={view.error}
           graphicsLost={view.graphicsLost}
           onRetry={() => {
@@ -141,6 +53,42 @@ function TransientOverlays({
         />
       )}
     </>
+  );
+}
+
+function speak(controller: ControllerRef, world: Derived['game']['world']) {
+  const audio = controller.current?.audio;
+  if (!audio?.effects) return;
+  void audio.unlock().then(() =>
+    audio.event({
+      kind: 'crew',
+      x: 0,
+      y: 0,
+      sound: 'go-' + HOME_TEAM[world],
+    }),
+  );
+}
+
+function liveCues(
+  view: ViewState,
+  derived: Derived,
+  controller: ControllerRef,
+) {
+  if (
+    !derived.playing ||
+    derived.replay ||
+    view.preparation ||
+    view.graphicsLost ||
+    view.error
+  )
+    return null;
+  return (
+    <FieldSignals
+      game={derived.game}
+      save={view.save}
+      controller={controller}
+      source={view.playInput}
+    />
   );
 }
 
@@ -168,34 +116,50 @@ function PlayScreens({
           game={game}
           run={run}
           goal={goal}
-          jump={derived.jump}
           speed={derived.speed}
           crashing={derived.crashing}
           replay={derived.replay}
+          best={view.save.best}
+          bestQuick={view.save.bestQuick}
           contractClear={derived.contractClear}
           hudRef={hudRef}
-          onSkipReplay={() => controller.current?.skipReplay()}
         />
       )}
+      {liveCues(view, derived, controller)}
       {derived.results && run && (
         <AttemptResults
+          pony={view.save.pony}
           game={game}
           run={run}
           route={route}
           goal={goal}
           newBest={view.newBest}
+          newQuickBest={view.newQuickBest}
+          bestQuick={
+            run.contentVersion === CONTENT_VERSION
+              ? view.save.bestQuick
+              : undefined
+          }
           newTourBest={view.newTourBest}
           newHats={view.newHats}
-          notice={notice}
+          newStamps={view.newStamps}
+          onStamps={() => actions.open('stamps')}
+          notice={
+            notice ||
+            (view.archiveFailed
+              ? 'Clip not saved. Share it now to keep it.'
+              : '')
+          }
           onWardrobe={actions.openWardrobe}
+          onMic={() => speak(controller, game.world)}
           onNext={() => {
             actions.setShopping(false);
             controller.current?.pitstop();
           }}
           onRetry={actions.launch}
+          onSurprise={actions.surprise}
           onAgain={() => {
-            if (run.mode === 'quick') controller.current?.start();
-            else actions.start(run.mode, run.campaign);
+            void controller.current?.again().then(actions.focus);
           }}
           onReplay={() => {
             controller.current?.replayIncident();
@@ -204,12 +168,7 @@ function PlayScreens({
           onShare={() => actions.open('clip')}
         />
       )}
-      <TransientOverlays
-        view={view}
-        derived={derived}
-        controller={controller}
-        actions={actions}
-      />
+      <TransientOverlays view={view} controller={controller} />
     </>
   );
 }
@@ -242,9 +201,13 @@ export function Arena({
   return (
     <section
       className={arenaClassName(view, derived)}
+      data-preparing={
+        view.preparation && !view.preparation.failed ? '' : undefined
+      }
       aria-label="Hoof and Yeet game"
     >
       <GameCanvas
+        active={derived.playing}
         canvasRef={canvasRef}
         controller={controller}
         onFocus={actions.focus}
@@ -269,11 +232,7 @@ export function Arena({
       />
       <Ticker
         game={game}
-        showing={
-          derived.playing &&
-          (derived.crashing || derived.replay) &&
-          !game.paused
-        }
+        showing={derived.playing && derived.crashing && !game.paused}
       />
     </section>
   );

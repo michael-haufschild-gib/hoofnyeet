@@ -1,0 +1,9 @@
+id: no-raw-storage
+valid:
+  - 'const save = readSave(storage);'
+  - 'writeSave(save, storage);'
+invalid:
+  - "localStorage.setItem('k', 'v');"
+  - 'const s = window.localStorage;'
+  - 'sessionStorage.clear();'
+  - "const r = indexedDB.open('db', 1);"

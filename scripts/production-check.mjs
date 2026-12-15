@@ -1,5 +1,7 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs/promises';
+import { driveRound } from './round-driver.mjs';
+import { trackPreviewAssets } from './browser-assets.mjs';
 import { localUrl } from './local-url.mjs';
 
 const browser = await chromium.launch({
@@ -19,23 +21,8 @@ const page = await browser.newPage({
   deviceScaleFactor: mobile ? 2 : 1,
 });
 const failures = [];
-const requests = [];
 page.on('pageerror', (error) => failures.push(error.message));
-page.context().on('response', (response) => {
-  if (response.status() >= 400)
-    failures.push(`${response.status()} ${response.url()}`);
-  requests.push(
-    (async () => {
-      const body = await response.body();
-      const headers = await response.allHeaders();
-      return {
-        path: new URL(response.url()).pathname,
-        bytes: Number(headers['content-length']) || body.length,
-        type: response.request().resourceType(),
-      };
-    })().catch(() => null),
-  );
-});
+const track = trackPreviewAssets(page, failures);
 try {
   await fs.mkdir('output/playwright', { recursive: true });
   const url = localUrl('preview');
@@ -52,20 +39,48 @@ try {
       )?.disabled === false,
   );
   await page.waitForLoadState('networkidle');
-  const assets = (await Promise.all(requests)).filter(Boolean);
+  const title = await track();
+  const { assets } = title;
   const download = {
-    bytes: assets.reduce((n, a) => n + a.bytes, 0),
-    requests: assets.length,
-    assets,
+    ...title,
     developmentHooks: await page.evaluate(() => '__hoof' in window),
   };
-  if (!assets.some((asset) => asset.path.endsWith('/sprites/torso.webp')))
-    throw new Error(
-      'The download measurement omitted the worker-loaded artwork',
-    );
+  if (
+    assets.some(
+      ({ path }) =>
+        path.endsWith('.wasm') ||
+        path.endsWith('/sprites/torso.webp') ||
+        /^\/assets\/(pixi|rapier|renderer|crash)-[^/]+\.js$/.test(path),
+    )
+  )
+    throw new Error('The title loaded the game engine or the pony sheet.');
   await page.screenshot({ path: 'output/playwright/production-home.png' });
+  // The legacy CSS transform and the popup's own offset must combine to
+  // a single centering step in the minified bundle, including on phones.
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  const guide = page.getByRole('dialog', { name: 'How to play', exact: true });
+  const inside = await guide.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return (
+      b.left >= 0 &&
+      b.top >= 0 &&
+      b.right <= innerWidth &&
+      b.bottom <= innerHeight
+    );
+  });
+  if (!inside)
+    throw new Error('The production guide sits outside the viewport.');
+  await guide.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.getByRole('button', { name: 'LET’S GO', exact: true }).click();
+  const guideReady = page.getByRole('button', {
+    name: 'LET’S GO',
+    exact: true,
+  });
+  await guideReady.waitFor();
+  await page.locator('.arena.screen-game:not([data-preparing]) .action-pad.primary').waitFor({state:'attached'});
+  const beforeStart = await track();
+  if(beforeStart.fullSheets) failures.push('Full company sheets arrived before first play.');
+  await guideReady.click();
   const pads = mobile
     ? await Promise.all(
         ['primary', 'secondary'].map(async (action) => {
@@ -84,6 +99,7 @@ try {
   await page.evaluate(() => {
     window.__frameMeasurement = {
       durations: [],
+      phases: {},
       longFrames: [],
       longTasks: [],
       longAnimationFrames: [],
@@ -145,6 +161,10 @@ try {
       if (frames.last) {
         const duration = now - frames.last;
         frames.durations.push(duration);
+        const key = frames.phase ?? 'Starting';
+        const group = (frames.phases[key] ??= { frames: 0, duration: 0 });
+        group.frames++;
+        group.duration += duration;
         // Read the UI only for an outlier; continuous DOM sampling would add
         // work to the frame loop we are measuring.
         if (duration > 50 && frames.longFrames.length < 80) {
@@ -164,30 +184,9 @@ try {
     requestAnimationFrame(sample);
   });
   await page.locator('canvas').focus();
-  for (let tick = 0; tick < 500; tick++) {
-    if (await page.getByRole('region', { name: 'Attempt results' }).isVisible())
-      break;
-    if (await page.locator('.timing-cue.jump-now').isVisible())
-      await tap(false);
-    else if (
-      await page
-        .getByRole('button', { name: 'RUN', exact: true })
-        .isEnabled()
-        .catch(() => false)
-    )
-      await tap(true);
-    else if (
-      await page.getByRole('button', { name: 'FLAP', exact: true }).isVisible()
-    ) {
-      if (tick % 7 === 0) await tap(true);
-      if (tick % 10 === 0) await tap(false);
-    } else if (
-      await page.getByRole('button', { name: 'KICK', exact: true }).isVisible()
-    ) {
-      if (tick % 15 === 0) await tap(true);
-      if (tick % 20 === 0) await tap(false);
-    }
-    await page.waitForTimeout(60);
+  const { presses, actions } = await driveRound(page, tap);
+  for (const action of ['run', 'jump', 'flap', 'trick', 'bounce', 'power']) {
+    if (!actions[action]) failures.push('Skipped ' + action);
   }
   const result = page.getByRole('region', { name: 'Attempt results' });
   await result.waitFor();
@@ -204,6 +203,7 @@ try {
         ? gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)
         : gl?.getParameter(gl.RENDERER),
       frames: samples.length,
+      phases: measurement.phases,
       fps:
         (1000 * samples.length) / samples.reduce((total, ms) => total + ms, 0),
       p95FrameMs: samples[Math.floor(samples.length * 0.95)],
@@ -221,17 +221,23 @@ try {
   });
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'output/playwright/production-results.png' });
-  const attemptAssets = (await Promise.all(requests)).filter(Boolean);
-  const firstAttemptBytes = attemptAssets.reduce(
-    (total, asset) => total + asset.bytes,
-    0,
-  );
+  const { assets: attemptAssets, bytes: firstAttemptBytes } = await track({refined:true});
+  const engines = attemptAssets.filter(({ path }) => path.endsWith('.wasm'));
+  if (engines.length !== 1)
+    throw new Error(
+      'Expected one WebAssembly download for a round, got ' + engines.length,
+    );
+  if (!attemptAssets.some(({ path }) => path.endsWith('/sprites/torso.webp')))
+    throw new Error('The course measurement omitted worker-loaded artwork.');
   const report = {
     ...download,
     viewport,
     mobileEmulation: mobile,
     input: mobile ? 'native touch' : 'keyboard',
+    beforeStart,
     firstAttemptBytes,
+    actions,
+    presses,
     rendering,
     result: await result.innerText(),
     failures,
@@ -248,9 +254,12 @@ try {
     JSON.stringify(
       {
         megabytes: download.bytes / 1e6,
+        beforeStartMegabytes: beforeStart.bytes / 1e6,
         firstAttemptMegabytes: firstAttemptBytes / 1e6,
         requests: download.requests,
         developmentHooks: download.developmentHooks,
+        actions,
+        presses,
         rendering,
         result: report.result,
         failures,

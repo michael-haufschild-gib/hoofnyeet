@@ -10,15 +10,6 @@ export const PINK = 0xf67687;
 /** Bone, tooth and paper ivory. */
 export const CREAM = 0xffedbf;
 
-/** Folds any real number into the closed 0..1 range. */
-export const clamp = (n: number) => Math.max(0, Math.min(1, n));
-
-/** Smoothstep over 0..1, so a beat opens and closes without a linear edge. */
-export const ease = (n: number) => {
-  const t = clamp(n);
-  return t * t * (3 - 2 * t);
-};
-
 /** Organs and viscera become confectionery under the squeamish palette. */
 const GENTLE_PROPS: Record<string, string> = {
   skin: 'torso',
@@ -164,34 +155,29 @@ export class CarnageBrush {
     color = this.red,
     sag = 36,
   ) {
+    // Both Bezier control points stay between the two endpoints in x.
+    // A round cap or join can reach another half-outline beyond that span.
+    const rim = (width + 4) / 2;
+    if (Math.max(x, xx) + rim < this.left || Math.min(x, xx) - rim > this.right)
+      return;
     y = Math.min(y, GROUND_Y - 2);
     yy = Math.min(yy, GROUND_Y - 2);
     const wave = this.reduced ? 0 : Math.sin(age * 6 + x * 0.02) * 15;
-    const path = () =>
-      this.tissue
-        .moveTo(x, y)
-        .bezierCurveTo(
-          x + (xx - x) * 0.25,
-          Math.min(GROUND_Y - 1, y + sag + wave),
-          xx - (xx - x) * 0.2,
-          Math.min(GROUND_Y - 1, yy + sag - wave),
-          xx,
-          yy,
-        );
-    path().stroke({
-      color: INK,
-      width: width + 4,
-      cap: 'round',
-      join: 'round',
-    });
-    path().stroke({ color, width, cap: 'round', join: 'round' });
-    path().stroke({
-      color: this.pink,
-      width: Math.max(1.5, width * 0.25),
-      cap: 'round',
-      join: 'round',
-      alpha: 0.8,
-    });
+    const ax = x + (xx - x) * 0.25;
+    const ay = Math.min(GROUND_Y - 1, y + sag + wave);
+    const bx = xx - (xx - x) * 0.2;
+    const by = Math.min(GROUND_Y - 1, yy + sag - wave);
+    const stroke = (ink: number, size: number, alpha = 1) =>
+      this.tissue.moveTo(x, y).bezierCurveTo(ax, ay, bx, by, xx, yy).stroke({
+        color: ink,
+        width: size,
+        cap: 'round',
+        join: 'round',
+        alpha,
+      });
+    stroke(INK, width + 4);
+    stroke(color, width);
+    stroke(this.pink, Math.max(1.5, width * 0.25), 0.8);
   }
   /**
    * A beating heart of `size` world units centred on `x`,`y` and turned by
@@ -345,7 +331,12 @@ export class CarnageBrush {
     if (!tooth || this.toothCrown) return;
     this.toothCrown = new Texture({
       source: tooth.source,
-      frame: new Rectangle(0, 0, tooth.width, Math.floor(tooth.height * 0.57)),
+      frame: new Rectangle(
+        tooth.frame.x,
+        tooth.frame.y,
+        tooth.frame.width,
+        Math.floor(tooth.frame.height * 0.57),
+      ),
     });
   }
   /** Lips, throat and tongue, drawn in the mouth's own local frame. */

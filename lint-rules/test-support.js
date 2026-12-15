@@ -102,3 +102,28 @@ function runOxlint(directory, names) {
 export function diagnosticsFor(diagnostics, rule) {
   return diagnostics.filter((diagnostic) => diagnostic.rule === rule);
 }
+
+/** Runs a Node script and returns its exit code together with everything it printed. */
+export function runScript(script, args) {
+  try {
+    const stdout = execFileSync('node', [script, ...args], {
+      encoding: 'utf8',
+    });
+    return { code: 0, output: stdout };
+  } catch (error) {
+    return {
+      code: error.status,
+      output: `${error.stdout ?? ''}${error.stderr ?? ''}`,
+    };
+  }
+}
+
+/** Creates a throwaway directory and removes it once the callback returns. */
+export function withTempDirectory(run) {
+  const directory = mkdtempSync(join(tmpdir(), 'hoof-lint-scripts-'));
+  try {
+    return run(directory);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}

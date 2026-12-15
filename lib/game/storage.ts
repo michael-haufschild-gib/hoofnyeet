@@ -1,3 +1,4 @@
+import { unlockOrder } from './equipment/unlocks';
 import {
   LANDINGS,
   type GameState,
@@ -5,20 +6,24 @@ import {
   type LandingId,
 } from './simulation';
 import { CONTENT_VERSION, RELICS, WORLDS } from './content';
+import { isCampaign, type Campaign } from './campaign';
 import {
-  campaignOf,
-  campaignStep,
-  campaignWorlds,
-  validCampaignRoute,
-  isCampaign,
-  type Campaign,
-} from './campaign';
-import { validDailyDate, parseTourRecordKey, type RunState } from './run';
+  attemptScore,
+  crowdProgress,
+  parseTourRecordKey,
+  type RunState,
+} from './run';
+import { readCheckpoint } from './session/read-checkpoint';
+import {
+  earnedStamps,
+  readStamps,
+  syncStampHats,
+  type StampId,
+} from './catalogue/mastery';
 import { HATS, PONIES, ponyUnlocked, type PonyId } from './catalogue/cosmetics';
 import {
   isChallengeRule,
   challengeUnlocked,
-  insuranceCapacity,
   type ChallengeRule,
 } from './catalogue/challenge-rules';
 
@@ -34,10 +39,14 @@ export const STORAGE_KEY = 'hoof-and-yeet:v2';
 export interface SaveData {
   version: 2;
   run: RunState | null;
+  parked: RunState | null;
+  linked: RunState | null;
   unlocked: string[];
   wins: number;
   bestHavoc: number;
+  bestQuick: number;
   discoveries: string[];
+  stamps: StampId[];
   daily: Record<string, number>;
   tourBests: Record<string, number>;
   assisted: boolean;
@@ -65,6 +74,8 @@ export function defaultSave(): SaveData {
   return {
     version: 2,
     run: null,
+    parked: null,
+    linked: null,
     unlocked: [
       'beans',
       'wings',
@@ -82,7 +93,9 @@ export function defaultSave(): SaveData {
     ],
     wins: 0,
     bestHavoc: 0,
+    bestQuick: 0,
     discoveries: [],
+    stamps: [],
     daily: {},
     tourBests: {},
     assisted: false,
@@ -110,43 +123,15 @@ function grantHat(save: Pick<SaveData, 'hats'>, hat: Hat) {
   if (!save.hats.includes(hat)) save.hats.push(hat);
 }
 function explorationComplete(discoveries: string[]) {
-  return WORLDS.every((world) =>
-    discoveries.some((discovery) => discovery.startsWith(`${world.id}:`)),
+  const seen = new Set(discoveries);
+  return (
+    WORLDS.filter(({ id, disasters }) =>
+      disasters.some((_, index) => seen.has(`${id}:${index}`)),
+    ).length >= 6
   );
 }
-const validResult = (value: unknown) => {
-  if (!value || typeof value !== 'object') return false;
-  const result = value as Record<string, unknown>;
-  return (
-    ['distance', 'style', 'havoc', 'bossHits'].every(
-      (key) =>
-        typeof result[key] === 'number' &&
-        Number.isFinite(result[key]) &&
-        result[key] >= 0,
-    ) &&
-    typeof result.failed === 'boolean' &&
-    typeof result.disaster === 'string'
-  );
-};
-
 /** Parsed JSON straight out of storage: nothing in it is trusted until proved. */
 type StoredSave = Record<string, unknown>;
-
-/**
- * A run as a valid save would hold it. The field types say what the readers
- * below expect to find, never what the parsed JSON actually contains: nothing
- * here reaches the game until every check in `validRun*` has passed. The four
- * loosened fields are the ones a save may legitimately omit or predate.
- */
-interface StoredRun extends Omit<
-  RunState,
-  'campaign' | 'contentVersion' | 'dailyDate' | 'rules'
-> {
-  campaign?: Campaign;
-  contentVersion?: number;
-  dailyDate?: unknown;
-  rules?: unknown;
-}
 
 /** True for a real, finite number that is zero or above: every stored tally. */
 function isCount(value: unknown): value is number {
@@ -166,6 +151,8 @@ function readUnlocked(value: unknown, fallback: string[]): string[] {
 
 /** Lifetime tallies, each left at its default when the stored value is not a count. */
 function readTallies(raw: StoredSave, d: SaveData) {
+  const points = raw.bestQuick;
+  if (isCount(points) && Number.isSafeInteger(points)) d.bestQuick = points;
   for (const key of ['wins', 'bestHavoc'] as const)
     if (isCount(raw[key])) d[key] = raw[key];
 }
@@ -199,6 +186,21 @@ function readDiscoveries(value: unknown, fallback: string[]): string[] {
   return value.filter((x: unknown) => typeof x === 'string').slice(0, 100);
 }
 
+/** A legacy score can predate versioned records. Validate the calendar too. */
+function dailyRecord(key: string) {
+  const parts = /^(?:v([1-9]\d*):)?(\d{4}-\d{2}-\d{2})(?::assisted)?$/.exec(
+    key,
+  );
+  if (!parts) return false;
+  const version = Number(parts[1] ?? 2);
+  if (version < 2 || version > CONTENT_VERSION) return false;
+  const date = new Date(parts[2] + 'T00:00:00Z');
+  return (
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === parts[2]
+  );
+}
+
 /**
  * Daily best scores, keyed by date and content revision, newest 60 kept. A key
  * from before revisions were recorded is adopted into `v2:`, where it was set.
@@ -209,7 +211,7 @@ function readDaily(value: unknown, fallback: Record<string, number>) {
     Object.entries(value)
       .filter(
         ([k, v]) =>
-          /^(v[23456]:)?\d{4}-\d{2}-\d{2}(:assisted)?$/.test(k) &&
+          dailyRecord(k) &&
           typeof v === 'number' &&
           Number.isFinite(v) &&
           v >= 0,
@@ -235,148 +237,25 @@ function readTourBests(value: unknown, fallback: Record<string, number>) {
   ) as Record<string, number>;
 }
 
-/** Identity of a stored run: a known format, seed, stage, campaign and status. */
-function validRunHeader(r: StoredRun) {
-  return (
-    r.version === 2 &&
-    (r.contentVersion === undefined ||
-      [2, 3, 4, 5, CONTENT_VERSION].includes(r.contentVersion)) &&
-    Number.isSafeInteger(r.seed) &&
-    r.seed >= 0 &&
-    r.seed <= 0xffffffff &&
-    Number.isInteger(r.stage) &&
-    r.stage >= 0 &&
-    (r.campaign === undefined || isCampaign(r.campaign)) &&
-    (r.mode === 'tour' || r.campaign !== 'grand') &&
-    r.stage < campaignStep(r).events &&
-    ['tour', 'daily'].includes(r.mode) &&
-    ['briefing', 'playing', 'pitstop'].includes(r.status)
-  );
-}
-
-/** What the run is carrying: distinct relics that exist, and spendable resources. */
-function validRunLoadout(r: StoredRun) {
-  return (
-    Array.isArray(r.passives) &&
-    r.passives.length <= 4 &&
-    new Set(r.passives).size === r.passives.length &&
-    r.passives.every((id: string) =>
-      RELICS.some((x) => x.id === id && x.category !== 'active'),
-    ) &&
-    RELICS.some((x) => x.id === r.ability && x.category === 'active') &&
-    ['farm', 'candy', 'carnival', 'office', 'moon', 'afterlife'].includes(
-      r.world,
-    ) &&
-    Number.isInteger(r.insurance) &&
-    r.insurance > 0 &&
-    r.insurance <= 3 &&
-    Number.isFinite(r.salvage) &&
-    r.salvage >= 0 &&
-    Array.isArray(r.offers) &&
-    r.offers.length <= 3 &&
-    new Set(r.offers).size === r.offers.length &&
-    r.offers.every((id: unknown) => RELICS.some((relic) => relic.id === id))
-  );
-}
-
-/**
- * How far the run has come: a route this campaign could have produced, ending
- * on the stored world, with one recorded result per stage already settled.
- */
-function validRunProgress(r: StoredRun) {
-  return (
-    Array.isArray(r.route) &&
-    r.route.length >= r.stage &&
-    r.route.length <= r.stage + 1 &&
-    validCampaignRoute(r) &&
-    campaignWorlds(r).some((world) => world.id === r.world) &&
-    Array.isArray(r.history) &&
-    r.history.length === r.stage + (r.status === 'pitstop' ? 1 : 0) &&
-    r.history.every(validResult) &&
-    (r.result === null || validResult(r.result))
-  );
-}
-
-/** A daily run whose content has moved on continues as an ordinary tour. */
-function migratedMode(r: StoredRun) {
-  return r.mode === 'daily' && r.contentVersion !== CONTENT_VERSION
-    ? 'tour'
-    : r.mode;
-}
-
-/** True once a run has been carried across a content bump, however it started. */
-function migratedDaily(r: StoredRun) {
-  return (
-    r.updatedDaily === true ||
-    (r.mode === 'daily' && r.contentVersion !== CONTENT_VERSION)
-  );
-}
-
-/** Only a tour carries its own challenge rules; anything else runs standard. */
-function migratedRules(r: StoredRun): ChallengeRule {
-  return r.mode === 'tour' && isChallengeRule(r.rules) ? r.rules : 'standard';
-}
-
-/** The stored draw pool with retired relics dropped, or everything unlocked. */
-function migratedPool(r: StoredRun, unlocked: string[]) {
-  return Array.isArray(r.pool)
-    ? [
-        ...new Set<string>(
-          r.pool.filter((id: string) => RELICS.some((x) => x.id === id)),
-        ),
-      ]
-    : [...unlocked];
-}
-
-/** Attempt, score and reroll counters, each falling back to a fresh-run value. */
-function migratedCounters(r: StoredRun) {
-  return {
-    attempt: Number.isSafeInteger(r.attempt) && r.attempt >= 0 ? r.attempt : 0,
-    settledAttempt: Number.isSafeInteger(r.settledAttempt)
-      ? r.settledAttempt
-      : -1,
-    score: Number.isFinite(r.score) && r.score >= 0 ? r.score : 0,
-    rerolls: Number.isSafeInteger(r.rerolls) && r.rerolls >= 0 ? r.rerolls : 0,
-  };
-}
-
-/**
- * Brings a validated run up to the current content: a run interrupted mid-jump
- * resumes at its briefing, a target set under older content is dropped, and
- * insurance is capped at what the run's rules actually allow.
- */
-function migrateRun(r: StoredRun, unlocked: string[]): RunState {
-  return {
-    ...r,
-    contentVersion: CONTENT_VERSION,
-    campaign: campaignOf(r),
-    mode: migratedMode(r),
-    updatedDaily: migratedDaily(r),
-    target: r.contentVersion === CONTENT_VERSION ? r.target : undefined,
-    status: r.status === 'playing' ? 'briefing' : r.status,
-    pool: migratedPool(r, unlocked),
-    ...migratedCounters(r),
-    assisted: r.assisted === true,
-    rewardTaken: r.rewardTaken === true,
-    luckyUsed: r.luckyUsed === true,
-    insurance: Math.min(r.insurance, insuranceCapacity(migratedRules(r))),
-    rules: migratedRules(r),
-    dailyDate: validDailyDate(r.dailyDate, r.seed) ? r.dailyDate : undefined,
-  };
-}
-
 /** Fields only a v2 save holds: unlocks, tallies, bindings and the saved run. */
 function readVersion2(raw: StoredSave, d: SaveData) {
   d.unlocked = readUnlocked(raw.unlocked, d.unlocked);
   readTallies(raw, d);
   readAids(raw, d);
   readKeyBindings(raw, d);
+  d.stamps = readStamps(raw.stamps);
   d.discoveries = readDiscoveries(raw.discoveries, d.discoveries);
   d.daily = readDaily(raw.daily, d.daily);
   d.tourBests = readTourBests(raw.tourBests, d.tourBests);
-  const r = raw.run as StoredRun | undefined;
-  if (r && validRunHeader(r) && validRunLoadout(r) && validRunProgress(r))
-    d.run = migrateRun(r, d.unlocked);
+  d.run = readCheckpoint(raw.run, d.unlocked);
+  d.parked = readCheckpoint(raw.parked, d.unlocked);
+  const linked = readCheckpoint(raw.linked, d.unlocked);
+  d.linked = linked?.target !== undefined ? linked : null;
+  if (d.run?.target !== undefined) {
+    d.linked ??= d.run;
+    d.run = d.parked;
+    d.parked = null;
+  }
 }
 
 /** Personal bests and the round count, which every save version has carried. */
@@ -396,7 +275,9 @@ function readCosmetics(raw: StoredSave, d: SaveData) {
   if (Array.isArray(raw.landings))
     d.landings = [
       ...new Set<LandingId>(
-        raw.landings.filter((x: string) => Object.hasOwn(LANDINGS, x)),
+        raw.landings.filter((x: string) =>
+          Object.prototype.hasOwnProperty.call(LANDINGS, x),
+        ),
       ),
     ];
   if (Array.isArray(raw.hats))
@@ -408,6 +289,7 @@ function readCosmetics(raw: StoredSave, d: SaveData) {
     ];
   if (d.bestStyle >= 1000) grantHat(d, 'brain');
   if (explorationComplete(d.discoveries)) grantHat(d, 'sausage');
+  syncStampHats(d);
   if (d.hats.includes(raw.hat as Hat)) d.hat = raw.hat as Hat;
 }
 
@@ -433,7 +315,7 @@ function readLast(value: unknown, fallback: SaveData['last']) {
         typeof x.distance === 'number' &&
         Number.isFinite(x.distance) &&
         x.distance >= 0 &&
-        Object.hasOwn(LANDINGS, x.landing),
+        Object.prototype.hasOwnProperty.call(LANDINGS, x.landing),
     )
     .slice(0, 5);
 }
@@ -448,26 +330,68 @@ function readCommon(raw: StoredSave, d: SaveData) {
   d.last = readLast(raw.last, d.last);
 }
 
-/**
- * The stored save, field by field, with every value that fails its check
- * replaced by the default. Absent, unreadable and corrupt storage all yield a
- * plain `defaultSave()`, so a bad save can never stop the game from starting.
- */
-export function readSave(storage?: Pick<Storage, 'getItem'>): SaveData {
-  const d = defaultSave();
+/** The exact bytes this session last read or successfully wrote. */
+export interface SaveSnapshot {
+  text?: string | null;
+}
+
+// A missing key and a read denied by the browser have different meanings.
+function storedText(
+  storage?: Pick<Storage, 'getItem'>,
+): { text: string | null } | 'offline' {
+  if (!storage) return 'offline';
   try {
-    const raw: StoredSave = JSON.parse(
-      storage?.getItem(STORAGE_KEY) ||
-        storage?.getItem('hoof-and-yeet:v1') ||
-        'null',
-    );
-    if (!raw || ![1, 2].includes(raw.version as number)) return d;
+    const text =
+      storage.getItem(STORAGE_KEY) || storage.getItem('hoof-and-yeet:v1');
+    return { text };
+  } catch {
+    return 'offline';
+  }
+}
+
+function decodeSave(text?: string | null): SaveData | 'corrupt' {
+  const d = defaultSave();
+  if (!text) return d;
+  try {
+    const raw: StoredSave = JSON.parse(text);
+    if (!raw || (raw.version !== 1 && raw.version !== 2)) return 'corrupt';
     if (raw.version === 2) readVersion2(raw, d);
     readCommon(raw, d);
   } catch {
-    /* Private browsing and invalid saves should never stop a horse. */
+    return 'corrupt';
   }
   return d;
+}
+
+/** Read and migrate a save. Absent, denied or corrupt data starts a fresh game. */
+export function readSave(
+  storage?: Pick<Storage, 'getItem'>,
+  seen?: SaveSnapshot,
+): SaveData {
+  const source = storedText(storage);
+  if (source === 'offline') return defaultSave();
+  if (seen) seen.text = source.text;
+  const save = decodeSave(source.text);
+  return save === 'corrupt' ? defaultSave() : save;
+}
+
+/** Validate both sides only after a different tab has written new bytes. */
+export function readSaveChange(
+  storage: Pick<Storage, 'getItem'> | undefined,
+  seen: SaveSnapshot,
+) {
+  const source = storedText(storage);
+  if (source === 'offline') return source;
+  const { text } = source;
+  if (text === seen.text) return 'same';
+  const incoming = decodeSave(text);
+  if (incoming === 'corrupt') return 'offline';
+  const previous = decodeSave(seen.text);
+  const before = previous === 'corrupt' ? defaultSave() : previous;
+  const removed =
+    text === null && seen.text !== undefined && seen.text !== null;
+  seen.text = text;
+  return { before, incoming, removed };
 }
 
 /**
@@ -475,10 +399,17 @@ export function readSave(storage?: Pick<Storage, 'getItem'>): SaveData {
  * a full quota, no storage at all — returns `false` instead of throwing, since
  * losing the write is never worth losing the run in progress.
  */
-export function writeSave(save: SaveData, storage?: Pick<Storage, 'setItem'>) {
+export function writeSave(
+  save: SaveData,
+  storage?: Pick<Storage, 'setItem'>,
+  seen?: SaveSnapshot,
+) {
+  if (!storage) return false;
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(save));
-    return !!storage;
+    const text = JSON.stringify(save);
+    storage.setItem(STORAGE_KEY, text);
+    if (seen) seen.text = text;
+    return true;
   } catch {
     return false;
   }
@@ -491,13 +422,16 @@ function recordDiscovery(save: SaveData, s: GameState) {
     save.discoveries.push(discover);
 }
 
-/** Widens the relic pool by two more relics for every round played. */
-function unlockRelics(save: SaveData) {
-  for (const r of RELICS.slice(
-    0,
-    Math.min(RELICS.length, 13 + save.rounds * 2),
-  ))
-    if (!save.unlocked.includes(r.id)) save.unlocked.push(r.id);
+/** A launch wins a relic, any crowd badge wins a second. A miss earns luck once. */
+function unlockRelics(save: SaveData, game: GameState) {
+  if (game.failed) {
+    if (!save.unlocked.includes('lucky')) save.unlocked.push('lucky');
+    return;
+  }
+  if (!game.launched) return;
+  const count = crowdProgress(game).count > 0 ? 2 : 1;
+  const remaining = unlockOrder.filter((card) => !save.unlocked.includes(card));
+  save.unlocked.push(...remaining.slice(0, count));
 }
 
 /** Marks the landing site as visited, which a failed attempt never does. */
@@ -533,16 +467,30 @@ function awardSkillHats(save: SaveData, s: GameState) {
  * the recent five, and any milestone it crossed granted. The argument is left
  * untouched — every array the result shares with it is copied first.
  */
-export function finishRound(old: SaveData, s: GameState): SaveData {
+export function finishRound(
+  old: SaveData,
+  s: GameState,
+  run: RunState | null = null,
+): SaveData {
+  // Distance spans revisions. A points record belongs to the rules that
+  // awarded its BOOSTs, including when the attempt comes from a shared link.
+  const quick =
+    run?.mode === 'quick' &&
+    run.contentVersion === CONTENT_VERSION &&
+    s.contentVersion === CONTENT_VERSION &&
+    s.launched &&
+    !s.failed;
   const save = {
     ...old,
     rounds: old.rounds + 1,
     controlsSeen: true,
     best: Math.max(old.best, s.distance),
+    bestQuick: quick ? Math.max(old.bestQuick, attemptScore(s)) : old.bestQuick,
     bestStyle: Math.max(old.bestStyle, s.style),
     bestHavoc: Math.max(old.bestHavoc, s.havoc),
     unlocked: [...old.unlocked],
     discoveries: [...old.discoveries],
+    stamps: [...new Set([...old.stamps, ...earnedStamps(run, s)])],
     hats: [...old.hats],
     landings: [...old.landings],
     last: [{ distance: s.distance, landing: s.landing }, ...old.last].slice(
@@ -551,9 +499,10 @@ export function finishRound(old: SaveData, s: GameState): SaveData {
     ),
   };
   recordDiscovery(save, s);
-  unlockRelics(save);
+  unlockRelics(save, s);
   recordLanding(save, s);
   awardDistanceHats(save, s);
   awardSkillHats(save, s);
+  syncStampHats(save);
   return save;
 }

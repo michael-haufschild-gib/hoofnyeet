@@ -1,17 +1,14 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import { nativeActions } from './inputs';
 import type { CombinationCue } from '../../lib/game/catalogue/combinations';
 import type { Container } from 'pixi.js';
-import { writeFile } from 'node:fs/promises';
+import { writeProof } from './proof';
 
 test('two real buttons earn an anatomical ovation from three different air tricks', async ({
   page,
 }, info) => {
   test.setTimeout(80000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.getByRole('button', { name: /^(PLAY TOUR|New tour)/ }).click();
   for (const name of ['Gymnastics receipt', 'Explosive confetti']) {
     await page.evaluate(() => {
@@ -220,7 +217,7 @@ test('all combination pictures are recorded, grounded in their source bodies, bo
       ['normal', row.first],
       ['gentle', row.gentle],
     ]) {
-      await writeFile(
+      await writeProof(
         `output/playwright/polish-20260910/combo-${info.project.name}-${row.kind}-${mode}.png`,
         Buffer.from(image.split(',')[1], 'base64'),
       );

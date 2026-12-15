@@ -6,6 +6,7 @@ import {
   type EncorePose,
   type EncoreSource,
 } from '../motion/encore-motion';
+import { tourEncore } from './tour-encores';
 import { afterlife, moon, office, type EncoreKit } from './encore-scenes';
 
 const INK = 0x502638,
@@ -395,23 +396,19 @@ export class EncoreShow {
     this.g.ellipse(p.x + 15, -1, 99, 6).fill({ color: INK, alpha: 0.15 });
     switch (cue.world) {
       case 'farm':
-        this.farm(p);
-        break;
+        return this.farm(p);
       case 'candy':
-        this.candy(p);
-        break;
+        return this.candy(p);
       case 'carnival':
-        this.carnival(p);
-        break;
+        return this.carnival(p);
       case 'office':
-        office(this.kit, p);
-        break;
+        return office(this.kit, p);
       case 'moon':
-        moon(this.kit, p);
-        break;
+        return moon(this.kit, p);
       case 'afterlife':
-        afterlife(this.kit, p);
-        break;
+        return afterlife(this.kit, p);
+      default:
+        tourEncore(this.kit, cue.world, p);
     }
   }
 

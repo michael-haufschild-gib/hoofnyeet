@@ -4,6 +4,8 @@ import {
   sprayLaunch,
   sprayPose,
   sprayMaterial,
+  type SprayFans,
+  type SprayTarget,
 } from '../lib/game/effects/motion/spray-motion';
 import type { CarnageCue } from '../lib/game/catalogue/escalation';
 
@@ -76,4 +78,28 @@ void test('magnetic material converges once, retains original eyes and bones, an
     assert.deepEqual(sprayPose(cue, 8, 0.8), sample);
   }
   assert.equal(JSON.stringify(cue), before);
+});
+
+void test('seeking and moving a magnet resample the pose, including after an edit to the source', () => {
+  const source = { ...cue };
+  const fans: SprayFans = new Map();
+  const sample = (age: number, salt = 0, magnet?: SprayTarget) =>
+    sprayPose(source, 8, age, salt, magnet, fans);
+  const launch = sample(0.1);
+  const mouth = { x: 3045, y: -105 };
+  assert.deepEqual(sample(0.8, 0, mouth), sprayPose(source, 8, 0.8, 0, mouth));
+  mouth.x += 180;
+  assert.deepEqual(sample(0.8, 0, mouth), sprayPose(source, 8, 0.8, 0, mouth));
+  assert.deepEqual(sample(0.1), launch);
+  assert.notDeepEqual(sample(0.1, 419), launch);
+  for (const change of [
+    { x: 2901 },
+    { y: -400 },
+    { power: 0.5 },
+    { world: 'moon' },
+    { seed: 42 },
+  ]) {
+    Object.assign(source, change);
+    assert.deepEqual(sample(0.1), sprayPose(source, 8, 0.1));
+  }
 });

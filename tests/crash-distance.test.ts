@@ -104,6 +104,7 @@ void test('post-landing distance clears the objective and enters records and poi
       havoc: s.havoc,
       failed: false,
       bossHits: 0,
+      skill: 1,
       disaster: 'test',
     };
     assert.equal(settleAttempt(run, result, run.pool), true);

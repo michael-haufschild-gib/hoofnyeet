@@ -16,6 +16,7 @@
 /output/
 /outputs/
 /logs/
+/.logs/
 /work/
 /.playwright-cli/
 /test-results/

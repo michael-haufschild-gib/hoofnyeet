@@ -1,0 +1,11 @@
+id: no-raw-string-id
+valid:
+  - 'function equip(id: PonyId) {}'
+  - 'interface Stop { world: WorldId; name: string }'
+  - 'function label(name: string) {}'
+invalid:
+  - 'function takeRelic(run: RunState, id: string) {}'
+  - 'type Actions = { chooseOffer: (offerId: string) => void };'
+  - 'interface Incident { id: string; created: number }'
+  - 'function choose(id?: string) {}'
+  - "class Panel { panelId: string = ''; }"

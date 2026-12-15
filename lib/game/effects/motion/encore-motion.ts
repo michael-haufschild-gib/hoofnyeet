@@ -1,3 +1,4 @@
+import { ease } from './easing';
 import { noise, type CarnageCue } from '../../catalogue/escalation';
 import { entranceTravel, type SceneBounds } from '../entrance-travel';
 // The impact and payoff use the existing third/fifth authoritative finale beats.
@@ -7,11 +8,7 @@ export const ENCORE_CONTACT = 2.4;
 export const ENCORE_PAYOFF = 4.9;
 /** Seconds after the landing cue at which the encore has left the shot. */
 export const ENCORE_LIFE = 5.9;
-/** Smoothstep over 0..1, clamping anything outside that range to an endpoint. */
-export const easeEncore = (value: number) => {
-  const t = Math.max(0, Math.min(1, value));
-  return t * t * (3 - 2 * t);
-};
+
 // Old footage does not acquire a new scene merely because the renderer changed.
 /** The recorded cue an encore reads from: only a stage-zero landing carries one. */
 export type EncoreSource = CarnageCue;
@@ -52,8 +49,8 @@ export function encorePose(
     return null;
   // The supporting subplot occupies the other side of the existing spectators.
   const side = noise(cue.seed, 91) < 0.5 ? 1 : -1;
-  const arrive = easeEncore(age / 1.1);
-  const leave = easeEncore((age - 5.35) / (ENCORE_LIFE - 5.35));
+  const arrive = ease(age / 1.1);
+  const leave = ease((age - 5.35) / (ENCORE_LIFE - 5.35));
   const travel = entranceTravel(cue.x + side * 175, side, bounds);
   return {
     age,
@@ -63,10 +60,10 @@ export function encorePose(
     alpha: reduced ? Math.min(1, age * 4, (ENCORE_LIFE - age) * 3) : 1,
     arrive,
     leave,
-    windup: easeEncore((age - 1.15) / (ENCORE_CONTACT - 1.15)),
-    contact: easeEncore((age - ENCORE_CONTACT) / 0.28),
-    consequence: easeEncore((age - 2.85) / 0.95),
-    payoff: easeEncore((age - ENCORE_PAYOFF) / 0.28),
+    windup: ease((age - 1.15) / (ENCORE_CONTACT - 1.15)),
+    contact: ease((age - ENCORE_CONTACT) / 0.28),
+    consequence: ease((age - 2.85) / 0.95),
+    payoff: ease((age - ENCORE_PAYOFF) / 0.28),
     shock: encoreShock(age),
     bob: encoreBob(age, reduced),
   };

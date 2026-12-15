@@ -91,10 +91,10 @@ test('illustrated spray follows flight, lands as splats and keeps eyes, teeth an
         r.draw(s, 0, s.time);
         const live = image();
         captures.push({ id: `${world}-${age}`, url: live });
-        for (const child of spray.air.children)
-          if (child.visible) visibleMaterials.add(child.label);
-        for (const child of spray.ground.children)
-          if (child.visible) floor &&= child.y >= 2 && child.y <= 15;
+        for (const child of spray.falling.particleChildren)
+          visibleMaterials.add('spray-' + child.texture.label);
+        for (const child of spray.ground.particleChildren)
+          floor &&= child.y >= 2 && child.y <= 15;
         groundCounts.push(spray.stats().grounded);
         r.draw(s, 0.3, s.time);
         freeze &&= image() === live;
@@ -126,23 +126,21 @@ test('illustrated spray follows flight, lands as splats and keeps eyes, teeth an
     r.reset();
     r.draw(s, 0, s.time);
     captures.push({ id: 'gentle', url: image() });
-    const gentleSafe = !spray.air.children.some(
-      (p) =>
-        p.visible &&
-        ['spray-eye', 'spray-tooth', 'spray-bone', 'spray-droplet'].includes(
-          p.label,
-        ),
-    );
+    const gentleSafe =
+      spray.ground.particleChildren.length === 0 &&
+      spray.falling.particleChildren.every(
+        (p) => p.texture.label === 'cheese' || p.texture.label === 'ghost',
+      );
     r.reduced = true;
     r.reset();
     r.draw(s, 0, s.time);
     captures.push({ id: 'reduced', url: image() });
     const reducedCount = spray.stats().airborne;
-    const effects = (
-      r as unknown as { carnageEffects: { update(...args: unknown[]): void } }
-    ).carnageEffects;
-    // Emitter3000 is beyond this view's230-unit source margin; its debris is not.
-    effects.update(s, false, false, 1, 3420, 200, 1, 300);
+    // The emitter at 3000 is outside the 230-unit margin. Its debris is visible.
+    r.carnageEffects.update(s, {
+      gentle:false,reduced:false,budget:{density:1},cameraX:3420,
+      w:200,h:300,zoom:1,world:{x:-3420,y:200}
+    });
     const detachedFromEmitter = spray.stats().airborne > 0;
     const cue = s.wreck.carnage!.cues[0];
     let bounded = true;
@@ -164,7 +162,10 @@ test('illustrated spray follows flight, lands as splats and keeps eyes, teeth an
     const reset =
       spray.stats().airborne === 0 &&
       spray.stats().grounded === 0 &&
-      spray.air.children.every((p) => !p.visible || p === spray.ink);
+      !spray.falling.visible &&
+      !spray.ground.visible &&
+      spray.falling.particleChildren.length === 0 &&
+      spray.ground.particleChildren.length === 0;
     const air = spray.air,
       ground = spray.ground;
     c.dispose();

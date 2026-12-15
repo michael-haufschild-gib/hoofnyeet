@@ -1,3 +1,4 @@
+import { bindingIssue } from './session-input';
 import { ponyUnlocked, type PonyId } from '../catalogue/cosmetics';
 import {
   challengeUnlocked,
@@ -5,23 +6,12 @@ import {
 } from '../catalogue/challenge-rules';
 import type { SaveData } from '../storage';
 import type { Hat } from '../simulation';
-import type { GameController } from '../controller';
+import type { GameSession } from './session-view';
 
-/** Saved settings a player may change from the interface. */
-export type PreferenceKey =
-  | 'music'
-  | 'effects'
-  | 'reduced'
-  | 'hat'
-  | 'pony'
-  | 'challenge'
-  | 'assisted'
-  | 'gentle'
-  | 'primaryKey'
-  | 'secondaryKey';
+import type { PreferenceKey } from './tab-settings';
 
 /** Leaves the wardrobe on the failed hat, with the old outfit still worn. */
-function showHatError(c: GameController, hat: Hat, request: number) {
+function showHatError(c: GameSession, hat: Hat, request: number) {
   if (c.disposed || request !== c.hatRequest) return;
   c.wardrobe = {
     hat,
@@ -38,13 +28,15 @@ function showHatError(c: GameController, hat: Hat, request: number) {
  * `request` is the ticket that identifies this attempt; a newer choice
  * abandons this one rather than overwriting it.
  */
-function loadHatThen(c: GameController, hat: Hat, request: number) {
+function loadHatThen(c: GameSession, hat: Hat, request: number) {
   c.wardrobe = { hat, loading: true, error: '' };
   c.publish();
-  void c.renderer
-    .prepareHat(hat)
+  void c
+    .prepareRenderer()
+    .then((renderer) => renderer.prepareHat(hat))
     .then(() => {
-      if (!c.disposed && request === c.hatRequest) c.setPreference('hat', hat);
+      if (!c.disposed && request === c.hatRequest)
+        applyPreference(c, 'hat', hat);
     })
     .catch(() => showHatError(c, hat, request));
 }
@@ -55,10 +47,10 @@ function loadHatThen(c: GameController, hat: Hat, request: number) {
  * A hat that is owned but not yet resident starts loading and returns false,
  * so the save is written only once the outfit can actually be drawn.
  */
-function equipHat(c: GameController, hat: Hat): boolean {
+function equipHat(c: GameSession, hat: Hat): boolean {
   if (!c.save.hats.includes(hat)) return false;
   const request = ++c.hatRequest;
-  if (!c.renderer.hatReady(hat)) {
+  if (!c.graphics?.ready || !c.graphics.hatReady(hat)) {
     loadHatThen(c, hat, request);
     return false;
   }
@@ -68,7 +60,7 @@ function equipHat(c: GameController, hat: Hat): boolean {
 
 /** True when the choice is unlocked, available and not already in use. */
 function allowPreference<K extends PreferenceKey>(
-  c: GameController,
+  c: GameSession,
   key: K,
   value: SaveData[K],
 ): boolean {
@@ -79,11 +71,9 @@ function allowPreference<K extends PreferenceKey>(
     !challengeUnlocked(value as ChallengeRule, c.save.wins)
   )
     return false;
-  // The two action keys must stay distinct, or one control becomes unreachable.
-  return !(
-    (key === 'primaryKey' || key === 'secondaryKey') &&
-    value === c.save[key === 'primaryKey' ? 'secondaryKey' : 'primaryKey']
-  );
+  if (key === 'primaryKey' || key === 'secondaryKey')
+    return bindingIssue(c.save, key, value) === null;
+  return true;
 }
 
 /**
@@ -94,12 +84,12 @@ function allowPreference<K extends PreferenceKey>(
  * browser wants.
  */
 export function applyPreference<K extends PreferenceKey>(
-  c: GameController,
+  c: GameSession,
   key: K,
   value: SaveData[K],
 ) {
   if (!allowPreference(c, key, value)) return;
-  c.save = { ...c.save, [key]: value };
+  c.save = c.settings.edit(c.save, key, value);
   c.persist();
   c.syncPreferences();
   c.publish();

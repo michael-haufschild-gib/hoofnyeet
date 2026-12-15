@@ -1,67 +1,10 @@
+import type { CrashShow } from '../catalogue/crash-show';
 import type { CarnageFrame, GrabState } from '../catalogue/escalation';
-import type { CombinationCue } from '../catalogue/combinations';
-import type { LandingId } from '../simulation';
+import type { LandingId } from '../catalogue/landing-timeline';
+import type { CrashFrame } from '../catalogue/wreck';
+export type { CrashFrame, BodyPose } from '../catalogue/wreck';
 import type { CarnageLog } from './log';
-import { SCALE, type CrashStage } from './stage';
-
-/**
- * One painted body in a wreck frame. `x`/`y` are world pixels with `y` growing
- * downward, `angle` is radians, `w`/`h` are the painted size in pixels, `tint`
- * is 0xRRGGBB multiplied over the art, `alpha` runs 0-1, `injury` counts
- * accumulated gore stages 0-3, and `arriving` marks a prop still travelling in
- * on its scripted entrance rather than under physics.
- */
-export interface BodyPose {
-  id: number;
-  part: string;
-  x: number;
-  y: number;
-  angle: number;
-  w: number;
-  h: number;
-  tint: number;
-  alpha: number;
-  boss: boolean;
-  injury?: number;
-  charred?: boolean;
-  arriving?: boolean;
-}
-
-/**
- * One published tick of the post-landing simulation: every painted body, the
- * comedy log, the score so far, and the point the camera should follow. Times
- * are seconds since impact and positions are world pixels. Consumers treat it
- * as immutable; the world hands out a fresh frame per call.
- */
-export interface CrashFrame {
-  combinations?: CombinationCue[];
-  settled?: boolean;
-  /** Stable attachment socket, retained when the head separates or changes expression. */
-  headId?: number;
-  carnage?: CarnageFrame;
-  bodies: BodyPose[];
-  time: number;
-  kicks: number;
-  abilityReady: boolean;
-  abilityAge: number;
-  focusX: number;
-  focusY: number;
-  focusId?: number;
-  /** Recorded controlled-body velocity supports camera anticipation after kicks. */
-  velocityX?: number;
-  velocityY?: number;
-  havoc: number;
-  bossHits: number;
-  caption: string;
-  flash: number;
-  synergy: string;
-  aftermath?: {
-    id: LandingId;
-    anchorX: number;
-    propId?: number;
-    active: boolean;
-  };
-}
+import { SCALE, type CrashStage, type Piece } from './stage';
 
 /**
  * The per-tick state a frame needs that does not live on the stage or the log:
@@ -73,7 +16,11 @@ export interface FrameParts {
   settled: boolean;
   broken: boolean;
   kicks: number;
+  jumpMiss?: CrashFrame['jumpMiss'];
+  show?: CrashShow;
+  eye?: CrashFrame['eye'];
   abilityReady: boolean;
+  abilityPending?: boolean;
   abilityAge: number;
   grab?: GrabState;
   landing: LandingId;
@@ -82,23 +29,54 @@ export interface FrameParts {
   elastic: boolean;
 }
 
+function copyGrab(grab: GrabState | undefined) {
+  return grab ? { ...grab, queued: [...grab.queued] } : undefined;
+}
+
+function aftermath(stage: CrashStage, parts: FrameParts) {
+  if (stage.elapsed < 3.8) return undefined;
+  return {
+    id: parts.landing,
+    anchorX: stage.origin + parts.anchorX,
+    propId: parts.propId,
+    active: stage.elapsed >= 4.2 && stage.elapsed < 7.4,
+  };
+}
+
+// Hats, eyeballs and ghosts fly free even with elastic equipped.
+const loose = new Set(['helmet', 'crown', 'eye', 'ghost-head']);
+function tether(stage: CrashStage, piece: Piece) {
+  return piece.horse && piece.body !== stage.torso && !loose.has(piece.part);
+}
+
+function incoming(piece: Piece, time: number) {
+  return piece.enterAt !== undefined && time < piece.enterAt ? true : undefined;
+}
+
+// Packed snapshots from failed launches must never award impacts, but their
+// confetti and the shoe still play. Reuse a single empty result for each miss.
+const emptyScore = { havoc: 0, bossHits: 0, bossHit: undefined };
+
 /** Builds the immutable frame the renderer, camera and recorder all read. */
 export function crashFrame(
   stage: CrashStage,
   log: CarnageLog,
   parts: FrameParts,
 ): CrashFrame {
-  const c = stage.focus.translation();
-  const velocity = stage.focus.linvel();
-  return {
-    combinations: log.combinations,
-    settled: parts.settled,
-    headId: stage.head.handle,
-    bodies: [...stage.pieces.values()].map((p) => ({
+  const focus = stage.focus;
+  const score = parts.jumpMiss ? emptyScore : log;
+  const center = focus.translation();
+  const velocity = focus.linvel();
+  const bodies: CrashFrame['bodies'] = [];
+  const attachments: CarnageFrame['attachments'] = [];
+  for (const p of stage.pieces.values()) {
+    // Each translation crosses into Rapier and returns a fresh vector.
+    const at = p.body === focus ? center : p.body.translation();
+    bodies.push({
       id: p.body.handle,
       part: p.part,
-      x: stage.origin + p.body.translation().x * SCALE,
-      y: p.body.translation().y * SCALE,
+      x: stage.origin + at.x * SCALE,
+      y: at.y * SCALE,
       angle: p.body.rotation(),
       w: p.w,
       h: p.h,
@@ -107,52 +85,47 @@ export function crashFrame(
       boss: p.boss,
       injury: p.injury,
       charred: p.charred,
-      arriving:
-        p.enterAt !== undefined && stage.elapsed < p.enterAt ? true : undefined,
-    })),
+      arriving: incoming(p, stage.elapsed),
+    });
+    if (parts.broken && attachments.length < 5 && tether(stage, p))
+      attachments.push({
+        from: stage.torso.handle,
+        to: p.body.handle,
+        elastic: parts.elastic,
+      });
+  }
+  return {
+    sketches: log.sketches,
+    gearCues: log.gearCues,
+    combinations: log.combinations,
+    settled: parts.settled,
+    headId: stage.head.handle,
+    bodies,
     carnage: {
-      cues: log.carnage.map((c) => ({ ...c })),
-      grab: parts.grab
-        ? { ...parts.grab, queued: [...parts.grab.queued] }
-        : undefined,
-      attachments: parts.broken
-        ? [...stage.pieces.values()]
-            .filter(
-              (p) =>
-                p.horse &&
-                p.body !== stage.torso &&
-                !['helmet', 'crown', 'eye', 'ghost-head'].includes(p.part),
-            )
-            .slice(0, 5)
-            .map((p) => ({
-              from: stage.torso.handle,
-              to: p.body.handle,
-              elastic: parts.elastic,
-            }))
-        : [],
+      cues: log.carnage,
+      grab: copyGrab(parts.grab),
+      attachments,
     },
     time: stage.elapsed,
     kicks: parts.kicks,
+    jumpMiss: parts.jumpMiss,
+    kickAge: stage.elapsed - stage.kickAt,
+    show: parts.show,
+    eye: parts.eye,
     abilityReady: parts.abilityReady,
+    ...(parts.abilityPending && { abilityPending: true }),
     abilityAge: parts.abilityAge,
-    focusX: stage.origin + c.x * SCALE,
-    focusY: c.y * SCALE,
-    focusId: stage.focus.handle,
+    focusX: stage.origin + center.x * SCALE,
+    focusY: center.y * SCALE,
+    focusId: focus.handle,
     velocityX: velocity.x * SCALE,
     velocityY: velocity.y * SCALE,
-    havoc: log.havoc,
-    bossHits: log.bossHits,
+    havoc: score.havoc,
+    bossHits: score.bossHits,
+    bossHit: score.bossHit,
     caption: log.caption,
     flash: log.flash,
     synergy: '',
-    aftermath:
-      stage.elapsed >= 3.8
-        ? {
-            id: parts.landing,
-            anchorX: stage.origin + parts.anchorX,
-            propId: parts.propId,
-            active: stage.elapsed >= 4.2 && stage.elapsed < 7.4,
-          }
-        : undefined,
+    aftermath: aftermath(stage, parts),
   };
 }

@@ -1,9 +1,11 @@
 import { frameGame, type RigBounds } from '../camera';
 import { synergies } from '../content';
 import { GROUND_Y } from '../art/geometry';
+import { flightLens } from '../art/framing';
+import { elapsed } from '../weather/clock';
 import { poseHorse } from './pony-rig';
 import type { GameState } from '../simulation';
-import type { GameRenderer } from '../renderer';
+import type { RenderStage } from './layers';
 
 /**
  * Poses the pony and measures the painted rig in world units around `ponyX`.
@@ -13,7 +15,7 @@ import type { GameRenderer } from '../renderer';
  * share the width.
  */
 export function poseSubject(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   time: number,
   crash: boolean,
@@ -38,7 +40,18 @@ export function poseSubject(
     left: stable(topLeft.x - ponyX),
     right: stable(bottomRight.x - ponyX),
     top: stable(topLeft.y - (title ? 0 : s.y)),
+    bottom: stable(bottomRight.y - (title ? 0 : s.y)),
   };
+}
+
+function xrayAge(r: RenderStage, s: GameState, time: number) {
+  if (r.gentle || !r.textures['xray-head'] || !r.textures.heart) return -1;
+  return elapsed(time, s.weather?.strike);
+}
+
+function headRoom(r: RenderStage, s: GameState) {
+  if (r.outfit.hat !== 'helmet') return 175;
+  return synergies(s.equipment).some((c) => c.id === 'party') ? 175 : 120;
 }
 
 /**
@@ -49,25 +62,23 @@ export function poseSubject(
  * is skipped entirely under reduced motion.
  */
 export function frameShot(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   dt: number,
   time: number,
   rig: RigBounds | undefined,
 ) {
+  const previous = r.initialized ? r.framing : null;
   r.framing = frameGame(
     s,
     r.w,
     r.h,
-    r.initialized ? r.framing : null,
+    previous,
     dt,
     r.reduced,
     r.captionInset,
     r.hudInset || undefined,
-    r.outfit.hat !== 'helmet' ||
-      synergies(s.equipment).some((c) => c.id === 'party')
-      ? 175
-      : 120,
+    headRoom(r, s),
     rig,
   );
   r.cameraX = r.framing.x;
@@ -80,38 +91,55 @@ export function frameShot(
     r.h * 0.58 - r.cameraY * r.zoom + Math.cos(time * 73) * shake * 0.5,
   );
   r.world.scale.set(r.zoom);
+  if (s.phase === 'flight' && (s.bill || s.weather) && rig && !r.reduced) {
+    const { pony, zoom, world } = r;
+    const { gain, drop } = flightLens(s, rig, r.framing, {
+      width: r.w,
+      x: world.x + pony.x * zoom,
+      y: world.y + pony.y * zoom,
+      dt,
+      last: previous?.subjectZoom,
+      age: xrayAge(r, s, time),
+    });
+    pony.y += drop;
+    pony.scale.set(pony.scale.x * gain, pony.scale.y * gain);
+  }
 }
 
 /**
  * Places the world illustration and the weather layer behind everything, then
  * returns the screen row, in pixels, where the ground meets the backdrop.
  *
- * A world whose backdrop has not finished loading falls back to the farm, so
- * the frame is never blank.
+ * Keep the last picture in place until a new one is available. A storm
+ * strength of one shades the whole print, leaving the nearby characters
+ * and controls in their original colours.
  */
 export function paintBackdrop(
-  r: GameRenderer,
+  r: RenderStage,
   s: GameState,
   time: number,
   title: boolean,
+  stormStrength = 0,
 ) {
-  const bg = r.backgrounds.get(s.world) ?? r.backgrounds.get('farm')!;
   const horizon = s.world === 'farm' ? 0.84 : 0.73;
   const bw = Math.max(r.w * 1.22, (r.h / horizon) * 1.5),
     bh = bw / 1.5;
   const groundY = r.h * 0.58 - r.cameraY * r.zoom + GROUND_Y * r.zoom;
   const p = r.bgSprites[0];
-  p.texture = bg;
+  p.texture = r.backgrounds.get(s.world) ?? p.texture;
   p.width = bw;
   p.height = bh;
-  // A single overscanned illustration: bounded parallax, no repeated edge.
+  // Once we land, let the foreground race past a fixed distant horizon.
+  // Feeding each burst through sinusoidal parallax made the hills lurch.
+  const horizonX = s.wreck ? s.impactX : r.cameraX;
   p.position.set(
     -(bw - r.w) / 2 -
-      Math.sin(r.cameraX / 4200 + (title && !r.reduced ? time * 0.025 : 0)) *
+      Math.sin(horizonX / 4200 + (title && !r.reduced ? time * 0.025 : 0)) *
         (bw - r.w) *
         0.28,
     Math.min(0, groundY - bh * horizon),
   );
+  r.scenery?.draw(s, stormStrength);
   // Keep animated light behind every course object and the entire HUD.
   if (r.atmosphere.view.parent !== r.background)
     r.background.addChild(r.atmosphere.view);
@@ -120,7 +148,7 @@ export function paintBackdrop(
     time,
     r.w,
     groundY,
-    r.cameraX,
+    horizonX,
     r.reduced,
     r.budget.density,
   );

@@ -1,4 +1,5 @@
-import { test, expect } from './fixtures';
+import { writeProof } from './proof';
+import { test, expect, openArena } from './fixtures';
 import { nativeActions } from './inputs';
 import type { PerkEffects } from '../../lib/game/effects/perk-effects';
 
@@ -6,10 +7,7 @@ test('chosen bean propulsion and pocket weather visibly activate with real fligh
   page,
 }, info) => {
   test.setTimeout(70000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.getByRole('button', { name: /^PLAY TOUR/ }).click();
   for (const name of ['Bean propulsion', 'Pocket weather']) {
     // Start at the earned reward boundary; choose both through the actual UI.
@@ -118,10 +116,7 @@ test('chosen bean propulsion and pocket weather visibly activate with real fligh
 test('perk animation is readable, bounded and identical on replay, with reduced effects still communicating the boost', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.evaluate(() => window.__hoof.setExporting(true));
   const result = await page.evaluate(async () => {
@@ -236,8 +231,8 @@ test('perk animation is readable, bounded and identical on replay, with reduced 
     'other',
   ] as const) {
     const data = key === 'other' ? result.other : result[key].first;
-    const { writeFile } = await import('node:fs/promises');
-    await writeFile(
+
+    await writeProof(
       `output/playwright/perks-${info.project.name}-${key}.webp`,
       Buffer.from(data.split(',')[1], 'base64'),
     );

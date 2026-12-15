@@ -1,3 +1,4 @@
+import { ease } from './easing';
 import type { WorldId } from '../../content';
 import { noise, type CarnageCue } from '../../catalogue/escalation';
 import { entranceTravel, type SceneBounds } from '../entrance-travel';
@@ -10,6 +11,13 @@ export const SIDESHOW_ART: Record<WorldId, readonly string[]> = {
   office: ['copier'],
   moon: ['lunar-blender'],
   afterlife: ['soul-toaster'],
+  // The touring company travels with its own six-cell stage kit.
+  reef: [],
+  feast: [],
+  jurassic: [],
+  opera: [],
+  gut: [],
+  clock: [],
 };
 /** Seconds after the landing cue at which the bystander's prop makes contact. */
 export const SIDESHOW_CONTACT = 1.35;
@@ -17,11 +25,6 @@ export const SIDESHOW_CONTACT = 1.35;
 export const SIDESHOW_PUNCHLINE = 3.8;
 /** Seconds after the landing cue at which the bystander is fully gone. */
 export const SIDESHOW_LIFE = 6.2;
-/** Smoothstep over 0..1, clamping anything outside that range to an endpoint. */
-export const easeSideshow = (n: number) => {
-  const t = Math.max(0, Math.min(1, n));
-  return t * t * (3 - 2 * t);
-};
 
 /** Recoil spike over the 0.3 s that follows contact, peaking at 1 mid-flinch. */
 function sideshowShock(age: number): number {
@@ -55,9 +58,9 @@ export function spectatorPose(
     return null;
   const side = noise(cue.seed, 91) < 0.5 ? -1 : 1;
   const variant = noise(cue.seed, 93) < 0.5 ? 0 : 1;
-  const arrive = easeSideshow(age / 0.75);
-  const contact = easeSideshow((age - SIDESHOW_CONTACT) / 0.65);
-  const punch = easeSideshow((age - SIDESHOW_PUNCHLINE) / 0.8);
+  const arrive = ease(age / 0.75);
+  const contact = ease((age - SIDESHOW_CONTACT) / 0.65);
+  const punch = ease((age - SIDESHOW_PUNCHLINE) / 0.8);
   const travel = cue.encore
     ? entranceTravel(cue.x + side * 145, side, bounds)
     : 45;
@@ -69,7 +72,7 @@ export function spectatorPose(
     punch,
     x: cue.x + side * (145 + (reduced ? 0 : (1 - arrive) * travel)),
     alpha: Math.min(arrive * 2, 1, (SIDESHOW_LIFE - age) * 2),
-    windup: easeSideshow((age - 0.7) / (SIDESHOW_CONTACT - 0.7)),
+    windup: ease((age - 0.7) / (SIDESHOW_CONTACT - 0.7)),
     shock: sideshowShock(age),
     bob: sideshowBob(age, reduced),
   };

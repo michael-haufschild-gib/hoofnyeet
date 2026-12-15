@@ -1,0 +1,38 @@
+{
+  "eggatha": {
+    "left": 0,
+    "top": 0,
+    "width": 256,
+    "height": 256
+  },
+  "porkchop": {
+    "left": 256,
+    "top": 0,
+    "width": 256,
+    "height": 256
+  },
+  "flaps": {
+    "left": 512,
+    "top": 0,
+    "width": 256,
+    "height": 256
+  },
+  "honcho": {
+    "left": 0,
+    "top": 256,
+    "width": 256,
+    "height": 256
+  },
+  "moonique": {
+    "left": 256,
+    "top": 256,
+    "width": 256,
+    "height": 256
+  },
+  "quack": {
+    "left": 512,
+    "top": 256,
+    "width": 256,
+    "height": 256
+  }
+}

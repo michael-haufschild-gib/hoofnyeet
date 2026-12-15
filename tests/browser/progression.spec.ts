@@ -1,14 +1,11 @@
-import { test, expect } from './fixtures';
-import { returnHome } from './inputs';
+import { test, expect, openArena } from './fixtures';
+import { returnHome, quickCountdown } from './inputs';
 import { CONTENT_VERSION } from '../../lib/game/content';
 
-test('illustrated dressing room saves the pony and daily records keep their tapping rules', async ({
+test('illustrated dressing room saves the pony and both previous daily records survive unified controls', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.evaluate((version) => {
     const save = window.__hoof.save;
     save.rounds = 8;
@@ -23,7 +20,7 @@ test('illustrated dressing room saves the pony and daily records keep their tapp
   await page.waitForFunction(() => window.__hoof?.ready);
   await expect(page.getByRole('button', { name: /^Daily$/ })).toHaveAttribute(
     'title',
-    'Daily best: 43,210',
+    'Daily best: 56,789',
   );
   await page.getByRole('button', { name: 'Settings and hats' }).click();
   await page.getByRole('tab', { name: /Dressing room/ }).click();
@@ -49,7 +46,7 @@ test('illustrated dressing room saves the pony and daily records keep their tapp
     path: `output/playwright/${info.project.name}-wardrobe.png`,
   });
   await page.getByRole('tab', { name: 'Controls & sound' }).click();
-  await page.getByRole('switch', { name: 'Assisted tapping' }).click();
+  await expect(page.getByRole('switch')).toHaveCount(2);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Daily$/ })).toHaveAttribute(
     'title',
@@ -73,7 +70,7 @@ test('illustrated dressing room saves the pony and daily records keep their tapp
   ).toContainText('43,210');
   await expect(
     page.getByRole('region', { name: 'Daily Disaster records' }),
-  ).toContainText('Assisted tapping');
+  ).toContainText('56,789');
   await expect(
     page.getByRole('region', { name: 'Daily Disaster records' }),
   ).not.toContainText('Invalid Date');
@@ -86,8 +83,7 @@ test('changing an outfit cannot rewrite the incident being recorded', async ({
   test.skip(info.project.name !== 'chromium');
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  await quickCountdown(page);
   const looks = await page.evaluate(() => {
     const c = window.__hoof;
     c.save.rounds = 8;
@@ -108,8 +104,7 @@ test('changing an outfit cannot rewrite the incident being recorded', async ({
   expect(looks.hat).toBe('party');
   expect(looks.next).toBe('bubblegum');
   await returnHome(page);
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  await quickCountdown(page);
   expect(
     await page.evaluate(() => window.__hoof.recording().appearance?.ponyId),
   ).toBe('bubblegum');

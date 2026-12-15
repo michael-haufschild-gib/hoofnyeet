@@ -1,8 +1,4 @@
-const clamp = (n: number) => Math.max(0, Math.min(1, n));
-const ease = (n: number) => {
-  const t = clamp(n);
-  return t * t * (3 - 2 * t);
-};
+import { clamp, ease } from './easing';
 
 /**
  * Measurements taken off the turnstile artwork: `height` in world units,

@@ -3,5 +3,11 @@
   "singleQuote": true,
   "printWidth": 80,
   "sortPackageJson": false,
-  "ignorePatterns": ["pnpm-lock.yaml"]
+  "ignorePatterns": [
+    "pnpm-lock.yaml",
+    "assets/**/*.json",
+    "public/**/*.json",
+    ".guardrails/**",
+    ".ast-grep/lint-baseline.json"
+  ]
 }

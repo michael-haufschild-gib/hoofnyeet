@@ -1,10 +1,35 @@
+import { launchPower } from '../catalogue/encores/runway';
 import type RAPIER from '@dimforge/rapier2d-compat';
 import {
   CRASH_DURATION,
   CRASH_SETTLE_SECONDS,
   NUCLEAR_LIFE,
 } from '../catalogue/escalation';
-import type { GameState } from '../simulation';
+import {
+  STOMP_READY,
+  stompReady,
+  type CrashShow,
+} from '../catalogue/crash-show';
+import type { Action, GameState } from '../simulation';
+import {
+  checkDeadline,
+  wager,
+  ringAt,
+  RINGS,
+  bankSettled,
+  brakeAt,
+  lastBoost,
+} from '../catalogue/encores/banking';
+import { callCrew, rebound } from './crew';
+import { beginStomp, stepStomp } from './stomp';
+import { SCALE } from './stage';
+import { followThrough, upstroke } from './encores/rhythm';
+import type { Link } from '../catalogue/encores/link';
+import { Thrust } from './encores/boost';
+import { OpticNerve } from './optic-nerve';
+import { swingJoint } from './encores/polka';
+import { Sutures } from './encores/surgery';
+import { runTable, flip } from './encores/pinball';
 import type { Abilities } from './abilities';
 import type { GrabDirector } from './grab';
 import type { CarnageLog } from './log';
@@ -19,21 +44,231 @@ import type { CrashStage } from './stage';
 export class Momentum {
   boostUntil = -1;
   private boostSpeed = 0;
+  private retired = false;
+  private readonly thrust: Thrust;
   private quiet = 0;
+  nerve?: OpticNerve;
+  private swing?: RAPIER.ImpulseJoint;
+  private sutures?: Sutures;
   constructor(
     private s: GameState,
     private stage: CrashStage,
     private log: CarnageLog,
     private grabs: GrabDirector,
     private abilities: Abilities,
-  ) {}
+  ) {
+    this.thrust = new Thrust(
+      (s.contentVersion ?? 0) >= 9 ? launchPower(s) : undefined,
+      s.seed,
+    );
+  }
+  /** Called once the lead body and scenery are in place. */
+  rigPrize(show?: CrashShow) {
+    if (this.s.crew?.witness?.verdict?.won && !this.s.failed)
+      this.nerve = new OpticNerve(
+        this.stage,
+        this.log,
+        show?.bank ? ringAt(2) + RINGS.green : 2,
+      );
+  }
+  /** A legal kick propels the whole rig and winds any prize still attached. */
+  kick() {
+    this.stage.propel(8 * this.s.mod.kick, 10 * this.s.mod.kick);
+    this.stage.focus.setAngvel(-5, true);
+    this.log.emit('kick');
+    this.puff();
+    this.log.caption = 'A STRONG ARGUMENT AGAINST GRAVITY.';
+    this.nerve?.wind();
+  }
+  private puff() {
+    if (!this.stage.has('beans')) return;
+    const p = this.stage.focus.translation();
+    this.log.gore('ignite', p.x * SCALE - 30, p.y * SCALE, 1.2);
+  }
   /** Restarts the settling clock because something loud just happened. */
   stir() {
     this.quiet = 0;
   }
-  /** Advances or resets the settling clock for one tick of `dt` seconds. */
-  update(dt: number) {
-    this.quiet = this.grounded() ? this.quiet + dt : 0;
+  /** Offer the spent primary pad a final trade of forward speed for impact. */
+  startStomp(show: CrashShow, kicks: number) {
+    if (
+      !this.s.launched ||
+      this.s.failed ||
+      this.grabs.grab ||
+      this.grabs.pending
+    )
+      return;
+    if (
+      !stompReady({
+        time: this.stage.elapsed,
+        show,
+        kicks,
+        abilityReady: this.abilities.ready,
+        abilityPending: this.abilities.pending(),
+      })
+    )
+      return;
+    this.stir();
+    this.boostUntil = -1;
+    return beginStomp(this.stage, this.log, show);
+  }
+  /** In a wager, one clean press sends the lead and one passenger flying.
+   * Judge the original ring before advancing the immutable scorecard. */
+  bet(show: CrashShow, action: Action): CrashShow {
+    const crew = this.s.crew;
+    if (!show.bank || !crew) return show;
+    const now = this.stage.elapsed;
+    const bank = wager(show.bank, now, action, show);
+    if (bank === show.bank) return show;
+    const triggered = show.bank.boosts !== bank.boosts;
+    const link = this.thrust.rhythm
+      ? followThrough(this.stage, action, show.link)
+      : undefined;
+    if (action === 'primary')
+      show = this.bounce(show, crew, !!bank.last?.points);
+    if (link) show = this.upstroke(show, link, triggered);
+    if (triggered) this.pay(bank, action === 'secondary' ? link : undefined);
+    return { ...show, bank };
+  }
+
+  private upstroke(show: CrashShow, link: Link, paid: boolean) {
+    upstroke(this.log, this.stage, link);
+    if (!paid && link.caught) this.thrust.skip(this.stage);
+    return { ...show, link };
+  }
+
+  private bounce(
+    show: CrashShow,
+    crew: NonNullable<GameState['crew']>,
+    scored: boolean,
+  ) {
+    show = rebound(show, this.stage, this.log, crew, this.s.mod.kick * 1.22);
+    if (scored) {
+      show = this.escort(show);
+      this.abilities.kit.bounce(show.bounces);
+    }
+    return show;
+  }
+
+  private pay(bank: NonNullable<CrashShow['bank']>, link?: Link) {
+    const paid = lastBoost(bank);
+    if (!paid) return;
+    this.grabs.breakFree();
+    const push = this.abilities.kit.pay(paid, bank.boosts?.length ?? 1);
+    this.boostUntil = this.thrust.ignite(
+      this.stage,
+      this.log,
+      paid,
+      push,
+      link,
+    );
+  }
+  private escort(show: CrashShow) {
+    this.grabs.breakFree();
+    this.nerve?.wind();
+    this.puff();
+    if (show.surgery) show = this.stitch(show);
+    if (show.pinball) show = flip(show, this.stage.elapsed, this.log);
+    if (show.waiting.length)
+      show = callCrew(
+        show,
+        this.stage,
+        this.log,
+        this.s.world,
+        this.stage.elapsed - this.abilities.at,
+      );
+    if (show.bounces === 1 && this.stage.has('ghostly')) this.haunt();
+    return show;
+  }
+
+  /** A free push never consumes a target or a single point of charge. */
+  haunt() {
+    if (this.retired) return;
+    this.boostUntil = Math.max(this.boostUntil, this.thrust.haunt(this.stage));
+  }
+
+  /** Let only the followed body exceed the ordinary 32 m/s speed limit.
+   * Loose scenery keeps its full impulse. */
+  limitVelocity() {
+    const focus = this.stage.focus;
+    const ceiling = -16 * Math.sqrt(this.s.mod.gravity);
+    for (const piece of this.stage.pieces.values()) {
+      const body = piece.body;
+      if (!piece.horse && body !== focus) continue;
+      const v = body.linvel();
+      const limit = body === focus ? this.thrust.limit(this.stage.elapsed) : 32;
+      if (v.y < ceiling || Math.abs(v.x) > limit)
+        body.setLinvel(
+          {
+            x: Math.max(-32, Math.min(limit, v.x)),
+            y: Math.max(ceiling, v.y),
+          },
+          true,
+        );
+    }
+  }
+
+  /** An airborne wreck can be done once the last decision has played out. */
+  finished(show?: CrashShow) {
+    return show?.bank
+      ? bankSettled(
+          show.bank,
+          this.stage.elapsed,
+          show.stomp,
+          this.thrust.rhythm ? 1.01 : undefined,
+        )
+      : this.settled;
+  }
+
+  private expire(show: CrashShow, permit: boolean) {
+    if (!show.bank) return show;
+    // A late ghost or a falling instrument can score and hit the pile, but
+    // must not start the motor again after the last paid charge runs out.
+    if (
+      !this.retired &&
+      (this.s.contentVersion ?? 0) >= 9 &&
+      this.stage.elapsed >= Math.max(brakeAt(show.bank), this.thrust.paidUntil)
+    ) {
+      this.retired = true;
+      this.boostUntil = -1;
+    }
+    if (
+      permit &&
+      show.bank.state !== 'live' &&
+      !show.stomp &&
+      this.stage.elapsed >= STOMP_READY &&
+      this.stage.elapsed >= this.thrust.paidUntil
+    ) {
+      this.grabs.breakFree();
+      return beginStomp(this.stage, this.log, show);
+    }
+    const bank = checkDeadline(show.bank, this.stage.elapsed, show);
+    if (bank === show.bank) return show;
+    if (show.bank.boosts !== bank.boosts) this.pay(bank);
+    if (!bank.untimed) this.log.emit('fumble', undefined, undefined, 0.4);
+    return { ...show, bank };
+  }
+
+  /** Publish a new seam on the exact input tick, before the next solver step. */
+  stitch(show: CrashShow) {
+    this.sutures ??= new Sutures();
+    return this.sutures.update(this.stage, this.log, show);
+  }
+  /** Follow the finisher and advance the ordinary settling clock after physics. */
+  update(dt: number, show?: CrashShow, permit = true) {
+    if (!show && this.s.jumpMiss && this.stage.elapsed >= 0.21) {
+      this.grabs.breakFree();
+      return beginStomp(this.stage, this.log);
+    }
+    this.nerve?.check();
+    this.swing = swingJoint(this.stage, this.swing, show?.polka, dt);
+    if (show?.surgery) show = this.stitch(show);
+    if (show?.pinball) show = runTable(show, this.stage, this.log);
+    if (show?.bank) show = this.expire(show, permit);
+    else this.quiet = this.grounded() ? this.quiet + dt : 0;
+    if (show?.stomp && !show.stomp.strike)
+      return stepStomp(this.stage, this.log, show, show.stomp);
+    return show;
   }
   /**
    * Sets the whole connected rig moving at `forward` m/s plus its own forward
@@ -41,6 +276,7 @@ export class Momentum {
    * window in which that speed is protected.
    */
   propel(forward: number, lift: number, minimumSpeed = 0) {
+    if (this.retired) return;
     this.quiet = 0;
     const v = this.stage.focus.linvel();
     const velocity = {
@@ -58,10 +294,16 @@ export class Momentum {
       this.stage.elapsed < this.boostUntil ? this.boostSpeed : 0,
       velocity.x * 0.7,
     );
-    this.boostUntil = (this.grabs.grab?.until ?? this.stage.elapsed) + 0.65;
+    const until = (this.grabs.grab?.until ?? this.stage.elapsed) + 0.65;
+    // A guest arriving during a paid burst must not clamp its first frame.
+    this.boostUntil = this.thrust.drive(this.stage)
+      ? Math.max(this.boostUntil, until)
+      : until;
   }
   /** Restores the protected speed a pile-up stole, while the window lasts. */
   recover() {
+    if (this.retired) return;
+    if (this.thrust.drive(this.stage)) return;
     if (this.grabs.grab || this.stage.elapsed >= this.boostUntil) return;
     const v = this.stage.focus.linvel();
     const minimum =
@@ -102,6 +344,8 @@ export class Momentum {
     connected: Map<number, RAPIER.RigidBody>,
     body: RAPIER.RigidBody,
   ) {
+    // Rapier traps on collider(0) for joint anchors such as the fence peg.
+    if (body.numColliders() === 0) return false;
     const collider = body.collider(0);
     let supported = false;
     this.stage.world.contactPairsWith(collider, (other) => {

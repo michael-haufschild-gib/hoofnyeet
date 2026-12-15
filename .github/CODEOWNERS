@@ -1,0 +1,40 @@
+# Control surfaces: a change here weakens or reshapes the guardrails, so it
+# needs explicit review.
+
+# Agent instructions and skills
+/AGENTS.md @michael-haufschild-gib
+/CLAUDE.md @michael-haufschild-gib
+/.agents/skills/ @michael-haufschild-gib
+/.repo-policies/ @michael-haufschild-gib
+/primitives.yaml @michael-haufschild-gib
+/platform-support.json @michael-haufschild-gib
+
+# Mechanical gates and their baselines
+/.ast-grep/ @michael-haufschild-gib
+/sgconfig.yml @michael-haufschild-gib
+/.guardrails/ @michael-haufschild-gib
+/.dependency-cruiser.cjs @michael-haufschild-gib
+/.jscpd.json @michael-haufschild-gib
+/.oxlintrc.json @michael-haufschild-gib
+/.oxfmtrc.json @michael-haufschild-gib
+/tsconfig.json @michael-haufschild-gib
+/tsconfig.strict.json @michael-haufschild-gib
+/lint-rules/ @michael-haufschild-gib
+/scripts/lint/ @michael-haufschild-gib
+/scripts/guardrails/ @michael-haufschild-gib
+/scripts/verify.sh @michael-haufschild-gib
+/scripts/check-doc-refs.mjs @michael-haufschild-gib
+/.githooks/ @michael-haufschild-gib
+/.github/ @michael-haufschild-gib
+
+# Dependencies and supply chain
+/package.json @michael-haufschild-gib
+/pnpm-lock.yaml @michael-haufschild-gib
+/pnpm-workspace.yaml @michael-haufschild-gib
+
+# Persisted player data and its migrations
+/lib/game/storage.ts @michael-haufschild-gib
+/migrations/ @michael-haufschild-gib
+/auth/ @michael-haufschild-gib
+/payments/ @michael-haufschild-gib
+/tests/golden/ @michael-haufschild-gib

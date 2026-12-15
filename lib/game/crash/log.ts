@@ -1,4 +1,11 @@
-import { visualSeed, type CarnageCue } from '../catalogue/escalation';
+import { bossContactTarget, bossNeedsCrew } from '../catalogue/crowd-goals';
+import { worldById } from '../content';
+import type { CrashFrame } from '../catalogue/wreck';
+import {
+  BOSS_SOUNDS,
+  visualSeed,
+  type CarnageCue,
+} from '../catalogue/escalation';
 import {
   METAL_PARTS,
   type Combination,
@@ -15,6 +22,8 @@ import { pieceWithPart, SCALE, type CrashStage, type Piece } from './stage';
  */
 export class CarnageLog {
   carnage: CarnageCue[] = [];
+  sketches?: CrashFrame['sketches'];
+  gearCues?: readonly import('../equipment/cues').GearCue[];
   combinations: CombinationCue[] = [];
   pendingCombinations: {
     kind: Combination;
@@ -26,6 +35,9 @@ export class CarnageLog {
   flash = 0;
   havoc = 0;
   bossHits = 0;
+  readonly bossTarget: number;
+  private bossLimit: number;
+  bossHit: CrashFrame['bossHit'];
   verdictUntil = 0;
   private beats = new Set<string>();
   private lastGore = -1;
@@ -33,7 +45,57 @@ export class CarnageLog {
   constructor(
     private s: GameState,
     private stage: CrashStage,
-  ) {}
+  ) {
+    const { act } = worldById(s.world);
+    this.bossTarget = bossContactTarget(act, s.contentVersion);
+    // Archived challenges still pay for every distinct body on contact.
+    this.bossLimit =
+      (s.contentVersion ?? 0) < 8
+        ? Infinity
+        : this.bossTarget - Number(bossNeedsCrew(act, s.contentVersion));
+  }
+  /** Aimed deliveries earn one guaranteed shield point on dispatch. Banking
+   * need not wait for luggage to arrive. A later send cannot spend it twice. */
+  sendToBoss(id: number | undefined) {
+    if (id === undefined || this.bossLimit >= this.bossTarget) return;
+    const boss = this.stage.pieces.get(id);
+    if (!boss?.boss) return;
+    this.bossLimit++;
+    this.hitBoss(boss);
+  }
+  /** The HUD, defeat cue and recording share exactly one hit receipt. */
+  hitBoss(boss: Piece) {
+    if (this.bossHits >= this.bossLimit) return;
+    this.bossHits++;
+    // Replace rather than mutate so earlier snapshots keep their own hit.
+    this.bossHit = {
+      at: this.stage.elapsed,
+      id: boss.body.handle,
+      hits: this.bossHits,
+    };
+    if (this.bossHits >= this.bossTarget && !this.done('boss-carnage'))
+      this.bossCarnage(boss);
+    this.havoc += 120;
+    boss.tint = 0xffa2ac;
+    this.flash = 0.5;
+    const at = boss.body.translation();
+    this.emit('metalcrash', at.x * SCALE, at.y * SCALE, 0.7, 0.04);
+    if (this.stage.elapsed >= this.verdictUntil)
+      this.caption = `BOSS LIABILITY: ${this.bossHits} CONFIRMED INCIDENTS.`;
+  }
+  private bossCarnage(boss: Piece) {
+    this.mark('boss-carnage');
+    const p = boss.body.translation();
+    const cue = this.gore(
+      'boss',
+      p.x * SCALE,
+      p.y * SCALE,
+      2,
+      boss.body.handle,
+    );
+    cue.cutaway = true;
+    this.cueSound(cue, BOSS_SOUNDS[this.s.world], 0.06);
+  }
   /** True once the named one-shot beat has fired. */
   done(id: string) {
     return this.beats.has(id);
@@ -169,7 +231,9 @@ export class CarnageLog {
       propId,
       world: this.s.world,
     };
-    this.carnage.push(cue);
+    // Only the new cue can change during this tick (e.g. a piano's body id).
+    // Published poses share the previous list, including during eviction.
+    this.carnage = [...this.carnage, cue];
     // Significant scenes remain; only the oldest decorative contact is retired.
     if (this.carnage.length > 80) {
       const index = this.carnage.findIndex((c) =>

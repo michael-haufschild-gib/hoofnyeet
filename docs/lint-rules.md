@@ -2,11 +2,11 @@
 
 `pnpm lint` runs three checks in sequence. All three must pass.
 
-| Check | What it enforces |
-| --- | --- |
+| Check                                                                         | What it enforces                                              |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `oxlint app lib tests scripts lint-rules playwright.config.ts vite.config.ts` | Correctness, size, complexity, comment and test-quality rules |
-| `node scripts/lint/lint-folder-structure.mjs` | At most 20 source files per folder |
-| `node scripts/lint/lint-config-integrity.mjs` | The gates above have not been weakened or unwired |
+| `node scripts/lint/lint-folder-structure.mjs`                                 | At most 20 source files per folder                            |
+| `node scripts/lint/lint-config-integrity.mjs`                                 | The gates above have not been weakened or unwired             |
 
 `pnpm lint:rules` runs tests covering the custom rules and standalone lint scripts.
 
@@ -23,14 +23,14 @@ nearest suppression comment.
 
 ## Limits
 
-| Rule | Limit | Relaxed for |
-| --- | --- | --- |
-| `max-lines` | 500 | 1000 under `tests/` |
-| `max-lines-per-function` | 85 | off under `tests/` |
-| `max-depth` | 4 | off under `tests/` |
-| `max-nested-callbacks` | 4 | off under `tests/` |
-| `hoof/cognitive-complexity` | 10 | off under `tests/` |
-| files per folder | 20 | flat spec files under `tests/` |
+| Rule                        | Limit | Relaxed for                    |
+| --------------------------- | ----- | ------------------------------ |
+| `max-lines`                 | 500   | 1000 under `tests/`            |
+| `max-lines-per-function`    | 85    | off under `tests/`             |
+| `max-depth`                 | 4     | off under `tests/`             |
+| `max-nested-callbacks`      | 4     | off under `tests/`             |
+| `hoof/cognitive-complexity` | 10    | off under `tests/`             |
+| files per folder            | 20    | flat spec files under `tests/` |
 
 Cognitive complexity is the SonarSource metric, not cyclomatic complexity: a
 branch costs more the deeper it sits, and a nested callback is charged to the
@@ -100,21 +100,21 @@ why the old value was wrong.
 Twenty source files per folder forced the trees below. Each folder is named for
 what it owns, so a new module has one obvious home.
 
-| Folder | Owns |
-| --- | --- |
-| `lib/game/` | the run itself: state, stepping, camera, audio, storage, sharing |
-| `lib/game/catalogue/` | static definitions: relics, worlds, hats, rules, machinery, escalation |
-| `lib/game/art/` | drawing primitives and poses: geometry, rig, terrain, trampoline |
-| `lib/game/crash/` | the post-landing physics collaborators behind `CrashWorld` |
-| `lib/game/renderer/` | the Pixi layers and asset caches behind `GameRenderer` |
-| `lib/game/session/` | the frame loop, input, preferences and progression behind `GameController` |
-| `lib/game/effects/` | per-frame effect systems |
-| `lib/game/effects/motion/` | pure pose functions, one per effect |
-| `lib/game/effects/shows/` | scripted set pieces |
-| `lib/game/effects/slapstick/` | the landing slapstick |
-| `lib/game/effects/shaders/` | shader sources and pipeline warm-up |
-| `app/screens/` | one component per screen, plus the hooks the page composes |
-| `app/panels/` | one component per modal panel |
+| Folder                        | Owns                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| `lib/game/`                   | the run itself: state, stepping, camera, audio, storage, sharing           |
+| `lib/game/catalogue/`         | static definitions: relics, worlds, hats, rules, machinery, escalation     |
+| `lib/game/art/`               | drawing primitives and poses: geometry, rig, terrain, trampoline           |
+| `lib/game/crash/`             | the post-landing physics collaborators behind `CrashWorld`                 |
+| `lib/game/renderer/`          | the Pixi layers and asset caches behind `GameRenderer`                     |
+| `lib/game/session/`           | the frame loop, input, preferences and progression behind `GameController` |
+| `lib/game/effects/`           | per-frame effect systems                                                   |
+| `lib/game/effects/motion/`    | pure pose functions, one per effect                                        |
+| `lib/game/effects/shows/`     | scripted set pieces                                                        |
+| `lib/game/effects/slapstick/` | the landing slapstick                                                      |
+| `lib/game/effects/shaders/`   | shader sources and pipeline warm-up                                        |
+| `app/screens/`                | one component per screen, plus the hooks the page composes                 |
+| `app/panels/`                 | one component per modal panel                                              |
 
 Browser tests import some modules by their dev-server path (`/lib/game/...`),
 so moving a file means updating those strings as well as the import graph.

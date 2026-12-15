@@ -9,8 +9,29 @@ const ARROW_LABELS: Record<string, string> = {
 };
 
 /** Renders a `KeyboardEvent.code` as the glyph a player recognises on a key cap. */
-function keyLabel(code: string) {
+export function keyLabel(code: string) {
   return ARROW_LABELS[code] ?? code.replace(/^Key|^Digit/, '');
+}
+
+/** Explain the keyboard shortcut without giving touch-only players a key prompt. */
+export function RunHint({
+  code,
+  assisted,
+}: {
+  code: string;
+  assisted: boolean;
+}) {
+  return assisted ? (
+    <>
+      <span className="guide-run-key">Hold {keyLabel(code)} or </span>
+      <span className="guide-run-tap">hold Run</span>
+    </>
+  ) : (
+    <>
+      <span className="guide-run-key">Hold {keyLabel(code)} or </span>
+      <span className="guide-run-tap">tap Run</span>
+    </>
+  );
 }
 
 /**
@@ -26,7 +47,7 @@ export function ControlHint({
 }) {
   const primary = action === 'primary';
   return (
-    <div className="guide-input">
+    <span className="guide-input">
       <span className="guide-keyboard">
         <kbd className={`guide-key ${action}`}>{keyLabel(keyCode)}</kbd>
         <span className="guide-mouse">
@@ -39,6 +60,6 @@ export function ControlHint({
         </span>
         <b>{primary ? 'Tap left' : 'Tap right'}</b>
       </span>
-    </div>
+    </span>
   );
 }

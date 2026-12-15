@@ -1,5 +1,8 @@
+import { format } from 'oxfmt';
+import { COMPANY } from '../lib/game/catalogue/encores/company.ts';
 // Measure the opaque silhouette, including its contact points, once at build time.
 import fs from 'node:fs/promises';
+import { KITS } from '../lib/game/catalogue/kits.ts';
 import sharp from 'sharp';
 import { masterDirectory } from './optimize-images.mjs';
 import { join } from 'node:path';
@@ -16,7 +19,50 @@ for (const [id, path] of Object.entries(manifest)) {
     () => master,
     () => 'public' + path,
   );
-  const { data, info } = await sharp(source)
+  metrics[id] = await measure(sharp(source));
+}
+for (const sheet of ['crew', 'cargo']) {
+  const frames = JSON.parse(
+    await fs.readFile('lib/game/art/' + sheet + '-frames.json', 'utf8'),
+  );
+  for (const [id, frame] of Object.entries(frames)) {
+    metrics[id] = await measure(
+      sharp('public/arcade/' + sheet + '.webp').extract(frame),
+    );
+  }
+}
+// Stage gags stand on the same measured feet as the bodies in the simulation.
+/** @type {Array<[string, {cells: string[],size:number}]>} */
+const stages = Object.entries(KITS).map(([course, kit]) => [
+  'kit-' + course,
+  { cells: Object.values(kit), size: 224 },
+]);
+for (const [sheet, { size, cells }] of [
+  ...stages,
+  ...Object.entries(COMPANY),
+]) {
+  const atlas = sharp('public/arcade/' + sheet + '.webp');
+  for (const [cell, key] of cells.entries()) {
+    const left = (cell % 3) * size;
+    const top = Math.floor(cell / 3) * size;
+    metrics[key] = await measure(
+      atlas.clone().extract({ left, top, width: size, height: size }),
+    );
+  }
+}
+
+// Walk one side of the convex hull in sorted order, excluding the shared endpoint.
+function hullSide(points) {
+  const out = [];
+  for (const p of points) {
+    while (out.length >= 2 && cross(out.at(-2), out.at(-1), p) <= 0) out.pop();
+    out.push(p);
+  }
+  return out.slice(0, -1);
+}
+
+async function measure(image) {
+  const { data, info } = await image
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -28,23 +74,18 @@ for (const [id, path] of Object.entries(manifest)) {
     if (row.length) points.push([row[0], y], [row.at(-1), y]);
   }
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const half = (pts) => {
-    const out = [];
-    for (const p of pts) {
-      while (out.length >= 2 && cross(out.at(-2), out.at(-1), p) <= 0)
-        out.pop();
-      out.push(p);
-    }
-    return out.slice(0, -1);
-  };
-  metrics[id] = {
+  const boundary = [...hullSide(points), ...hullSide([...points].reverse())];
+  return {
     width: info.width,
     height: info.height,
-    hull: [...half(points), ...half([...points].reverse())].map(([x, y]) => [
+    hull: boundary.map(([x, y]) => [
       +(x / info.width).toFixed(5),
       +(y / info.height).toFixed(5),
     ]),
   };
 }
-await fs.writeFile('lib/game/art-metrics.json', JSON.stringify(metrics) + '\n');
+const path = 'lib/game/art-metrics.json';
+const { code, errors } = await format(path, JSON.stringify(metrics));
+if (errors.length) throw new Error('Could not format the collider manifest');
+await fs.writeFile(path, code);
 console.log(`Measured ${Object.keys(metrics).length} sprite silhouettes.`);
