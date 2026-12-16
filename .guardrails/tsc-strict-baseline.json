@@ -465,11 +465,6 @@
     "count": 1
   },
   {
-    "file": "tests/browser/routine.spec.ts",
-    "code": "TS2769",
-    "count": 1
-  },
-  {
     "file": "tests/browser/spectators.spec.ts",
     "code": "TS2532",
     "count": 4

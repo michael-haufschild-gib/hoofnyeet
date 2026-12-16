@@ -133,10 +133,8 @@
   transform: rotate(180deg) translateY(-35%);
 }
 .routine-scroll {
-  min-height: 0;
-  max-height: 25vh;
-  overflow: auto;
-  scrollbar-width: thin;
+  /* In the single-column layout the results panel owns the entire scroll. */
+  overflow: clip;
   border-radius: 10px;
 }
 .routine-ledger {
@@ -217,7 +215,10 @@
     padding: 0 0 5px;
   }
   .routine-scroll {
+    min-height: 0;
     max-height: 34vh;
+    overflow: auto;
+    scrollbar-width: thin;
     flex: 0 1 auto;
   }
   .judge-goose {
