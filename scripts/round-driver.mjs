@@ -17,25 +17,27 @@ function observe() {
   return { primary, secondary, done, now: performance.now() };
 }
 
+function approach({ primary, secondary, now }, timing) {
+  if (!primary.enabled || timing.jumped) return;
+  if (!secondary.hot) return 'run';
+  timing.rail ??= now;
+  if (now - timing.rail < 105) return;
+  timing.jumped = true;
+  return 'jump';
+}
+function landing({ primary, secondary, now }, timing) {
+  if (primary.enabled && primary.hot) {
+    timing.bounce = now;
+    return 'bounce';
+  }
+  if (secondary.enabled && secondary.hot && now - timing.bounce >= 370)
+    return 'power';
+  return;
+}
 function nextInput(pads, timing) {
-  const { primary, secondary, now } = pads;
-  if (secondary.label === 'JUMP') {
-    if (!primary.enabled || timing.jumped) return;
-    if (!secondary.hot) return 'run';
-    timing.rail ??= now;
-    if (now - timing.rail < 105) return;
-    timing.jumped = true;
-    return 'jump';
-  }
-  if (primary.label === 'BOUNCE') {
-    if (primary.enabled && primary.hot) {
-      timing.bounce = now;
-      return 'bounce';
-    }
-    if (secondary.enabled && secondary.hot && now - timing.bounce >= 370)
-      return 'power';
-    return;
-  }
+  const { primary, secondary } = pads;
+  if (secondary.label === 'JUMP') return approach(pads, timing);
+  if (primary.label === 'BOUNCE') return landing(pads, timing);
   if (secondary.enabled && secondary.hot) return 'trick';
   if (!primary.enabled) return;
   if (primary.hot || ['FLAP', 'FART BOOST'].includes(primary.label))

@@ -138,15 +138,16 @@ async function run(mobile) {
     result.titleBytes = title.bytes;
     Object.assign(result, await launch(page, mobile));
     const before = await track();
-    if (before.fullSheets) throw new Error('Full company sheets arrived before first play.');
+    if (before.fullSheets)
+      throw new Error('Full company sheets arrived before first play.');
     result.beforeStartBytes = before.bytes;
     result.beforeStartRequests = before.requests;
-    const go = page.getByRole('button', {name:'LET’S GO',exact:true});
+    const go = page.getByRole('button', { name: 'LET’S GO', exact: true });
     if (mobile) await go.tap();
     else await go.click();
-    const refined = await track({refined:true});
-    result.refinedCourseBytes=refined.bytes;
-    result.refinedCourseRequests=refined.requests;
+    const refined = await track({ refined: true });
+    result.refinedCourseBytes = refined.bytes;
+    result.refinedCourseRequests = refined.requests;
     result.fullSheets = refined.fullSheets;
     if (failed.length) throw new Error(failed.join('\n'));
     return result;

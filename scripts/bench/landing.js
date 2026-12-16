@@ -1,4 +1,8 @@
-import { bankCue, canBank } from '../../lib/game/catalogue/encores/banking.ts';
+import {
+  RINGS,
+  bankCue,
+  canBank,
+} from '../../lib/game/catalogue/encores/banking.ts';
 
 // Use actual charge times. An early spend, a linked spend, and a late spend
 // buy the same points. Differences in travel can only come from the physics.
@@ -24,4 +28,37 @@ export function heapSize(wreck) {
       b.y < 40 &&
       Math.max(b.w, b.h) > 45,
   ).length;
+}
+
+/** Verify the whole landing using recorded player and crew receipts. */
+export function arcadeSummary(state, wreck, peaks) {
+  const { calls, perfect, bounces, volunteers, stomp } = wreck.show;
+  const summary = {
+    ability: state.ability,
+    crew: state.crew.team.length,
+    stampedes: state.crew.team.filter((ticket) => ticket.stampede).length,
+    calls,
+    boosts: wreck.show.bank?.boosts?.length,
+    links: wreck.show.link?.total,
+    perfect,
+    bounces,
+    volunteers,
+    bossHits: wreck.bossHits,
+    stompAt: stomp?.at,
+    strikeAt: stomp?.strike?.at,
+    strikePoints: stomp?.strike?.points,
+    settled: wreck.settled,
+    seconds: wreck.time,
+    ...peaks,
+  };
+  if (
+    !summary.settled ||
+    !summary.strikePoints ||
+    perfect !== RINGS.count ||
+    !summary.boosts ||
+    !summary.links ||
+    calls !== summary.crew + volunteers
+  )
+    throw new Error(state.world + ' incomplete: ' + JSON.stringify(summary));
+  return summary;
 }

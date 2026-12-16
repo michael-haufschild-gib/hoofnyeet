@@ -31,13 +31,8 @@ try {
     throw new Error(
       `Production preview returned ${response?.status()} at ${url}. Start pnpm preview first.`,
     );
-  await page.getByRole('button', { name: 'Quick play', exact: true }).waitFor();
-  await page.waitForFunction(
-    () =>
-      [...document.querySelectorAll('button')].find(
-        (b) => b.textContent.trim() === 'Quick play',
-      )?.disabled === false,
-  );
+  const quick = page.getByRole('button', { name: 'Quick play', exact: true });
+  await quick.and(page.locator('button:enabled')).waitFor();
   await page.waitForLoadState('networkidle');
   const title = await track();
   const { assets } = title;
@@ -71,15 +66,17 @@ try {
   if (!inside)
     throw new Error('The production guide sits outside the viewport.');
   await guide.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
+  await quick.click();
   const guideReady = page.getByRole('button', {
     name: 'LET’S GO',
     exact: true,
   });
   await guideReady.waitFor();
-  await page.locator('.arena.screen-game:not([data-preparing]) .action-pad.primary').waitFor({state:'attached'});
+  await page.locator('.arena.screen-game:not([data-preparing])').waitFor();
+  await page.locator('.action-pad.primary').waitFor({ state: 'attached' });
   const beforeStart = await track();
-  if(beforeStart.fullSheets) failures.push('Full company sheets arrived before first play.');
+  if (beforeStart.fullSheets)
+    failures.push('Full company sheets arrived before first play.');
   await guideReady.click();
   const pads = mobile
     ? await Promise.all(
@@ -221,7 +218,9 @@ try {
   });
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'output/playwright/production-results.png' });
-  const { assets: attemptAssets, bytes: firstAttemptBytes } = await track({refined:true});
+  const { assets: attemptAssets, bytes: firstAttemptBytes } = await track({
+    refined: true,
+  });
   const engines = attemptAssets.filter(({ path }) => path.endsWith('.wasm'));
   if (engines.length !== 1)
     throw new Error(

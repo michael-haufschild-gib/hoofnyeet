@@ -175,20 +175,20 @@ function control(c, frame) {
   else crash(c);
 }
 
-function crashStats(show) {
-  const stomp = show?.stomp;
+function crashStats(show = {}) {
+  const { stomp, bank = {}, link = {} } = show;
   assert.equal(stomp?.strike?.points, stomp?.charge.points);
   return {
-    calls: show?.calls ?? 0,
-    rebounds: show?.bounces ?? 0,
-    perfect: show?.perfect ?? 0,
-    volunteers: show?.volunteers ?? 0,
+    calls: show.calls ?? 0,
+    rebounds: show.bounces ?? 0,
+    perfect: show.perfect ?? 0,
+    volunteers: show.volunteers ?? 0,
     stomp: stomp?.strike?.points ?? 0,
-    boosts: show?.bank?.boosts?.length ?? 0,
-    spent: show?.bank?.paid ?? 0,
-    linked: show?.link?.total ?? 0,
-    chain: show?.link?.best ?? 0,
-    catches: show?.link?.catches ?? 0,
+    boosts: bank.boosts?.length ?? 0,
+    spent: bank.paid ?? 0,
+    linked: link.total ?? 0,
+    chain: link.best ?? 0,
+    catches: link.catches ?? 0,
   };
 }
 

@@ -1,6 +1,8 @@
 import { COMPANY } from '../lib/game/catalogue/encores/company.ts';
 
-const sheets = new Set(Object.keys(COMPANY).map(name=>'/arcade/'+name+'.webp'));
+const sheets = new Set(
+  Object.keys(COMPANY).map((name) => '/arcade/' + name + '.webp'),
+);
 
 /** Include worker fetches. Chromium can return an empty response body for a
  * decoded worker image even when the static server sent a complete file.
@@ -19,9 +21,10 @@ async function assetInfo(response) {
 export function trackPreviewAssets(page, failures) {
   const pending = [];
   const remaining = new Set(sheets);
-  const {promise: printed,resolve} = Promise.withResolvers();
-  page.context().on('requestfinished',request=>{
-    if(remaining.delete(new URL(request.url()).pathname)&&!remaining.size) resolve();
+  const { promise: printed, resolve } = Promise.withResolvers();
+  page.context().on('requestfinished', (request) => {
+    if (remaining.delete(new URL(request.url()).pathname) && !remaining.size)
+      resolve();
   });
   page.context().on('response', (response) => {
     if (response.status() >= 400) {
@@ -35,16 +38,20 @@ export function trackPreviewAssets(page, failures) {
       }),
     );
   });
-  return async ({refined=false}={}) => {
+  return async ({ refined = false } = {}) => {
     // The title's networkidle event cannot tell us when the second and
     // subsequent waves of full-resolution sheets have finished.
-    if(refined){
+    if (refined) {
       let timer;
-      try{
-        const overdue = new Promise((_,reject)=>{
-          timer=setTimeout(()=>reject(new Error('Did not finish '+[...remaining].join(', '))),20000);
+      try {
+        const overdue = new Promise((_, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(new Error('Did not finish ' + [...remaining].join(', '))),
+            20000,
+          );
         });
-        await Promise.race([printed,overdue]);
+        await Promise.race([printed, overdue]);
       } finally {
         clearTimeout(timer);
       }
@@ -52,7 +59,7 @@ export function trackPreviewAssets(page, failures) {
     const assets = (await Promise.all(pending)).filter(Boolean);
     return {
       assets,
-      fullSheets: assets.filter(asset=>sheets.has(asset.path)).length,
+      fullSheets: assets.filter((asset) => sheets.has(asset.path)).length,
       requests: assets.length,
       bytes: assets.reduce((n, asset) => n + asset.bytes, 0),
     };

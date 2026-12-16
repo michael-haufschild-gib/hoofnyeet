@@ -3,9 +3,8 @@
 // server so that each measurement step is a module-level function rather than
 // one long serialized callback.
 
-import { RINGS } from '../lib/game/catalogue/encores/banking.ts';
 import { casting } from '../lib/game/acts/casting.ts';
-import { heapSize, landingInput } from './bench/landing.js';
+import { arcadeSummary, heapSize, landingInput } from './bench/landing.js';
 import * as gates from '../lib/game/catalogue/crew.ts';
 import { INCIDENT_WINDOW } from '../lib/game/catalogue/escalation.ts';
 import { STEP, applyCrashFrame } from '../lib/game/game-state.ts';
@@ -46,38 +45,6 @@ export function profileState(sim, content, world, fiery) {
     mod: content.modifiers(equipment, world),
   });
   return state;
-}
-
-function arcadeSummary(state, wreck, peaks) {
-  const { calls, perfect, bounces, volunteers, stomp } = wreck.show;
-  const summary = {
-    ability: state.ability,
-    crew: state.crew.team.length,
-    stampedes: state.crew.team.filter((ticket) => ticket.stampede).length,
-    calls,
-    boosts: wreck.show.bank?.boosts?.length,
-    links: wreck.show.link?.total,
-    perfect,
-    bounces,
-    volunteers,
-    bossHits: wreck.bossHits,
-    stompAt: stomp?.at,
-    strikeAt: stomp?.strike?.at,
-    strikePoints: stomp?.strike?.points,
-    settled: wreck.settled,
-    seconds: wreck.time,
-    ...peaks,
-  };
-  if (
-    !summary.settled ||
-    !summary.strikePoints ||
-    perfect !== RINGS.count ||
-    !summary.boosts ||
-    !summary.links ||
-    calls !== summary.crew + volunteers
-  )
-    throw new Error(state.world + ' incomplete: ' + JSON.stringify(summary));
-  return summary;
 }
 
 /** Shared Node/browser fixture. A complete incident ends at the real settle
