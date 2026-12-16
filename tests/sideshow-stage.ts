@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Container, Graphics, Texture } from 'pixi.js';
 import { GATE, boardingOrder, passGate } from '../lib/game/catalogue/crew';
 import { KITS } from '../lib/game/catalogue/kits';
-import { type WorldId } from '../lib/game/content';
+import { type WorldId, WORLDS } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';
 import { WorldSideshow } from '../lib/game/renderer/sideshow/stage';
 
@@ -23,6 +23,23 @@ export const art = {
   ghost: Texture.WHITE,
   stamp: Texture.WHITE,
 };
+
+export function stageNodes(root: Container): Container[] {
+  return [root, ...root.children.flatMap(stageNodes)];
+}
+
+export function loadSideshowTour(show: WorldSideshow) {
+  return WORLDS.flatMap(({ id }) => {
+    show.prepare(id, art);
+    assert.ok(
+      show.children.length <= 2,
+      'Only the live and next world belong onstage',
+    );
+    const rig = show.getChildByLabel(id);
+    if (!rig) assert.fail(id);
+    return stageNodes(rig);
+  });
+}
 
 export function theatre(world: WorldId) {
   const show = new WorldSideshow();

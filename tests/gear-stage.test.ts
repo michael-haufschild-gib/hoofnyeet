@@ -9,6 +9,7 @@ import {
 import { initPhysics } from '../lib/game/crash';
 import type { Ability } from '../lib/game/content';
 import { crashFace, flightFace } from '../lib/game/equipment/expressions';
+import { Players } from '../lib/game/effects/gear/players';
 import { PLATES } from '../lib/game/effects/gear/plates';
 import { billing, hasPlate } from '../lib/game/effects/gear/motion';
 import { applyCrashFrame, createGame } from '../lib/game/simulation';
@@ -26,6 +27,27 @@ const shot = {
   zoom: 0.18,
   loupe: 63,
 };
+
+void test('a burst leaves no idle crowd attached, and a reverse seek reuses the entire cast in order', () => {
+  const players = new Players({});
+  function show(count: number) {
+    players.begin(1, false);
+    for (let i = 0; i < count; i++) players.strip(i, 0, 6, 8, 0, 0xffdf3b, 1);
+    players.end();
+    return players.view.children.filter((item) => item.visible);
+  }
+  const peak = show(60);
+  assert.equal(peak.length, 60);
+  assert.equal(show(2).length, 2);
+  assert.ok(players.view.children.length <= 34);
+  assert.deepEqual(
+    show(60).map((p) => p.uid),
+    peak.map((p) => p.uid),
+  );
+  assert.equal(show(0).length, 0);
+  players.dispose();
+  assert.ok(peak.every((p) => p.destroyed));
+});
 
 function snapshot(view: Container) {
   const actors = view.getChildByLabel('loose-gear');

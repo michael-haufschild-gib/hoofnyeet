@@ -1,4 +1,5 @@
 import { signature } from '../equipment/second';
+import { ActLayer } from '../effects/act-layer';
 import { RollDial } from './roll-dial';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import {
@@ -69,8 +70,8 @@ function rider() {
  * jetstream shot on a small phone.
  */
 export class Parade {
-  readonly wake = new Container({ label: 'riding-shotgun' });
-  readonly front = new Container({ label: 'incoming-friend' });
+  readonly wake = new ActLayer({ label: 'riding-shotgun' });
+  readonly front = new ActLayer({ label: 'incoming-friend' });
   readonly bubble = new Container();
   readonly dial = new RollDial();
   readonly cue = inkTitle('ROLL!', 28);
@@ -340,6 +341,8 @@ export class Parade {
   draw(shot: ArcadeShot, s: GameState, reduced: boolean, density: number) {
     const crew = s.crew;
     if (!crew || s.phase !== 'flight') return this.reset();
+    this.wake.resume();
+    this.front.resume();
     this.front.visible = true;
     if (crew.rally && this.art.throne && !this.tribunal) {
       this.tribunal = new Tribunal(this.art);
@@ -367,6 +370,7 @@ export class Parade {
 
   /** No per-flight history is kept between views. */
   reset() {
-    this.wake.visible = this.front.visible = false;
+    this.wake.park();
+    this.front.park();
   }
 }

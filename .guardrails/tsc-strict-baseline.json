@@ -220,16 +220,6 @@
     "count": 1
   },
   {
-    "file": "lib/game/effects/slapstick/carnage-brush.ts",
-    "code": "TS18048",
-    "count": 8
-  },
-  {
-    "file": "lib/game/effects/slapstick/carnage-brush.ts",
-    "code": "TS2532",
-    "count": 1
-  },
-  {
     "file": "lib/game/effects/slapstick/carnage-landing-scenes.ts",
     "code": "TS1294",
     "count": 1

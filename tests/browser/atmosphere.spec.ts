@@ -25,7 +25,9 @@ test('six world atmospheres preserve painted scenes, freeze with footage and rec
       phase: 'flight',
       launched: true,
       x: 3200,
-      y: -210,
+      // Stay below the wake threshold so the separate paper deformation
+      // shader cannot resample the painting during this sky comparison.
+      y: -200,
       vx: 480,
       vy: 20,
       time: 10,

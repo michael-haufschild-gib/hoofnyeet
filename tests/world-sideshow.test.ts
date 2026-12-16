@@ -4,14 +4,10 @@ import { Container, Graphics, Texture } from 'pixi.js';
 import { GATE } from '../lib/game/catalogue/crew';
 import { WORLDS } from '../lib/game/content';
 import { TRACK } from '../lib/game/game-state';
-import { art, theatre } from './sideshow-stage';
-
-function tree(root: Container): Container[] {
-  return [root, ...root.children.flatMap(tree)];
-}
+import { loadSideshowTour, stageNodes, theatre } from './sideshow-stage';
 
 function pose(root: Container) {
-  return tree(root).map((node) => [
+  return stageNodes(root).map((node) => [
     node.label,
     node.visible,
     node.alpha,
@@ -142,7 +138,7 @@ void test('every performer survives backward scrubs, repeated seeks and quality 
     play('duet');
     assert.equal(show.visible, true, id);
     const expected = pose(show);
-    const original = tree(show);
+    const original = stageNodes(show);
     const lines = original
       .filter((n) => n instanceof Graphics)
       .map((n) => n.context.instructions.slice());
@@ -158,7 +154,7 @@ void test('every performer survives backward scrubs, repeated seeks and quality 
     r.budget.density = 1;
     play('duet');
     assert.deepEqual(pose(show), expected, id);
-    const current = tree(show);
+    const current = stageNodes(show);
     assert.equal(current.length, original.length);
     assert.ok(current.every((node, i) => node === original[i]));
     for (const [i, g] of current
@@ -317,12 +313,13 @@ void test('the rig clears the HUD and grass on compact phones, tall screens and 
 void test('repeated course preparation reuses the rig and disposal releases every child but keeps atlas sources alive', () => {
   const { show, play } = theatre('farm');
   play('duet');
-  const original = tree(show);
-  for (const { id } of WORLDS) show.prepare(id, art);
-  const loaded = tree(show);
-  for (const { id } of WORLDS) show.prepare(id, art);
-  assert.equal(tree(show).length, loaded.length);
-  assert.ok(original.every((n) => loaded.includes(n)));
+  const original = stageNodes(show);
+  const loaded = loadSideshowTour(show);
+  assert.deepEqual(
+    loadSideshowTour(show).map((n) => n.uid),
+    loaded.map((n) => n.uid),
+  );
+  assert.ok(original.every((n) => stageNodes(show).includes(n)));
   const contexts = loaded
     .filter((n) => n instanceof Graphics)
     .map((n) => n.context);

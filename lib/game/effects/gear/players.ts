@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js';
+import { trimSpritePool } from '../act-layer';
 import { noise } from '../../catalogue/escalation';
 import type { Stage } from './motion';
 
@@ -41,19 +42,13 @@ export class Players {
     this.used = 0;
   }
   end() {
-    for (let i = this.used; i < this.cast.length; i++) {
-      const p = this.cast[i];
-      if (!p?.visible) break;
-      p.visible = false;
-    }
+    trimSpritePool(this.view, this.used);
   }
   private next() {
-    const actor = this.cast[this.used++];
-    if (actor) return actor;
-    const extra = new Sprite({ anchor: 0.5 });
-    this.cast.push(extra);
-    this.view.addChild(extra);
-    return extra;
+    const i = this.used++;
+    const actor = (this.cast[i] ??= new Sprite({ anchor: 0.5 }));
+    if (!actor.parent) this.view.addChild(actor);
+    return actor;
   }
   print(
     key: string,
@@ -127,6 +122,7 @@ export class Players {
     }
   }
   dispose() {
+    for (const actor of this.cast) if (!actor.parent) actor.destroy();
     this.view.destroy({ children: true });
   }
 }

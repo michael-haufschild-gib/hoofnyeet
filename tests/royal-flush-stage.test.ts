@@ -113,8 +113,34 @@ function setup() {
     parade.restoreGraphics();
     rig.close();
   }
-  return { draw, close, front: parade.front };
+  return { draw, close, front: parade.front, parade };
 }
+
+void test('the royal court clears both flight layers at touchdown, returns intact on seek and retires with the renderer', () => {
+  const rig = setup();
+  const { ready } = watch(2);
+  const shot = views[0];
+  if (!shot) assert.fail('No viewport');
+  const court = rig.draw(shot, ready);
+  const { wake, front } = rig.parade;
+  const order = [...front.children];
+  try {
+    rig.parade.draw(shot, { ...ready, phase: 'landing' }, false, 1);
+    rig.parade.reset();
+    assert.equal(front.children.length + wake.children.length, 0);
+    assert.equal(court.destroyed, false);
+    assert.equal(rig.draw(shot, ready).uid, court.uid);
+    assert.equal(front.children.length, order.length);
+    order.forEach((actor, i) =>
+      assert.equal(front.children[i]?.uid, actor.uid),
+    );
+    rig.parade.reset();
+  } finally {
+    rig.close();
+  }
+  assert.equal(court.destroyed, true);
+  assert.ok(order.every((actor) => actor.destroyed));
+});
 
 void test('a seeded queen can change seats and her loaded judges stay inside each mobile field', () => {
   const rig = setup();

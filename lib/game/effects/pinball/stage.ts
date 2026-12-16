@@ -1,4 +1,5 @@
 import { Container, Graphics, type Texture } from 'pixi.js';
+import { ActLayer } from '../act-layer';
 import type { Pinball } from '../../catalogue/crash-show';
 import type { ArcadeShot } from '../../crew/sightlines';
 import { INK } from '../../crew/ink';
@@ -150,7 +151,7 @@ class Machine {
 /** All cues run from the recorded crash clock. Assemble only a booked
  * machine and retain no particle list, accumulating trails or RAF clock. */
 export class PinballStage {
-  readonly view = new Container({ label: 'billiards' });
+  readonly view = new ActLayer({ label: 'billiards' });
   private readonly art: Record<string, Texture>;
   private key?: Texture;
   private dental?: Machine;
@@ -190,6 +191,7 @@ export class PinballStage {
     if (!table) return this.reset();
     const p = tablePose(screen, table, time, reduced, inset);
     if (!p) return this.reset();
+    this.view.resume();
     const role = this.costume(gentle);
     if (!role) return this.reset();
     this.view.visible = true;
@@ -203,7 +205,7 @@ export class PinballStage {
     this.fair?.cabinet.slip.unload();
   }
   reset() {
-    this.view.visible = false;
+    this.view.park();
     return 0;
   }
 }

@@ -88,6 +88,7 @@ export class WorldSideshow extends Container {
   private readonly beat = new SkyBeat();
   private readonly shows = new Map<WorldId, SkyAct>();
   private current?: SkyAct;
+  private standby?: SkyAct;
 
   constructor() {
     super({ label: 'world-sideshow', visible: false, eventMode: 'none' });
@@ -95,9 +96,16 @@ export class WorldSideshow extends Container {
 
   /** Build after the atlas loads. The renderer owns every texture. */
   prepare(world: WorldId, art: SkyArt) {
-    if (this.destroyed || this.shows.has(world)) return;
-    const show = acts[world](art);
-    this.shows.set(world, show);
+    if (this.destroyed) return;
+    let show = this.shows.get(world);
+    if (!show) {
+      show = acts[world](art);
+      this.shows.set(world, show);
+    }
+    if (show.view.parent) return;
+    // A late download may replace the standby, never the current picture.
+    this.standby?.view.removeFromParent();
+    this.standby = show;
     show.view.visible = false;
     this.addChild(show.view);
   }
@@ -131,8 +139,10 @@ export class WorldSideshow extends Container {
 
   private perform(show: SkyAct, r: SkyStage, s: GameState, time: number) {
     if (show !== this.current) {
-      if (this.current) this.current.view.visible = false;
+      this.current?.view.removeFromParent();
       this.current = show;
+      if (this.standby === show) this.standby = undefined;
+      else this.addChild(show.view);
       show.view.visible = true;
     }
     this.beat.sample(s, time, r.reduced, r.budget.density, r.gentle);
@@ -237,8 +247,10 @@ export class WorldSideshow extends Container {
 
   /** Drop pose closures as well as Pixi children when the renderer is released. */
   override destroy() {
+    for (const { view } of this.shows.values())
+      if (!view.parent) view.destroy({ children: true, context: true });
     this.shows.clear();
-    this.current = undefined;
+    this.standby = this.current = undefined;
     super.destroy({ children: true, context: true });
   }
 }

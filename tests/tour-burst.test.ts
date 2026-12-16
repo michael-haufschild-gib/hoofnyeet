@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { DOMAdapter, Graphics, Sprite, Texture } from 'pixi.js';
 import type { CarnageCue } from '../lib/game/catalogue/escalation';
 import { KITS, type KitWorld } from '../lib/game/catalogue/kits';
+import { CarnageBrush } from '../lib/game/effects/slapstick/carnage-brush';
 import { CarnageEffects } from '../lib/game/effects/slapstick/carnage-effects';
 import { createGame } from '../lib/game/game-state';
 
@@ -168,4 +169,31 @@ void test('other confetti cues keep their original nine-piece anatomy burst and 
     fx.reset();
     assert.equal(actors().length, 0);
   }
+});
+
+void test('idle tableaux park their unused sprites and can immediately draw a full crowd again', () => {
+  const brush = new CarnageBrush({ eye: Texture.WHITE });
+  const cast = [...brush.pool];
+  function pose(count: number) {
+    brush.rewind();
+    for (let i = 0; i < count; i++)
+      assert.equal(brush.art('eye', i, 0, 10), cast[i]);
+    brush.hideUnused();
+    const visible = brush.actors.children.filter((actor) => actor.visible);
+    assert.equal(visible.length, count);
+    for (const [i, sprite] of visible.entries()) assert.equal(sprite, cast[i]);
+  }
+  pose(192);
+  pose(2);
+  assert.ok(brush.actors.children.length <= 32);
+  pose(188);
+  brush.releaseAll();
+  assert.ok(brush.actors.children.length <= 32);
+  assert.ok(cast.every((s) => !s.visible && !s.destroyed));
+  pose(192);
+  pose(8);
+  brush.dispose();
+  brush.actors.destroy({ children: true });
+  assert.ok(cast.every((s) => s.destroyed));
+  assert.equal(Texture.WHITE.destroyed, false);
 });

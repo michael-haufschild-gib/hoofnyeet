@@ -1,4 +1,5 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import { trimSpritePool } from '../act-layer';
 import { GROUND_Y } from '../../art/geometry';
 
 /** Outline stroke shared by every illustrated carnage prop. */
@@ -64,7 +65,6 @@ export class CarnageBrush {
   constructor(private textures: Record<string, Texture>) {
     for (let i = 0; i < 192; i++) {
       const sprite = new Sprite({ visible: false, anchor: 0.5 });
-      this.actors.addChild(sprite);
       this.pool.push(sprite);
     }
   }
@@ -91,16 +91,16 @@ export class CarnageBrush {
   }
   /** Hides whatever the frame just built did not claim. */
   hideUnused() {
-    for (let i = this.used; i < this.pool.length; i++)
-      this.pool[i].visible = false;
+    trimSpritePool(this.actors, this.used);
   }
   /** Hides the whole pool and frees it, for a hard reset between runs. */
   releaseAll() {
-    for (const p of this.pool) p.visible = false;
-    this.used = 0;
+    this.rewind();
+    this.hideUnused();
   }
-  /** Frees the one derived texture this kit owns. */
+  /** Pixi disposes the mounted sprites with the stage. We own the rest. */
   dispose() {
+    for (const sprite of this.pool) if (!sprite.parent) sprite.destroy();
     this.toothCrown?.destroy();
   }
   /**
@@ -119,16 +119,14 @@ export class CarnageBrush {
     alpha = 1,
     tint = 0xffffff,
   ): Sprite | undefined {
-    if (
-      x + w < this.left ||
-      x - w > this.right ||
-      this.used === this.pool.length
-    )
-      return;
+    if (x + w < this.left || x - w > this.right) return;
+    const p = this.pool[this.used];
+    if (!p) return;
     if (this.gentle) key = gentleKey(key);
     const texture = this.textures[key];
     if (!texture) return;
-    const p = this.pool[this.used++];
+    this.used++;
+    if (!p.parent) this.actors.addChild(p);
     p.label = `carnage-${key}`;
     p.texture = texture;
     const scale = Math.min(w / texture.width, h / texture.height);

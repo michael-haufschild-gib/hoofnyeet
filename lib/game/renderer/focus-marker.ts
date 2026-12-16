@@ -74,6 +74,9 @@ function tab(plate: Graphics, words: Text) {
     .lineTo(-18, -10.3)
     .stroke({ color: INK.cream, width: 2, cap: 'round' });
   words.anchor.set(0.5);
+  // Keep the small slanted lettering on the same raster when the backing
+  // canvas changes resolution or Firefox rebuilds it after context loss.
+  words.resolution = 2;
   words.style = { fontFamily: 'Lilita One', fontSize: 32, fill: INK.plum };
   words.skew.x = 0.06;
 }

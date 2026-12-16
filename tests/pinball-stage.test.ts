@@ -256,9 +256,14 @@ void test('lazy normal and gentle kits never show each other’s props after jum
     stage.draw(phone, clean, 8.61, false, false);
     assert.equal(sprites(stage.view).length, count);
     assert.equal(stage.view.children.length, bounded);
+    const machines = [...stage.view.children];
     stage.draw(phone, undefined, 8.61, false, false);
     assert.equal(stage.view.visible, false);
+    assert.equal(stage.view.children.length, 0);
     stage.draw(phone, clean, 12.3, true, true);
+    machines.forEach((m, i) =>
+      assert.equal(stage.view.children[i]?.uid, m.uid),
+    );
     stage.reset();
     assert.equal(stage.view.visible, false);
   } finally {
