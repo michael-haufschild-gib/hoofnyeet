@@ -1,4 +1,4 @@
-import { quickCountdown } from './inputs';
+import { quickCountdown, resumePlay } from './inputs';
 import { test, expect, openArena } from './fixtures';
 import { openFrozenScene } from './scene-fixture';
 
@@ -38,7 +38,7 @@ test('paused play stops redundant painting while resize, outfits and resume stil
       draw(...args);
       // Capture the drawing buffer before presentation. The opaque pause
       // dialog can sit directly over the hat in a compositor screenshot.
-      if (c.state.paused) window.__pausedPixels=c.renderer.canvas.toDataURL();
+      if (c.state.paused) window.__pausedPixels = c.renderer.canvas.toDataURL();
     };
     c.publish = () => {
       window.__pausedPublishes++;
@@ -70,7 +70,7 @@ test('paused play stops redundant painting while resize, outfits and resume stil
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__pausedPaints)).toBe(resized);
 
-  const oldImage = await page.evaluate(()=>window.__pausedPixels);
+  const oldImage = await page.evaluate(() => window.__pausedPixels);
   await page.evaluate(() => {
     const c = window.__hoof;
     c.save.hats.push('party');
@@ -79,8 +79,8 @@ test('paused play stops redundant painting while resize, outfits and resume stil
   await expect
     .poll(() => page.evaluate(() => window.__pausedPaints))
     .toBeGreaterThan(resized);
-  const newImage = await page.evaluate(()=>window.__pausedPixels);
-  expect(newImage!==oldImage).toBe(true);
+  const newImage = await page.evaluate(() => window.__pausedPixels);
+  expect(newImage !== oldImage).toBe(true);
   expect(
     await page.evaluate(() => {
       const s = window.__hoof.state;
@@ -92,10 +92,7 @@ test('paused play stops redundant painting while resize, outfits and resume stil
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => window.__pausedPaints)).toBe(outfitted);
 
-  await page.getByRole('button', { name: 'RESUME', exact: true }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.__hoof.state.time))
-    .toBeGreaterThan(frozen.time);
+  await resumePlay(page, frozen.time);
   expect(await page.evaluate(() => window.__pausedPaints)).toBeGreaterThan(
     outfitted,
   );

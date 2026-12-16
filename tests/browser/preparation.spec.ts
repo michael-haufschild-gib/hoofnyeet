@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { COMPANY } from '../../lib/game/catalogue/encores/company';
 
 test('a cold course waits for both illustrations and decoded sound before spending an attempt', async ({
   page,
@@ -44,11 +45,29 @@ test('a cold course waits for both illustrations and decoded sound before spendi
     page.getByText('Preparing course', { exact: true }),
   ).not.toBeVisible();
   expect(await page.evaluate(() => window.__hoof.run?.attempt)).toBe(1);
-  expect(
-    await page.evaluate(
-      () => window.__hoof.renderer.app.renderer.prepare.getQueue().length,
-    ),
-  ).toBe(0);
+  // Only optional artwork may start streaming after the first playable
+  // frame. A mandatory texture still in Pixi's queue is a cold-start bug.
+  const queued = await page.evaluate(() =>
+    window.__hoof.renderer.app.renderer.prepare
+      .getQueue()
+      .map((entry) =>
+        'label' in entry && entry.label
+          ? new URL(entry.label, document.baseURI).pathname
+          : 'unlabelled',
+      ),
+  );
+  const sheets = Object.keys(COMPANY).map(
+    (name) => '/arcade/' + name + '.webp',
+  );
+  expect(queued.filter((url) => !sheets.includes(url))).toEqual([]);
+  expect(queued.length).toBeLessThanOrEqual(3);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__hoof.renderer.app.renderer.prepare.getQueue().length,
+      ),
+    )
+    .toBe(0);
 });
 
 for (const asset of ['art/carnage/brain.webp', 'audio/tissue-stretch.mp3']) {

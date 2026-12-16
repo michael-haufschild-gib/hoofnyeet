@@ -2,6 +2,8 @@ import { test, expect, type Page } from './fixtures';
 import { nativeActions, returnHome } from './inputs';
 import type { Container, Text } from 'pixi.js';
 import type { GameController } from '../../lib/game/controller';
+import { modifiers } from '../../lib/game/content';
+import { items } from '../../lib/game/run';
 declare global {
   interface Window {
     __hoof: GameController;
@@ -124,7 +126,10 @@ test('keyboard, mouse and touch round, single result, optional replay and reset'
   await page.getByRole('button', { name: /^AGAIN$/ }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
   const reset = await page.evaluate(() => window.__hoof.snapshot());
-  expect(reset.flaps).toBe(3);
+  if (!s.run || !reset.run) throw new Error('Missing Quick play setup');
+  // Again refills the original deal, including extra flaps from wings.
+  expect(items(reset.run)).toEqual(items(s.run));
+  expect(reset.flaps).toBe(modifiers(items(s.run), s.run.world).maxFlaps);
   expect(reset.havoc).toBe(0);
   expect(reset.distance).toBe(0);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));

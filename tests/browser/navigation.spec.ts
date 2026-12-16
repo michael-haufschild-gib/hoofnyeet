@@ -58,10 +58,10 @@ test('home exposes levels, pony customization and the complete upgrade collectio
   ).toBeVisible();
   await expect(
     page.locator('.upgrade-catalogue').first().locator('article'),
-  ).toHaveCount(RELICS.filter(r=>r.category==='active').length);
+  ).toHaveCount(RELICS.filter((r) => r.category === 'active').length);
   await expect(
     page.locator('.upgrade-catalogue').last().locator('article'),
-  ).toHaveCount(RELICS.filter(r=>r.category!=='active').length);
+  ).toHaveCount(RELICS.filter((r) => r.category !== 'active').length);
   const dynamite = page.getByRole('article').filter({
     has: page.getByRole('heading', { name: 'Dynamite Diaper', exact: true }),
   });
@@ -177,9 +177,11 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
       expect(s.distance).toBeGreaterThanOrEqual(lastDistance);
       lastDistance = s.distance;
       if (!fired) {
-        expect(await page.evaluate(()=>window.__hoof.state.wreck?.abilityReady)).toBe(false);
-        const left=page.locator('.action-pad.primary');
-        const right=page.locator('.action-pad.secondary');
+        expect(
+          await page.evaluate(() => window.__hoof.state.wreck?.abilityReady),
+        ).toBe(false);
+        const left = page.locator('.action-pad.primary');
+        const right = page.locator('.action-pad.secondary');
         await expect(left).toBeEnabled();
         await expect(left).toHaveAccessibleName('BOUNCE');
         const landingAction = await nativeActions(
@@ -192,12 +194,22 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
         await expect(right).toHaveAccessibleName('DETONATE');
         await landingAction('secondary');
         fired = true;
-        await expect.poll(()=>page.evaluate(()=>window.__hoof.state.wreck?.show?.bank?.boosts?.length)).toBe(1);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => window.__hoof.state.wreck?.show?.bank?.boosts?.length,
+            ),
+          )
+          .toBe(1);
         await page.screenshot({
           path: `output/playwright/navigation-${info.project.name}-explosion.png`,
         });
         await landingAction('secondary');
-        expect(await page.evaluate(()=>window.__hoof.state.wreck?.show?.bank?.boosts?.length)).toBe(1);
+        expect(
+          await page.evaluate(
+            () => window.__hoof.state.wreck?.show?.bank?.boosts?.length,
+          ),
+        ).toBe(1);
       }
     }
     if (s.phase === 'results') break;
@@ -212,7 +224,7 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
     const recording = c.recording();
     const events = recording.events.filter((e) => e.sound === 'explosion');
     return {
-      nuclear: recording.events.filter(e=>e.sound==='nuclear').length,
+      nuclear: recording.events.filter((e) => e.sound === 'nuclear').length,
       bursts: c.state.wreck?.show?.bank?.boosts?.length,
       explosions: events.length,
       unique: new Set(events.map((e) => e.id)).size,

@@ -1,4 +1,5 @@
 import { test, expect, openArena } from './fixtures';
+import { streamFrames } from './proof';
 import type { GameState } from '../../lib/game/simulation';
 import type { CarnageEffects } from '../../lib/game/effects/slapstick/carnage-effects';
 
@@ -6,6 +7,7 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
   page,
 }, info) => {
   const errors = await openArena(page);
+  await streamFrames(page, info, 'boss');
   const proof = await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       geometryPath = '/lib/game/art/geometry.ts',
@@ -26,7 +28,7 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
       moon: 'ufo',
       afterlife: 'reaper',
     } as const;
-    const captures: { id: string; url: string }[] = [];
+    const image = () => r.canvas.toDataURL('image/webp', 0.9);
     let freeze = true,
       replay = true,
       immutable = true,
@@ -111,9 +113,8 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
         r.reset();
         const before = JSON.stringify(s);
         r.draw(s, 0, s.time);
-        const live = r.canvas.toDataURL('image/webp', 0.9);
-        if (![0.36, 0.76].includes(age))
-          captures.push({ id: `${world}-${age}`, url: live });
+        const matches = window.__freezeFrame();
+        const live = ![0.36, 0.76].includes(age) ? image() : undefined;
         const actors = effects.front.getChildByLabel(
           'carnage-sprite-pool',
           true,
@@ -131,15 +132,16 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
         if (['farm', 'afterlife'].includes(world) && age < 1.2)
           births.push({ world, time: age, count });
         r.draw(s, 0.3, s.time);
-        const frozen = r.canvas.toDataURL('image/webp', 0.9);
-        if (frozen !== live) {
+        const frozen = matches();
+        if (!frozen) {
           freezeFailures.push(`${world}-${age}`);
-          captures.push({ id: `${world}-${age}-second`, url: frozen });
+          await window.__attachFrame(`${world}-${age}-second`, image());
         }
-        freeze &&= frozen === live;
+        freeze &&= frozen;
         r.reset();
         r.draw({ ...s, time: 80, sceneTime: s.time }, 0, 80);
-        replay &&= r.canvas.toDataURL('image/webp', 0.9) === live;
+        replay &&= matches();
+        if (live) await window.__attachFrame(`${world}-${age}`, live);
         immutable &&= JSON.stringify(s) === before;
         bounded &&= effects.stats().visibleSprites <= 192;
         const ink = effects.front.getChildByLabel(
@@ -156,24 +158,17 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
       s.time = s.sceneTime = s.wreck.time = 5.9;
       r.reset();
       r.draw(s, 0, s.time);
-      captures.push({
-        id: `${world}-rotated`,
-        url: r.canvas.toDataURL('image/webp', 0.9),
-      });
+      await window.__attachFrame(`${world}-rotated`, image());
       r.gentle = r.reduced = true;
       r.reset();
       r.draw(s, 0, s.time);
-      captures.push({
-        id: `${world}-gentle-reduced`,
-        url: r.canvas.toDataURL('image/webp', 0.9),
-      });
+      await window.__attachFrame(`${world}-gentle-reduced`, image());
       r.gentle = r.reduced = false;
     }
     r.reset();
     const reset = effects.stats().visibleSprites === 0;
     c.dispose();
     return {
-      captures,
       freeze,
       replay,
       immutable,
@@ -184,11 +179,6 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
       freezeFailures,
     };
   });
-  for (const c of proof.captures)
-    await info.attach(`${info.project.name}-boss-${c.id}`, {
-      body: Buffer.from(c.url.split(',')[1], 'base64'),
-      contentType: 'image/webp',
-    });
   expect(proof.freeze, proof.freezeFailures.join(', ')).toBe(true);
   expect(proof.replay).toBe(true);
   expect(proof.immutable).toBe(true);

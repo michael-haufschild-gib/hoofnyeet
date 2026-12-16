@@ -87,6 +87,20 @@ void test('only the actionable jump and rotation windows get an instruction over
   assert.equal(readyAction(s), undefined);
 });
 
+void test('an open bubble takes priority, then hands the prompt back to a ready roll', () => {
+  const s = createGame();
+  s.phase = 'flight';
+  s.y = -815;
+  s.phaseTime = 0.92;
+  s.seed = 2;
+  s.flaps = 2;
+  s.bill = { opening: 'bubbles', apex: 'rally', finale: 'surgery' };
+  s.crew = boardingOrder(s.world, s.seed);
+  assert.equal(readyAction(s), 'primary');
+  s.crew.bubble = { at: 0.7, won: true };
+  assert.equal(readyAction(s), 'secondary');
+});
+
 void test('the bank only prompts a ready payout or a charged bounce, then clears before the boot', async (t) => {
   await initPhysics();
   const { state, wreck } = drop({});

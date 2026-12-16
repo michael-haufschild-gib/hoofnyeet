@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { resumePlay } from './inputs';
 import type { WebGLRenderer } from 'pixi.js';
 import type { GameController } from '../../lib/game/controller';
 declare global {
@@ -97,28 +98,51 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
   await expect
     .poll(() => page.evaluate(() => window.__restorationFrames))
     .toBeGreaterThan(0);
-  const pixel = await page.evaluate(() => {
+  const ground = await page.evaluate(() => {
     const r = window.__hoof.renderer;
     r.draw(window.__hoof.state, 0, window.__hoof.state.time);
-    const pixel = new Uint8Array(4);
     const gl = (r.app.renderer as WebGLRenderer).gl;
-    gl.readPixels(
-      Math.floor(r.canvas.width / 2),
-      Math.floor(20 * r.app.renderer.resolution),
-      1,
-      1,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      pixel,
-    );
-    return Array.from(pixel);
+    const { width } = r.canvas;
+    const row = () => {
+      const pixels = new Uint8Array(width * 4);
+      gl.readPixels(
+        0,
+        Math.floor(20 * r.app.renderer.resolution),
+        width,
+        1,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        pixels,
+      );
+      return pixels;
+    };
+    // Quick play can pick any palette, including the reef's turquoise floor.
+    // Check the actual contribution of the restored terrain across the frame.
+    const painted = row();
+    const terrain = r.terrain;
+    terrain.visible = false;
+    r.app.render();
+    const backdrop = row();
+    terrain.visible = true;
+    r.app.render();
+    let covered = 0;
+    let opaque = true;
+    for (let i = 0; i < painted.length; i += 4) {
+      opaque &&= painted[i + 3] === 255;
+      if (
+        painted[i] !== backdrop[i] ||
+        painted[i + 1] !== backdrop[i + 1] ||
+        painted[i + 2] !== backdrop[i + 2]
+      )
+        covered++;
+    }
+    return { opaque, fraction: covered / width };
   });
-  expect(pixel[3]).toBe(255);
-  expect(pixel[2], 'restored ground must not be blank sky').toBeLessThan(150);
-  await page.getByRole('button', { name: 'RESUME', exact: true }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.__hoof.state.time))
-    .toBeGreaterThan(frozen.time);
+  expect(ground.opaque).toBe(true);
+  expect(ground.fraction, 'restored ground must cover the sky').toBeGreaterThan(
+    0.75,
+  );
+  await resumePlay(page, frozen.time);
   await page.screenshot({
     path: `output/playwright/recovered-${info.project.name}.png`,
   });

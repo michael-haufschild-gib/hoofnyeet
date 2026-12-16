@@ -10,3 +10,14 @@ export function sceneRate(s: GameState) {
     ? 0.94
     : 1;
 }
+
+/** The live bounce window stays on beat even through simultaneous impacts. */
+export function applyImpactFreeze(s: GameState, seconds?: number) {
+  if (
+    seconds &&
+    s.reactive &&
+    s.phase === 'landing' &&
+    s.wreck?.show?.bank?.state !== 'live'
+  )
+    s.hitStop = Math.max(s.hitStop, seconds);
+}

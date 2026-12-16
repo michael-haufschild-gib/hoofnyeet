@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { streamFrames } from './proof';
 import type { Graphics, Sprite } from 'pixi.js';
 import type { GameState } from '../../lib/game/simulation';
 import {
@@ -21,6 +22,7 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
   expect(artRequests).toEqual([]);
+  await streamFrames(page, info, 'sideshow');
   const proof = await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       contentPath = '/lib/game/content.ts';
@@ -39,17 +41,16 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
       }
     ).carnageEffects;
     const reducedRest: { world: string; stable: boolean }[] = [];
-    const captures: { id: string; url: string }[] = [],
-      rows: {
-        world: string;
-        actors: number;
-        originals: number;
-        replay: boolean;
-        freeze: boolean;
-        immutable: boolean;
-        bounds: number[];
-        pool: number;
-      }[] = [];
+    const rows: {
+      world: string;
+      actors: number;
+      originals: number;
+      replay: boolean;
+      freeze: boolean;
+      immutable: boolean;
+      bounds: number[];
+      pool: number;
+    }[] = [];
     for (const world of WORLDS as WorldDefinition[]) {
       await r.loadWorld(world.id);
       for (const gentle of [false, true]) {
@@ -115,8 +116,11 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
           };
           r.reset();
           r.draw(s, 0, s.time);
-          const capture = () => r.canvas.toDataURL('image/webp', 0.87),
-            live = capture();
+          const matches = window.__freezeFrame();
+          const live =
+            !gentle || age === 4.7
+              ? r.canvas.toDataURL('image/webp', 0.87)
+              : undefined;
           const count = effects.pool.filter(
             (p) => p.visible && p.label.startsWith('sideshow-'),
           ).length;
@@ -127,14 +131,14 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
           const bounds = effects.spectatorInk.getLocalBounds();
           const before = JSON.stringify(s);
           r.draw(s, 0.5, s.time);
-          const freeze = capture() === live;
+          const freeze = matches();
           r.reset();
           r.draw({ ...s, time: 88, sceneTime: s.time }, 0, 88);
           rows.push({
             world: world.id,
             actors: count,
             originals: original,
-            replay: capture() === live,
+            replay: matches(),
             freeze,
             immutable: JSON.stringify(s) === before,
             bounds: [bounds.minX, bounds.maxX, bounds.minY, bounds.maxY],
@@ -167,11 +171,11 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
             );
             reducedRest.push({ world: world.id, stable: actors() === rest });
           }
-          if (!gentle || age === 4.7)
-            captures.push({
-              id: `${world.id}-${gentle ? 'gentle-' : ''}${age}`,
-              url: live,
-            });
+          if (live)
+            await window.__attachFrame(
+              `${world.id}-${gentle ? 'gentle-' : ''}${age}`,
+              live,
+            );
         }
       }
     }
@@ -179,17 +183,11 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
     return {
       rows,
       reducedRest,
-      captures,
       cleared:
         effects.pool.every((p) => !p.visible) &&
         effects.spectatorInk.getLocalBounds().width === 0,
     };
   });
-  for (const shot of proof.captures)
-    await info.attach(`${info.project.name}-sideshow-${shot.id}`, {
-      body: Buffer.from(shot.url.split(',')[1], 'base64'),
-      contentType: 'image/webp',
-    });
   for (const row of proof.rows) {
     expect(row.actors, row.world).toBeGreaterThan(1);
     expect(row.originals, row.world).toBeGreaterThan(0);

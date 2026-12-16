@@ -138,8 +138,14 @@ test('illustrated spray follows flight, lands as splats and keeps eyes, teeth an
     const reducedCount = spray.stats().airborne;
     // The emitter at 3000 is outside the 230-unit margin. Its debris is visible.
     r.carnageEffects.update(s, {
-      gentle:false,reduced:false,budget:{density:1},cameraX:3420,
-      w:200,h:300,zoom:1,world:{x:-3420,y:200}
+      gentle: false,
+      reduced: false,
+      budget: { density: 1 },
+      cameraX: 3420,
+      w: 200,
+      h: 300,
+      zoom: 1,
+      world: { x: -3420, y: 200 },
     });
     const detachedFromEmitter = spray.stats().airborne > 0;
     const cue = s.wreck.carnage!.cues[0];

@@ -22,7 +22,7 @@ test('the aria opens a shaded mouth, gives up its teeth to the solver and rewind
     const s = createGame();
     // A vintage call-and-response reel. Its two honks free the jaws at 12.9 s.
     Object.assign(s, {
-      contentVersion:7,
+      contentVersion: 7,
       phase: 'landing',
       landing: 'cartwheel',
       x: 3400,

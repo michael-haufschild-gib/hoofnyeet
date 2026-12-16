@@ -36,6 +36,9 @@ async function compose(
       s.y = -815;
       s.vy = -120;
       s.crew = boardingOrder(s.world, s.seed);
+      // This pose tests the roll. An unpopped Quick play bubble would
+      // correctly take priority on the other button at the same instant.
+      if (s.bill?.opening === 'bubbles') s.crew.bubble = { at: 0.7, won: true };
     }
     if (phase === 'legacy') {
       if (!c.physics || !s.crew || !c.run) throw Error('Missing world');

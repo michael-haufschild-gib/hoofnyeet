@@ -59,11 +59,15 @@ test('card hover and keyboard focus fit inside perk, level and outfit scroll con
   });
   const card = page.locator('.relic-card').first();
   await card.hover();
+  // Touch browsers have no hover state. Enter keyboard navigation before
+  // moving focus so the card's :focus-visible lift is exercised there too.
+  await page.keyboard.press('Tab');
   await card.focus();
+  await expect(card).toBeFocused();
   await expect
     .poll(() => card.evaluate((el) => getComputedStyle(el).transform))
     .not.toBe('none');
-  // Five-pixel hover lift plus eight pixels for the keyboard focus outline.
+  // Leave eight pixels for the keyboard focus outline above the lifted card.
   await expect.poll(() => topClearance(card)).toBeGreaterThanOrEqual(8);
   await page.screenshot({
     path: `output/playwright/card-hover-${info.project.name}.png`,

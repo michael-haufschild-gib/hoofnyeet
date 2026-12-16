@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { writeProof } from './proof';
+import { mediaPayload, writeProof } from './proof';
 import type { GameState, GameEvent } from '../../lib/game/simulation';
 import type { Recording } from '../../lib/game/controller';
 import type { CrashWorld as CrashSimulation } from '../../lib/game/crash';
@@ -7,15 +7,7 @@ import type { GameRenderer as Renderer } from '../../lib/game/renderer';
 import type { HorseAudio as Audio } from '../../lib/game/audio';
 import type { Sprite, Container } from 'pixi.js';
 
-// Codec lists can contain commas before the base64 separator.
-function payload(url: string) {
-  const comma = url.lastIndexOf(',');
-  if (comma < 0 || !url.slice(0, comma).endsWith(';base64'))
-    throw new Error('Missing media payload');
-  return Buffer.from(url.slice(comma + 1), 'base64');
-}
-
-test('full incident exports the actual routine, paired ability and final encore without resimulation', async ({
+test('full incident exports the actual routine, paired ability, guest act and shoe strike without resimulation', async ({
   page,
 }, info) => {
   test.skip(info.project.name.startsWith('phone'));
@@ -27,11 +19,15 @@ test('full incident exports the actual routine, paired ability and final encore 
     const simPath = '/lib/game/simulation.ts',
       crashPath = '/lib/game/crash.ts',
       contentPath = '/lib/game/content.ts',
+      crewPath = '/lib/game/catalogue/crew.ts',
+      ratePath = '/lib/game/data/motion-clock.ts',
       sharingPath = '/lib/game/sharing.ts',
       motionPath = '/lib/game/effects/motion/perk-motion.ts';
     const sim = await import(simPath),
       { CrashWorld, initPhysics } = await import(crashPath),
       { modifiers, CONTENT_VERSION } = await import(contentPath),
+      { boardingOrder } = await import(crewPath),
+      { sceneRate, applyImpactFreeze } = await import(ratePath),
       { exportClip } = await import(sharingPath),
       { recordPerkEvent } = await import(motionPath);
     await initPhysics();
@@ -75,14 +71,20 @@ test('full incident exports the actual routine, paired ability and final encore 
           }
         }
         const previous = state.time;
+        const rate = state.hitStop > 0 ? 1 : sceneRate(state);
         sim.stepGame(state, sim.STEP);
-        clock += sim.STEP;
+        clock += sim.STEP / rate;
         if (state.phase === 'landing') {
           if (!crash) {
+            state.crew = boardingOrder(state.world, state.seed);
             crash = new CrashWorld(state) as CrashSimulation;
             impactAt = clock;
           }
-          if (crash.snapshot().time >= 0.5) crash.action('secondary');
+          // One real bounce and a linked spend, followed by the automatic finale.
+          const show = state.wreck?.show;
+          if (show && !show.bounces) crash.action('primary');
+          if (show?.bank?.pot && crash.elapsed >= 0.5)
+            crash.action('secondary');
           if (state.time > previous) crash.step(sim.STEP);
           sim.applyCrashFrame(state, crash.snapshot());
         }
@@ -90,8 +92,7 @@ test('full incident exports the actual routine, paired ability and final encore 
         state.events = [];
         for (const e of beats) {
           events.push({ ...recordPerkEvent(e, state), time: clock });
-          if (e.freeze && state.phase === 'landing')
-            state.hitStop = Math.max(state.hitStop, e.freeze);
+          applyImpactFreeze(state, e.freeze);
         }
         if (tick % 4 === 0 || beats.length || state.phase === 'results')
           frames.push(
@@ -102,8 +103,7 @@ test('full incident exports the actual routine, paired ability and final encore 
               sceneTime: state.time,
             }),
           );
-        if (state.phase === 'results' || (state.wreck?.time ?? 0) >= 14.15)
-          break;
+        if (state.phase === 'results') break;
       }
     } finally {
       crash?.dispose();
@@ -168,6 +168,9 @@ test('full incident exports the actual routine, paired ability and final encore 
       ).routineShow;
       const verdictAge =
         (s.sceneTime ?? s.time) - (s.routine?.verdictAt ?? -100);
+      const strike = s.wreck?.show?.stomp?.strike;
+      const boot =
+        strike && lastScene >= strike.at && this.cast.finish.view.visible;
       const phase =
         !found.has('routine') && s.routine?.active
           ? 'routine'
@@ -182,12 +185,11 @@ test('full incident exports the actual routine, paired ability and final encore 
                 verdictAge < 3.45 &&
                 jury.judges.some((judge) => judge.mouth.visible)
               ? 'jury'
-              : !found.has('payoff') &&
-                  encore &&
-                  lastScene > 13.05 &&
-                  lastScene < 13.3
-                ? 'payoff'
-                : '';
+              : !found.has('guest') && encore
+                ? 'guest'
+                : !found.has('payoff') && boot
+                  ? 'payoff'
+                  : '';
       if (!phase) return;
       found.add(phase);
       samples.push({ phase, at: s.time, data: this.canvas.toDataURL() });
@@ -252,16 +254,10 @@ test('full incident exports the actual routine, paired ability and final encore 
       const payoff = samples.find((s) => s.phase === 'payoff');
       if (!payoff)
         throw new Error(
-          JSON.stringify({
-            problem: 'missing recorded payoff',
-            samples: samples.map(({ phase, at }) => ({ phase, at })),
-            lastScene,
-            lastRecorded,
-            duration: recording.duration,
-            finale: last.wreck?.carnage?.cues.filter(
-              (c) => c.kind === 'landing',
-            ),
-          }),
+          'Missing shoe after ' +
+            lastScene +
+            's in ' +
+            samples.map((q) => q.phase).join(', '),
         );
       const decoded = document.createElement('canvas');
       const ctx = decoded.getContext('2d');
@@ -303,7 +299,8 @@ test('full incident exports the actual routine, paired ability and final encore 
         foundRoutine: found.has('routine'),
         foundPair: found.has('pair'),
         foundJury: found.has('jury'),
-        foundEncore: found.has('payoff'),
+        foundEncore: found.has('guest'),
+        foundStrike: found.has('payoff'),
         events: events.filter((e) => e.sound === 'gas-spring'),
         rendered: renderedEvents.filter((e) => e.sound === 'gas-spring'),
         sounded: soundedEvents.filter((e) => e.sound === 'gas-spring'),
@@ -321,6 +318,7 @@ test('full incident exports the actual routine, paired ability and final encore 
   expect(report.foundPair).toBe(true);
   expect(report.foundJury).toBe(true);
   expect(report.foundEncore).toBe(true);
+  expect(report.foundStrike).toBe(true);
   expect(report.completed).toBeGreaterThanOrEqual(3);
   expect(report.lastScene).toBeGreaterThanOrEqual(14);
   expect(report.lastRecorded).toBe(report.lastFrame);
@@ -329,17 +327,19 @@ test('full incident exports the actual routine, paired ability and final encore 
   expect(report.bytes).toBeGreaterThan(100000);
   expect(report.openingTones).toBeGreaterThan(32);
   expect(report.seekError).toBeLessThan(0.2);
-  const media = payload(report.encoded);
+  const media = mediaPayload(report.encoded);
   expect(media.byteLength).toBe(report.bytes);
-  expect(report.events).toHaveLength(1);
+  expect(
+    report.events.filter((event) => event.kind === 'synergy'),
+  ).toHaveLength(1);
   expect(report.rendered).toEqual(report.events);
   expect(report.sounded).toEqual(report.events);
   expect(report.unchanged).toBe(true);
   expect(errors).toEqual([]);
   const path = `output/playwright/polish-20260910/full-incident-${info.project.name}`;
   for (const sample of report.samples)
-    await writeProof(`${path}-${sample.phase}.png`, payload(sample.data));
-  await writeProof(`${path}-decoded-payoff.png`, payload(report.decoded));
+    await writeProof(`${path}-${sample.phase}.png`, mediaPayload(sample.data));
+  await writeProof(`${path}-decoded-payoff.png`, mediaPayload(report.decoded));
   const extension = report.mime.includes('mp4') ? 'mp4' : 'webm';
   await writeProof(`${path}.${extension}`, media);
   await info.attach('full-incident', {

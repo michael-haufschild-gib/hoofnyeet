@@ -1,4 +1,4 @@
-import { sceneRate } from '../data/motion-clock';
+import { applyImpactFreeze, sceneRate } from '../data/motion-clock';
 import { timing } from './action-time';
 import { gallop } from './gallop';
 import { recordPose } from './capture';
@@ -27,14 +27,7 @@ export function drainEvents(c: GameSession) {
       ...recordPerkEvent(e, c.state),
       time: c.recordTime,
     };
-    // Keep the live meter on beat, even during several simultaneous crashes.
-    if (
-      e.freeze &&
-      c.state.reactive &&
-      c.state.phase === 'landing' &&
-      c.state.wreck?.show?.bank?.state !== 'live'
-    )
-      c.state.hitStop = Math.max(c.state.hitStop, e.freeze);
+    applyImpactFreeze(c.state, e.freeze);
     c.audio.event(recorded);
     c.renderer.event(recorded);
     c.recordedEvents.push(recorded);
@@ -111,7 +104,12 @@ function paintCurrent(c: GameSession, render: GameState, dt: number) {
   // has its own interpolated clock and always presents its current sample.
   if (c.playback || c.pictureTime !== c.state.time) {
     c.renderer.draw(render, c.state.paused ? 0 : dt, render.time);
-    if (!c.state.paused && c.screen === 'game' && (render.contentVersion ?? 0) >= 9 && c.renderer.initialized)
+    if (
+      !c.state.paused &&
+      c.screen === 'game' &&
+      (render.contentVersion ?? 0) >= 9 &&
+      c.renderer.initialized
+    )
       c.renderer.streamCompany(true);
     c.pictureTime = c.state.time;
   }

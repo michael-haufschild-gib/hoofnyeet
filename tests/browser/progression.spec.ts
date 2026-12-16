@@ -160,12 +160,18 @@ test('an old challenge has a readable recovery and an old daily resumes with pre
   await page.getByRole('button', { name: /^Daily$/ }).click();
   const seed = await page.evaluate(() => {
     const c = window.__hoof;
-    c.run!.contentVersion = 2;
-    c.run!.salvage = 270;
-    c.run!.passives = ['beans', 'wings'];
-    c.save.run = c.run;
+    const run = c.run;
+    if (run?.mode !== 'daily') throw new Error('Daily did not open');
+    // v2 predates rotating route pairs. Today's Daily can start on a
+    // different circuit, which would make this legacy checkpoint invalid.
+    delete run.pairs;
+    run.world = 'farm';
+    run.contentVersion = 2;
+    run.salvage = 270;
+    run.passives = ['beans', 'wings'];
+    c.save.run = run;
     localStorage.setItem('hoof-and-yeet:v2', JSON.stringify(c.save));
-    return c.run!.seed;
+    return run.seed;
   });
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);

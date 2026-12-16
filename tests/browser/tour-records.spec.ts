@@ -87,7 +87,13 @@ test('a completed Grand Tour settles one personal record and the next route reta
         caption: '',
         flash: 0,
         synergy: '',
-        show: { ...crashLineup(crew), waiting: [], calls: 1, bounces: 2, perfect: 2 },
+        show: {
+          ...crashLineup(crew),
+          waiting: [],
+          calls: 1,
+          bounces: 2,
+          perfect: 2,
+        },
       },
       landing: 'cartwheel',
     });

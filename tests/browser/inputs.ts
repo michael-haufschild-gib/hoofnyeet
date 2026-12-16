@@ -1,4 +1,4 @@
-import type { Page } from './fixtures';
+import { expect, type Page } from './fixtures';
 
 /** Start an unmodified quick run and yield before the starting gun. */
 export async function quickCountdown(page: Page) {
@@ -29,6 +29,14 @@ export async function nativeActions(page: Page, touch = false, mouse = false) {
     } else
       await page.keyboard.press(action === 'primary' ? 'Space' : 'ArrowUp');
   };
+}
+
+/** Resume through the pause menu and check that the simulation advances. */
+export async function resumePlay(page: Page, frozenTime: number) {
+  await page.getByRole('button', { name: 'RESUME', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__hoof.state.time))
+    .toBeGreaterThan(frozenTime);
 }
 
 /** Home is in the pause menu during play, keeping the active screen quiet. */

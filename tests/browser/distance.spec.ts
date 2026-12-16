@@ -1,13 +1,10 @@
-import { test, expect } from './fixtures';
+import { test, expect, openArena } from './fixtures';
 import { nativeActions } from './inputs';
 
 test('a spring bounce and its power carry a 695.5 m jump past 700 m in the live HUD, results, points and saved record', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openArena(page);
   await page.evaluate(() => window.__hoof.start('farm'));
   await page.waitForFunction(() => window.__hoof.screen === 'game');
   await page.evaluate(async () => {

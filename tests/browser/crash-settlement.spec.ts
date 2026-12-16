@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { nativeActions, quickCountdown } from './inputs';
+import { nativeActions } from './inputs';
 import type { CrashWorld } from '../../lib/game/crash';
 import type { RigidBody } from '@dimforge/rapier2d-compat';
 
@@ -7,7 +7,9 @@ test('a late right-click or touch ability survives the old cutoff, pause and ano
   page,
 }, info) => {
   const errors = await openArena(page);
-  await quickCountdown(page);
+  // The three kick controls belong to saved courses before automatic
+  // impact powers. A random modern loadout can also carry a fourth kick.
+  await page.evaluate(() => window.__hoof.start('farm'));
   await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts',
       physicsPath = '/lib/game/crash.ts';
@@ -16,6 +18,7 @@ test('a late right-click or touch ability survives the old cutoff, pause and ano
     const c = window.__hoof;
     c.setExporting(true);
     Object.assign(c.state, {
+      contentVersion: 7,
       launched: true,
       x: 3120,
       vx: 720,
