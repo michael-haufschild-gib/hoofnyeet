@@ -1,25 +1,56 @@
-import {
-  eventAudio,
-  courseTrack,
-  soundPriority,
-  type AudioId,
-} from './catalogue/audio-assets';
+import { soundPriority, type AudioId } from './catalogue/audio-assets';
 import {
   isGenerated,
   generate,
   prepareCues,
-  recordedCues,
   type GeneratedId,
 } from './audio/generated';
-import { LiveMix, type SoundSet } from './audio/live-mix';
-import { soundFile, soundPlan, playEventSounds, warmComedy } from './audio/samples';
+import { courseMediaPath, loadStep } from './load-step';
+import {
+  Hoofbeats,
+  LiveMix,
+  recordedSet,
+  type SoundSet,
+} from './audio/live-mix';
+import {
+  claimEvent,
+  soundPlan,
+  playEventSounds,
+  warmComedy,
+} from './audio/samples';
 import { Soundtrack } from './audio/music';
 import * as graph from './audio/graph';
 import type { CrewId } from './catalogue/crew';
 import type { GameEvent, GameState } from './simulation';
 import type { WorldId } from './content';
 
-const STRIDE = 34;
+/** Playback can fall back to a note. The loader offers a retry instead.
+ * Keep native decoding inside the timeout, including old callback-only WebKit.
+ */
+async function soundFile(
+  context: AudioContext,
+  id: AudioId,
+  owner: AbortSignal,
+) {
+  try {
+    const buffer = await loadStep(
+      'Sound',
+      async (signal) => {
+        const url = courseMediaPath(`/audio/${id}.mp3`);
+        const response = await fetch(url, { signal });
+        if (!response.ok) throw new Error('Audio unavailable');
+        const data = await response.arrayBuffer();
+        if (signal.aborted)
+          throw new DOMException('Audio cancelled', 'AbortError');
+        return graph.decodeSample(context, data);
+      },
+      owner,
+    );
+    return { buffer };
+  } catch (error) {
+    return { error };
+  }
+}
 
 /**
  * The game's whole audio stage: one lazily created AudioContext behind a
@@ -42,15 +73,14 @@ export class HorseAudio {
   private buffers = new Map<string, AudioBuffer>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
   private voices: graph.Voices = new Map();
-  private hoof = 0;
-  private recordedStride?: number;
+  private beats = new Hoofbeats();
   private disposed = false;
   private paused = false;
   private played = new Set<string>();
   private requests = new Map<AudioId, AbortController>();
   private course?: readonly AudioId[];
   private live?: LiveMix;
-  private tuning?: SoundSet;
+  private tuning?: { set: SoundSet; results?: GameState };
   private readonly monitor: boolean;
 
   /** Disable monitoring for exports so only the recording stream hears the mix. */
@@ -84,12 +114,15 @@ export class HorseAudio {
     );
   }
 
+  private silentStart() {
+    return !this.context && !this.music && !this.effects;
+  }
+
   async unlock() {
-    if (this.disposed) return;
+    if (this.disposed || this.silentStart()) return;
     let creating: AudioContext | null = null;
     try {
       if (!this.context) {
-        if (!this.music && !this.effects) return;
         creating = graph.createContext();
         if (!creating) return;
         this.connect(creating);
@@ -163,19 +196,6 @@ export class HorseAudio {
     if (c && bus) graph.playTone(c, bus, this.voices, freq, duration, volume);
   }
 
-  /**
-   * Records that an identified event has been heard, returning false when it
-   * already had been. The memory is bounded at 500 ids, oldest discarded first.
-   */
-  private claimEvent(receipt: string) {
-    if (this.played.has(receipt)) return false;
-    this.played.add(receipt);
-    if (this.played.size > 500) {
-      const first = this.played.values().next();
-      if (!first.done) this.played.delete(first.value);
-    }
-    return true;
-  }
   private playSample = (
     id: AudioId | GeneratedId,
     volume: number,
@@ -183,7 +203,7 @@ export class HorseAudio {
   ) => this.sample(id, volume, rate);
   event(e: GameEvent) {
     if (this.disposed || this.paused) return;
-    if (e.id && !this.claimEvent(e.id)) return;
+    if (e.id && !claimEvent(this.played, e.id)) return;
     playEventSounds(e, this.playSample);
     const duck = this.duckGain;
     if (duck && this.context && this.effects)
@@ -203,36 +223,20 @@ export class HorseAudio {
     this.soundtrack?.seek(rate);
   }
 
-  // Each recorded footfall spans 34 world units, independent of the
-  // playback rate. A skipped picture gets only the latest step.
-  private hoofDue(s: GameState, now: number) {
-    if (s.sceneTime !== undefined) {
-      const stride = Math.ceil(s.x / STRIDE);
-      if (stride === this.recordedStride) return false;
-      this.recordedStride = stride;
-      return true;
-    }
-    if (now <= this.hoof) return false;
-    this.hoof = now + STRIDE / s.speed;
-    return true;
-  }
-
   tick(s: GameState) {
     const c = this.context;
     if (!c || c.state !== 'running' || this.paused || s.paused) return;
-    if (this.live?.missing(this) && s.phase !== 'title') this.restoreMix(this.live, s);
-    if (this.music && !this.tuning) this.soundtrack?.tick(s);
-    if (this.effects && s.phase === 'runup' && this.hoofDue(s, c.currentTime))
+    if (s.phase === 'title') this.tuning = undefined;
+    else if (this.live?.missing(this)) this.restoreMix(this.live, s);
+    if (this.tuning)
+      this.tuning.results = s.phase === 'results' ? s : undefined;
+    else if (this.music) this.soundtrack?.tick(s);
+    if (this.effects && s.phase === 'runup' && this.beats.due(s, c.currentTime))
       this.sample('gallop', 0.16, 1 + s.speed / 800);
   }
   async prepare(events: GameEvent[], s: GameState) {
-    const tracks: AudioId[] = s.phase === 'title' ? ['main'] : [];
-    tracks.push(courseTrack(s.world, s.boss));
-    // A weather replay can open just after a tap, while hoof beats continue.
-    if (s.phase === 'runup') tracks.push('gallop');
-    tracks.push(...events.flatMap(eventAudio));
     this.live = undefined;
-    return this.prepareSet({world:s.world,files:tracks,cues:recordedCues(events),music:true});
+    return this.prepareSet(recordedSet(events, s));
   }
 
   async prepareLevel(
@@ -245,19 +249,37 @@ export class HorseAudio {
   ) {
     if (this.disposed || signal?.aborted) return;
     if (this.music) this.soundtrack?.pickup();
+    // An optional cue can fail while the rest of the cast is still loading.
+    // Only a new course should retry that device's allocation.
+    this.limited = false;
     this.live = new LiveMix(world, boss, equipment, bill);
-    return this.prepareSet(this.live.select(this.context ? this : undefined),progress,signal);
+    return this.prepareSet(
+      this.live.select(this.context ? this : undefined),
+      progress,
+      signal,
+    );
   }
 
-  private restoreMix(live:LiveMix,s:GameState) {
+  private restoreMix(live: LiveMix, s: GameState) {
     const set = live.select(this);
     const job = this.prepareSet(set);
     // A restored local score needs a few turns. Don't start its standby
     // MP3 in that gap. Keep an already playing band uninterrupted.
-    if (set.music && !this.soundtrack?.hasScore(set.world)) this.tuning = set;
-    void job.catch(()=>{}).finally(()=>{
-      if(this.tuning===set) this.tuning=undefined;
-    });
+    if (set.music && !this.soundtrack?.hasScore(set.world))
+      this.tuning = { set };
+    void job
+      .catch(() => {
+        // Keep the current game playable on the cached samples and short
+        // tones. An impact is too late for a missing buffer allocation.
+        if (this.course === set.files) this.limited = true;
+      })
+      .finally(() => {
+        if (this.tuning?.set !== set) return;
+        const { results } = this.tuning;
+        this.tuning = undefined;
+        // Results have no continuous animation frame to start the band.
+        if (results) this.tick(results);
+      });
     void this.prepareComedy(s.contentVersion ?? 0);
   }
 
@@ -304,7 +326,11 @@ export class HorseAudio {
     const active = () =>
       !this.disposed && !signal?.aborted && this.course === files;
     const cancel = () => this.cancelSounds(files);
-    const { discard, prepare } = soundPlan(world, files, music ? this.soundtrack : undefined);
+    const { discard, prepare } = soundPlan(
+      world,
+      files,
+      music ? this.soundtrack : undefined,
+    );
     for (const id of discard) this.requests.get(id)?.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     try {
@@ -323,16 +349,12 @@ export class HorseAudio {
     if (!this.context?.createMediaStreamDestination || !this.output)
       return null;
     if (this.recording) return this.recording.stream;
-    try {
-      const destination = this.context.createMediaStreamDestination();
-      this.output.connect(destination);
-      this.recording = destination;
-      return destination.stream;
-    } catch {
-      throw new Error('Could not record game audio. Try saving an image.');
-    }
+    this.recording = graph.recordingBus(this.context, this.output);
+    return this.recording.stream;
   }
   reset() {
+    // Seeking invalidates the picture, but the score still belongs to this course.
+    if (this.tuning) this.tuning.results = undefined;
     this.played.clear();
     this.soundtrack?.reset();
     if (this.context && this.duckGain) {
@@ -340,8 +362,7 @@ export class HorseAudio {
       this.duckGain.gain.value = 1;
     }
     graph.stopVoices(this.voices);
-    this.hoof = 0;
-    this.recordedStride = undefined;
+    this.beats = new Hoofbeats();
   }
   pause() {
     const context = this.context;
@@ -360,8 +381,8 @@ export class HorseAudio {
     for (const request of this.requests.values()) request.abort();
     this.loading.clear();
     this.course = undefined;
-    this.live=undefined;
-    this.tuning=undefined;
+    this.live = undefined;
+    this.tuning = undefined;
     this.requests.clear();
     this.buffers.clear();
     for (const track of this.recording?.stream.getTracks() ?? []) track.stop();

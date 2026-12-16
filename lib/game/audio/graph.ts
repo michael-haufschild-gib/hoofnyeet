@@ -167,3 +167,14 @@ export function playTone(
   start(voices, oscillator, gain, bus, 0);
   oscillator.stop(c.currentTime + duration);
 }
+
+/** Feed the encoder from the same limited mix as the speakers. */
+export function recordingBus(context: AudioContext, output: GainNode) {
+  try {
+    const destination = context.createMediaStreamDestination();
+    output.connect(destination);
+    return destination;
+  } catch {
+    throw new Error('Could not record game audio. Try saving an image.');
+  }
+}

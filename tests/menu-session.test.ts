@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { deriveView } from '../app/screens/derive-view';
 import { LiveAnnouncer } from '../app/screens/shell-chrome';
-import { menu } from './support/menu';
+import { menu, studioMenu } from './support/menu';
 import { jumpTarget, type GameEvent } from '../lib/game/game-state';
 import { GameRenderer } from '../lib/game/renderer';
 import { studio } from './support/studio';
@@ -327,10 +327,7 @@ void test('an automatic save can borrow a sealed incident while live views remai
 });
 
 void test('Quick play skips the hidden briefing theme, but a real menu starts it', async (t) => {
-  const { game } = menu();
-  t.after(() => game.dispose());
-  const { audio, context, tracks } = await studio();
-  game.audio = audio;
+  const { game, audio, context, tracks } = await studioMenu(t);
   game.startRun('quick');
   assert.equal(tracks.length, 0);
   const loading = audio.prepareLevel('farm', false);

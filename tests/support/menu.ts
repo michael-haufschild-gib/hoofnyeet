@@ -1,3 +1,5 @@
+import type { TestContext } from 'node:test';
+import { studio } from './studio';
 import assert from 'node:assert/strict';
 import { GameController, type ViewState } from '../../lib/game/controller';
 export function menu(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -35,4 +37,13 @@ export function menu(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     next(now);
   };
   return { game, screens, win, draw };
+}
+
+/** A game with observable audio output and no automatic frame pump. */
+export async function studioMenu(t: TestContext) {
+  const { game } = menu();
+  t.after(() => game.dispose());
+  const mix = await studio();
+  game.audio = mix.audio;
+  return { game, ...mix };
 }

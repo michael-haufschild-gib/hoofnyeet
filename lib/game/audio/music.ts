@@ -95,6 +95,13 @@ function playingAt(timing: Timing, now: number) {
   return timing.elapsed + (now - timing.started) * timing.rate;
 }
 
+// Low-memory devices can decline synthesis. Keep fallback recordings on
+// the scene clock across both speed changes, even outside replay.
+function recordingTime(s: GameState, album?: Arrangement) {
+  const fallback = album && !album.score && (s.contentVersion ?? 0) >= 9;
+  return s.sceneTime ?? (fallback ? s.time : undefined);
+}
+
 const MAX_DRIFT = 0.078;
 const plucks = [0, 4, 7, 9, 7, 4, 2, 0].map((n) => 2 ** (n / 12));
 
@@ -148,15 +155,36 @@ export class Soundtrack {
   }
 
   tick(s: GameState) {
-    const score = this.album?.world === s.world ? this.album.score : undefined;
+    const album = this.album?.world === s.world ? this.album : undefined;
+    const score = album?.score;
     const rate = sceneRate(s) * this.rate;
     const cue = score && scoreCue(s, rate);
+    if (this.playingResults(s, rate, cue ? score : undefined)) return;
     if (score && cue) {
       this.conduct(score, cue, rate);
       return;
     }
-    if (s.phase === 'title') this.recording('main');
-    else this.recording(courseTrack(s.world, s.boss), s.sceneTime, rate);
+    if (s.phase === 'title') return this.recording('main');
+    this.recording(courseTrack(s.world, s.boss), recordingTime(s, album), rate);
+  }
+
+  // Results and the shop republish a frozen picture. The band should
+  // keep playing through those clicks. A recorded cut still follows film.
+  private playingResults(
+    s: GameState,
+    rate: number,
+    score?: Score<AudioBuffer>,
+  ) {
+    if (s.phase !== 'results' || s.sceneTime !== undefined) return false;
+    if (score)
+      return (
+        this.cursor?.section === 'curtain' &&
+        this.cursor.score === score &&
+        this.cursor.rate === rate
+      );
+    return (
+      this.track === courseTrack(s.world, s.boss) && this.backing?.rate === rate
+    );
   }
 
   titleBoop() {
@@ -241,7 +269,8 @@ export class Soundtrack {
     this.retryTitle = false;
     this.track = key;
     const request = ++this.request;
-    this.backing = elapsed === undefined ? undefined : { started, elapsed, rate };
+    this.backing =
+      elapsed === undefined ? undefined : { started, elapsed, rate };
     const liveFade = this.cursor ? 0.14 : 0.45;
     const fade = this.backing ? 0.074 : liveFade;
     this.cursor = undefined;
@@ -268,7 +297,11 @@ export class Soundtrack {
   private conduct(score: Score<AudioBuffer>, cue: MusicCue, rate: number) {
     const now = this.context.currentTime;
     const prior = this.cursor;
-    if (prior?.score === score && prior.section === cue.section && prior.rate === rate) {
+    if (
+      prior?.score === score &&
+      prior.section === cue.section &&
+      prior.rate === rate
+    ) {
       const drift = cue.elapsed - playingAt(prior, now);
       if (Math.abs(drift) < MAX_DRIFT) {
         this.current[0]?.mix(cue.band, now);
@@ -280,7 +313,12 @@ export class Soundtrack {
     this.start(score, cue, now, rate);
   }
 
-  private start(score: Score<AudioBuffer>, cue: MusicCue, now: number, rate: number) {
+  private start(
+    score: Score<AudioBuffer>,
+    cue: MusicCue,
+    now: number,
+    rate: number,
+  ) {
     const { section, offset, speed, elapsed } = cue;
     this.request++;
     this.track = undefined;

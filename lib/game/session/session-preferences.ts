@@ -94,5 +94,13 @@ export function applyPreference<K extends PreferenceKey>(
   c.syncPreferences();
   c.publish();
   if ((key === 'music' || key === 'effects') && !c.state.paused)
-    void c.audio.unlock();
+    void wakeSound(c);
+}
+
+async function wakeSound(c: GameSession) {
+  const state = c.state;
+  await c.audio.unlock();
+  // Idle screens may have published before the device was running.
+  if (!c.disposed && c.state === state && c.screen !== 'game' && !c.preparation)
+    c.audio.tick(state);
 }

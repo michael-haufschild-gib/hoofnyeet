@@ -1,5 +1,3 @@
-import { courseMediaPath, loadStep } from '../load-step';
-import { decodeSample } from './graph';
 import { arcadeRate, isArcadeAudio } from './arcade';
 import { isFoleyAudio, foleyRate } from './foley';
 import type { GameEvent } from '../game-state';
@@ -12,34 +10,6 @@ import {
 import { isKitWorld } from '../catalogue/kits';
 import type { WorldId } from '../content';
 import type { Soundtrack } from './music';
-
-/** Playback can fall back to a note. The loader offers a retry instead.
- * Keep native decoding inside the timeout, including old callback-only WebKit.
- */
-export async function soundFile(
-  context: AudioContext,
-  id: AudioId,
-  owner: AbortSignal,
-) {
-  try {
-    const buffer = await loadStep(
-      'Sound',
-      async (signal) => {
-        const url = courseMediaPath(`/audio/${id}.mp3`);
-        const response = await fetch(url, { signal });
-        if (!response.ok) throw new Error('Audio unavailable');
-        const data = await response.arrayBuffer();
-        if (signal.aborted)
-          throw new DOMException('Audio cancelled', 'AbortError');
-        return decodeSample(context, data);
-      },
-      owner,
-    );
-    return { buffer };
-  } catch (error) {
-    return { error };
-  }
-}
 
 interface Work {
   active: () => boolean;
@@ -109,6 +79,20 @@ export function soundPlan(world: WorldId, files: AudioId[], band?: Soundtrack) {
     discard.splice(discard.indexOf(standby), 1);
   }
   return { discard, prepare };
+}
+
+/**
+ * Records that an identified event has been heard, returning false when it
+ * already had been. The memory is bounded at 500 ids, oldest discarded first.
+ */
+export function claimEvent(played: Set<string>, receipt: string) {
+  if (played.has(receipt)) return false;
+  played.add(receipt);
+  if (played.size > 500) {
+    const first = played.values().next();
+    if (!first.done) played.delete(first.value);
+  }
+  return true;
 }
 
 /** Playback gain for one bundled event sound, on the 0-1 effect scale. */

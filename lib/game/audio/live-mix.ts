@@ -1,7 +1,13 @@
+import type { GameEvent, GameState } from '../game-state';
 import type { Playbill } from '../acts/casting';
-import { courseTrack, levelAudio, type AudioId } from '../catalogue/audio-assets';
+import {
+  courseTrack,
+  levelAudio,
+  eventAudio,
+  type AudioId,
+} from '../catalogue/audio-assets';
 import type { WorldId } from '../content';
-import { generatedFor, type GeneratedId } from './generated';
+import { recordedCues, generatedFor, type GeneratedId } from './generated';
 
 /** Files and local synthesis needed by one course or exported cut. */
 export interface SoundSet {
@@ -26,7 +32,12 @@ export class LiveMix {
   private music = false;
   private effects = false;
 
-  constructor(world: WorldId, boss: boolean, equipment?: readonly string[], bill?: Playbill) {
+  constructor(
+    world: WorldId,
+    boss: boolean,
+    equipment?: readonly string[],
+    bill?: Playbill,
+  ) {
     this.world = world;
     this.boss = boss;
     this.equipment = equipment;
@@ -42,14 +53,51 @@ export class LiveMix {
     const music = !!mix?.music;
     const effects = !!mix?.effects;
     const song = courseTrack(world, boss);
-    const bank = effects ? levelAudio(world,boss,equipment,bill) : [song];
+    const bank = effects ? levelAudio(world, boss, equipment, bill) : [song];
     this.music ||= music;
     this.effects ||= effects;
     return {
       world,
       music,
-      files: music ? bank : bank.filter(id=>id!==song),
-      cues: effects ? generatedFor(world,bill) : [],
+      files: music ? bank : bank.filter((id) => id !== song),
+      cues: effects ? generatedFor(world, bill) : [],
     };
+  }
+}
+
+/** Export what the recording contains, independent of the live mute switches. */
+export function recordedSet(events: GameEvent[], s: GameState): SoundSet {
+  const tracks: AudioId[] = s.phase === 'title' ? ['main'] : [];
+  tracks.push(courseTrack(s.world, s.boss));
+  // A weather replay can open just after a tap, while hoof beats continue.
+  if (s.phase === 'runup') tracks.push('gallop');
+  tracks.push(...events.flatMap(eventAudio));
+  return {
+    world: s.world,
+    files: tracks,
+    cues: recordedCues(events),
+    music: true,
+  };
+}
+
+const STRIDE = 34;
+
+/** Keep gallop cadence in step with the live or replay clock. */
+export class Hoofbeats {
+  private hoof = 0;
+  private recordedStride?: number;
+
+  // Each recorded footfall spans 34 world units, independent of the
+  // playback rate. A skipped picture gets only the latest step.
+  due(s: GameState, now: number) {
+    if (s.sceneTime !== undefined) {
+      const stride = Math.ceil(s.x / STRIDE);
+      if (stride === this.recordedStride) return false;
+      this.recordedStride = stride;
+      return true;
+    }
+    if (now <= this.hoof) return false;
+    this.hoof = now + STRIDE / s.speed;
+    return true;
   }
 }

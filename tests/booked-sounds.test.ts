@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setTimeout as later } from 'node:timers/promises';
+import { printFoley } from '../lib/game/audio/foley';
 import type { Playbill } from '../lib/game/acts/casting';
 import {
   generatedFor,
@@ -216,4 +218,37 @@ void test('a limited device keeps playing prepared effects without allocating on
   const note = t.mock.method(audio, 'note', () => {});
   audio.event({ kind: 'crunch', x: 0, y: 0, sound: 'foley-concertina' });
   assert.equal(note.mock.callCount(), 1);
+});
+
+void test('an optional allocation failure stays limited when the rest of the restored cast is ready', async (t) => {
+  const { audio, context } = await studio();
+  t.after(() => audio.dispose());
+  audio.music = audio.effects = false;
+  await audio.prepareLevel('reef', false, undefined, undefined, clinic);
+  const cue = printFoley('foley-concertina');
+  const allocate = context.createBuffer.bind(context);
+  let declined = 0;
+  t.mock.method(
+    context,
+    'createBuffer',
+    (channels: number, length: number, hz: number) => {
+      if (length === cue.pcm.length && hz === cue.sampleRate) {
+        declined++;
+        throw new RangeError('No space for concertina');
+      }
+      return allocate(channels, length, hz);
+    },
+  );
+  const s = createGame();
+  s.world = 'reef';
+  s.phase = 'results';
+  audio.music = audio.effects = true;
+  audio.tick(s);
+  for (let i = 0; i < 120 && !context.starts.length; i++) await later(5);
+  assert.equal(context.starts.length, 3);
+  assert.equal(declined, 1);
+  const note = t.mock.method(audio, 'note', () => {});
+  audio.event({ kind: 'crunch', x: 0, y: 0, sound: 'foley-concertina' });
+  assert.equal(note.mock.callCount(), 1);
+  assert.equal(declined, 1);
 });
