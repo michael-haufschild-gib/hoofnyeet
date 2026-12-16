@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
-import { returnHome } from './inputs';
+import { resumePlay, returnHome } from './inputs';
+import { isKitWorld } from '../../lib/game/catalogue/kits';
 import { courseTrack } from '../../lib/game/catalogue/audio-assets';
 
 // Dev Vite imports small JS modules for both candidate asset URLs.
@@ -143,8 +144,12 @@ test('a cold Quick play does not depend on menu music or a different course trac
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
   const world = await page.evaluate(() => window.__hoof.state.world);
-  const music = '/audio/' + courseTrack(world, false) + '.mp3';
-  expect(tracks).toEqual([music]);
+  // Six orchestras also play the intro. Their standby song is only
+  // downloaded on devices where the native score cannot be allocated.
+  const expected = isKitWorld(world)
+    ? []
+    : ['/audio/' + courseTrack(world, false) + '.mp3'];
+  expect(tracks).toEqual(expected);
   await page.getByRole('button', { name: 'LET’S GO' }).click();
   const title = page.waitForResponse('**/audio/main.mp3');
   await returnHome(page);
@@ -153,7 +158,7 @@ test('a cold Quick play does not depend on menu music or a different course trac
   await expect(
     page.getByRole('button', { name: 'Quick play', exact: true }),
   ).toBeEnabled();
-  expect(tracks).toEqual([music, '/audio/main.mp3']);
+  expect(tracks).toEqual([...expected, '/audio/main.mp3']);
 });
 
 test('a 2x or 3x phone requests a single sharp copy of each title drawing', async ({
@@ -291,10 +296,8 @@ test('late crossover voices cannot delay a plain game and a loadout fetches only
 test('first play can run with the small cast while three full prints wait on a slow network', async ({
   page,
 }) => {
-  let release: () => void = () => {};
-  const paused = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const { promise: paused, resolve: release } = Promise.withResolvers<void>();
+  let interrupted;
   const urls: string[] = [];
   await page.route(
     /\/arcade\/(?:airsick|giblets|riot)\.webp(\?.*)?$/,
@@ -310,7 +313,7 @@ test('first play can run with the small cast while three full prints wait on a s
     await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeEnabled();
     await page.waitForFunction(() => window.__hoof.screen === 'game');
     expect(urls).toEqual([]);
-    await page.getByRole('button',{name:'LET’S GO'}).click();
+    await page.getByRole('button', { name: 'LET’S GO' }).click();
     await expect.poll(() => urls.length).toBe(3);
     const crisp = await page.evaluate(() => {
       const { captain, chipper, glutton } = window.__hoof.renderer.textures;
@@ -321,9 +324,27 @@ test('first play can run with the small cast while three full prints wait on a s
       ];
     });
     expect(crisp).toEqual([48, true, 192]);
+    interrupted = await page.evaluateHandle(() => {
+      const batch = window.__hoof.renderer.prepareCompany();
+      window.dispatchEvent(
+        new PageTransitionEvent('pagehide', { persisted: true }),
+      );
+      return { batch };
+    });
   } finally {
     release();
   }
+  const hidden = await interrupted.evaluate(async ({ batch }) => {
+    await batch;
+    const { state, renderer } = window.__hoof;
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    );
+    return [state.paused, renderer.textures.captain?.frame.width];
+  });
+  await interrupted.dispose();
+  expect(hidden).toEqual([true, 48]);
+  await resumePlay(page, 0);
   const loaded = await page.evaluate(async () => {
     const r = window.__hoof.renderer;
     const fallback = await r.prepareCompany();

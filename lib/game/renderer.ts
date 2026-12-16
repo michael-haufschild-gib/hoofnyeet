@@ -37,14 +37,10 @@ import { prepareCourseLabels } from './renderer/course-layer';
  */
 export class GameRenderer extends RenderStage {
   private readonly company = new CompanyArt();
-  private invited = false;
   /** Only refine live play. A still, a paused replay and a paused
    * countdown all share the last complete set of pictures. */
   streamCompany(active: boolean) {
-    if (active === this.invited) return;
-    this.invited = active;
-    if (active) void this.prepareCompany();
-    else this.company.suspend();
+    this.company.stream(this, active);
   }
 
   /** Wait for every available grid, including a previously failed sheet. */
@@ -185,10 +181,14 @@ export class GameRenderer extends RenderStage {
   }
 
   /** Prepares every hat a recording wears, so replay playback never stalls. */
-  async prepareOutfits(frames: readonly GameState[], limitMs = frames.length === 1 ? 850 : 1650) {
-    const hats = new Set(frames.map(frame => frame.outfit?.hat ?? this.hat));
-    const tasks = Array.from(hats, hat=>this.prepareHat(hat));
-    if ((frames[0]?.contentVersion ?? 0) >= 9) tasks.push(this.company.forFilm(this,limitMs));
+  async prepareOutfits(
+    frames: readonly GameState[],
+    limitMs = frames.length === 1 ? 850 : 1650,
+  ) {
+    const hats = new Set(frames.map((frame) => frame.outfit?.hat ?? this.hat));
+    const tasks = Array.from(hats, (hat) => this.prepareHat(hat));
+    if ((frames[0]?.contentVersion ?? 0) >= 9)
+      tasks.push(this.company.forFilm(this, limitMs));
     await Promise.all(tasks);
   }
 

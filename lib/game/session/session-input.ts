@@ -197,6 +197,9 @@ export function bindSession(
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
   window.addEventListener('blur', blur);
+  // A reload can hide the page before a blur. Stop queued sheet downloads
+  // and keep any restored tab paused until the player chooses to resume.
+  window.addEventListener('pagehide', blur);
   window.addEventListener('storage', storage);
   document.addEventListener('visibilitychange', visibility);
   canvas.addEventListener('webglcontextlost', lost);
@@ -205,6 +208,7 @@ export function bindSession(
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('blur', blur);
+    window.removeEventListener('pagehide', blur);
     window.removeEventListener('storage', storage);
     document.removeEventListener('visibilitychange', visibility);
     canvas.removeEventListener('webglcontextlost', lost);

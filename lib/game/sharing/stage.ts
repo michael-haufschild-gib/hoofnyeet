@@ -39,15 +39,18 @@ export async function prepareScene(
     renderer.reduced = appearance.reduced;
   }
   renderer.resize(size.width, size.height);
-  await Promise.all([renderer.prepareLevel(
-    first.world,
-    renderer.ponyId,
-    undefined,
-    first.ability,
-    undefined,
-    first.bill,
-    first.equipment,
-  ), renderer.prepareOutfits(frames)]);
+  await Promise.all([
+    renderer.prepareLevel(
+      first.world,
+      renderer.ponyId,
+      undefined,
+      first.ability,
+      undefined,
+      first.bill,
+      first.equipment,
+    ),
+    renderer.prepareOutfits(frames),
+  ]);
   task.check();
   return renderer;
 }

@@ -297,7 +297,8 @@ export class GameSession {
 
   /** Publishes the current session to the interface. */
   publish() {
-    if (this.screen !== 'game' || this.state.paused) this.graphics?.streamCompany(false);
+    if (this.screen !== 'game' || this.state.paused)
+      this.graphics?.streamCompany(false);
     this.onView(viewState(this));
   }
 

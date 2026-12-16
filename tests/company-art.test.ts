@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { getEventListeners } from 'node:events';
+import test, { type TestContext } from 'node:test';
 import { stat } from 'node:fs/promises';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import sharp from 'sharp';
 import { COMPANY } from '../lib/game/catalogue/encores/company';
 import { theatre } from './renderer-theatre';
@@ -114,7 +116,7 @@ void test('a retired stage cannot publish a late replacement', async (t) => {
   assert.equal(releases.read, releases.closed);
 });
 
-void test('pausing holds queued sheets before upload and resumes from the remaining cast', async (t) => {
+async function holdArt(t: TestContext, stall?: string) {
   const { r, session } = theatre(t);
   t.after(() => r.dispose());
   await r.load();
@@ -123,50 +125,80 @@ void test('pausing holds queued sheets before upload and resumes from the remain
   const load = r.artwork.load.bind(r.artwork);
   const read = t.mock.method(r.artwork, 'load', async (src: string) => {
     const image = await load(src);
-    await wait.promise;
+    if (!stall || src === stall) await wait.promise;
     return image;
   });
-  const upload = t.mock.method(r.uploads,'warm',async()=>{});
+  return { r, session, original, wait, read };
+}
+
+void test('pausing holds queued sheets before upload and resumes from the remaining cast', async (t) => {
+  const { r, session, original, wait, read } = await holdArt(t);
+  const upload = t.mock.method(r.uploads, 'warm', async () => {});
   r.streamCompany(true);
   const pending = r.prepareCompany();
-  assert.equal(read.mock.callCount(),3);
-  session.screen='game';
+  assert.equal(read.mock.callCount(), 3);
+  session.screen = 'game';
   session.state.paused = true;
   session.publish();
   wait.resolve();
   await pending;
-  assert.equal(read.mock.callCount(),3);
-  assert.equal(upload.mock.callCount(),0);
-  assert.equal(r.textures.captain,original);
+  assert.equal(read.mock.callCount(), 3);
+  assert.equal(upload.mock.callCount(), 0);
+  assert.equal(r.textures.captain, original);
   r.streamCompany(true);
   await r.prepareCompany();
-  assert.equal(upload.mock.callCount(),names.length);
-  assert.notEqual(r.textures.captain,original);
+  assert.equal(upload.mock.callCount(), names.length);
+  assert.notEqual(r.textures.captain, original);
 });
 
-void test('a cold film keeps a complete, frozen cast when one optional sheet stalls',async(t)=>{
-  const {r}=theatre(t);
-  t.after(()=>r.dispose());
+void test('navigation stops the sheet queue before pagehide and a cancelled departure can resume', async (t) => {
+  const { r, files } = theatre(t);
+  t.after(() => r.dispose());
   await r.load();
   const original = r.textures.captain;
+  const decodes = files.releases.read;
   const wait = Promise.withResolvers<void>();
-  const load = r.artwork.load.bind(r.artwork);
-  t.mock.method(r.artwork,'load',async(src:string)=>{
-    const image = await load(src);
-    if (src===path('airsick')) await wait.promise;
-    return image;
+  const read = t.mock.method(Response.prototype, 'blob', async () => {
+    await wait.promise;
+    return new Blob(['art']);
   });
+  const tab = new EventTarget();
+  Object.assign(r.canvas, { ownerDocument: { defaultView: tab } });
+  const listeners = () => getEventListeners(tab, 'beforeunload').length;
+  r.streamCompany(true);
+  const first = r.prepareCompany();
+  await nextTurn();
+  assert.equal(read.mock.callCount(), 3);
+  const leave = new Event('beforeunload', { cancelable: true });
+  tab.dispatchEvent(leave);
+  wait.resolve();
+  await first;
+  await nextTurn();
+  assert.equal(leave.defaultPrevented, false);
+  assert.equal(read.mock.callCount(), 3);
+  assert.equal(files.releases.read, decodes);
+  assert.equal(r.textures.captain, original);
+  assert.equal(listeners(), 0);
+  r.streamCompany(true);
+  assert.equal(listeners(), 1);
+  await r.prepareCompany();
+  assert.equal(listeners(), 0);
+  assert.notEqual(r.textures.captain, original);
+});
+
+void test('a cold film keeps a complete, frozen cast when one optional sheet stalls', async (t) => {
+  const { r, original, wait } = await holdArt(t, path('airsick'));
   const stale = r.prepareCompany();
-  const {createGame}=await import('../lib/game/game-state');
-  const giveUp = setTimeout(()=>wait.resolve(),1300);
+  const { createGame } = await import('../lib/game/game-state');
+  const giveUp = setTimeout(() => wait.resolve(), 1300);
   try {
-    await r.prepareOutfits([createGame()],80);
-    assert.equal(r.textures.captain,original);
-    assert.notEqual(r.textures.chipper?.source,original?.source);
+    await r.prepareOutfits([createGame()], 80);
+    assert.equal(r.textures.captain, original);
+    assert.notEqual(r.textures.chipper?.source, original?.source);
   } finally {
     clearTimeout(giveUp);
     wait.resolve();
   }
   await stale;
-  assert.equal(r.textures.captain,original);
+  assert.equal(r.textures.captain, original);
 });

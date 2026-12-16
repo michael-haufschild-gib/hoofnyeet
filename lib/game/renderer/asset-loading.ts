@@ -69,18 +69,24 @@ export class ArenaArtwork {
     return owners?.size === 1 && owners.has(this);
   }
 
+  /** Abandon an unfinished read while keeping any decoded picture intact. */
+  releasePending(path: string) {
+    if (!pictures.get(path)?.texture) this.release(path);
+  }
+
+  private release(path: string) {
+    this.held.delete(path);
+    const shared = pictures.get(path);
+    if (!shared || !shared.owners.delete(this) || shared.owners.size) return;
+    pictures.delete(path);
+    shared.cancel.abort();
+    shared.texture?.destroy(true);
+  }
+
   /** Abort only the last reader's download and drop both CPU and GPU data. */
   dispose() {
     this.work.abort();
-    for (const path of this.held) {
-      const shared = pictures.get(path);
-      if (!shared || !shared.owners.delete(this) || shared.owners.size)
-        continue;
-      pictures.delete(path);
-      shared.cancel.abort();
-      shared.texture?.destroy(true);
-    }
-    this.held.clear();
+    for (const path of this.held) this.release(path);
   }
 }
 
