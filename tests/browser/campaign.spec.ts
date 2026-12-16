@@ -126,7 +126,9 @@ test('shared Grand Tour cannot change length and Play Again preserves that lengt
   });
   await expect(page.locator('.result-stamp')).toHaveText('GRAND TOUR COMPLETE');
   await page.getByRole('button', { name: 'PLAY AGAIN' }).click();
-  await expect(page.getByText('ACT 1 / 3 · EVENT 1 / 18')).toBeVisible();
+  const progress = page.getByText('ACT 1 / 3 · EVENT 1 / 18');
+  await expect(progress).toBeVisible();
+  await expect(progress).toBeInViewport({ ratio: 1 });
   await expect(
     page.getByRole('list', { name: 'Grand Tour route' }),
   ).toBeVisible();

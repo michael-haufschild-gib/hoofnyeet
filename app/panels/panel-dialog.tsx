@@ -127,11 +127,13 @@ function RetireTour({ view, state, actions, controller }: DialogProps) {
       </DialogDescription>
       <p className="retire-note">The horse has asked for a solicitor.</p>
       <div className="retire-actions">
-        <button className="arcade-button" onClick={actions.close}>
+        {/* WebKit needs explicit tab stops after the dialog takes focus. */}
+        <button className="arcade-button" tabIndex={0} onClick={actions.close}>
           Keep tour
         </button>
         <button
           className="table-link"
+          tabIndex={0}
           disabled={!view.ready || changed || !state.open}
           onKeyDown={avoidRepeatedSubmit}
           onClick={() => {

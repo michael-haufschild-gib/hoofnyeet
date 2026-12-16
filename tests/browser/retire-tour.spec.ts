@@ -41,6 +41,8 @@ test('Escape returns to New tour and the saved Grand Tour resumes after reloadin
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   await expect(dialog).toBeVisible();
+  await page.keyboard.press('Shift+Tab');
+  await expect(keep).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();

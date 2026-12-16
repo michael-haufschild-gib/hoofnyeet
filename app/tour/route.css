@@ -385,7 +385,8 @@
   .route-heading h2 {
     font-size: 25px;
   }
-  .route-heading .eyebrow {
+  /* Fixed routes have no length picker to show the event count. */
+  .route-heading .campaign-picker + .eyebrow {
     display: none;
   }
   .route-picture {
