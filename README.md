@@ -15,21 +15,19 @@ Open the URL printed by [Vercel Portless](https://github.com/vercel-labs/portles
 
 ## Getting good at it
 
-| Default input             | Run-up                | Leap  | Flight             | Crash           |
-| ------------------------- | --------------------- | ----- | ------------------ | --------------- |
-| → or D                    | Hold or tap to gallop | Bite  | Air trick          | Power or fart   |
-| ← or A                    | Jump once             | Buck  | Flap, honk or spit | Bounce or punch |
-| Left click or left pad    | Hold or tap to gallop | Buck  | Flap, honk or spit | Bounce or punch |
-| Right click or right pad  | Jump once             | Bite  | Air trick          | Power or fart   |
-| P, Escape or pause button | Pause                 | Pause | Pause              | Pause           |
+| Default input                   | Run-up                | Leap  | Flight             | Crash           |
+| ------------------------------- | --------------------- | ----- | ------------------ | --------------- |
+| ← / A / left click / left pad   | Jump once             | Buck  | Flap, honk or spit | Bounce or punch |
+| → / D / right click / right pad | Hold or tap to gallop | Bite  | Air trick          | Power or fart   |
+| P, Escape or pause button       | Pause                 | Pause | Pause              | Pause           |
 
-Practice the jump during first load. The chicken works before the physics engine is ready. Run right and jump left on the keyboard. After the jump, each key matches the pad on its side. The first arrow or letter you use picks the on-screen prompts. Switch pairs whenever you like. Remap a side under **Settings → Controls & sound** to replace both defaults on that side. The device you use to jump chooses the prompts near the horse. Touch uses the two pads.
+Practice the jump during first load. The chicken works before the physics engine is ready. Run on the right and jump on the left. Each key stays on its side throughout the run. The first arrow or letter you use picks the on-screen prompts. Switch pairs whenever you like. Remap a side under **Settings → Controls & sound** to replace both defaults on that side. The device you use to jump chooses the prompts near the horse. Touch uses the two pads.
 
 1. **Hit the trampoline.** Tour and Daily wait for your first move. The opening joke comes with a short goal. Run at least once, then jump whenever you like before the post. Launch early for a huge leap or gallop longer to hit the spring with more speed. Holding Run stops generating taps as soon as you leave the run-up. Kick with **BUCK** for speed or **BITE** for lift all the way to the spring. Both are optional. Neither uses a wingbeat.
 2. **Pick up passengers.** Use the right control in flight to reserve the next passenger. Stay airborne until they arrive. Trick with a rider in sight for a star and extra speed. Hit the same button again to speed up and wind another turn. The left button flaps, honks or spits a screaming gob of snot. Save a flap for the descent, or spend it mid-roll for a different trick. Once a roll counts, even a last-second wipeout can’t erase it.
 3. **Play the landing.** Bounce as the wreck comes down. Every charged bounce pays the perfect grade. Use the right control to fire your power for distance. Saving fuel grows the payout. Bounces six and ten fire their own jets. Leftover fuel goes straight into the final stomp, with every point intact. Between charges, left punches the detached jaw and right farts out a tiny demon. Headshots count double toward the state of Buttercup's face. The eye goes, the skull shows through, then the brain joins in. Give up the fight once the wreck stalls and the shoe drops on its own. Nothing left but jam.
 4. **Read the result.** A metre earns ten points. Style and havoc add to that total. Only the furthest position of the controlled body counts for distance. Debris cannot steal the record. The result separates flight from distance earned after landing. On Tour, the last box shows the points earned in this event and the running total. A failed event adds zero. Open the judges’ breakdown to see which moves scored.
-5. **Bribe the geese.** Madame Vertigo loves spins and passengers. Lord McWhiff sniffs out left taps in flight and farts on the ground. Dr. Headbutt wants bounces, punches and changes of hand after impact. Each mark out of ten pays 50 style per point when the boot drops. No grade, rhythm or clean landing is required to progress.
+5. **Bribe the geese.** Madame Vertigo loves spins and passengers. Lord McWhiff sniffs out left taps in flight and farts on the ground. Dr. Headbutt wants bounces, punches and changes of hand after impact. A fresh punch or fart counts even while the last one is still going. After sixteen farts McWhiff pays by the pair. Each mark out of ten pays 50 style per point when the boot drops. No grade, rhythm or clean landing is required to progress.
 
 ## What to play
 
@@ -61,19 +59,19 @@ pnpm exec portless get preview.hoofnyeet
 Serve `dist/` at the site root over HTTPS. The static build needs no account, backend, AI service or Portless installation on the host.
 
 - Enable [Brotli or gzip](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Compression) for HTML, CSS, JavaScript, JSON and WebAssembly. Use the matching `Content-Encoding` and `Vary: Accept-Encoding`. WebP, AVIF, MP3 and WOFF2 are already compressed.
-- Serve both physics binaries as [application/wasm](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/instantiateStreaming_static). The browser selects one after a feature probe. The pinned Binaryen build derives the compatibility binary from the pinned Rapier package and verifies its digest.
+- Serve both physics binaries as [application/wasm](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/instantiateStreaming_static). The browser selects one after a feature probe. The build verifies the pinned Rapier input and both Binaryen outputs. Production omits full-world serialization because replays use recorded poses. Development keeps the full API. Restore the two exports and their wrapper methods in `scripts/vite/rapier-*` before using Rapier snapshots in the game.
 - Serve `index.html` with `Cache-Control: no-cache`. Keep old hashed assets for open tabs and cache hashed files under `/assets/` and `/arcade/props-<hash>.webp` as immutable. Keep query strings in cache keys for revisioned artwork and sound. Give stable URLs short lifetimes and validators such as `ETag`.
 
 The JavaScript targets Chrome and Edge 80, Firefox 78, Safari 14 and iOS 14. Play requires WebAssembly and WebGL. WebGL 1 has its own compatibility checks. The build targets are distinct from the versions exercised by Playwright. Phone profiles emulate mobile browsers. They cannot establish physical-device battery life or guarantee a frame rate on old hardware.
 
 ## Engine
 
-- `app/` owns the React screens, two inputs, accessible dialogs and results. The title can run without PixiJS, Rapier or a WebGL context. A course starts the engine imports, image work and audio preparation together. The first-run practice screen stays usable while those finish.
+- `app/` owns the React screens, two inputs, accessible dialogs and results. The title can run without PixiJS, Rapier, a WebGL context or the media encoders. A course starts the engine imports, image work and audio preparation together. The first-run practice screen stays usable while those finish.
 - `lib/game/session/` handles launch, focus, input release, saves, fixed steps, recording and pause. A lost graphics context freezes the attempt. Restoring the picture leaves the game paused until resumed. Failed preparation can be retried without spending an attempt.
 - `lib/game/game-state.ts`, `simulation.ts`, `airborne.ts` and `routine.ts` implement trampoline contact, 120 Hz movement, seven skating tricks and the style ledger. `crew/` handles guest timing and the airborne cast. `catalogue/` owns equipment, tasks, route rules, score receipts and stable save IDs.
 - `lib/game/crash/` runs Rapier 2D joints, collisions, possession, crew deliveries and the shoe. The comedy director chooses from 100 routines. Arrivals, contacts and follow-ups have independent clocks. A fire engine has to drive to its victim. The final piano waits for the skid. Up to 80 physics pieces share the stage.
 - `lib/game/renderer/`, `art/`, `weather/` and `effects/` draw the PixiJS 8 layers, posed actors and local shader effects. A single compact sheet covers 132 comedy roles before full-resolution replacements arrive. Bounded pools and adaptive effects protect the frame rate. Rendering a still screen needs no continuous game loop. The patch in `patches/pixi.js@8.16.0.patch` releases per-renderer texture listeners and shared filter bindings. When upgrading Pixi, check the listener and context recovery tests before retiring or rebasing it.
-- `lib/game/audio/` supplies local samples, synthesized foley and a bounded mix. A stalled incidental voice or late costume can fall back while the show goes on. Other worlds and the stamp sheets load on demand.
+- `lib/game/audio/` supplies local samples, synthesized foley and a bounded mix. Production bundles the 63 effects every course needs into six downloads. The mixer fades outgoing voices, including interruptions. Individual takes and drum hits fade to silence before mixing. Muting both buses drains the output before the device sleeps. A stalled incidental voice or late costume can fall back while the show goes on. Other worlds and the stamp sheets load on demand.
 - `lib/game/playback/` and `sharing/` reuse recorded transforms, timing, events and receipts. Hit freezes survive playback. Replay cannot award unlocks. Seeded choices reproduce the programme, while floating-point collisions may vary across engines. Existing recordings retain the rules and presentation their data supports.
 
 ## Artwork and sound
@@ -82,7 +80,7 @@ See [asset provenance](docs/asset-provenance.md) for credits and generation reco
 
 - `node scripts/prepare-arcade.mjs` builds the title art, cast sheets, postcards and supporting images from `assets/source-art/arcade/`.
 - `node scripts/measure-art.mjs` refreshes Rapier outlines after a silhouette changes. `pnpm optimize:images` packs the original game sprites from `assets/source-art/masters/`.
-- `uv run scripts/prepare-fonts.py` regenerates the lossless WOFF2 builds.
+- `uv run scripts/prepare-fonts.py` rebuilds the WOFF2 files and checks the outlines, spacing and shaping against the original fonts.
 - `node scripts/audio/print.mjs` and `node scripts/audio/envelopes.mjs` rebuild the foley mixes and voice animation data with FFmpeg. The original extraction tools can also use `HOOF_ASSET_DIR` for the separate source collection.
 
 ## Verification

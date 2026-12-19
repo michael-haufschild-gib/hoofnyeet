@@ -46,11 +46,6 @@
   },
   {
     "rule": "no-non-null-assertion",
-    "file": "lib/game/effects/impact-effects.ts",
-    "count": 1
-  },
-  {
-    "rule": "no-non-null-assertion",
     "file": "lib/game/effects/nuclear.ts",
     "count": 2
   },
@@ -71,16 +66,6 @@
   },
   {
     "rule": "no-non-null-assertion",
-    "file": "lib/game/effects/shows/combination-show.ts",
-    "count": 2
-  },
-  {
-    "rule": "no-non-null-assertion",
-    "file": "lib/game/effects/shows/routine-show.ts",
-    "count": 3
-  },
-  {
-    "rule": "no-non-null-assertion",
     "file": "lib/game/effects/slapstick/carnage-landing-acts.ts",
     "count": 1
   },
@@ -88,11 +73,6 @@
     "rule": "no-non-null-assertion",
     "file": "lib/game/effects/slapstick/carnage-landing-props.ts",
     "count": 4
-  },
-  {
-    "rule": "no-raw-string-id",
-    "file": "app/panels/panel-dialog.tsx",
-    "count": 1
   },
   {
     "rule": "no-raw-string-id",
@@ -208,11 +188,6 @@
     "rule": "no-type-assertion",
     "file": "lib/game/art/geometry.ts",
     "count": 1
-  },
-  {
-    "rule": "no-type-assertion",
-    "file": "lib/game/effects/impact-lens.ts",
-    "count": 3
   },
   {
     "rule": "no-type-assertion",

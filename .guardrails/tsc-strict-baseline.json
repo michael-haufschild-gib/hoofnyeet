@@ -97,12 +97,7 @@
   {
     "file": "lib/game/effects/combustion.ts",
     "code": "TS2345",
-    "count": 2
-  },
-  {
-    "file": "lib/game/effects/impact-effects.ts",
-    "code": "TS18048",
-    "count": 7
+    "count": 1
   },
   {
     "file": "lib/game/effects/impact-effects.ts",
@@ -111,16 +106,6 @@
   },
   {
     "file": "lib/game/effects/impact-effects.ts",
-    "code": "TS2345",
-    "count": 1
-  },
-  {
-    "file": "lib/game/effects/impact-lens.ts",
-    "code": "TS18048",
-    "count": 2
-  },
-  {
-    "file": "lib/game/effects/impact-lens.ts",
     "code": "TS2345",
     "count": 1
   },
@@ -260,21 +245,6 @@
     "count": 1
   },
   {
-    "file": "tests/browser/animation.spec.ts",
-    "code": "TS2345",
-    "count": 2
-  },
-  {
-    "file": "tests/browser/animation.spec.ts",
-    "code": "TS2532",
-    "count": 1
-  },
-  {
-    "file": "tests/browser/animation.spec.ts",
-    "code": "TS2769",
-    "count": 2
-  },
-  {
     "file": "tests/browser/atmosphere.spec.ts",
     "code": "TS2769",
     "count": 1
@@ -356,11 +326,6 @@
   },
   {
     "file": "tests/browser/graphics-allocation.spec.ts",
-    "code": "TS18048",
-    "count": 2
-  },
-  {
-    "file": "tests/browser/inputs.ts",
     "code": "TS18048",
     "count": 2
   },

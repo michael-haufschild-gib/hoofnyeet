@@ -26,7 +26,8 @@ primitives:
 
   - name: incident-store
     path: lib/game/sharing.ts
-    exports: [saveIncident, listIncidents, exportClip, shareFile, downloadBlob]
+    exports: [saveIncident, listIncidents, shareFile, downloadBlob]
+    usage: 'The optional panel imports exportClip and incidentCard from lib/game/session/incident-output.ts. This keeps encoders out of the title while preserving native user activation.'
     replaces: 'raw indexedDB access and ad-hoc blob download or share code'
     enforced_by: .ast-grep/rules/no-raw-storage.yml
 

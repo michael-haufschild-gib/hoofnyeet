@@ -57,11 +57,12 @@ export async function driveRound(page, tap) {
     if (pads.done) return { presses, actions };
     const action = nextInput(pads, timing);
     if (action) {
-      const left = ['run', 'bounce', 'flap'].includes(action);
-      const { label } = left ? pads.primary : pads.secondary;
+      const primary = ['run', 'bounce', 'flap'].includes(action);
+      const { label } = primary ? pads.primary : pads.secondary;
       actions[action] = (actions[action] ?? 0) + 1;
       presses[label] = (presses[label] ?? 0) + 1;
-      await tap(left, pads.secondary.label === 'JUMP');
+      // RUN starts on the right. After JUMP the primary move is on the left.
+      await tap(primary !== (pads.secondary.label === 'JUMP'));
     }
     await page.waitForTimeout(60);
   }

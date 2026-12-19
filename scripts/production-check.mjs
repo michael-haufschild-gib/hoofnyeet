@@ -45,11 +45,13 @@ try {
       ({ path }) =>
         path.endsWith('.wasm') ||
         path.endsWith('/sprites/torso.webp') ||
-        /^\/assets\/(pixi|rapier|renderer|crash)-[^/]+\.js$/.test(path),
+        // crash-show is shared catalogue data used by the title.
+        /^\/assets\/(pixi|rapier|renderer|crash(?!-show-))-[^/]+\.js$/.test(
+          path,
+        ),
     )
   )
     throw new Error('The title loaded the game engine or the pony sheet.');
-  await page.screenshot({ path: 'output/playwright/production-home.png' });
   // The legacy CSS transform and the popup's own offset must combine to
   // a single centering step in the minified bundle, including on phones.
   await page.getByRole('button', { name: 'How to play', exact: true }).click();
@@ -77,22 +79,42 @@ try {
   const beforeStart = await track();
   if (beforeStart.fullSheets)
     failures.push('Full company sheets arrived before first play.');
+  // A bundler can eagerly register Pixi's pointer ticker despite explicit
+  // opt-out. Once the guide settles there must be a break in JS frame work.
+  const sleeps = await page.evaluate(async () => {
+    const request = window.requestAnimationFrame;
+    let scheduled = false;
+    window.requestAnimationFrame = (callback) => {
+      scheduled = true;
+      return request.call(window, callback);
+    };
+    try {
+      for (let turn = 0; turn < 12; turn++) {
+        scheduled = false;
+        await new Promise((done) => request.call(window, done));
+        if (!scheduled) return true;
+      }
+      return false;
+    } finally {
+      window.requestAnimationFrame = request;
+    }
+  });
+  if (!sleeps) failures.push('Frame loop remained active under the guide.');
   await guideReady.click();
   const pads = mobile
     ? await Promise.all(
-        ['primary', 'secondary'].map(async (action) => {
-          const box = await page.locator(`.action-pad.${action}`).boundingBox();
-          if (!box) throw new Error(`Missing ${action} touch control`);
+        [0, 1].map(async (slot) => {
+          const box = await page.locator('.action-pad').nth(slot).boundingBox();
+          if (!box) throw new Error(`Missing touch control ${slot}`);
           return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         }),
       )
     : null;
-  const tap = async (primary, run) => {
+  const tap = async (left) => {
     if (pads) {
-      const point = pads[primary ? 0 : 1];
+      const point = pads[left ? 0 : 1];
       await page.touchscreen.tap(point.x, point.y);
-    } else
-      await page.keyboard.press(primary !== run ? 'ArrowLeft' : 'ArrowRight');
+    } else await page.keyboard.press(left ? 'ArrowLeft' : 'ArrowRight');
   };
   await page.evaluate(() => {
     window.__frameMeasurement = {
@@ -217,8 +239,6 @@ try {
       })(),
     };
   });
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: 'output/playwright/production-results.png' });
   const { assets: attemptAssets, bytes: firstAttemptBytes } = await track({
     refined: true,
   });

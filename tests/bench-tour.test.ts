@@ -86,8 +86,12 @@ void test('irregular touch input at thirty hertz produces a repeatable playable 
   assert.deepEqual(await playTour(options), run);
 });
 
-void test('the production driver counts a power while Bounce reads Punch and leaves the air trick separate', async () => {
+void test('the production driver presses fixed sides for Run, Jump, air tricks and ground powers', async () => {
   const stages = [
+    ['RUN', 'JUMP', false, false],
+    ['RUN', 'JUMP', false, true],
+    ['RUN', 'JUMP', false, true],
+    ['FLAP', 'COIL', true, false],
     ['FART BOOST', 'COIL', false, true],
     ['BOUNCE', 'FART', true, false],
     ['PUNCH', 'POGO', false, true],
@@ -99,20 +103,43 @@ void test('the production driver counts a power while Bounce reads Punch and lea
     evaluate() {
       const pair = stages[i++];
       if (!pair) return { done: true };
-      const [left, right, bounce, ready] = pair;
+      const [first, second, bounce, ready] = pair;
       return {
-        primary: { label: left, enabled: true, hot: bounce },
-        secondary: { label: right, enabled: true, hot: ready },
+        primary: { label: first, enabled: true, hot: bounce },
+        secondary: { label: second, enabled: true, hot: ready },
         now: i * 520,
       };
     },
     waitForTimeout() {},
   };
   const buttons: boolean[] = [];
-  const { actions, presses } = await driveRound(page, (primary: boolean) =>
-    buttons.push(primary),
+  const { actions, presses } = await driveRound(page, (left: boolean) =>
+    buttons.push(left),
   );
-  assert.deepEqual(actions, { trick: 1, bounce: 2, power: 2 });
-  assert.deepEqual(presses, { COIL: 1, BOUNCE: 2, POGO: 2 });
-  assert.deepEqual(buttons, [false, true, false, true, false]);
+  assert.deepEqual(actions, {
+    run: 1,
+    jump: 1,
+    flap: 1,
+    trick: 1,
+    bounce: 2,
+    power: 2,
+  });
+  assert.deepEqual(presses, {
+    RUN: 1,
+    JUMP: 1,
+    FLAP: 1,
+    COIL: 1,
+    BOUNCE: 2,
+    POGO: 2,
+  });
+  assert.deepEqual(buttons, [
+    false,
+    true,
+    true,
+    false,
+    true,
+    false,
+    true,
+    false,
+  ]);
 });
