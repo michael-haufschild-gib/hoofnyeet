@@ -4,9 +4,11 @@ import { isFoleyAudio, foleyRate } from './foley';
 import type { GameEvent } from '../game-state';
 import { prepareCues, type GeneratedId } from './generated';
 import {
+  CROSSOVER_AUDIO,
   MUSIC_AUDIO,
   LOCAL_EFFECTS,
   contactSound,
+  propulsionSound,
   eventAudio,
   type AudioId,
 } from '../catalogue/audio-assets';
@@ -14,9 +16,51 @@ import { isKitWorld } from '../catalogue/kits';
 import type { WorldId } from '../content';
 import type { Soundtrack } from './music';
 
+interface PendingSample {
+  owner: AbortController;
+  buffer: Promise<AudioBuffer | null>;
+}
+
+/** A recording and its cancellation always change hands together. */
+export class SampleRequests extends Map<AudioId, PendingSample> {
+  load(
+    id: AudioId,
+    buffers: Map<string, AudioBuffer>,
+    read: (owner: AbortSignal) => Promise<AudioBuffer>,
+  ) {
+    const cached = buffers.get(id);
+    if (cached) return Promise.resolve(cached);
+    const pending = this.get(id);
+    if (pending) return pending.buffer;
+
+    const owner = new AbortController();
+    const finish = (sample: AudioBuffer | null) => {
+      // A new press can replace a decoder that hasn't seen its abort yet.
+      if (this.get(id)?.owner !== owner) return null;
+      this.delete(id);
+      if (sample) buffers.set(id, sample);
+      return sample;
+    };
+    const buffer = read(owner.signal).then(finish, () => finish(null));
+    this.set(id, { owner, buffer });
+    return buffer;
+  }
+
+  cancel(files: Iterable<AudioId> = this.keys()) {
+    for (const id of files) {
+      const pending = this.get(id);
+      if (!pending) continue;
+      this.delete(id);
+      pending.owner.abort();
+    }
+  }
+}
+
 interface Work {
   active: () => boolean;
-  load: (id: AudioId) => Promise<AudioBuffer | null>;
+  optional?: readonly AudioId[];
+  // A standby may be satisfied by a local arrangement instead of a buffer.
+  load: (id: AudioId) => Promise<AudioBuffer | null | true>;
   progress: (fraction: number) => void;
 }
 
@@ -31,7 +75,8 @@ async function nextSound(q: Queue) {
   while (q.active()) {
     const item = q.pending.next();
     if (item.done) return;
-    if (!(await q.load(item.value))) q.missing = true;
+    if (!(await q.load(item.value)) && !q.optional?.includes(item.value))
+      q.missing = true;
     if (q.active()) q.progress(++q.complete / q.total);
   }
 }
@@ -57,17 +102,72 @@ export async function preloadSounds(ids: AudioId[], work: Work) {
 
 const local = [...MUSIC_AUDIO, ...LOCAL_EFFECTS];
 
+/** An original course can use its introduction and curtain while the
+ * flight score is still being written. */
+export type MusicReady = (waitingForScore: boolean) => void;
+
+interface Song {
+  world: WorldId;
+  band: Soundtrack;
+  song: AudioId;
+  discard: AudioId[];
+  restored: MusicReady;
+  tuning?: Promise<void>;
+  recorded?: boolean;
+}
+
+async function restoreRecording(
+  work: Work,
+  entry: Song,
+): ReturnType<Work['load']> {
+  const { world, song, band, discard, restored } = entry;
+  if (isKitWorld(world)) {
+    if (entry.tuning) await entry.tuning;
+    if (!work.active() || band.hasScore(world)) return true;
+    discard.splice(discard.indexOf(song), 1);
+  }
+  const buffer = await work.load(song);
+  entry.recorded = true;
+  if (work.active()) restored(!!entry.tuning);
+  return buffer;
+}
+
+/** A live device can use the band without waiting for every effect.
+ * Keep a declined arrangement's standby in the normal song slot. */
+async function restoreBand(files: AudioId[], work: Work, entry: Song) {
+  const { world, band, song, restored } = entry;
+  entry.tuning = band
+    .prepare(world)
+    .catch(() => {
+      // Let the standby play now and retry the score next time.
+      if (work.active()) band.cancelPreparation();
+    })
+    .then(() => {
+      entry.tuning = undefined;
+      if (!work.active()) return;
+      if (entry.recorded || (isKitWorld(world) && band.hasScore(world)))
+        restored(false);
+    });
+
+  const load = (id: AudioId) =>
+    id === song ? restoreRecording(work, entry) : work.load(id);
+  await Promise.all([entry.tuning, preloadSounds(files, { ...work, load })]);
+}
+
+const songs = MUSIC_AUDIO.filter((id) => id !== 'main');
+
 /** New courses score every phase locally. Reserve one step of the loader for
  * the long recording only if score allocation fails. Include an in-flight
  * fallback from a superseded course in the initial cancellation list. */
 export function soundPlan(world: WorldId, files: AudioId[], band?: Soundtrack) {
-  const standby = isKitWorld(world)
-    ? MUSIC_AUDIO.find((id) => id !== 'main' && files.includes(id))
-    : undefined;
-  const now = standby ? files.filter((id) => id !== standby) : files;
+  const song = songs.find((id) => files.includes(id));
+  const standby = isKitWorld(world) ? song : undefined;
+  const now = files.filter((id) => id !== standby);
   const discard = local.filter((id) => !now.includes(id));
-  async function prepare(work: Work) {
-    const weight = standby ? now.length / (now.length + 1) : 1;
+  const weight = standby ? now.length / (now.length + 1) : 1;
+  async function prepare(work: Work, restored?: MusicReady) {
+    if (restored && band && song)
+      return restoreBand(files, work, { world, band, song, discard, restored });
     await Promise.all([
       preloadSounds(now, {
         ...work,
@@ -106,13 +206,6 @@ function eventVolume(e: GameEvent): number {
   return e.value && e.value < 1 ? e.value : 1;
 }
 
-const crossover: AudioId[] = [
-  'gas-spring',
-  'retina-zap',
-  'eject',
-  'blackhole',
-  'organ-applause',
-];
 const sounds: GeneratedId[] = [
   'foley-concertina',
   'foley-crack',
@@ -133,7 +226,7 @@ export function warmComedy(
 ) {
   return Promise.all([
     prepareCues(c, buffers, sounds, active, true),
-    ...crossover.filter((id) => !course?.includes(id)).map(load),
+    ...CROSSOVER_AUDIO.filter((id) => !course?.includes(id)).map(load),
   ]);
 }
 
@@ -154,12 +247,17 @@ function contactMix(e: GameEvent, sound: AudioId, volume: number) {
 /** Plays whatever sounds the event carries, at its own mix level. */
 export function playEventSounds(
   e: GameEvent,
-  play: (id: AudioId | GeneratedId, volume: number, rate?: number) => void,
+  play: (
+    id: AudioId | GeneratedId,
+    volume: number,
+    rate?: number,
+    move?: boolean,
+  ) => void,
 ) {
   if (e.propulsion) {
-    // The bundled comic squish becomes a low raspberry on the same flap beat.
-    play('squish', 0.85, e.propulsion.power > 1 ? 0.58 : 0.76);
-    play('flap', 0.35);
+    const accent = propulsionSound(e.propulsion.power);
+    play('squish', 0.85, accent.squish);
+    play(accent.sound, accent.volume, accent.rate);
     return;
   }
   if (isFoleyAudio(e.sound)) {
@@ -174,6 +272,6 @@ export function playEventSounds(
   const volume = eventVolume(e);
   for (const sound of eventAudio(e)) {
     const hit = contactMix(e, sound, volume);
-    play(sound, hit?.volume ?? volume, hit?.rate);
+    play(sound, hit?.volume ?? volume, hit?.rate, e.move === true);
   }
 }

@@ -37,11 +37,16 @@ void test('failed native decoding reports a retryable course error and preserves
 
 void test('recording distinguishes unsupported audio output from a native failure and can retry', () => {
   const audio = new HorseAudio();
-  const context = { state: 'running', close: () => Promise.resolve() };
+  const context = {
+    state: 'suspended',
+    currentTime: 0,
+    close: () => Promise.resolve(),
+  };
   let outputs = 0;
   Object.assign(audio, {
     context,
     output: {
+      gain: { cancelScheduledValues() {}, setValueAtTime() {} },
       connect() {
         outputs++;
       },

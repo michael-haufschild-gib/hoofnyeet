@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { FriendArt } from '../arcade/sticker';
 import { Download, Film, Share2, X } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { downloadBlob } from '@/lib/game/sharing';
+import { guardMedia } from '@/lib/game/audio/media';
 import { INCIDENT_WINDOW } from '@/lib/game/catalogue/escalation';
 
 /** File extension matching whatever container the recorder actually produced. */
@@ -180,12 +181,14 @@ function ClipPrimaryActions({
  */
 function ClipPreview({ clip }: { clip: Blob }) {
   const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const video = ref.current;
     if (!video) return;
     const url = URL.createObjectURL(clip);
     video.src = url;
+    const stopSound = guardMedia(video);
     return () => {
+      stopSound();
       video.pause();
       video.removeAttribute('src');
       video.load();

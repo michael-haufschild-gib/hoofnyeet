@@ -119,6 +119,7 @@ async function prepareSound(
   task.watch(context, 'statechange', () => {
     if (context.state !== 'running') task.fail(new Error(audioHint));
   });
+  audio.gentle = !!recording.appearance?.gentle;
   await audio.prepare(recording.audible, recording.pose);
 }
 
@@ -338,6 +339,7 @@ export async function recordClip(
       window.duration * 3000 + 8000,
       'Video recording stalled. Try a shorter highlight or save an image.',
     );
+    await task.wait(() => current.audio.fadeOut(), 5000, audioHint);
     return await recorder.finish();
   } finally {
     task.dispose();

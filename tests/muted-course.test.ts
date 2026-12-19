@@ -3,6 +3,7 @@ import test from 'node:test';
 import { setTimeout as later } from 'node:timers/promises';
 import { HorseAudio } from '../lib/game/audio';
 import { createGame } from '../lib/game/game-state';
+import { LiveMix } from '../lib/game/audio/live-mix';
 import { studioMenu } from './support/menu';
 import { studio } from './support/studio';
 
@@ -60,6 +61,21 @@ void test('music only and effects only do not prepare the muted bus', async (t) 
   }
   assert.equal(other.context.starts.filter((source) => source.loop).length, 3);
   assert.ok(other.tracks.includes('moon'));
+});
+
+void test('turning one bus off while waking the other retains the recorded song, local hit and cast', () => {
+  const mute = { music: false, effects: false };
+  const both = { music: true, effects: true };
+  for (const world of ['farm', 'glue'] as const) {
+    const all = new LiveMix(world, false).select(both);
+    for (const first of ['effects', 'music'] as const) {
+      const live = new LiveMix(world, false);
+      live.select({ ...mute, [first]: true });
+      const switched = live.select({ ...both, [first]: false });
+      assert.deepEqual(switched, all, world + ' first prepared ' + first);
+      assert.equal(live.missing(both), false);
+    }
+  }
 });
 
 for (const delayed of [false, true]) {

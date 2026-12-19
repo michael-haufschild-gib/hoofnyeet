@@ -141,7 +141,7 @@ export function flare(tape: FoleyTape) {
   tape.clack(0.382, 1030, 0.36);
 }
 
-/** Rectified mains buzz, arcs between the plates, then a hard relay cut. */
+/** Rectified mains buzz, arcs between the plates, then the relay snaps shut. */
 export function xray(tape: FoleyTape) {
   const coil = resonate(3280, 1610);
   const casework = resonate(726, 345);
@@ -156,9 +156,8 @@ export function xray(tape: FoleyTape) {
     winding += radiansPerHz * (627 + 785 * field + 104 * hiss);
     const discharge = coil(hiss) + 0.66 * casework(hiss);
     const buzz = Math.sin(winding + 1.24 * Math.sin(2 * winding) + 0.25 * hiss);
-    return (
-      0.27 * (arc - 0.5) + 0.28 * ac + surge * (1.38 * discharge + 0.61 * buzz)
-    );
+    const hum = 0.27 * (arc - 0.5) + 0.28 * ac;
+    return ramp(t, 0, 0.003) * hum + surge * (1.38 * discharge + 0.61 * buzz);
   });
   tape.clack(0.221, 895, 2);
   tape.clack(0.245, 1840, 0.82);

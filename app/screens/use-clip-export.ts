@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import {
-  downloadBlob,
+import { downloadBlob, shareChallenge, shareFile } from '@/lib/game/sharing';
+import type {
   exportClip,
   incidentCard,
-  shareChallenge,
-  shareFile,
-} from '@/lib/game/sharing';
+} from '@/lib/game/session/incident-output';
 import { exportRecording, retainedDuration } from '@/lib/game/sharing/story';
 import type { Recording } from '@/lib/game/controller';
 import { challengeUrl, type RunState } from '@/lib/game/run';
@@ -87,13 +85,17 @@ function beginEncoding(io: ExportIo) {
 }
 
 /** Only the active encoder may publish a preview or resume the frame loop. */
-async function runExport(io: ExportIo, options: ClipOptions) {
+async function runExport(
+  io: ExportIo,
+  options: ClipOptions,
+  encode: typeof exportClip,
+) {
   const source = io.selected.current;
   if (!source || io.abort.current) return;
   source.photo?.abort();
   const { active, signal, progress } = beginEncoding(io);
   try {
-    const clip = await exportClip(source.recording, {
+    const clip = await encode(source.recording, {
       portrait: options.portrait,
       captions: options.captions,
       duration: options.clipLength || undefined,
@@ -133,7 +135,7 @@ function deliverImage(io: ExportIo, source: SelectedRecording, card: Blob) {
 }
 
 /** One card render per selection at a time, including on rapid double taps. */
-async function saveIncidentCard(io: ExportIo) {
+async function saveIncidentCard(io: ExportIo, develop: typeof incidentCard) {
   const source = io.selected.current;
   if (!source || source.photo || io.abort.current) return;
   const photo = new AbortController();
@@ -141,7 +143,7 @@ async function saveIncidentCard(io: ExportIo) {
   if (!source.download) io.setNotice('Developing the evidence…');
   try {
     const card =
-      source.download ?? (await incidentCard(source.recording, photo.signal));
+      source.download ?? (await develop(source.recording, photo.signal));
     if (!photo.signal.aborted) deliverImage(io, source, card);
   } catch (e) {
     if (!photo.signal.aborted)
@@ -271,8 +273,10 @@ export function useClipExport(
       cancelEncoder(io);
     },
     clear: () => select(null),
-    makeClip: () => void runExport(io, options),
-    saveImage: () => void saveIncidentCard(io),
+    makeClip: (encode: typeof exportClip) =>
+      void runExport(io, options, encode),
+    saveImage: (develop: typeof incidentCard) =>
+      void saveIncidentCard(io, develop),
     challenge: () => void shareSelection(io),
     shareVideo: (name: string) => {
       if (clip) void shareSelection(io, { clip, name });

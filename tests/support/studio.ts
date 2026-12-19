@@ -5,11 +5,16 @@ import type { AudioId } from '../../lib/game/catalogue/audio-assets';
 class Parameter {
   value = 1;
   targets: number[] = [];
+  ramps: { value: number; time: number }[] = [];
   cancelScheduledValues() {}
-  setValueAtTime = (value: number) => {
+  setValueAtTime = (value: number, time: number) => {
+    this.ramps.push({ value, time });
     this.value = value;
   };
-  linearRampToValueAtTime = this.setValueAtTime;
+  linearRampToValueAtTime = (value: number, time: number) => {
+    this.ramps.push({ value, time });
+    this.value = value;
+  };
   setTargetAtTime(value: number) {
     this.targets.push(value);
     this.value = value;
@@ -28,8 +33,14 @@ export class Output {
   }
 }
 
+/** Media and mix delays both start at zero until the graph sets their length. */
+export class Delay extends Output {
+  delayTime = { value: 0 };
+}
+
 class Source extends Output {
   buffer: AudioBuffer | null = null;
+  onended: (() => void) | null = null;
   loop = false;
   playbackRate = new Parameter();
   stopAt = Number.POSITIVE_INFINITY;
@@ -44,19 +55,27 @@ class Source extends Output {
     this.starts.push(this);
     this.at = time;
     this.offset = offset;
+    if (!this.loop && this.buffer)
+      this.stopAt =
+        time + (this.buffer.duration - offset) / this.playbackRate.value;
   }
   stop(time = 0) {
     this.stopAt = time;
   }
 }
 
-class Stage {
+/** The audio clock and its pending sources, advanced by the test. */
+export class Stage extends EventTarget {
+  sampleRate = 48000;
   currentTime = 1;
   state = 'running';
   starts: Source[] = [];
+  markers: Source[] = [];
+  createConstantSource = () => new Source(this.markers);
   frames: number[] = [];
   declined = false;
   createGain = () => new Output();
+  createDelay = () => new Delay();
   createDynamicsCompressor() {
     return Object.assign(new Output(), {
       threshold: {},
@@ -80,9 +99,16 @@ class Stage {
       getChannelData: () => data,
     };
   }
+  advance(seconds: number) {
+    this.currentTime += seconds;
+    for (const source of [...this.starts, ...this.markers]) {
+      if (source.stopAt <= this.currentTime) source.onended?.();
+    }
+  }
   live() {
     return this.starts.filter(
-      (source) => source.stopAt > this.currentTime && source.output,
+      (source) =>
+        source.stopAt > Math.max(source.at, this.currentTime) && source.output,
     );
   }
   async close() {

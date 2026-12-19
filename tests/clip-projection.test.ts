@@ -19,12 +19,40 @@ class Channel extends EventTarget {
 }
 
 class Mixer extends EventTarget {
+  sampleRate = 48000;
   state = 'running';
+  currentTime = 1;
+  drained = false;
   createGain() {
-    return { connect() {}, gain: { cancelScheduledValues() {} } };
+    return {
+      connect() {},
+      gain: {
+        value: 1,
+        cancelScheduledValues() {},
+        setValueAtTime() {},
+        setTargetAtTime() {},
+        linearRampToValueAtTime() {},
+      },
+    };
+  }
+  createConstantSource() {
+    const marker = {
+      onended: null as (() => void) | null,
+      start() {},
+      stop: (end: number) =>
+        queueMicrotask(() => {
+          this.currentTime = end;
+          this.drained = true;
+          marker.onended?.();
+        }),
+    };
+    return marker;
   }
   createWaveShaper() {
     return { connect() {} };
+  }
+  createDelay() {
+    return { connect() {}, delayTime: { value: 0 } };
   }
   createDynamicsCompressor() {
     return {
@@ -89,6 +117,7 @@ class Wordmark {
 
 function display(t: TestContext, step: number) {
   const words: string[] = [];
+  const mixer = new Mixer();
   let now = 0,
     live = false;
   class Encoder {
@@ -102,12 +131,19 @@ function display(t: TestContext, step: number) {
     stop() {
       this.state = 'inactive';
       live = false;
+      assert.equal(
+        mixer.drained,
+        true,
+        'allow the final audio ramp to play before closing the encoder',
+      );
       this.ondataavailable?.({ data: new Blob(['frame']) });
       this.onstop?.();
     }
   }
   const platform = {
-    AudioContext: Mixer,
+    AudioContext: function RecordingContext() {
+      return mixer;
+    },
     MediaRecorder: Encoder,
     window: new EventTarget(),
     document: Object.assign(new EventTarget(), {
@@ -147,9 +183,15 @@ async function watch(
   const frames: { pose: GameState; effects: string[] }[] = [];
   const audio = HorseAudio.prototype;
   const picture = GameRenderer.prototype;
-  t.mock.method(audio, 'prepare', async (events: GameEvent[]) => {
-    prepared.push(...events.map((e) => e.sound ?? e.kind));
-  });
+  let gentle: boolean | undefined;
+  t.mock.method(
+    audio,
+    'prepare',
+    async function (this: HorseAudio, events: GameEvent[]) {
+      gentle = this.gentle;
+      prepared.push(...events.map((e) => e.sound ?? e.kind));
+    },
+  );
   t.mock.method(audio, 'tick', () => {});
   t.mock.method(audio, 'event', (e: GameEvent) => {
     audible.push({
@@ -184,6 +226,7 @@ async function watch(
     },
     clock.now,
   );
+  assert.equal(gentle, !!film.appearance?.gentle);
   assert.deepEqual(film, original);
   assert.equal(progress.at(-1), 1);
   return { prepared, hats, audible, frames, words: clock.words };
@@ -237,7 +280,7 @@ void test('the last eight seconds warm only visible outfits and audible cues fro
     t,
     {
       duration: 11,
-      appearance: { hat: 'brain', gentle: false, reduced: false },
+      appearance: { hat: 'brain', gentle: true, reduced: false },
       frames: [
         pose(1),
         { ...pose(3), outfit: { hat: 'space', ponyId: 'bubblegum' } },

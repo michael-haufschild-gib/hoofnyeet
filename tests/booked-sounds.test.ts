@@ -114,7 +114,7 @@ void test('fixed Quick gear prepares only reachable power and combination record
       [['honk', 'confetti', 'acrobat'], ['organ-applause']],
       [
         ['magnet', 'eyes', 'dynamite'],
-        ['nuclear', 'retina-zap'],
+        ['nuclear', 'gas-spring', 'retina-zap'],
       ],
       [['spring', 'beans'], ['gas-spring']],
       [
@@ -132,7 +132,7 @@ void test('fixed Quick gear prepares only reachable power and combination record
         undefined,
         undefined,
         clinic,
-        gear,
+        gear && { mode: 'quick', equipment: gear },
       );
       assert.deepEqual(
         new Set(tracks.filter((sound) => powers.includes(sound))),
@@ -159,9 +159,10 @@ void test('fixed Quick gear prepares only reachable power and combination record
 void test('an archived power cue remains independent of a preceding Quick kit', async () => {
   const { audio, tracks } = await studio();
   try {
-    await audio.prepareLevel('moon', false, undefined, undefined, clinic, [
-      'spring',
-    ]);
+    await audio.prepareLevel('moon', false, undefined, undefined, clinic, {
+      mode: 'quick',
+      equipment: ['spring'],
+    });
     assert.equal(tracks.includes('nuclear'), false);
     tracks.length = 0;
     await audio.prepare([{ kind: 'crunch', sound: 'nuclear', x: 0, y: 0 }], {
@@ -180,9 +181,10 @@ void test('the crash company warms crossover samples on v9 after the loader and 
   t.after(() => audio.dispose());
   const cache = new Map<string, AudioBuffer>();
   Object.assign(audio, { buffers: cache });
-  await audio.prepareLevel('reef', false, undefined, undefined, clinic, [
-    'spring',
-  ]);
+  await audio.prepareLevel('reef', false, undefined, undefined, clinic, {
+    mode: 'quick',
+    equipment: ['spring'],
+  });
   const kit = kitFor('reef');
   if (!kit) assert.fail('Missing reef guest');
   const local = hostCalls(kit.guest);
@@ -207,9 +209,10 @@ void test('the crash company warms crossover samples on v9 after the loader and 
 void test('a limited device keeps playing prepared effects without allocating on a collision', async (t) => {
   const { audio, context } = await studio();
   t.after(() => audio.dispose());
-  await audio.prepareLevel('reef', false, undefined, undefined, clinic, [
-    'spring',
-  ]);
+  await audio.prepareLevel('reef', false, undefined, undefined, clinic, {
+    mode: 'quick',
+    equipment: ['spring'],
+  });
   context.declined = true;
   await audio.prepareComedy(9);
   const before = context.starts.length;

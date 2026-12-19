@@ -4,11 +4,14 @@ import type { GameState } from '../game-state';
 import type { WorldId } from '../content';
 import { Arrangement, titlePluck } from './arrangement';
 import { scoreCue, type MusicCue } from './conductor';
+import { backingPhrase, ENTRANCE, type Phrase } from './phrases';
 import type { Score } from './score';
+import { audioTime, fadeTo, onset, releaseSource, RELEASE } from './envelope';
 
 type Load = (key: AudioId) => Promise<AudioBuffer | null>;
 
 interface Entrance {
+  phrase?: Phrase;
   now: number;
   offset: number;
   speed: number;
@@ -16,17 +19,12 @@ interface Entrance {
   fade: number;
 }
 
-function hold(gain: AudioParam, now: number) {
-  const level = gain.value;
-  gain.cancelScheduledValues(now);
-  gain.setValueAtTime(level, now);
-}
-
 class Part {
   private source?: AudioBufferSourceNode;
   private gain: GainNode;
   private level: number;
-  private retiring = false;
+  private readonly started: number;
+  private end: number;
 
   constructor(
     context: AudioContext,
@@ -37,38 +35,44 @@ class Part {
   ) {
     this.level = level;
     this.source = context.createBufferSource();
+    this.started = onset(context, entry.now);
+    this.end = entry.loop
+      ? Infinity
+      : this.started + (clip.duration - entry.offset) / entry.speed;
     this.gain = context.createGain();
     this.source.buffer = clip;
     this.source.loop = entry.loop;
+    if (entry.phrase) {
+      this.source.loopStart = entry.phrase.start;
+      this.source.loopEnd = entry.phrase.end;
+    }
     this.source.playbackRate.value = entry.speed;
     this.source.connect(this.gain);
     this.gain.connect(bus);
-    this.gain.gain.setValueAtTime(0, entry.now);
-    this.gain.gain.linearRampToValueAtTime(level, entry.now + entry.fade);
+    this.gain.gain.value = 0;
+    if (level) fadeTo(this.gain.gain, this.started, level, entry.fade);
     this.source.onended = () => this.disconnect();
-    this.source.start(entry.now, entry.offset);
+    this.source.start(this.started, entry.offset);
   }
 
   mix(level: number, now: number) {
     if (!this.source || this.level === level) return;
     this.level = level;
-    hold(this.gain.gain, now);
-    this.gain.gain.setTargetAtTime(level, now, 0.036);
+    const at = Math.max(this.started, now);
+    this.gain.gain.cancelScheduledValues(at);
+    this.gain.gain.setTargetAtTime(level, at, 0.036);
   }
 
-  fade(now: number, seconds: number) {
+  fade(now: number, seconds = RELEASE) {
     if (!this.source) return;
-    const gain = this.gain.gain;
-    hold(gain, now);
-    gain.linearRampToValueAtTime(0, now + seconds);
-    this.retiring = true;
-    this.source.stop(now + seconds + 0.01);
-  }
-
-  stop() {
-    if (!this.source) return;
-    if (!this.retiring) this.source.stop();
-    this.disconnect();
+    this.end = releaseSource(
+      this.source,
+      this.gain.gain,
+      this.started,
+      now,
+      this.end,
+      seconds,
+    );
   }
 
   private disconnect() {
@@ -102,7 +106,9 @@ function recordingTime(s: GameState, album?: Arrangement) {
   return musicTime(s) ?? s.sceneTime ?? (fallback ? s.time : undefined);
 }
 
-const MAX_DRIFT = 0.078;
+// Two refreshes at 30 Hz plus the brief attack on a fresh cue.
+/** Maximum audio drift in seconds before a cue belongs to an older picture. */
+export const MAX_DRIFT = 0.078;
 const plucks = [0, 4, 7, 9, 7, 4, 2, 0].map((n) => 2 ** (n / 12));
 
 /** One native three-part band for flight and rebounds. All stems share an
@@ -202,12 +208,12 @@ export class Soundtrack {
   }
 
   private playKey() {
-    const now = this.context.currentTime;
+    const now = audioTime(this.context);
     if (now - this.tapped > 0.95) this.keyIndex = 0;
     this.tapped = now;
     const speed = plucks[this.keyIndex++ % plucks.length] ?? 1;
     this.pluck ??= titlePluck(this.context);
-    if (this.keys.length >= 2) this.keys.shift()?.stop();
+    if (this.keys.length >= 2) this.keys.shift()?.fade(now);
     const entry = { now, offset: 0, speed, loop: false, fade: 0.002 };
     this.keys.push(new Part(this.context, this.bus, this.pluck, 1, entry));
   }
@@ -222,8 +228,9 @@ export class Soundtrack {
   silence() {
     this.seek(this.rate);
     this.tapped = -1;
+    const now = audioTime(this.context);
     for (const part of [...this.tails, ...this.current, ...this.keys])
-      part.stop();
+      part.fade(now);
     this.tails = [];
     this.current = [];
     this.keys = [];
@@ -243,7 +250,7 @@ export class Soundtrack {
 
   private retire(now: number, seconds: number) {
     // Scrubbing keeps at most one generation fading behind the new band.
-    for (const tail of this.tails) tail.stop();
+    for (const tail of this.tails) tail.fade(now);
     this.tails = this.current;
     this.current = [];
     for (const part of this.tails) part.fade(now, seconds);
@@ -264,7 +271,7 @@ export class Soundtrack {
   }
 
   private recording(key: AudioId, elapsed?: number, rate = 1) {
-    const started = this.context.currentTime;
+    const started = audioTime(this.context);
     if (key === this.track && this.aligned(started, rate, elapsed)) return;
     this.retryTitle = false;
     this.track = key;
@@ -273,6 +280,8 @@ export class Soundtrack {
       elapsed === undefined ? undefined : { started, elapsed, rate };
     const liveFade = this.cursor ? 0.14 : 0.45;
     const fade = this.backing ? 0.074 : liveFade;
+    // Only crossfade against a playing part. Open clean on the first beat.
+    const attack = this.current.length ? fade : ENTRANCE;
     this.cursor = undefined;
     this.retire(started, fade);
     void this.load(key).then((buffer) => {
@@ -281,21 +290,24 @@ export class Soundtrack {
         this.retryTitle = key === 'main';
         return;
       }
-      this.playRecording(buffer, fade);
+      this.playRecording(key, buffer, attack);
     });
   }
 
-  private playRecording(buffer: AudioBuffer, fade: number) {
-    const now = this.context.currentTime;
+  private playRecording(key: AudioId, buffer: AudioBuffer, fade: number) {
+    const loop = backingPhrase(key, buffer);
+    const now = audioTime(this.context);
     const speed = this.backing?.rate ?? 1;
     const position = this.backing ? playingAt(this.backing, now) : 0;
-    const offset = Math.max(0, position) % buffer.duration;
-    const entry = { now, offset, speed, loop: true, fade };
+    const first = loop?.start ?? 0;
+    const duration = (loop?.end ?? buffer.duration) - first;
+    const offset = first + (Math.max(0, position) % duration);
+    const entry = { now, offset, speed, loop: true, fade, phrase: loop };
     this.current.push(new Part(this.context, this.bus, buffer, 1, entry));
   }
 
   private conduct(score: Score<AudioBuffer>, cue: MusicCue, rate: number) {
-    const now = this.context.currentTime;
+    const now = audioTime(this.context);
     const prior = this.cursor;
     if (
       prior?.score === score &&

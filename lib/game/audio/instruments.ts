@@ -1,4 +1,5 @@
 import { hashSeed, random } from '../content';
+import { fadeTail } from './envelope';
 
 /** The highest score partial stays below 8 kHz, so the whole band fits in mono at 16 kHz. */
 export const MUSIC_HZ = 16000;
@@ -155,6 +156,8 @@ function drumSound(drum: Drum) {
     const envelope = Math.min(1, i / 16) * Math.exp((-5 * i) / pcm.length);
     pcm[i] = sample * envelope;
   }
+  // The exponential never reaches silence. Release the four samples once.
+  fadeTail(pcm, MUSIC_HZ);
   drums.set(drum, pcm);
   return pcm;
 }
@@ -190,10 +193,17 @@ function drumColor(
 
 /** Place one repeatable hit, sharing the four drum samples across worlds. */
 export function hit(out: Float32Array, drum: Drum, at: number, gain: number) {
-  const pulse = drumSound(drum);
   const start = Math.round(at * MUSIC_HZ);
-  const count = Math.min(pulse.length, out.length - start);
-  for (let i = 0; i < count; i++) {
+  const remaining = out.length - start;
+  if (remaining <= 0) return;
+  const cached = drumSound(drum);
+  // A final pickup can cross the loop boundary. Fade its copy before the
+  // room reflection, without touching simultaneous notes or the cached hit.
+  const pulse =
+    remaining < cached.length
+      ? fadeTail(cached.slice(0, remaining), MUSIC_HZ)
+      : cached;
+  for (let i = 0; i < pulse.length; i++) {
     out[start + i] = (out[start + i] ?? 0) + gain * (pulse[i] ?? 0);
   }
 }

@@ -76,6 +76,8 @@ export function generate(
   buffers: Map<string, AudioBuffer>,
   id: GeneratedId,
 ) {
+  const cached = buffers.get(id);
+  if (cached) return cached;
   const { pcm, sampleRate } = isFoleyAudio(id)
     ? printFoley(id)
     : { pcm: renderArcade(id), sampleRate: ARCADE_SAMPLE_RATE };
@@ -93,15 +95,20 @@ export async function prepareCues(
   active: () => boolean,
   keepHost = false,
 ) {
-  if (!keepHost && active())
+  if (!active()) return;
+  if (!keepHost)
     HOST_CALLS.filter((id) => !ids.includes(id)).forEach((id) =>
       buffers.delete(id),
     );
-  let count = 0;
-  for (const id of ids) {
+  // Leave the tap to device activation, the pluck and the six downloads.
+  // A concurrent cue can fill its own slot while this bank yields.
+  const pending = ids.filter((id) => !buffers.has(id));
+  let group = 0;
+  for (const id of pending) {
+    const solo = isFoleyAudio(id);
+    if (!group || solo) await audioTurn();
     if (!active()) return;
-    if (buffers.has(id)) continue;
     generate(c, buffers, id);
-    if (isFoleyAudio(id) || ++count % 3 === 0) await audioTurn();
+    group = solo ? 0 : (group + 1) % 3;
   }
 }

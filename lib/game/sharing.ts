@@ -1,5 +1,3 @@
-import type { Recording } from './session/model';
-import { recordClip, type ClipOptions } from './sharing/clip';
 import {
   INCIDENT_STORE,
   readIncidentFilms,
@@ -13,12 +11,6 @@ import {
 
 export type { Incident, IncidentCardSummary } from './sharing/archive';
 export { downloadBlob, shareChallenge, shareFile } from './sharing/delivery';
-export { incidentCard } from './sharing/scorecard';
-
-/** Start during the tap. Capture uses the browser clock shared by animation frames. */
-export function exportClip(recording: Recording, options: ClipOptions) {
-  return recordClip(recording, options, () => performance.now());
-}
 
 // v2 in this storage name belongs to the installed game. Changing the name
 // would strand all previous films in a different database.

@@ -1,13 +1,17 @@
 import type { GameEvent, GameState } from '../game-state';
-import { HOOFBEAT } from '../catalogue/encores/runway';
+import { musicTime } from '../data/motion-clock';
+import { HOOFBEAT, hoofPosition } from '../catalogue/encores/runway';
 import type { Playbill } from '../acts/casting';
 import {
+  CROSSOVER_AUDIO,
   courseTrack,
   levelAudio,
   eventAudio,
   type AudioId,
+  type AudioKit,
 } from '../catalogue/audio-assets';
 import type { WorldId } from '../content';
+import type { Soundtrack } from './music';
 import { recordedCues, generatedFor, type GeneratedId } from './generated';
 
 /** Files and local synthesis needed by one course or exported cut. */
@@ -15,6 +19,7 @@ export interface SoundSet {
   world: WorldId;
   music: boolean;
   files: AudioId[];
+  optional?: readonly AudioId[];
   cues: readonly GeneratedId[];
 }
 
@@ -28,20 +33,22 @@ interface Switches {
 export class LiveMix {
   private readonly world: WorldId;
   private readonly boss: boolean;
-  private readonly equipment?: readonly string[];
+  private readonly kit?: AudioKit;
   private readonly bill?: Playbill;
+  // Remember even a silent frame so Resume can start work in the gesture.
+  version?: number;
+  private tuning?: {
+    set: SoundSet;
+    results?: GameState;
+    recorded?: boolean;
+  };
   private music = false;
   private effects = false;
 
-  constructor(
-    world: WorldId,
-    boss: boolean,
-    equipment?: readonly string[],
-    bill?: Playbill,
-  ) {
+  constructor(world: WorldId, boss: boolean, kit?: AudioKit, bill?: Playbill) {
     this.world = world;
     this.boss = boss;
-    this.equipment = equipment;
+    this.kit = kit;
     this.bill = bill;
   }
 
@@ -49,14 +56,52 @@ export class LiveMix {
     return (mix.music && !this.music) || (mix.effects && !this.effects);
   }
 
+  observe(s: GameState) {
+    this.version = s.phase === 'title' ? undefined : (s.contentVersion ?? 0);
+    if (s.phase === 'title') this.tuning = undefined;
+  }
+
+  restore(mix: Switches, band?: Soundtrack): SoundSet {
+    const set = this.select(mix);
+    this.tuning = set.music && !band?.hasScore(set.world) ? { set } : undefined;
+    // Put incidental downloads at the end of the same six-worker queue.
+    if (mix.effects && (this.version ?? 0) >= 9) {
+      set.optional = CROSSOVER_AUDIO.filter((id) => !set.files.includes(id));
+      set.files.push(...set.optional);
+    }
+    return set;
+  }
+
+  // Flight and landing can use the local score before the recorded
+  // introduction arrives. The opposite order must never start a stray
+  // backing track in flight while the band is still tuning.
+  waiting(s: GameState, band?: Soundtrack) {
+    if (!this.tuning) return false;
+    this.tuning.results = s.phase === 'results' ? s : undefined;
+    if (s.phase === 'flight' || s.phase === 'landing')
+      return !band?.hasScore(s.world);
+    return !this.tuning.recorded;
+  }
+
+  ready(set: SoundSet, waitingForScore: boolean) {
+    if (this.tuning?.set !== set) return;
+    const { results } = this.tuning;
+    if (waitingForScore) this.tuning.recorded = true;
+    else this.tuning = undefined;
+    return results;
+  }
+
+  reset() {
+    if (this.tuning) this.tuning.results = undefined;
+  }
+
   select(mix?: Switches): SoundSet {
-    const { world, boss, equipment, bill } = this;
-    const music = !!mix?.music;
-    const effects = !!mix?.effects;
+    // Select what stays loaded. The two gain nodes own what is audible.
+    this.music ||= !!mix?.music;
+    this.effects ||= !!mix?.effects;
+    const { world, boss, kit, bill, music, effects } = this;
     const song = courseTrack(world, boss);
-    const bank = effects ? levelAudio(world, boss, equipment, bill) : [song];
-    this.music ||= music;
-    this.effects ||= effects;
+    const bank = effects ? levelAudio(world, boss, kit, bill) : [song];
     return {
       world,
       music,
@@ -88,20 +133,44 @@ export function recordedSet(
 /** Keep gallop cadence in step with the live or replay clock. */
 export class Hoofbeats {
   private hoof = 0;
-  private recordedStride?: number;
+  private stride?: number;
+  private lastTap = -Infinity;
+  private tapStamp?: number;
 
-  // Each recorded footfall spans 34 world units, independent of the
-  // playback rate. A skipped picture gets only the latest step.
-  due(s: GameState, now: number) {
-    if (s.firstRun) return false;
-    if (s.sceneTime !== undefined) {
-      const stride = Math.ceil(s.x / HOOFBEAT);
-      if (stride === this.recordedStride) return false;
-      this.recordedStride = stride;
+  // A stalled frame can drain several taps. Keep adjacent 30 Hz frames distinct.
+  tap(now: number, stamp?: number) {
+    this.tapStamp = stamp;
+    if (now - this.lastTap < 0.03) return false;
+    this.lastTap = now;
+    return true;
+  }
+
+  // Paced play and recorded cuts share the picture's four-foot cycle.
+  // Keep unpaced live runs on their native clock and archive stride origin.
+  private planted(s: GameState, now: number) {
+    if (s.filmTime === undefined && s.sceneTime === undefined) {
+      if (now <= this.hoof) return false;
+      this.hoof = now + HOOFBEAT / s.speed;
       return true;
     }
-    if (now <= this.hoof) return false;
-    this.hoof = now + HOOFBEAT / s.speed;
+    const stride =
+      s.filmTime === undefined
+        ? Math.ceil(s.x / HOOFBEAT)
+        : Math.floor(hoofPosition(s.x));
+    if (stride === this.stride) return false;
+    this.stride = stride;
     return true;
+  }
+
+  due(s: GameState, now: number) {
+    if (s.firstRun || !this.planted(s, now)) return false;
+    // A press owns one hold interval on the film, even in slow motion.
+    // A late frame must still avoid stacking attacks on the audio clock.
+    const frame = musicTime(s);
+    const age =
+      this.tapStamp !== undefined && frame !== undefined
+        ? frame - this.tapStamp
+        : now - this.lastTap;
+    return age >= 0.15 && now - this.lastTap >= 0.03;
   }
 }

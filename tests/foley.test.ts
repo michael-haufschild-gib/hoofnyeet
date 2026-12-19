@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { FoleyTape } from '../lib/game/audio/foley/acoustics';
 import {
   FOLEY_AUDIO,
   FOLEY_SAMPLE_RATE as rate,
@@ -209,6 +210,31 @@ void test('a hot dousing keeps fizzing after the fire whoosh and leaves one late
     'no pause before the final drop',
   );
   assert.ok(meter(rain, 0.89, 0.99).peak > 0.05, 'last drop disappeared');
+});
+
+void test('a layer ends at silence without fading the voice underneath it', () => {
+  const tape = new FoleyTape(0.1, 'relay');
+  tape.mix(0, 0.1, () => 0.25);
+  tape.mix(0.02, 0.03, () => 0.5);
+  const end = Math.round(rate * 0.02) + Math.round(rate * 0.03);
+  assert.equal(tape.pcm[end - 80], 0.75);
+  assert.equal(tape.pcm[end - 1], 0.25);
+  assert.equal(tape.pcm[end], 0.25);
+  for (let i = end - 80; i < end; i++) {
+    const step = (tape.pcm[i] ?? 0) - (tape.pcm[i + 1] ?? 0);
+    assert.ok(step >= 0 && step < 0.025, 'switch-off edge ' + step);
+  }
+});
+
+void test('the X-ray current starts smoothly between two sharp relay clacks', () => {
+  const ray = renderFoley('foley-xray');
+  const on = Math.round(0.009 * rate);
+  const step = (ray[on] ?? 0) - (ray[on - 1] ?? 0);
+  assert.ok(Math.abs(step) < 0.01, 'mains step ' + step);
+  const off = on + Math.round(0.216 * rate);
+  const release = (ray[off] ?? 0) - (ray[off - 1] ?? 0);
+  assert.ok(Math.abs(release) < 0.02, 'mains cutoff ' + release);
+  for (const at of [0, 0.221]) assert.ok(meter(ray, at, at + 0.005).peak > 0.1);
 });
 
 void test('the X-ray relay cuts the current and the snort catches between breaths', () => {

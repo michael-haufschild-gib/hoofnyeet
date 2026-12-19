@@ -1,8 +1,13 @@
 import { deliveryAt } from '../acts/delivery';
 import type { Playbill } from '../acts/casting';
-import type { RunState } from '../run';
+import type { RunMode, RunState } from '../run';
 import { isKitWorld, type KitWorld } from './kits';
-import { CARNAGE_SOUNDS, LOCAL_FOLEY, BOSS_SOUNDS } from './escalation';
+import {
+  CARNAGE_SOUNDS,
+  LOCAL_FOLEY,
+  BOSS_SOUNDS,
+  impactWeight,
+} from './escalation';
 import type { GameEvent } from '../game-state';
 import type { GeneratedId } from '../audio/generated';
 import { SYNERGIES, worldById, type WorldId } from '../content';
@@ -21,64 +26,74 @@ export function contactSound(id: AudioId | GeneratedId) {
   return contacts.find((c) => c.id === id);
 }
 
+// Six parallel requests cover the countdown, both pads, both vault
+// moves and the bounce. Keep flight ahead of the crash on unmute too.
+const takeoff = [
+  'gallop',
+  'jump',
+  'ui-click',
+  'mule-bell',
+  'teethchomp',
+  'boing',
+] as const;
+
 // Abilities and landings can introduce materials from other courses.
 const commonEffects = [
-  ...CARNAGE_SOUNDS,
-  ...contacts.map((c) => c.id),
-  'mule-bell',
-  'motorboat',
-  'donkey-punch',
-  'hell-burp',
-  'rattle-brain',
-  'last-straw',
-  'gallop',
+  ...takeoff,
+  'flap',
+  'squish',
+  'gore-ignite',
   'flip',
   'ring',
-  'ui-click',
+  'motorboat',
+  'rattle-brain',
+  'wind',
+  // The first turn fires a borrowed power. Disco and Frog also draw
+  // their cues from the landing bank.
+  'eject',
   'honk',
+  'ghost',
+  'blackhole',
+  'gas-spring',
+  'stamp',
+  'water',
+  'kick',
+  ...CARNAGE_SOUNDS,
+  ...contacts.map((c) => c.id),
+  // Give longer stings room to decode while the short foley finishes.
+  'nuclear',
+  'upgrade',
+  'win',
+  'lose',
+  'crowd',
+  'fanfare',
+  'donkey-punch',
+  'hell-burp',
+  'last-straw',
   'warning',
   'rebound',
   'explosion',
-  'nuclear',
   'organ-applause',
   'barbershop',
   'shave',
   'contralto',
   'wobble',
   'lovelight',
-  'gas-spring',
   'retina-zap',
   'haunted-encore',
   'woodbreak',
   'metalcrash',
   'glassbreak',
-  'teethchomp',
   'baler',
   'piano',
-  'stamp',
-  'ghost',
   'ufo',
   'splat',
-  'water',
   'sheep',
   'goose',
-  'crowd',
   'laugh',
-  'eject',
-  'blackhole',
   'equip',
-  'upgrade',
   'insurance',
-  'win',
-  'lose',
-  'fanfare',
-  'wind',
-  'boing',
-  'flap',
-  'kick',
-  'squish',
   'coin',
-  'jump',
   'boneclatter',
 ] as const;
 
@@ -111,6 +126,16 @@ export const MUSIC_AUDIO = [
 export type AudioId =
   | (typeof EFFECT_AUDIO)[number]
   | (typeof MUSIC_AUDIO)[number];
+
+/** These original takes stop inside the silence printed into their MP3s.
+ * End times in seconds refer to the recording after encoder padding. */
+export const PRINT_CUTS: Partial<
+  Record<AudioId, { checksums: number; end: number }>
+> = {
+  rebound: { checksums: 0x1e145b9f, end: 0.72 },
+  splat: { checksums: 0x2a6688b4, end: 0.88 },
+};
+
 const known = new Set<string>([...EFFECT_AUDIO, ...MUSIC_AUDIO]);
 function isBundled(candidate: unknown): candidate is AudioId {
   return typeof candidate === 'string' && known.has(candidate);
@@ -179,6 +204,7 @@ export function soundPriority(id: AudioId | GeneratedId) {
       'rebound',
       'kick',
       'flap',
+      'gore-ignite',
       'win',
       'lose',
       'fanfare',
@@ -212,28 +238,66 @@ const aliases: Partial<Record<GameEvent['kind'], AudioId>> = {
   count: 'ui-click',
   glide: 'wind',
 };
-/**
- * The samples one game event plays: a propulsion event always pairs the squish
- * with the flap, otherwise the event's own sound or its alias is used. An
- * event with no bundled sample yields an empty array rather than a failed load.
- */
+const puff = { sound: 'flap', volume: 0.35, rate: 1, squish: 0.76 } as const;
+const ignition = {
+  sound: 'gore-ignite',
+  volume: 0.68,
+  rate: 0.66,
+  squish: 0.58,
+} as const;
+
+/** Category Five Flatulence swaps the little wingbeat for a wet flame crack. */
+export function propulsionSound(power: number) {
+  return power > 1 ? ignition : puff;
+}
+
+/** Live and recorded playback share the same single accent over the squish. */
 export function eventAudio(e: GameEvent, gentle = false): AudioId[] {
-  if (e.propulsion) return ['squish', 'flap'];
-  const id = e.sound ?? aliases[e.kind] ?? e.kind;
+  if (e.propulsion)
+    return ['squish', propulsionSound(e.propulsion.power).sound];
+  let id = e.sound ?? aliases[e.kind] ?? e.kind;
+  // Match the first visible squash without changing the injury or the replay.
+  const hit = e.carnage?.contact;
+  if (id === 'hide-scrape' && hit?.rig)
+    id = contacts[impactWeight(hit) - 1]?.id ?? id;
   if (!isBundled(id)) return [];
   const substitute = gentle && contactSound(id);
   return [substitute ? substitute.gentle : id];
 }
+
+/** Quick buffers incidental voices after launch. Tours and Daily guarantee them up front. */
+export const CROSSOVER_AUDIO: readonly AudioId[] = [
+  'gas-spring',
+  'retina-zap',
+  'eject',
+  'blackhole',
+  'organ-applause',
+];
+
+/** The equipment actually on this course, refreshed after every pit stop. */
+export interface AudioKit {
+  mode: RunMode;
+  equipment: readonly string[];
+}
+
 // A ghost, honk, piano or explosion can come from scenery too. Only the
 // following powers and the actual equipment pairs have exclusive recordings.
 function equipped(id: AudioId, gear: readonly string[], bill?: Playbill) {
+  if (id === 'rebound') return gear.includes('spring');
   if (id === 'last-straw')
     return !gear.includes('dynamite') && deliveryAt(bill) !== undefined;
   if (id === 'nuclear')
     return gear.includes('dynamite') || deliveryAt(bill) !== undefined;
   if (id === 'eject' || id === 'blackhole') return gear.includes(id);
-  if (!(id in COMBINATION_LIFE)) return true;
-  const trigger = SYNERGIES.find((pair) => pair.id === id);
+  return combinationSound(id, gear);
+}
+
+function combinationSound(id: AudioId, gear: readonly string[]) {
+  // BLAST borrows this fart from Spring + Beans on its first air turn.
+  if (id === 'gas-spring' && gear.includes('dynamite')) return true;
+  if (id !== 'gore-ignite' && !(id in COMBINATION_LIFE)) return true;
+  const name = id === 'gore-ignite' ? 'beanstorm' : id;
+  const trigger = SYNERGIES.find((pair) => pair.id === name);
   return !trigger || trigger.items.every((key) => gear.includes(key));
 }
 
@@ -244,22 +308,38 @@ function curtainSound(bill?: Playbill) {
   return undefined;
 }
 
-/** A single fixed kit can skip unavailable powers. A tour keeps its complete
- * bank across equipment swaps. Both retain the selected backing track. */
+// The win sting can be replaced by the boss, even without any equipment.
+/** Invariant cues for the production sound banks, in decode order. */
+export function sharedRecordings() {
+  const shared = commonEffects
+    .slice(takeoff.length)
+    .filter((id) => id !== 'win' && equipped(id, []));
+  return { opening: takeoff, shared };
+}
+
+/** Prepare a specific loadout or the full inventory for an unbooked stage. */
 export function levelAudio(
   world: WorldId,
   boss: boolean,
-  gear?: readonly string[],
+  kit?: AudioKit,
   bill?: Playbill,
 ): AudioId[] {
-  const files: AudioId[] = gear
-    ? commonEffects.filter((id) => equipped(id, gear, bill))
+  const files: AudioId[] = kit
+    ? commonEffects.filter(
+        (id) =>
+          (kit.mode !== 'quick' && CROSSOVER_AUDIO.includes(id)) ||
+          equipped(id, kit.equipment, bill),
+      )
     : [...commonEffects];
   const signature = signatures.find((id) => id === BOSS_SOUNDS[world]);
   if (signature) files.push(signature);
   const sting = boss && curtainSound(bill);
-  if (sting) files.push(sting);
-  files.push(courseTrack(world, boss));
+  if (sting) files[files.indexOf('win')] = sting;
+  // On a cold start, overlap the long recording with the effects
+  // queue. Kit bands still hold it in reserve until a score fails.
+  const track = courseTrack(world, boss);
+  if (kit) files.splice(takeoff.length, 0, track);
+  else files.push(track);
   return files;
 }
 

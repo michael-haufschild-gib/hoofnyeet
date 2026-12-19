@@ -9,7 +9,7 @@ import {
 } from '../lib/game/audio/arcade';
 import { scoreCue } from '../lib/game/audio/conductor';
 import { allocateScore, writeScore } from '../lib/game/audio/score';
-import { MUSIC_HZ } from '../lib/game/audio/instruments';
+import { MUSIC_HZ, hit } from '../lib/game/audio/instruments';
 import { CHARTS, stepTime } from '../lib/game/audio/charts';
 import { WORLDS } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';
@@ -22,6 +22,43 @@ void test('title taps, seeks and frame delivery cannot unlock audio without inpu
   audio.seekMusic(0.7);
   audio.tick(createGame());
   assert.equal(audio.context, null);
+});
+
+void test('drums fade their own tails before the room echo, including hits cut by the bar', () => {
+  for (const [drum, frames] of [
+    ['kick', 3040],
+    ['tick', 1072],
+    ['snare', 2208],
+    ['block', 1184],
+  ] as const) {
+    const strike = (count: number) => {
+      const pcm = new Float32Array(count);
+      hit(pcm, drum, 0, 1);
+      return pcm;
+    };
+    const full = strike(frames + 8);
+    const clipped = strike(730);
+    for (const [sample, end] of [
+      [full, frames],
+      [clipped, clipped.length],
+    ] as const) {
+      assert.equal(sample[0], 0);
+      assert.equal(sample[end - 1], 0, drum + ' final sample');
+      assert.ok(
+        sample.subarray(end - 2, end).every((x) => Math.abs(x) < 0.0002),
+      );
+      assert.ok(sample.subarray(0, 160).some((x) => Math.abs(x) > 0.5));
+    }
+    assert.deepEqual(clipped.subarray(0, 600), full.subarray(0, 600));
+    // Halfway through the release the same signal should be half as loud.
+    const middle = clipped.length - 1 - MUSIC_HZ * 0.004;
+    assert.equal(clipped[middle], (full[middle] ?? 0) / 2);
+    assert.deepEqual(
+      strike(full.length),
+      full,
+      'bar cut leaves the shared drum intact',
+    );
+  }
 });
 
 void test('each world has a playable eight-bar chart and a distinct swing and hook', () => {

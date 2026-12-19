@@ -29,7 +29,11 @@ void test('a venue keeps its own punchline and releases other signature samples 
   for (const { id: world } of WORLDS)
     for (const boss of [false, true])
       for (const gear of [undefined, [], ['piano']]) {
-        const files = levelAudio(world, boss, gear);
+        const files = levelAudio(
+          world,
+          boss,
+          gear && { mode: 'quick', equipment: gear },
+        );
         const own = BOSS_SOUNDS[world];
         const sig = files.filter((id) => signatures.has(id));
         assert.deepEqual(sig, signatures.has(own) ? [own] : [], world);

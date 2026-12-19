@@ -1,10 +1,10 @@
 import { test, expect } from './fixtures';
+import { soundLevels } from './audio-meter';
 import type { HorseAudio } from '../../lib/game/audio';
 
 type Probe = {
   voices: Map<AudioBufferSourceNode, { priority: number }>;
   buffers: Map<string, AudioBuffer>;
-  effectGain: GainNode;
 };
 
 test('the recording mix caches arcade sounds, caps voices and never connects to speakers', async ({
@@ -21,7 +21,8 @@ test('the recording mix caches arcade sounds, caps voices and never connects to 
   });
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
-  const report = await page.evaluate(async () => {
+  const levels = await soundLevels(page);
+  const report = await levels.evaluate(async (read) => {
     const path = '/lib/game/audio.ts';
     const { HorseAudio: Audio } = await import(path);
     const audio = new Audio({ monitor: false }) as HorseAudio;
@@ -76,12 +77,19 @@ test('the recording mix caches arcade sounds, caps voices and never connects to 
       audio.reset();
       audio.effects = false;
       cue('whoop');
-      const muted =
-        probe.voices.size === 0 && probe.effectGain.gain.value === 0;
+      const context = audio.context!;
+      const [, effects] = await read(audio);
+      const muted = probe.voices.size === 0 && effects === 0;
       audio.effects = true;
       cue('whoop');
       const resumed = probe.voices.size;
+      const closed = new Promise<void>((resolve) => {
+        context.addEventListener('statechange', () => {
+          if (context.state === 'closed') resolve();
+        });
+      });
       audio.dispose();
+      await closed;
       return {
         immediate,
         speakers,

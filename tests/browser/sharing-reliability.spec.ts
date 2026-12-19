@@ -164,7 +164,7 @@ test('gesture unlock precedes lazy rendering, which can be cancelled both before
   page,
 }) => {
   const results = await page.evaluate(async () => {
-    const path = '/lib/game/sharing.ts';
+    const path = '/lib/game/session/incident-output.ts';
     const sharing = await import(path);
     const c = window.__hoof;
     c.setExporting(true);
@@ -275,7 +275,7 @@ test('the exported stream carries live picture and sound, stays off the speakers
   page,
 }) => {
   const report = await page.evaluate(async () => {
-    const path = '/lib/game/sharing.ts';
+    const path = '/lib/game/session/incident-output.ts';
     const { exportClip } = await import(path);
     const c = window.__hoof;
     c.setExporting(true);

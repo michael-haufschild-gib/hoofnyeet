@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { HorseAudio } from '../lib/game/audio';
+import { soundPlan } from '../lib/game/audio/samples';
+import type { Soundtrack } from '../lib/game/audio/music';
+import { studio as liveStudio } from './support/studio';
+import { prepareCues } from '../lib/game/audio/generated';
 import { createGame } from '../lib/game/game-state';
 import { levelAudio } from '../lib/game/catalogue/audio-assets';
 
@@ -102,6 +106,64 @@ void test('Back releases in-flight requests immediately, drops queued work and p
   assert.ok(files.every((id) => buffers.has(id)));
 });
 
+void test('the launch gesture starts downloads and Back can beat the first animal synthesis', async (t) => {
+  const { audio, called, buffers, release } = studio(t);
+  t.after(release);
+  if (!audio.context) assert.fail('No studio');
+  const allocations = t.mock.method(audio.context, 'createBuffer');
+  const back = new AbortController();
+  const opening = audio.prepareLevel('reef', false, undefined, back.signal);
+  const direct = allocations.mock.callCount();
+  back.abort();
+  release();
+  await opening;
+  assert.equal(called.length, 6);
+  assert.equal(direct, 0);
+  assert.equal(allocations.mock.callCount(), 0);
+  assert.equal(buffers.size, 0);
+});
+
+void test('overlapping requests for the same animal share the first rendered voice', async (t) => {
+  const { audio } = studio(t);
+  if (!audio.context) assert.fail('No studio');
+  const c = audio.context;
+  const allocations = t.mock.method(c, 'createBuffer');
+  const voices = new Map<string, AudioBuffer>();
+  const bank = () => prepareCues(c, voices, ['join-eggatha'], () => true);
+  await Promise.all([bank(), bank()]);
+  assert.ok(voices.has('join-eggatha'));
+  assert.equal(allocations.mock.callCount(), 1);
+});
+
+void test('a local cue failure releases six occupied slots before Retry can reuse them', async (t) => {
+  const { audio, called, signals, buffers, release } = studio(t);
+  t.after(release);
+  if (!audio.context) assert.fail('No studio');
+  t.mock.method(
+    audio.context,
+    'createBuffer',
+    () => {
+      throw new RangeError('No room for the first visitor');
+    },
+    { times: 1 },
+  );
+  const launch = new AbortController();
+  await assert.rejects(
+    audio.prepareLevel('farm', false, undefined, launch.signal),
+    /No room/,
+  );
+  launch.abort();
+  assert.deepEqual(
+    signals.map((signal) => signal?.aborted),
+    Array(6).fill(true),
+  );
+  const retry = audio.prepareLevel('farm', false);
+  assert.deepEqual(called.slice(6, 12), called.slice(0, 6));
+  release();
+  await retry;
+  assert.ok(levelAudio('farm', false).every((key) => buffers.has(key)));
+});
+
 void test('an already closed loader never starts a sound or publishes progress', async (t) => {
   const { audio, called, release, buffers } = studio(t);
   release();
@@ -139,4 +201,34 @@ void test('actual gameplay clips prepare only audible backing music, preserving 
   clip.phase = 'title';
   await audio.prepare([], clip);
   assert.deepEqual(called, ['boss-act3', 'moon', 'gallop', 'main']);
+});
+
+void test('a failed live arrangement uses its standby and the next attempt can rehearse again', async (t) => {
+  const { audio, context } = await liveStudio();
+  t.after(() => audio.dispose());
+  const { soundtrack } = audio as unknown as { soundtrack: Soundtrack };
+  t.mock.method(
+    context,
+    'createBuffer',
+    () => {
+      throw new TypeError('Device changing');
+    },
+    { times: 1 },
+  );
+  const backup: string[] = [];
+  const { prepare } = soundPlan('reef', ['afterlife'], soundtrack);
+  await prepare(
+    {
+      active: () => true,
+      progress: () => {},
+      load: async (id) => {
+        backup.push(id);
+        return true;
+      },
+    },
+    () => {},
+  );
+  assert.deepEqual(backup, ['afterlife']);
+  await soundtrack.prepare('reef');
+  assert.ok(soundtrack.hasScore('reef'));
 });

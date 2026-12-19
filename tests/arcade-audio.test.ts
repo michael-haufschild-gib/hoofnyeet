@@ -38,10 +38,13 @@ function stage() {
   const audio = new HorseAudio();
   const context = {
     state: 'running',
+    sampleRate: 48000,
+    currentTime: 0,
     createBuffer(channels: number, length: number, sampleRate: number) {
       const data = new Float32Array(length);
       return {
         numberOfChannels: channels,
+        duration: length / sampleRate,
         sampleRate,
         getChannelData: () => data,
       };
@@ -59,7 +62,17 @@ function stage() {
       };
     },
     createGain() {
-      return { gain: { value: 1 }, connect() {}, disconnect() {} };
+      return {
+        gain: {
+          value: 1,
+          cancelScheduledValues() {},
+          setValueAtTime() {},
+          setTargetAtTime() {},
+          linearRampToValueAtTime() {},
+        },
+        connect() {},
+        disconnect() {},
+      };
     },
   };
   Object.assign(audio, { context, effectGain: context.createGain() });
@@ -232,14 +245,17 @@ void test('late impact events after disposal cannot reach stale ducking or effec
   const gain = {
     value: 1,
     cancelScheduledValues() {},
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
     setTargetAtTime() {
       scheduled++;
     },
   };
   Object.assign(audio, { duckGain: { gain } });
   audio.dispose();
+  const drained = scheduled;
   audio.event({ ...cue('stampede'), kind: 'crunch' });
-  assert.equal(scheduled, 0);
+  assert.equal(scheduled, drained);
   assert.equal(starts.length, 0);
 });
 
@@ -247,6 +263,7 @@ void test('missing sample tones share ten effect slots and yield to a crew call'
   const { audio, starts, context } = stage();
   let tones = 0;
   let detached = 0;
+  const ringing: { onended?: () => void }[] = [];
   Object.assign(context, {
     currentTime: 1,
     createGain() {
@@ -254,6 +271,9 @@ void test('missing sample tones share ten effect slots and yield to a crew call'
         gain: {
           value: 1,
           setValueAtTime() {},
+          setTargetAtTime() {},
+          cancelScheduledValues() {},
+          linearRampToValueAtTime() {},
           exponentialRampToValueAtTime() {},
         },
         connect() {},
@@ -261,7 +281,8 @@ void test('missing sample tones share ten effect slots and yield to a crew call'
       };
     },
     createOscillator() {
-      return {
+      const tone = {
+        onended: undefined,
         frequency: { value: 0 },
         connect() {},
         start() {
@@ -272,14 +293,20 @@ void test('missing sample tones share ten effect slots and yield to a crew call'
           detached++;
         },
       };
+      ringing.push(tone);
+      return tone;
     },
   });
   for (let i = 0; i < 25; i++) audio.note(150, 0.06);
   assert.equal(tones, 10);
+  context.currentTime += 0.02;
   audio.event(cue('go-eggatha'));
   assert.equal(starts.length, 1);
+  assert.equal(detached, 0);
+  ringing[0]?.onended?.();
   assert.equal(detached, 1);
   audio.reset();
+  for (const tone of ringing) tone.onended?.();
   assert.equal(detached, tones);
 });
 
@@ -297,8 +324,16 @@ void test('a rupture can reclaim a spent punch tail but cannot cut a fresh hit o
     },
   });
   if (!audio.context) assert.fail('Missing audio context');
-  const quick = await decodeSample(audio.context, new ArrayBuffer(1));
-  const ringing = await decodeSample(audio.context, new ArrayBuffer(2));
+  const quick = await decodeSample(
+    audio.context,
+    new ArrayBuffer(1),
+    'donkey-punch',
+  );
+  const ringing = await decodeSample(
+    audio.context,
+    new ArrayBuffer(2),
+    'boing',
+  );
   Object.assign(audio, {
     buffers: new Map([
       ['donkey-punch', quick],

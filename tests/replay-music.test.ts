@@ -108,7 +108,7 @@ void test('recorded approach music follows the scene through delayed startup, sp
   assert.equal(context.starts.length, 5);
   for (const part of context.starts.slice(2)) {
     assert.equal(part.playbackRate.value, 2 * 0.94);
-    assert.equal(part.at, context.currentTime);
+    assert.equal(part.at, context.currentTime + 256 / context.sampleRate);
   }
   audio.dispose();
 });

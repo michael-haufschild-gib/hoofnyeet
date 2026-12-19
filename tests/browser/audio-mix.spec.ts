@@ -3,7 +3,7 @@ import type { HorseAudio } from '../../lib/game/audio';
 type AudioProbe = {
   voices: Map<AudioBufferSourceNode, { priority: number; gain: GainNode }>;
   buffers: Map<string, AudioBuffer>;
-  loading: Map<string, Promise<AudioBuffer | null>>;
+  loading: ReadonlyMap<string, unknown>;
   load(id: string): Promise<AudioBuffer | null>;
 };
 
@@ -109,14 +109,10 @@ test('a loaded impact hits immediately, cuts through a pile and follows the cart
     const audio = c.audio;
     const probe = audio as unknown as AudioProbe;
     await audio.unlock();
-    await audio.prepareLevel(
-      'farm',
-      false,
-      undefined,
-      undefined,
-      undefined,
-      [],
-    );
+    await audio.prepareLevel('farm', false, undefined, undefined, undefined, {
+      mode: 'quick',
+      equipment: [],
+    });
     await audio.prepareComedy(10);
     const sound = (id: string, value = 0.9) =>
       audio.event({ kind: 'crunch', sound: id, value, x: 1, y: 2 });
@@ -213,4 +209,132 @@ test('a loaded impact hits immediately, cuts through a pile and follows the cart
   expect(result.first).toHaveLength(3);
   expect(result.first[0]).toBeGreaterThan(result.first[1] ?? Infinity);
   expect(result.first[1]).toBeGreaterThan(result.first[2] ?? Infinity);
+});
+
+test('an interrupted hit and fallback tone reach silence on the native sample clock', async ({
+  page,
+}) => {
+  await page.goto('/audio/manifest.json');
+  const result = await page.evaluate(async () => {
+    const graphPath = '/lib/game/audio/graph.ts';
+    const graph: typeof import('../../lib/game/audio/graph') = await import(
+      graphPath
+    );
+    const rate = 48000;
+    const stop = 2048;
+    const audio = new OfflineAudioContext(2, 4096, rate);
+    const context = audio as unknown as AudioContext;
+    const mix = audio.createChannelMerger(2);
+    mix.connect(audio.destination);
+    const hit = audio.createGain();
+    const note = audio.createGain();
+    hit.connect(mix, 0, 0);
+    note.connect(mix, 0, 1);
+    // A flat, loud input makes a hard cut unmistakable on any device.
+    const buffer = audio.createBuffer(1, rate, rate);
+    buffer.getChannelData(0).fill(0.8);
+    const slots = new graph.Voices();
+    graph.playBuffer(context, hit, slots, buffer, 'blood-bag', 1, 1);
+    graph.stopVoices(slots, stop / rate);
+    graph.playTone(context, note, slots, 175, 0.065, 0.1);
+    const rendered = await audio.startRendering();
+    const strike = rendered.getChannelData(0);
+    const tone = rendered.getChannelData(1);
+    function difference(pcm: Float32Array, start: number) {
+      let peak = 0;
+      for (let i = start; i < pcm.length; i++)
+        peak = Math.max(peak, Math.abs((pcm[i] ?? 0) - (pcm[i - 1] ?? 0)));
+      return peak;
+    }
+    return {
+      before: strike[stop - 1],
+      middle: strike[stop + 192],
+      step: difference(strike, stop),
+      silent: strike.subarray(stop + 480).every((s) => s === 0),
+      tone: tone.some((s) => Math.abs(s) > 0.04),
+      end: difference(tone, Math.round(rate * 0.064)),
+      quiet: tone.subarray(Math.ceil(rate * 0.065)).every((s) => s === 0),
+    };
+  });
+  expect(result.before).toBeCloseTo(0.52, 3);
+  expect(result.middle).toBeGreaterThan(0.05);
+  expect(result.middle).toBeLessThan(0.46);
+  expect(result.step).toBeLessThan(0.003);
+  expect(result.silent && result.tone && result.quiet).toBe(true);
+  expect(result.end).toBeLessThan(0.00005);
+});
+
+test('reversing a fade inside a render block turns smoothly before the next release', async ({
+  page,
+}) => {
+  await page.goto('/audio/manifest.json');
+  const result = await page.evaluate(async () => {
+    const path = '/lib/game/audio/envelope.ts';
+    const { fadeTo }: typeof import('../../lib/game/audio/envelope') =
+      await import(path);
+    const rate = 48000;
+    const audio = new OfflineAudioContext(1, 2048, rate);
+    const level = audio.createGain();
+    const tone = audio.createConstantSource();
+    tone.offset.value = 0.5;
+    tone.connect(level);
+    level.connect(audio.destination);
+    tone.start();
+    fadeTo(level.gain, 256 / rate, 0);
+    fadeTo(level.gain, 511 / rate, 1);
+    fadeTo(level.gain, 786 / rate, 0);
+    const samples = (await audio.startRendering()).getChannelData(0);
+    let jump = 0;
+    for (let i = 1; i < samples.length; ++i)
+      jump = Math.max(jump, Math.abs(samples[i]! - samples[i - 1]!));
+    return {
+      jump,
+      dip: samples[510],
+      high: samples[785],
+      quiet: samples.subarray(1200).every((v) => v === 0),
+    };
+  });
+  expect(result.dip).toBeLessThan(0.2);
+  expect(result.high).toBeGreaterThan(0.36);
+  expect(result.jump).toBeLessThan(0.003);
+  expect(result.quiet).toBe(true);
+});
+
+test('stealing a quiet fallback tone never restores its attack volume', async ({
+  page,
+}) => {
+  await page.goto('/audio/manifest.json');
+  const edge = await page.evaluate(async () => {
+    const path = '/lib/game/audio/graph.ts';
+    const graph: typeof import('../../lib/game/audio/graph') = await import(
+      path
+    );
+    const context = new OfflineAudioContext(1, 4096, 48000);
+    const output = context.createGain();
+    output.connect(context.destination);
+    const slots = new graph.Voices();
+    graph.playTone(
+      context as unknown as AudioContext,
+      output,
+      slots,
+      135,
+      0.09,
+      0.4,
+    );
+    graph.stopVoices(slots, 2048 / 48000);
+    const samples = (await context.startRendering()).getChannelData(0);
+    let swing = 0;
+    for (let i = 2048; i < 2560; i++)
+      swing = Math.max(swing, Math.abs(samples[i]! - samples[i - 1]!));
+    return {
+      swing,
+      before: Math.abs(samples[2047]!),
+      after: Math.abs(samples[2048]!),
+      silent: samples.subarray(2530).every((x) => x === 0),
+    };
+  });
+  expect(edge.before).toBeGreaterThan(0.005);
+  expect(edge.after).toBeLessThan(0.05);
+  expect(edge.swing).toBeLessThan(0.002);
+  expect(edge.silent).toBe(true);
 });

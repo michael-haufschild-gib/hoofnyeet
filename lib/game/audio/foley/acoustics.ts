@@ -54,7 +54,10 @@ export class FoleyTape {
     );
     for (let n = 0; n < count; n++) {
       const i = start + n;
-      this.pcm[i] = (this.pcm[i] ?? 0) + play(n / rate);
+      // Switch off the individual layer before summing. A tail in the
+      // middle of a thunderclap never reaches the master fade.
+      const release = ramp(count - 1 - n, 0, 0.002 * rate);
+      this.pcm[i] = (this.pcm[i] ?? 0) + play(n / rate) * release;
     }
   }
 

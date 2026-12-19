@@ -179,14 +179,16 @@ function turnProgress(a: GameState, b: GameState, t: number) {
   return a.flipProgress;
 }
 
-/** A new wing stroke changes lift and forward speed at the input tick. */
+/** A wing stroke or rescued jump changes velocity on the input tick. */
 function flapMotion(a: GameState, b: GameState, t: number, delta: number) {
   if (b.flapPose > a.flapPose)
     return { vx: a.vx, vy: a.vy, flapPose: Math.max(0, a.flapPose - delta) };
+  // Keep falling under the old arc right up to the rescuing press.
+  const end = !a.savedHop && b.savedHop ? b.savedHop : b;
   return {
     // A fish can kick forward only once it has reached the hooves.
-    vx: b.crew?.fish?.ride && !a.crew?.fish?.ride ? a.vx : mix(a.vx, b.vx, t),
-    vy: mix(a.vy, b.vy, t),
+    vx: b.crew?.fish?.ride && !a.crew?.fish?.ride ? a.vx : mix(a.vx, end.vx, t),
+    vy: mix(a.vy, end.vy, t),
     flapPose: mix(a.flapPose, b.flapPose, t),
   };
 }

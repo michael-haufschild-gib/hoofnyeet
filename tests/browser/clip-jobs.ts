@@ -1,9 +1,6 @@
 import type { Page } from './fixtures';
-import type {
-  Incident,
-  IncidentCardSummary,
-  exportClip,
-} from '../../lib/game/sharing';
+import type { exportClip } from '../../lib/game/session/incident-output';
+import type { Incident, IncidentCardSummary } from '../../lib/game/sharing';
 
 interface PendingVideo {
   progress: (value: number) => void;
@@ -47,6 +44,16 @@ export async function holdClipJobs(page: Page) {
           export * from '/lib/game/sharing.ts?original';
           export const listIncidentCards = () => window.__clipTest.list();
           export const loadIncident = id => window.__clipTest.load(id);
+          export const downloadBlob = (blob) => window.__clipTest.downloads.push(blob);
+        `,
+      }),
+  );
+  await page.route(
+    (url) => url.pathname === '/lib/game/session/incident-output.ts',
+    (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: `
           export const exportClip = (...args) => window.__clipTest.encode(...args);
           export const incidentCard = (recording) => new Promise((resolve) => {
             const [frame] = recording.frames;
@@ -54,7 +61,6 @@ export async function holdClipJobs(page: Page) {
             const {distance} = frame;
             window.__clipTest.cards.push(() => resolve(new Blob([String(distance)])));
           });
-          export const downloadBlob = (blob) => window.__clipTest.downloads.push(blob);
         `,
       }),
   );

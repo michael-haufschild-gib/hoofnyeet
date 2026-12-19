@@ -8,10 +8,12 @@ test('incident storage is bounded, cancellation is recoverable, and video fallba
   const errors = await openArena(page);
   const report = await page.evaluate(async () => {
     const sharingPath = '/lib/game/sharing.ts',
+      writerPath = '/lib/game/session/incident-output.ts',
       simPath = '/lib/game/simulation.ts',
       contentPath = '/lib/game/content.ts',
       motionPath = '/lib/game/effects/motion/perk-motion.ts';
     const sharing = await import(sharingPath),
+      writers = await import(writerPath),
       sim = await import(simPath),
       content = await import(contentPath),
       motion = await import(motionPath);
@@ -78,7 +80,7 @@ test('incident storage is bounded, cancellation is recoverable, and video fallba
     const abort = new AbortController();
     let cancelled = '';
     try {
-      await sharing.exportClip(recording, {
+      await writers.exportClip(recording, {
         portrait: true,
         duration: 8,
         captions: true,
@@ -98,7 +100,7 @@ test('incident storage is bounded, cancellation is recoverable, and video fallba
         mime.startsWith('video/webm') && nativeSupport(mime);
     let blob: Blob;
     try {
-      blob = await sharing.exportClip(recording, {
+      blob = await writers.exportClip(recording, {
         portrait: false,
         duration: 8,
         captions: true,
@@ -122,7 +124,7 @@ test('incident storage is bounded, cancellation is recoverable, and video fallba
     URL.revokeObjectURL(url);
     video.removeAttribute('src');
     video.load();
-    const card = await sharing.incidentCard(recording);
+    const card = await writers.incidentCard(recording);
     c.setExporting(false);
     return {
       stored: rows.map((r: { id: string }) => r.id),

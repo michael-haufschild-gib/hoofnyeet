@@ -22,7 +22,7 @@ void test('a cut starts three native loops together and does no synthesis while 
   assert.equal(context.live().length, 3);
   for (const source of context.live()) {
     assert.equal(source.loop, true);
-    assert.equal(source.at, 1);
+    assert.equal(source.at, 1 + 256 / context.sampleRate);
     assert.ok(Math.abs(source.offset - 2 * GATE.gap) < 1e-7);
     assert.equal(source.playbackRate.value, 1);
   }
@@ -46,6 +46,7 @@ void test('a cut starts three native loops together and does no synthesis while 
   }
   assert.equal(context.frames.length, 4);
   audio.reset();
+  context.advance(0.015);
   assert.equal(context.live().length, 0);
   s.phase = 'landing';
   s.phaseTime = RHYTHM.first;
@@ -108,6 +109,7 @@ void test('menu input starts the main loop without frames, follows a pentatonic 
   assert.equal(context.starts.length, before + 1);
   assert.equal(context.starts[before]?.buffer?.sampleRate, 22050);
   audio.dispose();
+  context.advance(0.015);
   assert.equal(context.live().length, 0);
 });
 
@@ -193,9 +195,14 @@ void test('muted effects and ordinary debris never bury the rhythm while a major
   play('blood-bag');
   play('go-quack');
   play('bounce');
-  assert.deepEqual(mix.duckGain.gain.targets, []);
+  const targets = mix.duckGain.gain.targets;
+  assert.ok(
+    targets.every((level) => level === 1),
+    'no duck during mute or debris',
+  );
+  const before = targets.length;
   play('nuclear');
-  const [dip, recovered] = mix.duckGain.gain.targets;
+  const [dip, recovered] = targets.slice(before);
   assert.ok((dip ?? 1) < 0.7);
   assert.equal(recovered, 1);
   audio.dispose();
@@ -215,6 +222,9 @@ void test('a rejected native pause still silences the mix until another gesture 
   const mix = audio as unknown as { output: Output };
   audio.pause();
   await Promise.resolve();
+  context.advance(0.02);
+  await Promise.resolve();
+  await Promise.resolve();
   assert.equal(mix.output.gain.value, 0);
   const before = context.starts.length;
   s.phase = 'landing';
@@ -223,6 +233,7 @@ void test('a rejected native pause still silences the mix until another gesture 
   assert.equal(context.starts.length, before);
   await audio.unlock();
   audio.tick(s);
+  context.advance(0.015);
   assert.equal(mix.output.gain.value, 1);
   assert.equal(context.live().length, 3);
   audio.dispose();

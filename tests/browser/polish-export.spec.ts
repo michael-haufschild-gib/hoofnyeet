@@ -21,14 +21,14 @@ test('full incident exports the actual routine, paired ability, guest act and sh
       contentPath = '/lib/game/content.ts',
       crewPath = '/lib/game/catalogue/crew.ts',
       ratePath = '/lib/game/data/motion-clock.ts',
-      sharingPath = '/lib/game/sharing.ts',
+      writerPath = '/lib/game/session/incident-output.ts',
       motionPath = '/lib/game/effects/motion/perk-motion.ts';
     const sim = await import(simPath),
       { CrashWorld, initPhysics } = await import(crashPath),
       { modifiers, CONTENT_VERSION } = await import(contentPath),
       { boardingOrder } = await import(crewPath),
       { sceneRate, applyImpactFreeze } = await import(ratePath),
-      { exportClip } = await import(sharingPath),
+      { exportClip } = await import(writerPath),
       { recordPerkEvent } = await import(motionPath);
     await initPhysics();
     const state: GameState = sim.createGame(3);

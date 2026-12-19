@@ -54,6 +54,14 @@ test('picking a perk runs straight into local evidence and the boss threat on th
     const job = page.locator('.ticker .runway-goal');
     await expect(job).toHaveText('BOUNCE ×1');
     await expect(job).toBeInViewport({ ratio: 1 });
+    const strip = page.locator('.ticker');
+    const height = await strip.evaluate(
+      (el) => el.getBoundingClientRect().height,
+    );
+    expect(height).toBeGreaterThan(0);
+    const inset = () =>
+      page.evaluate(() => window.__hoof.renderer.captionInset);
+    await expect.poll(inset).toBeCloseTo(height, 0);
     if (stops === 1 && info.project.name === 'chromium') {
       const x = await page.evaluate(() => window.__hoof.state.x);
       await page.waitForFunction(() => window.__hoof.state.time > 8);
@@ -72,6 +80,7 @@ test('picking a perk runs straight into local evidence and the boss threat on th
     );
     await expect(line).toBeHidden();
     await expect(job).toBeHidden();
+    await expect.poll(inset).toBe(0);
     if (stops === 1 && info.project.name === 'phone-landscape') {
       await expect(line).toContainText('BOUNCE ×1', { timeout: 12000 });
       await page.locator('.action-pad.primary').tap();
