@@ -2,7 +2,11 @@
 // keep transparent gutters even at mip level 2 so adjacent artwork can't leak.
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
+import { WORLDS } from '../lib/game/content.ts';
 import { COMPANY } from '../lib/game/catalogue/encores/company.ts';
+import { KITS } from '../lib/game/catalogue/kits.ts';
+import { unkeyBlue } from './art/chroma.mjs';
+import { cuts } from './art/arcade-cells.mjs';
 import { RELICS } from '../lib/game/catalogue/relics.ts';
 import './art/weather.mjs';
 import { understudies } from './art/understudies.mjs';
@@ -74,105 +78,46 @@ async function keyArt(name, widths, quality) {
   }
 }
 
-// Uneven gutters in the original drawings require cuts by row.
-const splitAt = {
-  honours: [
-    [0, 512, 0, 512, 1024, 1536],
-    [512, 1024, 0, 505, 1024, 1536],
-  ],
-  pantomime: [
-    [0, 512, 0, 503, 1058, 1536],
-    [512, 1024, 0, 506, 1033, 1536],
-  ],
-  supper: [
-    [0, 480, 0, 520, 1024, 1536],
-    [480, 1024, 0, 512, 1024, 1536],
-  ],
-  menagerie: [
-    [0, 512, 0, 512, 1006, 1536],
-    [512, 1024, 0, 503, 1013, 1536],
-  ],
-  haberdashery: [
-    [0, 512, 0, 512, 1024, 1536],
-    [512, 1024, 0, 510, 1024, 1536],
-  ],
-  'blood-drive': [
-    [0, 512, 0, 512, 1024, 1536],
-    [512, 1024, 0, 512, 1012, 1536],
-  ],
-  faces: [
-    [0, 486, 0, 528, 1012, 1536],
-    [486, 1024, 0, 499, 1020, 1536],
-  ],
-  broadside: [
-    [0, 516, 0, 499, 995, 1536],
-    [516, 1024, 0, 483, 1040, 1536],
-  ],
-  'kit-active-2': [
-    [0, 512, 0, 500, 1002, 1536],
-    [512, 1024, 0, 514, 1002, 1536],
-  ],
-  bank: [
-    [0, 627, 0, 627, 1254],
-    [627, 1254, 0, 627, 1254],
-  ],
-  backstage: [
-    [0, 603, 0, 605, 1254],
-    [603, 1254, 0, 594, 1254],
-  ],
-  'kit-flight': [
-    [0, 512, 0, 512, 1024, 1536],
-    [512, 1024, 0, 512, 995, 1536],
-  ],
-  fans: [
-    [0, 512, 0, 520, 1040, 1536],
-    [512, 1024, 0, 496, 1032, 1536],
-  ],
-  'boot-parade': [
-    [0, 506, 0, 508, 1009, 1536],
-    [506, 1024, 0, 508, 1009, 1536],
-  ],
-  stomp: [
-    [0, 512, 0, 504, 1004, 1536],
-    [512, 1024, 0, 504, 1004, 1536],
-  ],
-  'kit-flight-2': [
-    [0, 514, 0, 500, 1024, 1536],
-    [514, 1024, 0, 494, 1047, 1536],
-  ],
-};
-function cuts(sheet) {
-  if (splitAt[sheet]) return splitAt[sheet];
-  if (sheet.startsWith('curtain')) {
-    const seam = sheet === 'curtain' ? 604 : 627;
-    return [
-      [0, seam, 0, 627, 1254],
-      [seam, 1254, 0, 627, 1254],
-    ];
-  }
-  if (sheet !== 'arcade-icons')
-    return [
-      [0, 512, 0, 512, 1024, 1536],
-      [512, 1024, 0, 512, 1024, 1536],
-    ];
-  return [
-    [0, 409, 0, 402, 852, 1254],
-    [409, 821, 0, 430, 855, 1254],
-    [821, 1254, 0, 434, 832, 1254],
-  ];
-}
-
 async function tile(sheet, rect, cell) {
-  const cellImage = sharp(source(sheet)).extract(rect);
+  let cellImage = sharp(source(sheet)).extract(rect);
+  const grudge = sheet.startsWith('grudge-');
+  const keyed =
+    grudge ||
+    [
+      'react',
+      'black-eye',
+      'roadkill',
+      'kit-heckle',
+      'kit-jury',
+      'kit-dental',
+      'kit-pulp',
+      'kit-last-rites',
+      'kit-revenge',
+      'boot-havoc',
+      'kit-glue',
+      'kit-chapel',
+      'kit-vault',
+      'kit-radio',
+      'kit-hatchery',
+      'kit-uranus',
+    ].includes(sheet);
+  if (keyed)
+    cellImage = await unkeyBlue(
+      cellImage,
+      sheet === 'grudge-gut' && rect.top > 0,
+    );
   // The enamel objects have a faint matte outside the ink. Remove it
   // before trimming or the browser has to decode an almost invisible box.
   if (
+    grudge ||
     sheet.startsWith('kit-') ||
     sheet === 'broadside' ||
     sheet === 'faces' ||
+    sheet === 'black-eye' ||
+    sheet === 'roadkill' ||
     Object.hasOwn(COMPANY, sheet) ||
     sheet === 'backstage' ||
-    sheet === 'boot-parade'
+    sheet.startsWith('boot-')
   )
     cellImage.linear([1, 1, 1, 1.55], [0, 0, 0, -68]);
   const part = await cellImage.png().toBuffer();
@@ -182,10 +127,12 @@ async function tile(sheet, rect, cell) {
   return sharp(art)
     .resize(inside, inside, {
       fit: 'contain',
+      // Negative filter lobes drag the blue key back into fine strands.
+      kernel: keyed ? 'linear' : 'lanczos3',
       background: transparent,
       position:
         sheet === 'stomp' ||
-        sheet === 'boot-parade' ||
+        sheet.startsWith('boot-') ||
         sheet.startsWith('curtain')
           ? 'bottom'
           : 'centre',
@@ -205,11 +152,12 @@ async function tilesFor(sheet, cell) {
   const tiles = [];
   for (const [row, [top, bottom, ...xs]] of cuts(sheet).entries()) {
     for (let col = 0; col < xs.length - 1; col++) {
+      const y = Array.isArray(top) ? top[col] : top;
       const rect = {
-        top,
+        top: y,
         left: xs[col],
         width: xs[col + 1] - xs[col],
-        height: bottom - top,
+        height: (Array.isArray(bottom) ? bottom[col] : bottom) - y,
       };
       tiles.push({
         input: await tile(sheet, rect, cell),
@@ -229,8 +177,48 @@ async function pack(sheet, cell, quality = 90) {
     channels: 4,
     background: transparent,
   };
+  // Append to the same print so archived faces keep their cell positions.
+  if (sheet === 'faces') {
+    for (const row of ['react', 'black-eye', 'roadkill']) {
+      for (const tile of await tilesFor(row, cell))
+        tiles.push({ ...tile, top: tile.top + create.height });
+      create.height += cell * cuts(row).length;
+    }
+  }
   await encode(sharp({ create }).composite(tiles), sheet, quality);
   return tiles;
+}
+
+// Drawings are paired by route. Split the two rows so the other
+// opponent never has to be decoded or uploaded on this course.
+async function opponents(worlds) {
+  await fs.mkdir(runtime + '/cards', { recursive: true });
+  const cell = 224;
+  const create = {
+    width: cell * 3,
+    height: cell,
+    channels: 4,
+    background: transparent,
+  };
+  for (let i = 0; i < worlds.length; i += 2) {
+    const tiles = await tilesFor('grudge-' + worlds[i].id, cell);
+    for (const row of [0, 1]) {
+      const cels = tiles
+        .slice(row * 3, row * 3 + 3)
+        .map(({ input, left }) => ({ input, left, top: 0 }));
+      await encode(
+        sharp(cels[0].input).resize(160, 160),
+        'cards/rival-' + worlds[i + row].id,
+        78,
+        78,
+      );
+      await encode(
+        sharp({ create }).composite(cels),
+        'grudge-' + worlds[i + row].id,
+        82,
+      );
+    }
+  }
 }
 
 await fs.mkdir(runtime, { recursive: true });
@@ -245,16 +233,18 @@ for (const [id, spec] of Object.entries(COMPANY)) await pack(id, spec.size, 81);
 await understudies(runtime);
 await pack('kit-surgery', 256, 80);
 await pack('kit-solar', 224, 80);
-await pack('kit-clock', 224, 80);
-await pack('kit-gut', 224, 80);
-await pack('kit-opera', 224, 80);
-await pack('kit-jurassic', 224, 80);
-await pack('kit-feast', 224, 80);
-await pack('kit-reef', 224, 80);
+for (const id of Object.keys(KITS)) await pack('kit-' + id, 224, 80);
 await pack('kit-bubbles', 224, 80);
 await pack('kit-cinema', 192, 80);
 await pack('kit-saucer', 192, 80);
 await pack('kit-rally', 192, 80);
+await pack('kit-heckle', 160, 88);
+await pack('kit-jury', 128, 86);
+await pack('kit-pulp', 192, 86);
+await pack('kit-revenge', 192, 83);
+await pack('kit-last-rites', 160, 86);
+await opponents(WORLDS);
+await pack('kit-dental', 160, 84);
 await pack('kit-billiards', 256, 80);
 for (const [i, { input }] of (await tilesFor('backstage', 416)).entries()) {
   await encode(sharp(input), 'lodger-' + i, 80, 72);
@@ -324,13 +314,14 @@ for (const [index, { input }] of (await tilesFor('stomp', 448)).entries()) {
 
 // The touring company has an individual backdrop and boot per course.
 // Only prepare what the camera can use. Tiny level cards never need these.
-const tour = ['reef', 'feast', 'jurassic', 'opera', 'gut', 'clock'];
-for (const [index, { input }] of (
-  await tilesFor('boot-parade', 448)
-).entries()) {
-  const name = tour[index];
-  await encode(sharp(input), 'stomp-' + name, 85);
-  await encode(sharp(source(name)).resize(1368), name, 76);
+const tour = Object.keys(KITS);
+for (const [page, sheet] of ['boot-parade', 'boot-havoc'].entries()) {
+  const boots = await tilesFor(sheet, 448);
+  for (const [index, { input }] of boots.entries()) {
+    const name = tour[page * 6 + index];
+    await encode(sharp(input), 'stomp-' + name, 85);
+    await encode(sharp(source(name)).resize(1368), name, 76);
+  }
 }
 await courseCards();
 await hatSheet();

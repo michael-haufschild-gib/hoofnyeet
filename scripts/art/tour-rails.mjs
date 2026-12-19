@@ -177,7 +177,155 @@ function clock() {
   ].join('');
 }
 
-const rails = { reef, feast, jurassic, opera, gut, clock };
+function glue() {
+  return [
+    ribbon(35, 23, '#274451'),
+    ribbon(38, 16, '#269f96'),
+    ribbon(39, 4, '#96eed1'),
+    row(
+      8,
+      32,
+      () => `
+      <path d="M-50 4H50" stroke="#713d40" stroke-width="11"/>
+      <path d="M-50 3H50" stroke="#f58a35" stroke-width="6"/>
+      <path d="M-13 22V4Q-13 -3 -7 -4V-10H7V-4Q13 -3 13 4V22Z"
+        stroke="#503340" stroke-width="3" fill="#ffe2a6"/>
+      <path d="M-8 -6V-12H-5L-2 -22H2L5 -12H8V-6Z" stroke="#713d40" stroke-width="2" fill="#ff7328"/>
+      <path d="M-11 2Q-8 -4 -3 -2L6 -2V14Q2 20 -1 14V5Q-6 2 -7 8V16H-11Z" fill="#fffcee"/>
+      <path d="M-54 10H-24V22H-54ZM24 10H54V22H24Z" fill="#185f69"/>
+      <path d="M-47 13H-33M31 13H45" stroke="#619e8b" stroke-width="3"/>
+    `,
+    ),
+  ].join('');
+}
+
+function chapel() {
+  return [
+    ribbon(40, 18, '#3d264c'),
+    ribbon(43, 4, '#c073a0'),
+    ribbon(49, 5, '#765083'),
+    row(
+      8,
+      33,
+      () => `
+      <path d="M-50 21V4L-55 0L-50 -9L-45 0L-50 4M50 21V4L45 0L50 -9L55 0L50 4"
+        stroke="#452650" stroke-width="4" fill="#ffd574"/>
+      <path d="M-49 -2Q-34 18 0 6Q34 18 49 -2" fill="none" stroke="#63395b" stroke-width="5"/>
+      <path d="M-49 -3Q-34 16 0 5Q34 16 49 -3" fill="none" stroke="#f298ad" stroke-width="3"/>
+      <path d="M-19 23L-16 -6C-16 -26 16 -26 16 -6L19 23Z"
+        fill="#8a64a8" stroke="#42274f" stroke-width="3"/>
+      <path d="M-13 18L-11 -7Q0 -22 11 -7L13 18Z" fill="#58386d"/>
+      <path d="M0 9Q-15 -1 -7 -6Q-3 -8 0 -3Q6 -11 9 -4Q12 0 0 9Z" fill="#ff7696"/>
+      <path d="M1 -5L-2 0H2L0 5" fill="none" stroke="#58386d" stroke-width="2"/>
+    `,
+    ),
+  ].join('');
+}
+
+function vault() {
+  return [
+    ribbon(36, 22, '#28273a'),
+    ribbon(39, 15, '#85183b'),
+    ribbon(41, 6, '#f74551'),
+    row(
+      8,
+      31,
+      () => `
+      <path d="M-45 26V-4H-34V26M34 26V-4H45V26" fill="#97653b" stroke="#352436" stroke-width="3"/>
+      <path d="M-40 17V-4M39 17V-4" stroke="#ffcc5c" stroke-width="4"/>
+      <rect x="-16" y="-17" width="32" height="43" rx="8" fill="#97e0cd" stroke="#342039" stroke-width="3"/>
+      <path d="M-13 -5Q-4 -1 13 -5V19H-13Z" fill="#cf193c"/>
+      <path d="M-8 -10V7" stroke="#fff8b0" stroke-width="3" opacity=".8"/>
+      <path d="M-14 -15V-21H14V-15ZM-16 26V18H16V26Z" fill="#e99e38" stroke="#352436" stroke-width="3"/>
+      <path d="M-12 20H12M-10 -19H10" stroke="#ffe67e" stroke-width="2"/>
+      <path d="M0 0V13M-6 6H6" stroke="#fff3d0" stroke-width="4"/>
+    `,
+    ),
+  ].join('');
+}
+
+function radio() {
+  return [
+    ribbon(38, 20, '#321e4d'),
+    ribbon(41, 12, '#67408e'),
+    ribbon(43, 2, '#f58dc6'),
+    row(
+      8,
+      36,
+      () => `
+      <path d="M-55 6V-3M-48 11V-9M-41 7V-1M-34 4V-9M34 4V-9M41 7V-1M48 11V-9M55 6V-3"
+        stroke="#422039" stroke-width="7"/>
+      <path d="M-55 4V-2M-48 9V-8M-41 5V0M-34 2V-8M34 2V-8M41 5V0M48 9V-8M55 4V-2"
+        stroke="#ffc149" stroke-width="3"/>
+      <path d="M-23 21V-9L-12 -20H12L23 -9V21Z" fill="#ed5d55" stroke="#341e42" stroke-width="3"/>
+      <path d="M-20 -10L-10 -20H10L20 -10V8L10 18H-10L-20 8Z" fill="#362140"/>
+      ${gem(0, -1, 16, '#977594')}${gem(0, -1, 13, '#372944')}${gem(0, -1, 7, '#eb9042')}${gem(-2, -3, 3, '#ffe97a')}
+    `,
+    ),
+  ].join('');
+}
+
+function hatchery() {
+  return [
+    ribbon(30, 11, '#61283c'),
+    ribbon(32, 4, '#e78e46'),
+    ribbon(44, 14, '#602138'),
+    ribbon(46, 7, '#c65c34'),
+    row(
+      8,
+      31,
+      () => `
+      <path d="M-53 26L-50 -6L-37 -4L-38 26ZM38 26V-4L51 -7L53 26Z"
+        fill="#ae532f" stroke="#54223a" stroke-width="3"/>
+      <path d="M-48 -2V13M43 -1V20" stroke="#ffba52" stroke-width="3"/>
+      <path d="M-18 17C-21 -4 -10 -23 0 -23C10 -23 21 -4 18 17Z"
+        fill="#ffe4a2" stroke="#54223a" stroke-width="3"/>
+      ${gem(-9, -3, 4, '#e2673e')}${gem(8, 8, 5, '#e2673e')}${gem(-5, -13, 3, '#fffbcd')}
+      <path d="M3 -22L-1 -12L5 -6L0 2L6 6" fill="none" stroke="#602138" stroke-width="3"/>
+      <path d="M-22 25L-29 6L-14 15L-18 7L0 14L19 6L15 15L28 9L22 25Z"
+        fill="#ef9c37" stroke="#61283c" stroke-width="3"/>
+      <path d="M-17 17L-9 21M16 16L4 21" stroke="#ffec8b" stroke-width="3"/>
+    `,
+    ),
+  ].join('');
+}
+
+function uranus() {
+  return [
+    ribbon(39, 19, '#2e215b'),
+    ribbon(42, 12, '#6958b9'),
+    ribbon(49, 4, '#56d9df'),
+    row(
+      8,
+      32,
+      () => `
+      <path d="M-53 20Q-43 -5 -20 0L-21 13Q-37 3 -43 20M24 6Q45 11 52 -11L60 0Q50 24 23 18Z"
+        fill="#e7e3fa" stroke="#483668" stroke-width="3"/>
+      <path d="M-6 7V-19Q0 -25 6 -19V7Z" fill="#df8246" stroke="#391e46" stroke-width="3"/>
+      <path d="M-2 -17V2" stroke="#ffe080" stroke-width="3"/>
+      <path d="M-21 18Q-17 -1 -7 0V-4H7V0Q17 -1 21 18Z" fill="#ef4d6b" stroke="#391e46" stroke-width="3"/>
+      <path d="M-14 13Q-11 3 -4 4" fill="none" stroke="#ffbd90" stroke-width="4"/>
+      <rect x="-24" y="16" width="48" height="9" rx="4" fill="#be345e" stroke="#391e46" stroke-width="3"/>
+      ${gem(-38, -4, 11, '#49345c')}${gem(-38, -4, 8.5, '#fff4d8')}${gem(-38, -4, 4, '#79506b')}
+    `,
+    ),
+  ].join('');
+}
+
+const rails = {
+  reef,
+  feast,
+  jurassic,
+  opera,
+  gut,
+  clock,
+  glue,
+  chapel,
+  vault,
+  radio,
+  hatchery,
+  uranus,
+};
 
 /** One double-resolution SVG downsample, indexed in the same order as the atlas. */
 export function tourRails() {

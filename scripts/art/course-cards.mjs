@@ -15,7 +15,7 @@ const originals = {
 function card(picture, id) {
   return sharp(picture)
     .resize(420)
-    .webp({ quality: 72, effort: 5, smartSubsample: true })
+    .webp({ quality: 60, effort: 6, smartSubsample: true })
     .toFile(directory + '/' + id + '.webp');
 }
 

@@ -8,7 +8,10 @@ import { chairs, singers, squash } from './pit.mjs';
 
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
 const root = resolve(import.meta.dirname, '../..');
-const output = resolve(process.argv[2] ?? resolve(root, 'public/audio'));
+const flags = process.argv.slice(2);
+const output = resolve(
+  flags.find((v) => v !== '--freestyle') ?? resolve(root, 'public/audio'),
+);
 const manifest = resolve(root, 'public/audio/manifest.json');
 const data = JSON.parse(readFileSync(manifest, 'utf8'));
 const dir = 'assets/audio/pit/';
@@ -16,6 +19,10 @@ const newTake = JSON.parse(
   readFileSync(resolve(root, dir + 'custard-boot.json'), 'utf8'),
 );
 const rate = 22050;
+const freestyle = JSON.parse(
+  readFileSync(resolve(root, dir + 'freestyle.json'), 'utf8'),
+);
+
 mkdirSync(output, { recursive: true });
 
 function render(args, input) {
@@ -111,12 +118,66 @@ function play(a, source) {
 }
 
 function microphone(id) {
-  return Object.hasOwn(singers, id) || id === 'lovelight' ? '40k' : '64k';
+  if (id === 'hide-scrape') return '32k';
+  return take(id) || Object.hasOwn(singers, id) || id === 'lovelight'
+    ? '40k'
+    : '64k';
+}
+
+function take(id) {
+  return freestyle.find((t) => t.id === id);
+}
+
+// Normalize once from the retained CLI originals. Short bursts deliberately
+// leave room for foley, music and the next thumb press.
+function addTakes() {
+  for (const source of freestyle) {
+    const { id, originalPath } = source;
+    const originalDuration = Number(
+      (decode(resolve(root, originalPath)).length / rate).toFixed(3),
+    );
+    const entry = data.artifacts.find((a) => a.id === id) ?? {};
+    Object.assign(entry, source, {
+      kind: 'sfx',
+      generator: 'elevenlabs text-to-sound-effects convert',
+      model: 'eleven_text_to_sound_v2',
+      generatedAt: '2026-12-18',
+      generationSuccess: true,
+      originalDuration,
+      loopCandidate: false,
+      filename: id + '.mp3',
+    });
+    if (!data.artifacts.includes(entry)) data.artifacts.push(entry);
+  }
+}
+
+// A hard snap and the delayed wet spray become one voice and one
+// download. Mix before the low cut so the quieter take keeps its tail.
+function takeMix(source, effect) {
+  const eq = 'highpass=f=65,lowpass=f=5400';
+  const gain = 'volume=' + effect.levelDB + 'dB';
+  const layer = effect.overdub;
+  const input = ['-i', resolve(root, source)];
+  if (!layer) return [...input, '-af', eq + ',' + gain];
+  return [
+    ...input,
+    '-i',
+    resolve(root, layer.source),
+    '-filter_complex',
+    '[0:a]' +
+      gain +
+      '[hit];[1:a]volume=' +
+      layer.levelDB +
+      'dB[spray];[hit][spray]amix=inputs=2:duration=first:normalize=0,' +
+      eq,
+  ];
 }
 
 function print(a) {
   const fresh = a.id === 'squish';
-  const source = fresh ? newTake.originalPath : dir + a.filename;
+  const effect = take(a.id);
+  const source =
+    effect?.originalPath ?? (fresh ? newTake.originalPath : dir + a.filename);
   const dest = resolve(output, a.filename);
   const encode = [
     '-ar',
@@ -131,7 +192,9 @@ function print(a) {
     '-1',
     dest,
   ];
-  if (fresh) {
+  if (effect) {
+    render([...takeMix(source, effect), ...encode]);
+  } else if (fresh) {
     Object.assign(a, newTake);
     render(['-i', resolve(root, source), '-af', squash, ...encode]);
   } else {
@@ -141,14 +204,19 @@ function print(a) {
       Buffer.from(pcm.buffer),
     );
   }
+  inspect(a, dest, source, effect, fresh);
+}
+
+function inspect(a, dest, source, effect, fresh) {
   const decoded = decode(dest);
   const { peak, rms } = meter(decoded);
   if (!(peak <= 0.631 && rms > 0.01))
     throw Error(a.id + ' failed peak or silence check');
   const duration = Number((decoded.length / rate).toFixed(3));
-  const original = fresh
-    ? newTake.originalDuration
-    : (a.decodedContentDuration ?? a.duration);
+  const original =
+    effect || fresh
+      ? a.originalDuration
+      : (a.decodedContentDuration ?? a.duration);
   if (Math.abs(duration - original) > 0.006)
     throw Error(a.id + ' changed length');
   const print = readFileSync(dest);
@@ -164,9 +232,11 @@ function print(a) {
     peakDBFS: db(peak),
     meanDBFS: db(rms),
     verified: true,
-    normalization: fresh
-      ? 'Low cut, gentle low-mid lift, treble roll-off and 8.5 dB attenuation.'
-      : 'Pitch, filter and local overdubs, RMS balanced with 5.5 dB of headroom before encoding.',
+    normalization: effect
+      ? 'Mono, low cut at 65 Hz, treble roll-off at 5400 Hz. See levelDB for mix gain.'
+      : fresh
+        ? 'Low cut, gentle low-mid lift, treble roll-off and 8.5 dB attenuation.'
+        : 'Pitch, filter and local overdubs, RMS balanced with 5.5 dB of headroom before encoding.',
     mix: {
       source,
       recipe: 'scripts/audio/print.mjs',
@@ -176,12 +246,19 @@ function print(a) {
   });
 }
 
+addTakes();
 for (const a of data.artifacts)
-  if (Object.hasOwn(chairs, a.id) || a.id === 'squish') print(a);
+  if (
+    take(a.id) ||
+    (!flags.includes('--freestyle') &&
+      (Object.hasOwn(chairs, a.id) || a.id === 'squish'))
+  )
+    print(a);
+data.verification.count = data.artifacts.length;
 data.totalBytes = data.artifacts.reduce((n, item) => n + item.bytes, 0);
 data.verification.totalBytes = data.totalBytes;
 data.modelNote =
-  'The original sound effect tool omitted model IDs. The custard boot recording used eleven_text_to_sound_v2. Per-file mix notes supersede the original mastering defaults.';
+  'The original sound effect tool omitted model IDs. The custard boot and freestyle recordings used eleven_text_to_sound_v2. Per-file mix notes supersede the original mastering defaults.';
 writeFileSync(
   resolve(output, 'manifest.json'),
   JSON.stringify(data, null, 2) + '\n',

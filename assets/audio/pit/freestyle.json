@@ -1,0 +1,147 @@
+[
+  {
+    "id": "motorboat",
+    "prompt": "Single short horse fluttering its lips in a crazy accelerating wet raspberry, brrrRRP! Goofy vibrating rubbery lips, clear little snorty whinny at the end. Close clean dry cartoon foley, abrupt attack, no music, no words, no background sound.",
+    "durationRequested": 0.95,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/motorboat.mp3",
+    "levelDB": -5
+  },
+  {
+    "id": "donkey-punch",
+    "prompt": "One crisp giant boxing glove punching a wet ham. Dry smack immediately joined by a warm meaty bassy WHUMP, a tiny squeaky spring sending the glove straight back. Strong comic slap with a short clean decay. Close studio foley. No voice or music.",
+    "durationRequested": 0.55,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/donkey-punch.mp3",
+    "levelDB": 3
+  },
+  {
+    "id": "hell-burp",
+    "prompt": "One ridiculous stuttering bass fart, ending in a very tiny wicked squeaky donkey hee-haw. Distinctively two-part. Abrupt onset, dry, close-up, cartoony rubbery splutter. No room, no words, no music.",
+    "durationRequested": 0.8,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/hell-burp.mp3",
+    "levelDB": -10
+  },
+  {
+    "id": "rattle-brain",
+    "prompt": "Rapid patter of FOUR tiny hard hooves galloping across a hollow wooden skull, landing BOING on the final one. Comical miniature squeak at the end. Crisp, warm dry, immediate attack, no words, no music.",
+    "durationRequested": 0.73,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/rattle-brain.mp3",
+    "levelDB": -10
+  },
+  {
+    "id": "mule-bell",
+    "prompt": "One giant metal horseshoe kicking a brass ship bell on a spring, WHA-DONNNG! A tiny fast whoosh directly into one forceful rounded metallic whack with the absurd comic pitch wobbling down by an octave as it decays. A single resonant, chunky sound, tightly cut, medium pitch, immediate close studio foley. No music, no voices, no ambience.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/mule-bell.mp3",
+    "levelDB": -3
+  },
+  {
+    "id": "hide-scrape",
+    "prompt": "A single brief glancing hit. Muffled pat then quick coarse gritty scrape as a damp leather boot scuffs across sandpaper, tiny gravel grains scattering behind it. Crisp short friction noise, dry studio foley, no voices, no squeak or music.",
+    "durationRequested": 0.5,
+    "promptInfluence": 0.66,
+    "levelDB": 13,
+    "originalPath": "assets/audio/pit/hide-scrape.mp3"
+  },
+  {
+    "id": "meat-slap",
+    "prompt": "One hard, hilariously wet whack as a giant raw ham hits a tiled floor. Instant sharp fleshy SLAP on top of a solid low blunt THUD, a little sucking squelch and a rubbery fast rebound. Tight dry close-miked cartoon foley, no voice, no music, no reverb.",
+    "durationRequested": 0.55,
+    "promptInfluence": 0.66,
+    "levelDB": -3.5,
+    "originalPath": "assets/audio/pit/meat-slap.mp3"
+  },
+  {
+    "id": "gut-bomb",
+    "prompt": "One enormous disgusting cartoon guts explosion. Instant concussive CRACK-WHUMP as an overinflated wet carcass bursts open like a watermelon, sickening crunchy bone snaps in thick pulpy splatter, gobs rapidly plopping down in the short tail. Huge bass punch. Extremely close and dry. No voice, no music, no reverb.",
+    "durationRequested": 0.84,
+    "promptInfluence": 0.66,
+    "levelDB": -6,
+    "originalPath": "assets/audio/pit/gut-bomb.mp3",
+    "overdub": {
+      "generator": "elevenlabs text-to-sound-effects convert",
+      "model": "eleven_text_to_sound_v2",
+      "prompt": "One weighty juicy cartoon splatter. Immediate bassy crunch as a giant overripe tomato stuffed with thick slime bursts open, a rapid gurgling spray of wet squelchy gore, ending with two gloopy drops hitting the floor. Quick physical pitch drop, intensely squishy liquid mess, sharp close-up dry foley. No music or voices.",
+      "durationRequested": 0.84,
+      "promptInfluence": 0.66,
+      "levelDB": -14,
+      "source": "assets/audio/pit/gut-spray.mp3"
+    }
+  },
+  {
+    "id": "last-straw",
+    "prompt": "Comic sound effect, one beat only: loud liquid GLUG-GLUG-SLURP into a very short high rubber DUCK QUACK squeaker, two distinct sounds fused together. Starts and stops abruptly. Ultra dry close-up foley. No music or talking.",
+    "durationRequested": 0.71,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/last-straw.mp3",
+    "levelDB": -6
+  },
+  {
+    "id": "glue-pop",
+    "prompt": "One extremely sticky glue trap sound. A violent wet suction cup POP, with a stretchy sticky rubber band twang and tiny plop, goo popping like thick paste. Immediate punch, cartoony slapstick, dry, close, no talking, no music.",
+    "durationRequested": 0.61,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/glue-pop.mp3",
+    "levelDB": -4
+  },
+  {
+    "id": "death-bell",
+    "prompt": "One short rib-cracking cartoon funeral wedding hit. A metallic deep brass chapel bell struck a single time, DONG, its pitch bends down rapidly like a dented gong and chokes on a splintering wooden casket. Quick and distinct. Dry close sound without voices or music.",
+    "durationRequested": 0.76,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/death-bell.mp3",
+    "levelDB": -10
+  },
+  {
+    "id": "blood-vault",
+    "prompt": "Single snappy cash register ka-CHING instantly followed by a disgusting short arterial gush and squirt into a glass, fused as one joke. Punchy cartoon game sound. Extreme contrast, dry, clean, close-up, no voices or music.",
+    "durationRequested": 0.75,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/blood-vault.mp3",
+    "levelDB": 4
+  },
+  {
+    "id": "rooster-cut",
+    "prompt": "One loud but goofy squawking rooster cut off abruptly halfway through the crow by an unmistakable DJ vinyl record scratch. Rapid yoink. Single tightly timed cartoon interruption. Dry foley, no talking, no music.",
+    "durationRequested": 0.77,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/rooster-cut.mp3",
+    "levelDB": -13
+  },
+  {
+    "id": "boot-birth",
+    "prompt": "Short violent crunchy eggshell CRACK, a tiny high squeaking chick peep answered immediately by the massive THUD of a heavy cowboy boot with a rattling metal spur. One compressed slapstick cartoon hit. Close clean dry sound, no music, no speech.",
+    "durationRequested": 0.69,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/boot-birth.mp3",
+    "levelDB": -3
+  },
+  {
+    "id": "planet-fart",
+    "prompt": "One massive juicy sputtering cartoon fart launching like a sci-fi spaceship. Deep brassy wet cheek flaps, with a ridiculous quick rising space laser bloop as it rockets away. Very close, sharp and dry. No voices or music.",
+    "durationRequested": 0.9,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/planet-fart.mp3",
+    "levelDB": -7
+  },
+  {
+    "id": "boot-cluck",
+    "prompt": "Isolated authentic white hen alarm cackle from a ridiculously overpowered chicken with comic timing. Distinct double quick cluck, a split second pause, one prolonged raspy frightened BAA-CAWWWWK. Dry professional barnyard chicken foley, no music or birds chirping, isolated single character.",
+    "durationRequested": 1.15,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/boot-cluck.mp3",
+    "levelDB": -10
+  },
+  {
+    "id": "hen-riot",
+    "prompt": "Playful musical sound logo, two very quick real live chicken clucks immediately followed by one triumphant piercing long BWAAAAAK hen squawk in the foreground over a short rising brass victory sting. One deranged cartoon chicken wins. Sharp, dry and punchy. No words.",
+    "durationRequested": 1.44,
+    "promptInfluence": 0.66,
+    "originalPath": "assets/audio/pit/hen-riot.mp3",
+    "levelDB": -11
+  }
+]
