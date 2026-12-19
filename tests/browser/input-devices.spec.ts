@@ -65,7 +65,7 @@ test('one lost capture leaves the second assisted finger and physical keyboard w
       type: 'touchMove',
       touchPoints: points.map((point) => ({ ...point, y: point.y + 12 })),
     });
-    await page.keyboard.down('Space');
+    await page.keyboard.down('ArrowRight');
     await page.locator('canvas').evaluate((canvas) => {
       const key = [...window.__hoof.held].find((key) =>
         key.startsWith('field-'),
@@ -82,8 +82,8 @@ test('one lost capture leaves the second assisted finger and physical keyboard w
     // coalesced pointermove and lostpointercapture to the canvas.
     await expect
       .poll(() => page.evaluate(() => [...window.__hoof.held].sort()))
-      .toEqual(['Space', heldFingers[1]]);
-    await page.keyboard.up('Space');
+      .toEqual(['ArrowRight', heldFingers[1]]);
+    await page.keyboard.up('ArrowRight');
     const taps = await page.evaluate(() => window.__hoof.state.taps);
     await page.waitForFunction(
       (prior) => window.__hoof.state.taps > prior,
@@ -123,7 +123,7 @@ test('a pen press on the right can release on the left without cancelling a held
   test.skip(info.project.name !== 'chromium');
   await openGame(page);
   const { left, right } = await runUp(page);
-  await page.keyboard.down('Space');
+  await page.keyboard.down('ArrowRight');
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('Input.dispatchMouseEvent', {
@@ -135,7 +135,7 @@ test('a pen press on the right can release on the left without cancelling a held
       ...right,
     });
     expect(await page.evaluate(() => [...window.__hoof.held])).toEqual([
-      'Space',
+      'ArrowRight',
       expect.stringMatching(/^field-\d+-secondary$/),
     ]);
     await session.send('Input.dispatchMouseEvent', {
@@ -153,9 +153,9 @@ test('a pen press on the right can release on the left without cancelling a held
       ...left,
     });
     expect(await page.evaluate(() => [...window.__hoof.held])).toEqual([
-      'Space',
+      'ArrowRight',
     ]);
-    await page.keyboard.up('Space');
+    await page.keyboard.up('ArrowRight');
   } finally {
     await session.detach();
   }
@@ -172,35 +172,39 @@ test('Escape cancels remapping first, invalid keys stay editable, and a saved P 
   await primary.click();
   await expect(primary).toBeFocused();
   await expect(primary).toContainText('PRESS A KEY');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await expect(primary).toContainText('KEY IN USE');
+  await page.keyboard.press('d');
   await expect(primary).toContainText('KEY IN USE');
   await page.keyboard.press('1');
   await expect(primary).toContainText('SPACE OR AN ARROW');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(primary).toContainText('Space');
+  await expect(primary).toContainText('← / A');
   await primary.click();
   await page.keyboard.press('Tab');
-  await expect(primary).toContainText('Space');
+  await expect(primary).toContainText('← / A');
   await expect(primary).not.toBeFocused();
   await primary.click();
   await page.keyboard.press('p');
-  await expect(primary).toContainText('KeyP');
+  await expect(primary).toContainText('· P');
   await page.evaluate(() => {
     const c = window.__hoof;
     c.setPreference('primaryKey', 'Escape');
     c.setPreference('secondaryKey', 'KeyP');
     c.setPreference('secondaryKey', 'Key1');
   });
-  await expect(primary).toContainText('KeyP');
-  await expect(buttons.last()).toContainText('ArrowUp');
+  await expect(primary).toContainText('· P');
+  await expect(buttons.last()).toContainText('→ / D');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.reload();
   await page.waitForFunction(() => window.__hoof?.ready);
   await runUp(page);
+  await page.keyboard.press('d');
   await page.keyboard.press('p');
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
+  expect(await page.evaluate(() => window.__hoof.state.phase)).toBe('approach');
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(false);
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(true);
@@ -248,15 +252,16 @@ test('editable controls, nested menu contents, and browser shortcuts retain thei
         ? owner
         : owner.appendChild(document.createElement('span'));
       document.body.append(owner);
-      for (const code of ['Space', 'ArrowUp', 'KeyP']) dispatch(target, code);
+      for (const code of ['ArrowLeft', 'ArrowRight', 'KeyP'])
+        dispatch(target, code);
       owner.remove();
     }
     const canvas = document.querySelector('canvas');
     if (!canvas) throw new Error('Missing field');
     dispatch(canvas, 'KeyP', { ctrlKey: true });
-    dispatch(canvas, 'Space', { metaKey: true });
-    dispatch(canvas, 'ArrowUp', { altKey: true });
-    dispatch(canvas, 'Space', { isComposing: true });
+    dispatch(canvas, 'ArrowLeft', { metaKey: true });
+    dispatch(canvas, 'ArrowRight', { altKey: true });
+    dispatch(canvas, 'ArrowLeft', { isComposing: true });
     return {
       consumed,
       taps: window.__hoof.state.taps,

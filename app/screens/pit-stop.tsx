@@ -1,3 +1,4 @@
+import { ScrollArea } from '@base-ui/react/scroll-area';
 import { UpNext } from '../arcade/crowd';
 import type { RefObject } from 'react';
 import {
@@ -10,10 +11,12 @@ import {
 } from 'lucide-react';
 import { CampaignRoute } from '../campaign-route';
 import { insuranceCapacity } from '@/lib/game/catalogue/challenge-rules';
-import { relicArt, relicById, synergyChanges } from '@/lib/game/content';
+import { relicArt, relicById } from '@/lib/game/content';
 import {
   canKeepLoadout,
   canReroll,
+  objective,
+  pitOffer,
   price,
   rerollHint,
   type RunState,
@@ -21,7 +24,7 @@ import {
 import { campaignStep } from '@/lib/game/campaign';
 
 type Route = ReturnType<typeof campaignStep> | null;
-type Changes = ReturnType<typeof synergyChanges>;
+type Changes = ReturnType<typeof pitOffer>;
 
 /** Whether an offer is affordable, already owned, or free on this stop. */
 function offerLocked(run: RunState, id: string, build: string[]) {
@@ -32,13 +35,24 @@ function offerLocked(run: RunState, id: string, build: string[]) {
 }
 
 /** The call to action on an offer, which changes once the free pick is spent. */
-function offerPrice(run: RunState, id: string, build: string[]) {
+function offerPrice(
+  run: RunState,
+  id: string,
+  build: string[],
+  changes: Changes,
+) {
   if (build.includes(id)) return '✓ EQUIPPED';
   if (run.rewardTaken) return `${price(run, 'equipment')} salvage`;
   if (relicById(id).category === 'active') {
     return `Replaces ${relicById(run.ability).name}`;
   }
-  return 'Choose →';
+  return changes.replacements.length ? 'Choose a swap →' : 'Choose →';
+}
+
+/** At a full rack, show which old perk to keep to get the advertised bonus. */
+function gainLabel(pair: Changes['gained'][number], slots: readonly string[]) {
+  const keep = pair.items.find((card) => slots.includes(card));
+  return keep ? `Keep ${relicById(keep).name} → ${pair.effect}` : pair.effect;
 }
 
 /** The synergies an offer would open or close against the current build. */
@@ -48,7 +62,8 @@ function OfferPairs({ changes }: { changes: Changes }) {
     <div className="offer-pairs">
       {changes.gained.map((c) => (
         <span className="synergy-opportunity" key={c.id} title={c.name}>
-          <Sparkles size={14} aria-hidden="true" /> {c.effect}
+          <Sparkles size={14} aria-hidden="true" />{' '}
+          {gainLabel(c, changes.replacements)}
         </span>
       ))}
       {changes.lost.map((c) => (
@@ -78,7 +93,7 @@ function RelicOffer({
 }) {
   const relic = relicById(id);
   const active = relic.category === 'active';
-  const changes = synergyChanges(build, id, active ? run.ability : undefined);
+  const changes = pitOffer(run, id);
   return (
     <button
       className={`relic-card ${build.includes(id) ? 'chosen' : ''}`}
@@ -89,10 +104,10 @@ function RelicOffer({
         <img src={relicArt(id)} width={130} height={115} alt="" />
       </div>
       <h3>{relic.name}</h3>
-      <p>{relic.description}</p>
+      <p>{changes.description}</p>
       <OfferPairs changes={changes} />
       <b>
-        {offerPrice(run, id, build)}
+        {offerPrice(run, id, build, changes)}
         {active && run.rewardTaken && !build.includes(id) && (
           <small className="offer-replacement">
             Replaces {relicById(run.ability).name}
@@ -189,6 +204,45 @@ function PitStopTools({
   );
 }
 
+function Equipped({ run, build }: { run: RunState; build: string[] }) {
+  return (
+    <div className="equipped-perks" aria-label="Equipped upgrades">
+      <span>Equipped</span>
+      {build.map((id) => (
+        <span key={id} title={pitOffer(run, id).description}>
+          <img src={relicArt(id)} alt="" width={26} height={26} />
+          <span className="equipped-name">{relicById(id).name}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PitHeading({ run, route }: { run: RunState; route: Route }) {
+  const next = objective({ ...run, stage: run.stage + 1 });
+  const aim = run.contentVersion >= 10 && !next.boss && next.skill?.label;
+  return (
+    <div className="event-heading">
+      <div className="pitstop-title">
+        <span className="eyebrow">
+          <span className={aim ? 'pit-clears' : undefined}>
+            {run.stage + 1} / {route?.events} CLEARED
+          </span>
+          {aim && (
+            <span className="pit-goal">
+              Next <span>{next.distance} m + </span>
+              {aim}
+            </span>
+          )}
+        </span>
+        <h2>{run.rewardTaken ? 'Ready to roll?' : 'Pick a perk'}</h2>
+      </div>
+      <CampaignRoute run={run} />
+      <UpNext run={run} next={next} />
+    </div>
+  );
+}
+
 /** The between-events stop: take a perk, optionally shop, then continue. */
 export function PitStop({
   run,
@@ -216,48 +270,42 @@ export function PitStop({
   onContinue: () => void;
 }) {
   return (
-    <div className="planning-screen pitstop">
-      <div className="pitstop-content">
-        <div className="event-heading">
-          <span className="eyebrow">
-            {run.stage + 1} / {route?.events} COMPLETE
-          </span>
-          <h2>{run.rewardTaken ? 'Ready to roll?' : 'Pick a perk'}</h2>
-          <CampaignRoute run={run} />
-          <UpNext run={run} />
-        </div>
-        <div className="relic-offers">
-          {!run.offers.length && (
-            <p className="empty-rack">You’re wearing the entire shop.</p>
-          )}
-          {run.offers.map((id) => (
-            <RelicOffer
-              key={id}
-              run={run}
-              id={id}
-              build={build}
-              onChoose={onChooseOffer}
-            />
-          ))}
-        </div>
-        <div className="equipped-perks" aria-label="Equipped upgrades">
-          <span>Equipped</span>
-          {build.map((id) => (
-            <span key={id} title={relicById(id).description}>
-              <img src={relicArt(id)} alt="" width={26} height={26} />
-              <span className="equipped-name">{relicById(id).name}</span>
-            </span>
-          ))}
-        </div>
-        {shopping && (
-          <PitStopShop
-            run={run}
-            shopRef={shopRef}
-            onInsurance={onInsurance}
-            onReroll={onReroll}
-          />
-        )}
-      </div>
+    <section className="planning-screen pitstop" aria-label="Pit stop">
+      <ScrollArea.Root className="pitstop-shelf">
+        <ScrollArea.Viewport className="pitstop-content">
+          <ScrollArea.Content className="pitstop-stock">
+            <PitHeading run={run} route={route} />
+            {shopping && (
+              <PitStopShop
+                run={run}
+                shopRef={shopRef}
+                onInsurance={onInsurance}
+                onReroll={onReroll}
+              />
+            )}
+            <div className="relic-offers">
+              {!run.offers.length && (
+                <p className="empty-rack">You’re wearing the entire shop.</p>
+              )}
+              {run.offers.map((id) => (
+                <RelicOffer
+                  key={id}
+                  run={run}
+                  id={id}
+                  build={build}
+                  onChoose={onChooseOffer}
+                />
+              ))}
+            </div>
+            <Equipped run={run} build={build} />
+          </ScrollArea.Content>
+        </ScrollArea.Viewport>
+        {/* A focusable track keeps Android from retargeting a drag or tap
+            to the nearest paid card. Keyboard users tab to the viewport. */}
+        <ScrollArea.Scrollbar className="shelf-track" tabIndex={-1}>
+          <ScrollArea.Thumb className="shelf-thumb" />
+        </ScrollArea.Scrollbar>
+      </ScrollArea.Root>
       <PitStopTools
         run={run}
         ready={ready}
@@ -265,6 +313,6 @@ export function PitStop({
         onToggleShopping={onToggleShopping}
         onContinue={onContinue}
       />
-    </div>
+    </section>
   );
 }

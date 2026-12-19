@@ -40,3 +40,58 @@ void test('the single command sits close to the actor without hiding them or cli
     }
   }
 });
+
+void test('the same instruction holds its flank when the rolling horse crosses centre', () => {
+  const shot = {
+    w: 568,
+    h: 255,
+    top: 80,
+    bottom: 224,
+    zoom: 0.326,
+    x: 282,
+    y: 155,
+    face: { left: 249, top: 114, right: 305, bottom: 166 },
+  };
+  const before = promptDock(shot, false);
+  const after = promptDock({ ...shot, x: 286, y: 158 }, false);
+  assert.ok(before.x + 3 * before.size < shot.face.left);
+  assert.ok(Math.abs(after.x - before.x) < 8);
+  assert.ok(before.size >= 18);
+});
+
+void test('the long desktop key stays clear of the swinging jaw without pulsing with the magnifier', () => {
+  const shot = {
+    w: 1366,
+    h: 658,
+    top: 120,
+    bottom: 610,
+    zoom: 1.36,
+    x: 1010,
+    y: 442,
+    face: { left: 894, top: 170, right: 1143, bottom: 419 },
+  };
+  const dock = promptDock(shot, false);
+  assert.ok(dock.x + 3.09 * dock.size <= shot.face.left - 7);
+  assert.ok(dock.size >= 35);
+  assert.equal(dock.size, promptDock({ ...shot, zoom: 0.72 }, false).size);
+});
+
+void test('a short portrait window keeps one line above the bounce and outside the judges', () => {
+  const shot = {
+    w: 320,
+    h: 353,
+    top: 80,
+    bottom: 312,
+    zoom: 0.64,
+    x: 160,
+    y: 234,
+  };
+  for (const top of [116, 106, 104.4, 112]) {
+    const face = { left: 83, top, right: 203, bottom: 226 };
+    const { x, y, size } = promptDock({ ...shot, face }, false);
+    assert.ok(size >= 18);
+    assert.ok(y - size / 2 >= shot.top);
+    assert.ok(y + size / 2 <= face.top - 4);
+    assert.ok(x + 3.09 * size < 272);
+  }
+});

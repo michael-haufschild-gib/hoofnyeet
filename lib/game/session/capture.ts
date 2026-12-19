@@ -14,12 +14,21 @@ function closingTime(previous: GameState, time: number) {
   );
 }
 
+// The renderer can change hats mid-flight. Keep its mutable state out of
+// the captured pose and allocate only when either selection changes.
+function poseOutfit({ hat, ponyId }: PonyOutfit, previous?: PonyOutfit) {
+  return previous && previous.hat === hat && previous.ponyId === ponyId
+    ? previous
+    : { hat, ponyId };
+}
+
 // Open on the first shot with its sound. The storm and saucer wait
 // for ignition. Other productions start as soon as the run-up begins.
 // Footage without a bill or forecast keeps its original cut.
 function inShot(state: GameState) {
   if (state.phase === 'flight' || state.phase === 'landing') return true;
   if (state.phase === 'runup') {
+    if (state.firstRun) return false;
     if (state.weather) return state.weather.burning !== undefined;
     return !!state.bill;
   }
@@ -49,7 +58,7 @@ export function recordPose(c: {
     ...state,
     phase: closing ? 'landing' : state.phase,
     phaseTime,
-    outfit: { hat: c.renderer.hat, ponyId: c.renderer.ponyId },
+    outfit: poseOutfit(c.renderer, previous?.outfit),
     time: recordTime,
     sceneTime: state.time,
     events: [],

@@ -1,10 +1,36 @@
 import { eventCast, type Playbill } from '../acts/casting';
-import { startGame } from '../simulation';
+import {
+  act,
+  createGame,
+  startGame,
+  STEP,
+  type GameState,
+} from '../simulation';
+import { boardingOrder } from '../catalogue/crew';
 import { applyChallenge } from '../catalogue/challenge-rules';
 import { modifiers, relicArt, relicById, type WorldId } from '../content';
-import { decodedImage, loadStep } from '../load-step';
+import { decodedImage, loadStep, nextTask } from '../load-step';
 import { beginAttempt, items, objective, type RunState } from '../run';
+import type { GameRenderer } from '../renderer';
 import type { GameSession } from './session-view';
+
+/** Browser inspection tools sometimes draw a pose before choosing a level. */
+export async function preparePreview(c: GameSession) {
+  c.ready = false;
+  try {
+    await Promise.all([
+      c
+        .prepareRenderer()
+        .then((renderer) => renderer.loadWorld('farm', 'preview')),
+      c.preparePhysics(),
+    ]);
+    c.ready = true;
+  } catch (error) {
+    c.error =
+      error instanceof Error ? error.message : 'Could not load the preview.';
+  }
+  if (!c.disposed) c.publish();
+}
 
 /**
  * Keeps the ability illustration resident before the in-game hint mounts.
@@ -25,6 +51,47 @@ export async function prepareAbilityIcon(
     signal,
   );
   if (!c.disposed && !signal?.aborted) c.abilityIcons.set(src, image);
+}
+
+// Rapier's low-level warmup covers the hinge and spring. The first real
+// landing also builds the rig, fires its ability and reads contact events.
+// Throw away one complete tick, including its private seed, log and pose.
+async function practiceLanding(
+  c: GameSession,
+  kit: Pick<GameState, 'world' | 'ability' | 'equipment' | 'bill'>,
+  active: () => boolean,
+  drawing: Promise<GameRenderer>,
+) {
+  if (!c.physics || c.landingPrepared || !active()) return;
+  await nextTask();
+  if (c.landingPrepared || !active()) return;
+  const state = createGame();
+  Object.assign(state, kit, {
+    mod: modifiers(kit.equipment, kit.world),
+    crew: boardingOrder(kit.world, state.seed),
+    phase: 'landing',
+    launched: true,
+    reactive: true,
+    impactRotation: -0.18,
+    vx: 1820,
+    vy: 194,
+  });
+  const wreck = new c.physics(state);
+  try {
+    wreck.step(STEP);
+    state.wreck = wreck.snapshot();
+    wreck.drain();
+  } finally {
+    wreck.dispose();
+  }
+  // Use the same detached pose once the cast is available. Free Rapier
+  // first and give guide input its own turn before dressing the sprites.
+  const renderer = await drawing;
+  if (!active()) return;
+  await nextTask();
+  if (!active()) return;
+  renderer.prepareLanding(state);
+  c.landingPrepared = true;
 }
 
 /**
@@ -69,7 +136,8 @@ async function prepareCourse(
   // Kick off both imports before the synchronous audio device open. Never
   // await a request first. The original tap must also unlock the context.
   const equipment = items(run);
-  const drawing = c.prepareRenderer({ ability, bill, equipment });
+  const kit = { ability, bill, equipment };
+  const drawing = c.prepareRenderer(kit);
   const physics = c.preparePhysics();
   void c.audio.unlock();
   const loading = Promise.all([
@@ -86,7 +154,10 @@ async function prepareCourse(
         equipment,
       );
     }),
-    physics.then(() => progress(3, 1)),
+    physics.then(async () => {
+      await practiceLanding(c, { ...kit, world: selected }, active, drawing);
+      progress(3, 1);
+    }),
     c.audio.prepareLevel(
       selected,
       objective({ ...run, world: selected }).boss,
@@ -118,6 +189,12 @@ function dressAttempt(c: GameSession, run: RunState, bill: Playbill) {
   startGame(c.state);
   // An early opt-in belongs only to this launch. A failure or Back must
   // leave the first lesson available, even if the next call is a retry.
+  // A try only starts moving when someone presses a pad.
+  if (
+    (c.preparation?.guide || run.mode !== 'quick') &&
+    run.contentVersion >= 10
+  )
+    c.state.firstRun = 'waiting';
   if (c.preparation?.guide === 'queued') c.save.controlsSeen = true;
   c.tutorial = c.preparation?.guide === 'reading';
   c.state.paused = c.tutorial || c.preparationInterrupted || document.hidden;
@@ -153,17 +230,21 @@ function resetAttempt(c: GameSession) {
   c.recordTick = 0;
   c.recordTime = 0;
   c.lastGallop = -Infinity;
-  c.playInput = undefined;
+  // Launch cleared all previous inputs. Only a fresh Run key can be
+  // held during loading, and an interrupted launch must forget even that.
+  if (c.state.paused) c.clearInputs();
+  c.playInput = c.held.size ? 'keyboard' : undefined;
+  if (c.held.size) act(c.state, 'primary');
   c.crash?.dispose();
   c.crash = null;
   c.renderer.reset();
   c.audio.reset();
   c.pictureTime = undefined;
-  c.held.clear();
   c.newBest = false;
   c.newQuickBest = false;
   c.newTourBest = false;
   c.newHats = [];
+  c.newGear = [];
   c.newStamps = [];
   c.archiveFailed = false;
   c.persist(c.run);

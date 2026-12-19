@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Screen } from '../lib/game/controller';
 import type { Action, Phase } from '../lib/game/simulation';
+import { isBindingCode } from '../lib/game/session/bindings';
 import * as input from '../lib/game/session/session-input';
 
 function session(screen: Screen = 'game', phase: Phase = 'runup') {
@@ -80,7 +81,7 @@ void test('either action can own KeyP while Escape remains available for pausing
     c.save[binding] = 'KeyP';
     assert.equal(press(c, 'KeyP'), true);
     assert.deepEqual(c.actions, [
-      binding === 'primaryKey' ? 'primary' : 'secondary',
+      binding === 'primaryKey' ? 'secondary' : 'primary',
     ]);
     assert.equal(c.state.paused, false);
     assert.equal(press(c, 'Escape'), true);
@@ -116,7 +117,7 @@ void test('browser shortcuts, IME composition and previously handled keys leave 
 });
 
 void test('holding a key only sends a new action after a real release', () => {
-  const c = session();
+  const c = session('game', 'flight');
   press(c, 'Space', { repeat: true });
   assert.equal(c.held.size, 0);
   press(c, 'Space');
@@ -128,6 +129,27 @@ void test('holding a key only sends a new action after a real release', () => {
   c.held.delete('Space');
   press(c, 'Space');
   assert.deepEqual(c.actions, ['primary', 'secondary', 'primary']);
+});
+
+void test('only a fresh Run hold can cross the loading screen after opting in', () => {
+  const c = {
+    ...session('briefing', 'title'),
+    preparation: { failed: false, guide: 'reading' },
+  };
+  c.save.secondaryKey = 'KeyP';
+  assert.equal(press(c, 'KeyP'), false);
+  c.preparation.guide = 'queued';
+  assert.equal(press(c, 'Space'), false);
+  assert.equal(press(c, 'KeyP', { repeat: true }), true);
+  assert.equal(c.held.size, 0);
+  assert.equal(press(c, 'KeyP'), true);
+  assert.deepEqual([...c.held], ['KeyP']);
+  c.held.clear();
+  c.preparation.failed = true;
+  assert.equal(press(c, 'KeyP'), false);
+  assert.equal(c.held.size, 0);
+  assert.deepEqual(c.actions, []);
+  assert.equal(c.state.paused, false);
 });
 
 void test('only the home start shortcut and active gameplay claim action keys', () => {
@@ -162,7 +184,7 @@ void test('remapping accepts physical letter and arrow codes without losing the 
     'ArrowDown',
     'ArrowRight',
   ]) {
-    assert.equal(input.isBindingCode(code), true);
+    assert.equal(isBindingCode(code), true);
     assert.equal(input.bindingIssue(save, 'primaryKey', code), null);
   }
   assert.equal(input.bindingIssue(save, 'primaryKey', 'ArrowUp'), 'duplicate');
@@ -181,7 +203,7 @@ void test('remapping accepts physical letter and arrow codes without losing the 
     null,
     {},
   ]) {
-    assert.equal(input.isBindingCode(invalid), false);
+    assert.equal(isBindingCode(invalid), false);
     assert.equal(
       input.bindingIssue(save, 'primaryKey', invalid),
       'unsupported',
@@ -312,11 +334,13 @@ void test('key capture distinguishes Escape from Tab, held repeats and browser s
 });
 
 void test('a browser that lost the pointer between focus and capture cannot wedge a held action', () => {
-  const lost = {
-    setPointerCapture() {
-      throw new DOMException('No active pointer', 'NotFoundError');
-    },
-  };
+  function broken(error: Error) {
+    return {
+      setPointerCapture() {
+        throw error;
+      },
+    };
+  }
   const working = {
     setPointerCapture(pointer: number) {
       assert.equal(pointer, 17);
@@ -325,24 +349,11 @@ void test('a browser that lost the pointer between focus and capture cannot wedg
   assert.equal(input.capturePress(working, 17), true);
   const ignored = { ...working, hasPointerCapture: () => false };
   assert.equal(input.capturePress(ignored, 17), false);
-  assert.equal(input.capturePress(lost, 17), false);
   assert.equal(input.capturePress({}, 17), false);
-  const detached = {
-    setPointerCapture() {
-      throw new DOMException('Detached during focus', 'InvalidStateError');
-    },
-  };
-  assert.equal(input.capturePress(detached, 17), false);
-  assert.throws(
-    () =>
-      input.capturePress(
-        {
-          setPointerCapture() {
-            throw new TypeError('unexpected');
-          },
-        },
-        17,
-      ),
-    TypeError,
-  );
+  for (const name of ['NotFoundError', 'InvalidStateError']) {
+    const node = broken(new DOMException('Detached during focus', name));
+    assert.equal(input.capturePress(node, 17), false);
+  }
+  const faulty = broken(new TypeError('unexpected'));
+  assert.throws(() => input.capturePress(faulty, 17), TypeError);
 });

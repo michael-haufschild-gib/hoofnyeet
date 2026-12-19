@@ -6,6 +6,16 @@ export async function quickCountdown(page: Page) {
   await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
 }
 
+/** Holding a key must start the horse moving without another keydown. */
+export async function expectGallop(page: Page, taps: number) {
+  await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
+  await expect
+    .poll(() => page.evaluate(() => window.__hoof.state.taps), {
+      timeout: 1900,
+    })
+    .toBeGreaterThanOrEqual(taps);
+}
+
 /** Resolve the fixed control locations before play; deliver real device taps promptly. */
 export async function nativeActions(page: Page, touch = false, mouse = false) {
   const pads = touch
@@ -26,8 +36,16 @@ export async function nativeActions(page: Page, touch = false, mouse = false) {
       await page.mouse.click(170, 220, {
         button: action === 'primary' ? 'left' : 'right',
       });
-    } else
-      await page.keyboard.press(action === 'primary' ? 'Space' : 'ArrowUp');
+    } else {
+      const run = await page.evaluate(
+        () =>
+          window.__hoof.state.phase === 'runup' ||
+          window.__hoof.state.phase === 'countdown',
+      );
+      await page.keyboard.press(
+        (action === 'primary') !== run ? 'ArrowLeft' : 'ArrowRight',
+      );
+    }
   };
 }
 

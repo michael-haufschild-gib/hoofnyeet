@@ -1,6 +1,7 @@
 import type { Action } from '../game-state';
 
 interface Picture {
+  action?: Action;
   front: { visible: boolean };
   dial?: { visible: boolean };
   bubble: { visible: boolean; x: number; y: number; scale: { x: number } };
@@ -20,20 +21,22 @@ function invitation(text: string): Action | undefined {
   return;
 }
 
+function legacyAction({ dial, cue }: Picture) {
+  if (dial?.visible) return 'secondary';
+  return cue.visible ? invitation(cue.text) : undefined;
+}
+
 /** The displayed pose wins even when its moving bubble crosses the middle.
  * Coordinates are logical canvas pixels, independent of CSS and framebuffer DPR. */
 export function guestAction(
   tap: Pick<PointerEvent, 'clientX' | 'clientY' | 'button'>,
   canvas: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
   view: { w: number; h: number },
-  { front, bubble, cue, dial }: Picture,
+  picture: Picture,
 ): Action | undefined {
+  const { front, bubble, cue, dial, action } = picture;
   if (tap.button !== 0 || !front.visible || !bubble.visible) return;
-  const move = dial?.visible
-    ? 'secondary'
-    : cue.visible
-      ? invitation(cue.text)
-      : undefined;
+  const move = action ?? legacyAction(picture);
   if (!move) return;
   const x = ((tap.clientX - canvas.left) * view.w) / canvas.width;
   const y = ((tap.clientY - canvas.top) * view.h) / canvas.height;

@@ -38,7 +38,7 @@
   }
 }
 @media (pointer: coarse) {
-  .field-prompt {
+  .field-prompt:not([data-source='keyboard']) {
     display: none;
   }
 }

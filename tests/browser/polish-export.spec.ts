@@ -248,9 +248,14 @@ test('full incident exports the actual routine, paired ability, guest act and sh
       });
     }
     try {
+      // WebKit can fire loadeddata before the paused opening frame is drawable.
+      const opening = new Promise<void>((resolve) => {
+        video.requestVideoFrameCallback(() => resolve());
+      });
       await waitFor(video, 'loadeddata', () => {
         video.src = url;
       });
+      await opening;
       const payoff = samples.find((s) => s.phase === 'payoff');
       if (!payoff)
         throw new Error(

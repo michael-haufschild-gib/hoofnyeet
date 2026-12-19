@@ -1,3 +1,10 @@
+import { judged } from '@/lib/game/acts/jury';
+import {
+  JudgeCards,
+  JuryReceipts,
+  type JudgeControls,
+} from './scoreboard/geese';
+import type { SummaryProps } from './scoreboard/summary';
 import { LandingLesson } from './scoreboard/landing-lesson';
 import type { GameState } from '@/lib/game/simulation';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -21,6 +28,8 @@ import {
  * the name of the trick being held, or the prompt to keep linking.
  */
 function styleCaption(r: Routine, trick?: Trick): string {
+  if (r.settled && r.jury)
+    return r.jury.paid ? '+' + r.jury.paid + ' from judges' : 'Judges watching';
   if (r.settled) return r.cleanFinish ? 'Clean finish' : 'Points saved';
   if (trick) return TRICKS[trick].name;
   return 'Roll · link · mix it up';
@@ -58,60 +67,17 @@ export function StyleReadout({ game }: { game: GameState }) {
   );
 }
 
-/** Small articulated goose faces keep the verdict readable without extra art
- * requests or a competing animation clock. The cards themselves hold real grades. */
-function Goose({ judge }: { judge: number }) {
-  return (
-    <svg
-      className={`judge-goose goose-${judge}`}
-      viewBox="0 0 70 50"
-      aria-hidden="true"
-    >
-      <path
-        d="M22 49C19 38 21 32 25 25C20 8 31 1 42 4C55 7 56 20 49 28L53 49Z"
-        fill="#fff7d8"
-        stroke="#334d41"
-        strokeWidth="3"
-      />
-      <path
-        d="M45 18L66 24L46 30Z"
-        fill="#e88c42"
-        stroke="#334d41"
-        strokeWidth="2.5"
-      />
-      <ellipse
-        cx="40"
-        cy="16"
-        rx="3"
-        ry={judge === 2 ? '1.5' : '4'}
-        fill="#334d41"
-      />
-      {judge === 0 && (
-        <path
-          d="M30 12L47 12M32 11L31 21L45 21L45 11M34 44L47 44"
-          fill="none"
-          stroke="#334d41"
-          strokeWidth="2"
-        />
-      )}
-      {judge === 1 && (
-        <path
-          d="M24 7Q39-6 53 10L51 13L22 11Z"
-          fill="#bc584b"
-          stroke="#334d41"
-          strokeWidth="2"
-        />
-      )}
-      {judge === 2 && (
-        <path
-          d="M29 4L34 1L38 7L46 1L49 6"
-          fill="#efd869"
-          stroke="#334d41"
-          strokeWidth="2"
-        />
-      )}
-    </svg>
-  );
+// Scroll to the start of a whole scorecard row. Moving by the exact
+// overlap with the last goose can leave half a title at the top.
+function alignReceipt(viewport: HTMLElement, hidden: number) {
+  const roof = viewport.getBoundingClientRect().top;
+  for (const row of viewport.querySelectorAll(
+    '.result-overview > *, .result-distance, .result-measure, .routine-summary',
+  )) {
+    const jump = row.getBoundingClientRect().top - roof;
+    if (jump >= hidden) return jump;
+  }
+  return hidden;
 }
 
 /**
@@ -123,16 +89,21 @@ function revealPanel(panel: HTMLDivElement | null) {
   const viewport = panel?.closest<HTMLElement>('.result-content');
   if (!panel || !viewport || getComputedStyle(viewport).display === 'contents')
     return;
-  // Reveal the first row inside this result's scroll owner only. Calling
+  // Keep the three reasons together, inside this result's scroll owner.
   // scrollIntoView would also scroll the clipped arena on short screens.
-  const firstRowBottom =
+  const jury = panel.querySelector('.juror-fee:nth-child(3)');
+  const bottom =
+    jury?.getBoundingClientRect().bottom ??
     panel.getBoundingClientRect().top + Math.min(48, panel.clientHeight);
-  const hidden = firstRowBottom - viewport.getBoundingClientRect().bottom + 6;
+  const hidden = bottom - viewport.getBoundingClientRect().bottom + 6;
   if (hidden <= 0) return;
   const reduced =
     !!viewport.closest('.reduced-motion') ||
     matchMedia('(prefers-reduced-motion: reduce)').matches;
-  viewport.scrollBy({ top: hidden, behavior: reduced ? 'instant' : 'smooth' });
+  viewport.scrollBy({
+    top: jury ? alignReceipt(viewport, hidden) : hidden,
+    behavior: reduced ? 'instant' : 'smooth',
+  });
 }
 
 /** Runs the reveal on the frame after the panel opens, and cancels it if the
@@ -146,23 +117,6 @@ function useRevealOnExpand(
     const frame = requestAnimationFrame(() => revealPanel(details.current));
     return () => cancelAnimationFrame(frame);
   }, [expanded, details]);
-}
-
-/** Three judge paddles, each grade already rounded to one decimal place. */
-function JudgeCards({ grades }: { grades: readonly number[] }) {
-  return (
-    <div className="judge-cards">
-      {['Technique', 'Drama', 'Nerve'].map((name, i) => (
-        <div className="judge-card" key={name}>
-          <Goose judge={i} />
-          <div className="judge-paddle">
-            <b>{grades[i].toFixed(1)}</b>
-            <span>{name}</span>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** The three point pools as they add up on the collapsed summary row. */
@@ -223,16 +177,21 @@ function LedgerRow({ e }: { e: RoutineElement }) {
  * lists, every scored trick, the ring award and the closing variety points.
  */
 function RoutineLedger({
+  game,
   r,
   rings,
   earlier,
+  controls,
 }: {
+  controls?: JudgeControls;
+  game: GameState;
   r: Routine;
   rings: number;
   earlier: number;
 }) {
   return (
     <ol className="routine-ledger" aria-label="Scored tricks">
+      {r.jury && <JuryReceipts game={game} jury={r.jury} controls={controls} />}
       {earlier > 0 && (
         <li>
           <span>Earlier tricks</span>
@@ -277,15 +236,22 @@ function RoutineLedger({
 /**
  * The judges' verdict card for a finished routine: three paddle grades, the
  * scoring equation, and a collapsible per-trick ledger that scrolls itself into
- * view when opened. Renders nothing until the routine has settled with at
- * least one completed trick.
+ * view when opened. Spins, filthy flight and wrecks can all earn marks.
  */
-export function RoutineVerdict({ game }: { game: GameState }) {
+export function RoutineVerdict({
+  game,
+  goal,
+  controls,
+}: {
+  controls?: JudgeControls;
+  game: GameState;
+  goal?: SummaryProps['goal'];
+}) {
   const [expanded, setExpanded] = useState(false);
   const details = useRef<HTMLDivElement>(null);
   useRevealOnExpand(expanded, details);
   const r = game.routine;
-  if (!r?.settled || !r.completed) return null;
+  if (!judged(r)) return null;
   const grades = routineJudges(r);
   const rings = routineRingScore(r);
   const earlier = Math.max(
@@ -297,18 +263,36 @@ export function RoutineVerdict({ game }: { game: GameState }) {
       r.elements.reduce((sum, e) => sum + (e.clean ? e.base + e.bonus : 0), 0),
   );
   return (
-    <Collapsible className="routine-verdict" onOpenChange={setExpanded}>
-      <LandingLesson game={game} />
+    <Collapsible
+      className={r.jury ? 'routine-verdict live-jury' : 'routine-verdict'}
+      onOpenChange={setExpanded}
+    >
+      <LandingLesson game={game} goal={goal} controls={controls} />
       <CollapsibleTrigger
         className="routine-summary"
         aria-label="Judges and routine breakdown"
       >
-        <JudgeCards grades={grades} />
-        <RoutineEquation r={r} />
-        <RoutineTally r={r} />
+        <JudgeCards grades={grades} live={!!r.jury} />
+        {r.jury ? (
+          <span className="routine-expand">
+            Judges +{r.jury.paid.toLocaleString('en-US')} style ·{' '}
+            {expanded ? 'Close' : 'Why?'} <span aria-hidden="true">⌄</span>
+          </span>
+        ) : (
+          <>
+            <RoutineEquation r={r} />
+            <RoutineTally r={r} />
+          </>
+        )}
       </CollapsibleTrigger>
       <CollapsibleContent className="routine-scroll" ref={details}>
-        <RoutineLedger r={r} rings={rings} earlier={earlier} />
+        <RoutineLedger
+          game={game}
+          r={r}
+          rings={rings}
+          earlier={earlier}
+          controls={controls}
+        />
       </CollapsibleContent>
     </Collapsible>
   );

@@ -1,5 +1,7 @@
+import { airLesson } from '../arcade/skill-progress';
+import type { Derived } from './derive-view';
 import { launchPercent } from '@/lib/game/catalogue/encores/runway';
-import { brakeAt, RINGS } from '@/lib/game/catalogue/encores/banking';
+import { RINGS } from '@/lib/game/catalogue/encores/banking';
 import { padClock, PadClock } from '../arcade/in-field/pad-clock';
 import type { PointerEvent } from 'react';
 import {
@@ -22,8 +24,17 @@ import { relicArt } from '@/lib/game/content';
 import type { Action, GameState } from '@/lib/game/simulation';
 import type { SaveData } from '@/lib/game/storage';
 import { Sticker, FriendArt } from '../arcade/sticker';
-import { controlPair, type PadState } from '../arcade/pads';
-import { keyLabel } from './control-hint';
+import {
+  automaticFinish,
+  controlPair,
+  type PadMove,
+  type PadState,
+} from '../arcade/pads';
+import {
+  keyLabel,
+  runwayKeys,
+  type KeyPair,
+} from '@/lib/game/session/bindings';
 import type { ControllerRef } from './types';
 
 const symbols = {
@@ -40,11 +51,21 @@ function PadIcon({
   state,
   ability,
 }: {
-  state: PadState;
+  state: PadMove;
   ability: GameState['ability'];
 }) {
   if (state.friend && state.icon !== 'special')
     return <FriendArt id={state.friend} />;
+  if (
+    state.icon === 'punch' ||
+    state.icon === 'fart' ||
+    state.icon === 'angel' ||
+    state.icon === 'buck' ||
+    state.icon === 'bite'
+  )
+    return <i className={'ring-prop ' + state.icon} aria-hidden="true" />;
+  if (state.icon === 'bounce')
+    return <img src={relicArt('pinball')} alt="" width={28} height={28} />;
   if (state.icon === 'boost')
     return <span className="pad-hog" aria-hidden="true" />;
   if (state.icon === 'kick') return <Sticker name="shoe" />;
@@ -89,19 +110,36 @@ function PadFace({
   keyCap,
   scale,
   controller,
-}: Omit<PadProps, 'ability'>) {
+  ability,
+}: PadProps) {
   const { label, detail, fill } = state;
   return (
     <>
-      <span className="pad-label">
-        <b>{label}</b>
+      {!state.alternatives && (
+        <span className="pad-icon">
+          <PadIcon state={state} ability={ability} />
+        </span>
+      )}
+      <span className="pad-label" data-moves={state.alternatives && 'two'}>
+        {state.alternatives?.map((move) => (
+          <b
+            key={move.label}
+            data-selected={move.label === label}
+            aria-hidden={move.label !== label}
+          >
+            <span className="pad-icon">
+              <PadIcon state={move} ability={ability} />
+            </span>
+            {move.label}
+          </b>
+        )) ?? <b>{label}</b>}
         <small id={action + '-detail'}>{detail}</small>
       </span>
       {scale && <PadClock scale={scale} controller={controller} />}
       <span className="pad-inputs">
         <span>
           {state.icon === 'run' && 'Hold '}
-          <kbd>{keyLabel(keyCap)}</kbd>
+          <kbd>{keyCap}</kbd>
         </span>
         <small>or {action === 'primary' ? 'left click' : 'right click'}</small>
       </span>
@@ -117,7 +155,8 @@ function PadFace({
   );
 }
 
-function Pad({ action, state, keyCap, scale, controller, ability }: PadProps) {
+function Pad(props: PadProps) {
+  const { action, state, scale, controller } = props;
   const { label, hot, disabled } = state;
   const compact = label.length > 10;
   function release(e: PointerEvent<HTMLButtonElement>) {
@@ -126,6 +165,8 @@ function Pad({ action, state, keyCap, scale, controller, ability }: PadProps) {
   return (
     <button
       className={`action-pad ${action} ${hot ? 'hot' : ''} ${compact ? 'compact' : ''}`}
+      data-field-control=""
+      tabIndex={0}
       data-timed={scale && action}
       disabled={disabled}
       aria-label={label}
@@ -142,41 +183,44 @@ function Pad({ action, state, keyCap, scale, controller, ability }: PadProps) {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="pad-icon">
-        <PadIcon state={state} ability={ability} />
-      </span>
-      <PadFace
-        state={state}
-        action={action}
-        keyCap={keyCap}
-        scale={scale}
-        controller={controller}
-      />
+      <PadFace {...props} />
     </button>
   );
 }
 
+const airGoals = { rider: 'Goal · Catch a rider', spin: 'Goal · Spin once' };
+
 /** Labels, input hints and charge are always derived from the same sampled tick. */
 export function ActionPads({
   game,
+  goal,
   save,
+  pair,
   assisted,
   controller,
 }: {
   game: GameState;
+  goal: Derived['goal'];
   save: SaveData;
+  pair?: KeyPair;
   assisted: boolean;
   controller: ControllerRef;
 }) {
+  const keys = { runway: runwayKeys(game), pair };
   const clock = padClock(game);
   const { primary, secondary } = controlPair(game, assisted, save.gentle);
-  const wreck = game.wreck;
   if (
-    wreck &&
-    (game.contentVersion ?? 0) >= 9 &&
-    wreck.time >= brakeAt(wreck.show?.bank)
-  )
-    return <Finish game={game} bounces={wreck.show?.bounces ?? 0} />;
+    game.phase === 'flight' &&
+    goal &&
+    (game.contentVersion ?? 0) >= 10 &&
+    !game.flipActive &&
+    !secondary.disabled
+  ) {
+    const aim = airLesson(game, goal);
+    if (aim) secondary.detail = airGoals[aim];
+  }
+  if (automaticFinish(game))
+    return <Finish game={game} bounces={game.wreck?.show?.bounces ?? 0} />;
   if (game.jumpMiss && game.wreck)
     return (
       <section className="play-controls" aria-label="False start">
@@ -194,7 +238,7 @@ export function ActionPads({
       <Pad
         action="primary"
         state={primary}
-        keyCap={save.primaryKey}
+        keyCap={keyLabel(save, 'primary', keys)}
         controller={controller}
         ability={game.ability}
       />
@@ -202,7 +246,7 @@ export function ActionPads({
         action="secondary"
         state={secondary}
         scale={clock}
-        keyCap={save.secondaryKey}
+        keyCap={keyLabel(save, 'secondary', keys)}
         controller={controller}
         ability={game.ability}
       />
@@ -210,14 +254,15 @@ export function ActionPads({
   );
 }
 
-/** The real controls go away when the last paid burst has finished.
+/** At the boot drop the real controls yield to the final score.
  * Keep the same safe area while the shoe delivers its verdict. */
 function Finish({ game, bounces }: { game: GameState; bounces: number }) {
+  const modern = (game.contentVersion ?? 0) >= 10;
   return (
     <section className="play-controls" aria-label="Automatic finish">
       <output className="post-match last-bow">
-        <span>Launch</span>
-        <b>{launchPercent(game)}%</b>
+        <span>{modern ? 'Spins' : 'Launch'}</span>
+        <b>{modern ? game.flips : launchPercent(game) + '%'}</b>
         <i aria-hidden="true">★</i>
         <b>
           {bounces}/{RINGS.count}

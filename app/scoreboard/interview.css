@@ -1,0 +1,223 @@
+.interview-portrait {
+  display: block;
+  transform-origin: 49% 89%;
+  animation: interview-buck 710ms ease-out;
+}
+.interview-prop {
+  pointer-events: none;
+  position: absolute;
+  top: 61%;
+  left: 65%;
+  width: 40%;
+  height: 40%;
+  transform: rotate(12deg);
+  animation: interview-drop 710ms ease-in;
+}
+.interview-prop > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.interview-prop > img {
+  height: 100%;
+  object-fit: contain;
+}
+.interview-prop .royal {
+  background-image: url('/arcade/kit-rally.webp');
+  background-position: 50% 100%;
+}
+.interview-prop .spit {
+  background-position: 0 0;
+}
+.interview-prop .duck {
+  background-position: 50% 0;
+}
+[data-pose='boot'] .interview-prop {
+  width: 49%;
+  height: 49%;
+  left: -2%;
+  top: 52%;
+  transform: rotate(-10deg);
+  animation-name: interview-stomp;
+}
+[data-pose='punch'] .interview-prop,
+[data-pose='duck'] .interview-prop {
+  left: -2%;
+  top: 56%;
+  transform: rotate(-17deg);
+  animation-name: interview-hook;
+}
+[data-pose='fart'] .interview-prop,
+[data-pose='brain'] .interview-prop {
+  left: -3%;
+  top: -2%;
+  transform: rotate(-12deg);
+  animation-name: interview-escape;
+}
+[data-pose='lean'] .interview-portrait {
+  animation: interview-lean 420ms ease-out;
+  transform: rotate(-7deg);
+}
+[data-pose='snap'] .interview-portrait {
+  animation: interview-snap 350ms ease-out;
+  transform: rotate(4deg);
+}
+@keyframes interview-lean {
+  0% {
+    transform: rotate(4deg);
+  }
+  22% {
+    transform: rotate(10deg) translateY(3%);
+  }
+  60% {
+    transform: rotate(-13deg);
+  }
+}
+@keyframes interview-snap {
+  0% {
+    transform: rotate(-7deg);
+  }
+  44% {
+    transform: rotate(10deg) translateY(-4%);
+  }
+  76% {
+    transform: rotate(0);
+  }
+}
+/* Contact at a quarter beat, a back kick, then the landing. Keep the face
+   and silhouette at full resolution instead of reloading a second pose. */
+@keyframes interview-buck {
+  0%,
+  23% {
+    transform: rotate(-4deg);
+  }
+  31% {
+    transform: translate(5%, 8%) rotate(13deg);
+  }
+  54% {
+    transform: translate(-2%, -5%) rotate(-9deg);
+  }
+  72% {
+    transform: translateY(3%) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes interview-drop {
+  0% {
+    transform: translate(-69%, -161%) rotate(-87deg);
+  }
+  24% {
+    transform: translate(-48%, -75%) rotate(-32deg);
+  }
+  49% {
+    transform: translate(0, -120%) rotate(34deg);
+  }
+  79% {
+    transform: translateY(4%) rotate(6deg);
+  }
+  90% {
+    transform: translateY(-12%) rotate(17deg);
+  }
+}
+@keyframes interview-stomp {
+  0% {
+    transform: translate(64%, -143%) rotate(16deg);
+  }
+  23% {
+    transform: translate(52%, -76%) rotate(0);
+  }
+  31% {
+    transform: translate(46%, -60%) rotate(0);
+  }
+  50% {
+    transform: translate(27%, -85%) rotate(-28deg);
+  }
+  80% {
+    transform: translateY(5%) rotate(0);
+  }
+  90% {
+    transform: translateY(-6%) rotate(-17deg);
+  }
+}
+@keyframes interview-hook {
+  0% {
+    transform: translate(-12%, 0) rotate(-33deg);
+  }
+  24%,
+  29% {
+    transform: translate(88%, -38%) rotate(-8deg);
+  }
+  58% {
+    transform: translate(30%, -71%) rotate(-25deg);
+  }
+  86% {
+    transform: translateY(8%) rotate(-14deg);
+  }
+}
+@keyframes interview-escape {
+  0%,
+  22% {
+    transform: translate(50%, 120%) scale(0);
+  }
+  44% {
+    transform: translate(0, 59%) rotate(-26deg);
+  }
+  71% {
+    transform: translate(-9%, -23%) rotate(-14deg);
+  }
+  87% {
+    transform: translateY(11%) rotate(7deg);
+  }
+}
+
+/* Short screens already use the whole stage for the verdict. The unused
+   gap between Home and sound has room for one line of questioning. */
+@media (min-width: 320px) and (max-width: 760px) and (min-height: 501px) and (max-height: 745px),
+  (min-width: 440px) and (max-height: 579px) {
+  .curtain-call {
+    display: flex;
+    position: absolute;
+    top: env(safe-area-inset-top);
+    left: calc(var(--left) + clamp(107px, 11vw, 142px));
+    right: calc(var(--right) + 106px);
+    width: auto;
+    height: var(--bar);
+    margin: 0;
+    flex-direction: row-reverse;
+    gap: 5px;
+    border-radius: 10px;
+  }
+  .interview {
+    min-width: 0;
+    max-width: 100%;
+    font-size: clamp(12px, 3.25vw, 16px);
+    line-height: 1;
+    padding: 1px 3px;
+    border: 2px solid;
+    border-radius: 10px;
+    box-shadow: 0 2px var(--ink);
+    text-align: center;
+    transform: none;
+  }
+  .interview svg,
+  .interview-name,
+  .interview::before,
+  .curtain-art::before {
+    display: none;
+  }
+  .curtain-art {
+    width: min(calc(var(--bar) - 10px), clamp(32px, calc(100vw - 330px), 50px));
+    flex: none;
+    margin: 0 0 0 7px;
+  }
+  .curtain-art img {
+    filter: none;
+  }
+}
+@media (max-width: 359px) and (max-height: 745px) {
+  .curtain-art {
+    display: none;
+  }
+}

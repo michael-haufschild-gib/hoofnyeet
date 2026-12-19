@@ -1,7 +1,11 @@
+import { RINGS } from '@/lib/game/catalogue/encores/banking';
+import type { ViewState } from '@/lib/game/session/model';
+import { Takeoff } from '../arcade/in-field/takeoff';
 import { signature } from '@/lib/game/equipment/second';
 import { QuickReveal, hasDeal } from '../quick/gear';
 import { FriendArt } from '../arcade/sticker';
 import { SkillProgress } from '../arcade/skill-progress';
+import { AfterClear, bonusRound } from '../arcade/in-field/bonus';
 import { BossProgress } from '../arcade/crowd';
 import { afterLandingMetres, distanceLabel } from '../scoreboard/distance';
 import { StyleReadout } from '../performance';
@@ -11,13 +15,28 @@ import { attemptScore, objective, type RunState } from '@/lib/game/run';
 
 type Goal = ReturnType<typeof objective> | null;
 
+/** Lessons and bosses own their distance mark. The opening event keeps
+ * its target here if a short flight still needs a bounce. */
+function distanceTarget(game: GameState, goal: Goal, crashing: boolean) {
+  if (!goal?.distance || goal.skill || goal.boss) return null;
+  const cleared = game.distance >= goal.distance;
+  if (crashing && (cleared || (game.contentVersion ?? 0) < 8)) return null;
+  return (
+    <span className={cleared ? 'target-cleared' : ''}>
+      {cleared ? '✓' : '↗'} {goal.distance} m target
+    </span>
+  );
+}
+
 function distanceNote(
   game: GameState,
   crashing: boolean,
   best: number,
-  target: number,
+  goal: Goal,
 ) {
-  if (!target && best > 0 && (game.contentVersion ?? 0) >= 8) {
+  const target = distanceTarget(game, goal, crashing);
+  if (target) return target;
+  if (!goal?.distance && best > 0 && (game.contentVersion ?? 0) >= 8) {
     const beat = game.distance > best;
     return (
       <span className={beat ? 'target-cleared' : ''}>
@@ -26,31 +45,22 @@ function distanceNote(
     );
   }
   if (crashing)
-    return (
-      <span>
-        +{afterLandingMetres(game).toFixed(1)} m
-        <span className="metric-extra"> after landing</span>
-      </span>
-    );
+    return <span>+{afterLandingMetres(game).toFixed(1)} m after landing</span>;
   return null;
 }
 
-/** Distance while airborne and after landing; a speed meter before launch. */
+/** Distance while airborne and after landing; speed and takeoff hits on the approach. */
 function HudMetric({
   game,
   goal,
   crashing,
-  speed,
   best,
 }: {
   game: GameState;
   goal: Goal;
   crashing: boolean;
-  speed: number;
   best: number;
 }) {
-  const target = goal?.distance ?? 0;
-  const cleared = game.distance >= target;
   if (game.failed)
     return (
       <div className="hud-metric">
@@ -62,36 +72,18 @@ function HudMetric({
         <span>Distance frozen</span>
       </div>
     );
+  if (!game.launched) return <Takeoff game={game} />;
   return (
-    <div className={game.launched ? 'hud-metric' : 'hud-metric gallop-meter'}>
-      {game.launched ? (
-        <>
-          <span>{crashing ? 'Total distance' : 'Distance'}</span>
-          <strong>
-            {distanceLabel(game.distance, target)}
-            <small> m</small>
-          </strong>
-          {distanceNote(game, crashing, best, target)}
-        </>
-      ) : (
-        <>
-          <span>
-            Speed <b>{Math.round(speed * 100)}%</b>
-          </span>
-          <meter
-            className="speed-track"
-            aria-label="Speed"
-            value={Math.round(speed * 100)}
-            min={0}
-            max={100}
-          />
-        </>
-      )}
-      {game.launched && !crashing && target > 0 && !goal?.boss && (
-        <span className={cleared ? 'target-cleared' : ''}>
-          {cleared ? '✓' : '↗'} {target} m target
-        </span>
-      )}
+    <div className="hud-metric">
+      <span>
+        {crashing && <span className="distance-prefix">Total </span>}
+        {crashing ? 'distance' : 'Distance'}
+      </span>
+      <strong>
+        {distanceLabel(game.distance, goal?.distance)}
+        <small> m</small>
+      </strong>
+      {distanceNote(game, crashing, best, goal)}
     </div>
   );
 }
@@ -141,13 +133,21 @@ function crewReadout(crashing: boolean, seats: number, calls = 0) {
   return { label: 'On call', count: seats, empty: 'On break' };
 }
 
-function CrewStrip({ game }: { game: GameState }) {
-  const crew = game.crew;
-  if (!crew) return null;
+function seating(game: GameState, crew: NonNullable<GameState['crew']>) {
   const strike = game.wreck?.show;
   const seats = strike?.waiting ?? crew.team;
   const tally = crewReadout(!!strike, seats.length, strike?.calls);
   if (strike?.bank) tally.label = seats.length ? 'Riders' : 'Sent';
+  if (!strike && (game.contentVersion ?? 0) >= 10)
+    tally.empty =
+      crew.reserved === crew.gate ? 'Seat saved!' : 'Trick to catch';
+  return { seats, tally };
+}
+
+function CrewStrip({ game }: { game: GameState }) {
+  const crew = game.crew;
+  if (!crew) return null;
+  const { seats, tally } = seating(game, crew);
   return (
     <fieldset className="crew-strip" aria-label="Crash crew">
       <span>
@@ -187,10 +187,13 @@ function HavocReadout({ game }: { game: GameState }) {
   );
 }
 
-function Speed({ game }: { game: GameState }) {
+function Speed({ game, quick }: { game: ViewState['game']; quick: boolean }) {
   const show = game.wreck?.show;
+  const count = show?.bounces ?? 0;
+  const unit = count === 1 ? ' bounce' : ' bounces';
+  const tally = quick ? count + '/' + RINGS.count + ' bounces' : count + unit;
   const velocity = game.wreck?.velocityX ?? game.vx;
-  const speed = Math.max(0, Math.round(velocity / 10));
+  const speed = game.roadSpeed ?? Math.max(0, Math.round(velocity / 10));
   return (
     <fieldset className="havoc-readout sprint" aria-label="Current speed">
       <span>Speed</span>
@@ -198,13 +201,14 @@ function Speed({ game }: { game: GameState }) {
         {speed}
         <small> m/s</small>
       </strong>
-      <small>
-        {show?.bounces ?? 0}
-        <span className="metric-extra">
-          {show?.bounces === 1 ? ' bounce' : ' bounces'}
-        </span>{' '}
-        · {show?.perfect ?? 0}★
-      </small>
+      {show?.antics ? (
+        <small>{tally}</small>
+      ) : (
+        <small>
+          {count}
+          {unit} · {show?.perfect ?? 0}★
+        </small>
+      )}
     </fieldset>
   );
 }
@@ -240,9 +244,13 @@ function CountIn({ run, beat }: { run: RunState | null; beat: number }) {
   );
 }
 
-function readout(game: GameState, crashing: boolean, bouncing: boolean) {
-  return bouncing ? (
-    <Speed game={game} />
+function readout(
+  game: GameState,
+  crashing: boolean,
+  flags: ReturnType<typeof displayFlags>,
+) {
+  return flags.bouncing ? (
+    <Speed game={game} quick={flags.sprint} />
   ) : crashing ? (
     <HavocReadout game={game} />
   ) : (
@@ -250,106 +258,101 @@ function readout(game: GameState, crashing: boolean, bouncing: boolean) {
   );
 }
 
-function bossPreview(game: GameState, boss: boolean) {
-  return boss && !game.launched ? 'boss' : undefined;
-}
-
-function displayFlags(
-  game: GameState,
-  goal: Goal,
-  run: RunState | null,
-  replay: boolean,
-) {
-  const boss = !!(game.boss && goal?.boss && !game.failed);
-  // When reviewing a run, the havoc total and gold count are useful at
-  // the frozen last frame. Speed matters while the player can still boost.
-  const bouncing = !replay && !!game.wreck?.show?.bank;
-  const sprint = bouncing && run?.mode === 'quick';
-  const lesson = !!goal?.skill && !game.failed;
-  const hint = game.phase !== 'title' && !replay && !bouncing;
-  const countIn = game.phase === 'countdown' && !game.paused;
-  return { boss, bouncing, sprint, lesson, hint, countIn };
+function displayFlags(game: GameState, goal: Goal, run: RunState | null) {
+  const bouncing = !!game.wreck?.show?.bank;
+  return {
+    boss: !!(game.boss && goal?.boss && !game.failed),
+    bouncing,
+    sprint: bouncing && run?.mode === 'quick',
+    lesson: !!goal?.skill && !game.failed,
+  };
 }
 
 function objectives(
   game: GameState,
   goal: Goal,
-  boss: boolean,
-  lesson: boolean,
+  { boss, lesson, bouncing }: ReturnType<typeof displayFlags>,
   clear: boolean,
+  {
+    run,
+    stamps,
+  }: { run: RunState | null; stamps: ViewState['save']['stamps'] },
 ) {
   if (!goal) return null;
-  if (lesson) return <SkillProgress game={game} goal={goal} clear={clear} />;
+  if (lesson) {
+    const bonus = clear && bouncing ? bonusRound(game, run, stamps) : undefined;
+    if (bonus) return <AfterClear bonus={bonus} game={game} goal={goal} />;
+    return <SkillProgress game={game} goal={goal} clear={clear} />;
+  }
   if (boss) return <BossProgress game={game} goal={goal} clear={clear} />;
   return null;
 }
 
-/** The in-play overlay: readouts, the countdown and the replay exit. */
+/** Only pay for the full scorecard when the player stops to read it. */
+export function RunDetails({
+  game,
+  run,
+  goal,
+  best = 0,
+  bestQuick,
+  stamps,
+  contractClear,
+}: {
+  game: ViewState['game'];
+  run: RunState | null;
+  goal: Goal;
+  best?: number;
+  bestQuick?: number;
+  stamps: ViewState['save']['stamps'];
+  contractClear: boolean;
+}) {
+  const crashing = game.phase === 'landing';
+  const flags = displayFlags(game, goal, run);
+  return (
+    <section className="run-details" aria-label="Run so far">
+      <HudMetric game={game} goal={goal} crashing={crashing} best={best} />
+      {!game.jumpMiss && (
+        <>
+          {readout(game, crashing, flags)}
+          {flags.sprint && <Points game={game} best={bestQuick} />}
+          <CrewStrip game={game} />
+          {!flags.bouncing && <AbilityHint game={game} crashing={crashing} />}
+          {objectives(game, goal, flags, contractClear, { run, stamps })}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Keep the same tiny footprint from the start line to the sole. */
 export function PlayHud({
   game,
   run,
   goal,
-  speed,
-  crashing,
   replay,
-  best = 0,
-  bestQuick,
-  contractClear,
   hudRef,
 }: {
   game: GameState;
   run: RunState | null;
   goal: Goal;
-  speed: number;
-  crashing: boolean;
   replay: boolean;
-  best?: number;
-  bestQuick?: number;
-  contractClear: boolean;
   hudRef: (node: HTMLDivElement | null) => void;
 }) {
-  if (game.jumpMiss)
-    return (
-      <div className="hud" ref={hudRef}>
-        <HudMetric
-          game={game}
-          goal={goal}
-          crashing={crashing}
-          speed={speed}
-          best={best}
-        />
-      </div>
-    );
-  const { boss, bouncing, sprint, lesson, hint, countIn } = displayFlags(
-    game,
-    goal,
-    run,
-    replay,
-  );
   return (
     <>
-      <div
-        className={game.launched ? 'hud aloft' : 'hud'}
-        data-bounce={bouncing || undefined}
-        data-sprint={sprint || undefined}
-        data-lesson={lesson || undefined}
-        data-preview={bossPreview(game, boss)}
-        ref={hudRef}
-      >
-        <HudMetric
-          game={game}
-          goal={goal}
-          crashing={crashing}
-          speed={speed}
-          best={best}
-        />
-        {readout(game, crashing, bouncing)}
-        {sprint && <Points game={game} best={bestQuick} />}
-        <CrewStrip game={game} />
-        {hint && <AbilityHint game={game} crashing={crashing} />}
-        {objectives(game, goal, boss, lesson, contractClear)}
+      <div className="hud" ref={hudRef}>
+        {game.launched && !game.failed && (
+          <strong className="metres">
+            {distanceLabel(game.distance, goal?.distance)} <small>m</small>
+          </strong>
+        )}
+        {replay && game.paused && game.wreck && (
+          <span className="replay-havoc" aria-label="Havoc score">
+            {game.havoc.toLocaleString()} havoc
+          </span>
+        )}
       </div>
-      {countIn && (
+      {game.phase === 'countdown' && !game.paused && (
         <CountIn run={replay ? null : run} beat={game.countdownBeat} />
       )}
     </>

@@ -1,14 +1,15 @@
-import { relicArt, relicById, synergyChanges } from '@/lib/game/content';
+import { relicArt, relicById } from '@/lib/game/content';
+import { pitOffer, type RunState } from '@/lib/game/run';
 
 /**
- * A pending swap: the perk `incoming` from the reward, the ids of the passive
- * perks already carried, and the ability id that is never a candidate for
- * replacement. Ids index the relic catalogue in `content`.
+ * Snapshot the build and its challenge rule when opening the swap dialog.
+ * Only the four passive slots can trade places with the incoming perk.
  */
-export interface ReplacementChoice {
+export interface ReplacementChoice extends Pick<
+  RunState,
+  'passives' | 'ability' | 'rules'
+> {
   incoming: string;
-  passives: string[];
-  ability: string;
 }
 
 /**
@@ -24,7 +25,6 @@ export function EquipmentChoice({
   onChoose: (incoming: string, outgoing: string) => void;
 }) {
   const incoming = relicById(choice.incoming);
-  const build = [...choice.passives, choice.ability];
   return (
     <div className="replacement">
       <div className="incoming-perk">
@@ -40,12 +40,11 @@ export function EquipmentChoice({
       >
         {choice.passives.map((id) => {
           const outgoing = relicById(id);
-          const changes = synergyChanges(build, incoming.id, id);
+          const changes = pitOffer(choice, incoming.id, id);
           return (
             <button
               key={id}
-              aria-label={`Replace ${outgoing.name}`}
-              title={outgoing.description}
+              title={pitOffer(choice, id).description}
               onClick={() => onChoose(incoming.id, id)}
             >
               <span className="outgoing-perk">
@@ -65,11 +64,16 @@ export function EquipmentChoice({
                   <b>Lose</b> {pair.effect}
                 </span>
               ))}
-              {!changes.gained.length && !changes.lost.length && (
-                <span className="pair-change kept">
-                  Existing pairs stay active
-                </span>
+              {changes.warning && (
+                <span className="pair-change lost">{changes.warning}</span>
               )}
+              {!changes.warning &&
+                !changes.gained.length &&
+                !changes.lost.length && (
+                  <span className="pair-change kept">
+                    Existing pairs stay active
+                  </span>
+                )}
             </button>
           );
         })}

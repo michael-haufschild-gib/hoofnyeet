@@ -4,7 +4,7 @@ import { boardingOrder, GATE, passGate } from '../lib/game/catalogue/crew';
 import { createGame, jumpTarget, PHYSICS } from '../lib/game/simulation';
 import { crashLineup, stompCharge } from '../lib/game/catalogue/crash-show';
 import { controlPair } from '../app/arcade/pads';
-import type { CrashFrame } from '../lib/game/crash/frame';
+import { CrashFrame } from '../lib/game/crash/frame';
 
 function picture(): CrashFrame {
   return {

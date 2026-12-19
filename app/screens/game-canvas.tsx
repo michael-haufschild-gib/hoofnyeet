@@ -112,17 +112,14 @@ export function ArenaTop({
   derived: Derived;
   onPause: () => void;
 }) {
-  const { game, run, route, playing } = derived;
+  const { game, playing } = derived;
   return (
     <div className="arena-top">
-      {playing && run?.mode !== 'quick' && (
-        <span className="event-chip">
-          {(run?.stage ?? 0) + 1} / {route?.events}
-        </span>
-      )}
       {playing && !derived.replay && (
         <button
           className="arena-pause"
+          data-field-control=""
+          tabIndex={0}
           onClick={onPause}
           aria-label={game.paused ? 'Resume game' : 'Pause game'}
         >

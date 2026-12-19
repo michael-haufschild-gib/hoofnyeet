@@ -93,3 +93,54 @@ void test('a one-flap rack never promotes an unavailable ovation to a buyer', ()
   assert.match(relicById('discount').description, /equipment|shop/i);
   assert.match(relicById('honey').description, /ring/i);
 });
+
+void test('one-flap swaps warn only when a choice would strand wings, without advertising an unattainable bonus', () => {
+  const run = runs.newRun('tour', 42, false, undefined, 'one-flap');
+  run.passives = ['wings', 'feather', 'eyes', 'beans'];
+  const loss = runs.pitOffer(run, 'piano', 'feather');
+  assert.deepEqual(
+    loss.lost.map((p) => p.effect),
+    ['8% less gravity'],
+  );
+  assert.match(loss.warning ?? '', /wings do nothing/);
+  const remove = runs.pitOffer(run, 'piano', 'wings');
+  assert.equal(remove.warning, undefined);
+
+  run.passives[1] = 'piano';
+  const unrelated = runs.pitOffer(run, 'acrobat', 'beans');
+  assert.equal(unrelated.warning, undefined);
+  const equipped = runs.pitOffer(run, 'wings');
+  assert.doesNotMatch(equipped.description, /8%|extra panic flaps/);
+  assert.match(equipped.description, /wings do nothing/);
+  const rescue = runs.pitOffer(run, 'feather', 'piano');
+  assert.deepEqual(
+    rescue.gained.map((p) => p.effect),
+    ['8% less gravity'],
+  );
+  assert.equal(rescue.warning, undefined);
+});
+
+void test('a free slot always keeps the equipped partner, even if a stale swap names it', () => {
+  const run = runs.newRun('tour', 9, false, undefined, 'one-flap');
+  run.status = 'pitstop';
+  run.passives = ['feather'];
+  run.offers = ['wings'];
+  const preview = runs.pitOffer(run, 'wings', 'feather');
+  assert.equal(runs.takeRelic(run, 'wings', 'feather'), true);
+  assert.deepEqual(run.passives, ['feather', 'wings']);
+  assert.deepEqual(
+    preview.gained.map((p) => p.effect),
+    ['8% less gravity'],
+  );
+  assert.equal(preview.warning, undefined);
+});
+
+void test('the rack and its click handler offer swaps only for a new passive on a full loadout', () => {
+  const run = runs.newRun('tour', 17);
+  run.passives = ['feather', 'confetti', 'eyes'];
+  assert.deepEqual(runs.pitOffer(run, 'wings').replacements, []);
+  run.passives.push('beans');
+  assert.deepEqual(runs.pitOffer(run, 'wings').replacements, run.passives);
+  assert.deepEqual(runs.pitOffer(run, 'beans').replacements, []);
+  assert.deepEqual(runs.pitOffer(run, 'ghost').replacements, []);
+});

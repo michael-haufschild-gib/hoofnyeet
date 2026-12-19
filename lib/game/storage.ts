@@ -1,3 +1,5 @@
+import { DEFAULT_KEYS, savedKeys, type Bindings } from './session/bindings';
+import { readScores } from './session/score-records';
 import { unlockOrder } from './equipment/unlocks';
 import {
   LANDINGS,
@@ -7,12 +9,7 @@ import {
 } from './simulation';
 import { CONTENT_VERSION, RELICS, WORLDS } from './content';
 import { isCampaign, type Campaign } from './campaign';
-import {
-  attemptScore,
-  crowdProgress,
-  parseTourRecordKey,
-  type RunState,
-} from './run';
+import { attemptScore, crowdProgress, type RunState } from './run';
 import { readCheckpoint } from './session/read-checkpoint';
 import {
   earnedStamps,
@@ -36,7 +33,7 @@ export const STORAGE_KEY = 'hoof-and-yeet:v2';
  * map a record key to a score; `last` holds the five most recent attempts,
  * newest first. This is the only shape written to storage.
  */
-export interface SaveData {
+export interface SaveData extends Bindings {
   version: 2;
   run: RunState | null;
   parked: RunState | null;
@@ -44,15 +41,16 @@ export interface SaveData {
   unlocked: string[];
   wins: number;
   bestHavoc: number;
+  quickRevision: number;
   bestQuick: number;
+  priorQuick: Record<string, number>;
   discoveries: string[];
   stamps: StampId[];
   daily: Record<string, number>;
   tourBests: Record<string, number>;
   assisted: boolean;
   gentle: boolean;
-  primaryKey: string;
-  secondaryKey: string;
+  bindingRevision: typeof DEFAULT_KEYS.bindingRevision;
   best: number;
   bestStyle: number;
   rounds: number;
@@ -93,15 +91,16 @@ export function defaultSave(): SaveData {
     ],
     wins: 0,
     bestHavoc: 0,
+    quickRevision: CONTENT_VERSION,
     bestQuick: 0,
+    priorQuick: {},
     discoveries: [],
     stamps: [],
     daily: {},
     tourBests: {},
     assisted: false,
     gentle: false,
-    primaryKey: 'Space',
-    secondaryKey: 'ArrowUp',
+    ...DEFAULT_KEYS,
     best: 0,
     bestStyle: 0,
     rounds: 0,
@@ -151,8 +150,6 @@ function readUnlocked(value: unknown, fallback: string[]): string[] {
 
 /** Lifetime tallies, each left at its default when the stored value is not a count. */
 function readTallies(raw: StoredSave, d: SaveData) {
-  const points = raw.bestQuick;
-  if (isCount(points) && Number.isSafeInteger(points)) d.bestQuick = points;
   for (const key of ['wins', 'bestHavoc'] as const)
     if (isCount(raw[key])) d[key] = raw[key];
 }
@@ -163,78 +160,10 @@ function readAids(raw: StoredSave, d: SaveData) {
     if (typeof raw[key] === 'boolean') d[key] = raw[key];
 }
 
-/**
- * The two jump keys, accepting only codes the control guide can name. Binding
- * both to one key would leave the second control dead, so that pair resets.
- */
-function readKeyBindings(raw: StoredSave, d: SaveData) {
-  for (const key of ['primaryKey', 'secondaryKey'] as const)
-    if (
-      typeof raw[key] === 'string' &&
-      /^(Space|Arrow(Up|Down|Left|Right)|Key[A-Z])$/.test(raw[key])
-    )
-      d[key] = raw[key];
-  if (d.primaryKey === d.secondaryKey) {
-    d.primaryKey = 'Space';
-    d.secondaryKey = 'ArrowUp';
-  }
-}
-
 /** The `world:disaster` pairs already seen, capped at 100 entries. */
 function readDiscoveries(value: unknown, fallback: string[]): string[] {
   if (!Array.isArray(value)) return fallback;
   return value.filter((x: unknown) => typeof x === 'string').slice(0, 100);
-}
-
-/** A legacy score can predate versioned records. Validate the calendar too. */
-function dailyRecord(key: string) {
-  const parts = /^(?:v([1-9]\d*):)?(\d{4}-\d{2}-\d{2})(?::assisted)?$/.exec(
-    key,
-  );
-  if (!parts) return false;
-  const version = Number(parts[1] ?? 2);
-  if (version < 2 || version > CONTENT_VERSION) return false;
-  const date = new Date(parts[2] + 'T00:00:00Z');
-  return (
-    Number.isFinite(date.getTime()) &&
-    date.toISOString().slice(0, 10) === parts[2]
-  );
-}
-
-/**
- * Daily best scores, keyed by date and content revision, newest 60 kept. A key
- * from before revisions were recorded is adopted into `v2:`, where it was set.
- */
-function readDaily(value: unknown, fallback: Record<string, number>) {
-  if (!value || typeof value !== 'object') return fallback;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(
-        ([k, v]) =>
-          dailyRecord(k) &&
-          typeof v === 'number' &&
-          Number.isFinite(v) &&
-          v >= 0,
-      )
-      .slice(-60)
-      .map(([k, v]) => [k.startsWith('v') ? k : `v2:${k}`, v]),
-  ) as Record<string, number>;
-}
-
-/** Tour records, keyed by route and rules, newest 72 kept. */
-function readTourBests(value: unknown, fallback: Record<string, number>) {
-  if (!value || typeof value !== 'object') return fallback;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(
-        ([key, score]) =>
-          parseTourRecordKey(key) &&
-          typeof score === 'number' &&
-          Number.isSafeInteger(score) &&
-          score >= 0,
-      )
-      .slice(-72),
-  ) as Record<string, number>;
 }
 
 /** Fields only a v2 save holds: unlocks, tallies, bindings and the saved run. */
@@ -242,11 +171,10 @@ function readVersion2(raw: StoredSave, d: SaveData) {
   d.unlocked = readUnlocked(raw.unlocked, d.unlocked);
   readTallies(raw, d);
   readAids(raw, d);
-  readKeyBindings(raw, d);
+  Object.assign(d, savedKeys(raw));
   d.stamps = readStamps(raw.stamps);
   d.discoveries = readDiscoveries(raw.discoveries, d.discoveries);
-  d.daily = readDaily(raw.daily, d.daily);
-  d.tourBests = readTourBests(raw.tourBests, d.tourBests);
+  Object.assign(d, readScores(raw));
   d.run = readCheckpoint(raw.run, d.unlocked);
   d.parked = readCheckpoint(raw.parked, d.unlocked);
   const linked = readCheckpoint(raw.linked, d.unlocked);

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AttemptResults } from '../../app/screens/attempt-results';
-import { PlayHud } from '../../app/screens/play-hud';
+import { RunDetails } from '../../app/screens/play-hud';
 import { campaignStep } from '../../lib/game/campaign';
 import { boardingOrder, GATE, passGate } from '../../lib/game/catalogue/crew';
 import { crashLineup } from '../../lib/game/catalogue/crash-show';
@@ -56,9 +56,10 @@ function unexpectedAction() {
 }
 
 /** Render the real results markup with inert callbacks. */
-export function results({ game, run, goal }: Attempt) {
+export function results({ game, run, goal }: Attempt, gentle = false) {
   return renderToStaticMarkup(
     createElement(AttemptResults, {
+      gentle,
       game,
       run,
       goal,
@@ -66,12 +67,14 @@ export function results({ game, run, goal }: Attempt) {
       pony: 'pistachio',
       notice: '',
       newHats: [],
+      newGear: [],
       newStamps: [],
       onStamps: unexpectedAction,
       newTourBest: false,
       newBest: false,
       onWardrobe: unexpectedAction,
       onNext: unexpectedAction,
+      onKeep: unexpectedAction,
       onAgain: unexpectedAction,
       onSurprise: unexpectedAction,
       onRetry: unexpectedAction,
@@ -82,18 +85,15 @@ export function results({ game, run, goal }: Attempt) {
   );
 }
 
-/** Inspect live contract text before the result replaces play. */
+/** Inspect the current contract as shown on pause during a landing. */
 export function landing({ game, run, goal }: Attempt) {
   const state = { ...game, phase: 'landing' as const };
   return renderToStaticMarkup(
-    createElement(PlayHud, {
+    createElement(RunDetails, {
       game: state,
       run,
       goal,
-      speed: 1,
-      hudRef: unexpectedAction,
-      replay: false,
-      crashing: true,
+      stamps: [],
       contractClear: attemptCleared(state, goal, crowdProgress(state).count),
     }),
   );

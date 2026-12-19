@@ -8,7 +8,12 @@ import { worldById } from '../content';
 import { finishRound } from '../storage';
 import { saveIncident } from '../sharing';
 import { incidentDetails } from '../sharing/story';
-import { isCampaign, selectPairs, type Campaign } from '../campaign';
+import {
+  isCampaign,
+  pairsForSeed,
+  selectPairs,
+  type Campaign,
+} from '../campaign';
 import {
   newRun,
   crowdProgress,
@@ -70,7 +75,8 @@ function canBegin(
 // Newcomers start at the farm. Roll the three pairs in advance on later
 // tours, so a friend's link carries the same choices, including swaps.
 function personalSetup(c: GameSession, run: RunState) {
-  if (run.mode === 'tour' && c.save.rounds > 0) selectPairs(run, run.seed & 7);
+  if (run.mode === 'tour' && c.save.rounds > 0)
+    selectPairs(run, pairsForSeed(run.seed, run.contentVersion));
   if (run.mode !== 'daily') run.pool = [...c.save.unlocked];
 }
 
@@ -208,7 +214,7 @@ export function completeRound(c: GameSession) {
   c.screen = 'results';
   c.audio.event({
     kind: 'record',
-    sound: verdictSound(c.run?.status, c.state.failed),
+    sound: verdictSound(c.run?.status, c.state.failed, c.state.bill),
     x: c.state.x,
     y: 0,
   });
@@ -222,6 +228,7 @@ function bankAttempt(c: GameSession) {
   c.newQuickBest = next.bestQuick > c.save.bestQuick;
   c.newStamps = next.stamps.filter((id) => !c.save.stamps.includes(id));
   c.newHats = next.hats.filter((h) => !c.save.hats.includes(h));
+  c.newGear = next.unlocked.filter((id) => !c.save.unlocked.includes(id));
   c.save = next;
   if (c.run) settleRun(c, c.run);
   const created = Date.now();

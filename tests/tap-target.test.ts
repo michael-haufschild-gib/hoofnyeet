@@ -84,3 +84,22 @@ void test('the outer eye of an armed rolling clock is part of the guest, includi
     undefined,
   );
 });
+
+void test('a live guest accepts the same touch with every borrowed trick and no visible caption or dial', () => {
+  const tap = { button: 0, clientX: 82, clientY: 238 };
+  const posed = {
+    ...drawing,
+    dial: { visible: false },
+    cue: { ...drawing.cue, visible: false, text: 'COIL!' },
+    action: 'secondary' as const,
+  };
+  assert.equal(guestAction(tap, box, view, posed), 'secondary');
+  assert.equal(
+    guestAction(tap, box, view, { ...posed, action: 'primary' }),
+    'primary',
+  );
+  assert.equal(
+    guestAction({ ...tap, clientX: 159 }, box, view, posed),
+    undefined,
+  );
+});

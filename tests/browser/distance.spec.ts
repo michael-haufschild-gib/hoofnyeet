@@ -1,5 +1,28 @@
-import { test, expect, openArena } from './fixtures';
-import { nativeActions } from './inputs';
+import { test, expect, openArena, type Page } from './fixtures';
+import { nativeActions, resumePlay } from './inputs';
+
+async function checkRollout(page: Page, jump: number) {
+  const read = () =>
+    page.evaluate(() => {
+      const { paused, time, distance, wreck } = window.__hoof.state;
+      return { paused, time, distance, wreckTime: wreck?.time };
+    });
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  const frozen = await read();
+  expect(frozen.paused).toBe(true);
+  const metres = frozen.distance.toFixed(1) + ' m';
+  await expect(page.locator('.hud .metres')).toHaveText(metres);
+  const metric = page.getByRole('dialog').locator('.run-details .hud-metric');
+  await expect(metric).toBeVisible();
+  await expect(metric).toContainText('Total distance');
+  await expect(metric.locator('strong')).toHaveText(metres);
+  await expect(metric).toContainText(
+    '+' + (frozen.distance - jump).toFixed(1) + ' m after landing',
+  );
+  expect(await read()).toEqual(frozen);
+  await resumePlay(page, frozen.time);
+  await expect(metric).toHaveCount(0);
+}
 
 test('a spring bounce and its power carry a 695.5 m jump past 700 m in the live HUD, results, points and saved record', async ({
   page,
@@ -49,6 +72,7 @@ test('a spring bounce and its power carry a 695.5 m jump past 700 m in the live 
   for (let i = 0; i < 390; i++) {
     const state = await page.evaluate(() => ({
       phase: window.__hoof.state.phase,
+      time: window.__hoof.state.time,
       distance: window.__hoof.state.distance,
       flight: window.__hoof.state.flightDistance,
       playerX: window.__hoof.state.wreck?.focusX,
@@ -63,16 +87,25 @@ test('a spring bounce and its power carry a 695.5 m jump past 700 m in the live 
     if ([22, 46, 70].includes(i)) await action('primary');
     if (!crossed && state.distance > 700) {
       crossed = true;
-      await expect(page.locator('.hud-metric')).toContainText('Total distance');
-      await expect(page.locator('.hud-metric')).toContainText(
-        'm after landing',
-      );
+      const metres = page.locator('.hud .metres:only-child');
+      await expect(metres).toHaveText(/^\d+\.\d m$/);
+      await expect
+        .poll(async () => Number.parseFloat(await metres.innerText()))
+        .toBeGreaterThan(700);
+      await expect(page.locator('.run-details')).toHaveCount(0);
       await page.screenshot({
         path: `output/playwright/distance-${info.project.name}-past-700.png`,
       });
+      await checkRollout(page, state.flight);
     }
     if (state.phase === 'results') break;
-    await page.waitForTimeout(65);
+    await page.waitForFunction(
+      (next) => {
+        const s = window.__hoof.state;
+        return s.phase === 'results' || s.time >= next;
+      },
+      state.time + 1 / 15,
+    );
   }
   expect(crossed).toBe(true);
   await expect(
@@ -102,13 +135,14 @@ test('a spring bounce and its power carry a 695.5 m jump past 700 m in the live 
   );
   await expect(page.locator('.result-measure')).toContainText('695.5 m jump');
   await page.getByRole('button', { name: 'Replay', exact: true }).click();
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => (window.__hoof.playback?.time ?? 0) > 0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   expect(await page.evaluate(() => window.__hoof.run!.score)).toBe(
     result.score,
   );
   await page.getByRole('button', { name: 'AGAIN', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+  await expect(page.locator('.hud')).toBeEmpty();
   expect(
     await page.evaluate(() => [
       window.__hoof.state.distance,

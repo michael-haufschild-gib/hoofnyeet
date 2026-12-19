@@ -1,3 +1,6 @@
+import { bounceCue, runwayGoal } from '../arcade/skill-progress';
+import type { Derived } from './derive-view';
+import { feud, LocalCast } from '../tour/feud';
 import { useEffect, useRef } from 'react';
 import { HOME_TEAM } from '@/lib/game/catalogue/crew';
 import { hasDeal } from '../quick/gear';
@@ -22,6 +25,23 @@ function LoadingCast({ run, world }: { run: RunState | null; world: WorldId }) {
       <Sticker name="carrot" />
       <FriendArt id={HOME_TEAM[world]} />
       <Sticker name="shoe" />
+    </div>
+  );
+}
+
+/** The load bar includes its own label only when embedded in the guide. */
+export function CourseProgress({
+  progress,
+  guide = false,
+}: {
+  progress: number;
+  guide?: boolean;
+}) {
+  return (
+    <div className="loading-track">
+      {guide && <span>Preparing course</span>}
+      <progress aria-label="Course assets" max={1} value={progress} />
+      <strong>{Math.round(progress * 100)}%</strong>
     </div>
   );
 }
@@ -52,10 +72,7 @@ export function CourseLoading({
         <LoadingCast run={run} world={world} />
         <b>Preparing course</b>
         <span>{worldById(world).name}</span>
-        <div className="loading-track">
-          <progress aria-label="Course assets" max={1} value={progress} />
-          <strong>{Math.round(progress * 100)}%</strong>
-        </div>
+        <CourseProgress progress={progress} />
         <button className="text-button" onClick={onBack}>
           Back
         </button>
@@ -113,23 +130,51 @@ export function ErrorPanel({
   );
 }
 
-/** The live commentary strip, which only carries text during a crash or replay. */
+function crashLine(game: GameState, goal: Derived['goal']) {
+  if (game.phase !== 'landing') return;
+  if (game.failed) return game.failureReason;
+  return (goal && bounceCue(game, goal)) ?? game.wreck?.caption;
+}
+
+function atTheStart(game: GameState) {
+  return (
+    game.phase === 'countdown' ||
+    game.phase === 'runup' ||
+    game.phase === 'approach' ||
+    game.phase === 'compression'
+  );
+}
+
+/** The same strip tees up the local joke on the track, leaves the
+ * whole screen to the rider in flight and delivers it on impact. */
 export function Ticker({
   game,
   showing,
+  run,
+  goal,
 }: {
   game: GameState;
   showing: boolean;
+  goal: Derived['goal'];
+  run: RunState | null;
 }) {
+  const story = showing && atTheStart(game) ? feud(run, game.world) : undefined;
+  const mission = run && run.contentVersion >= 10 ? goal : null;
+  const caption = showing
+    ? (story?.line ?? crashLine(game, mission))
+    : undefined;
   return (
-    <div className={`ticker ${showing ? 'has-commentary' : ''}`}>
+    <div
+      className={`ticker ${caption ? 'has-commentary' : ''}`}
+      data-start={story ? '' : undefined}
+    >
+      {story && <LocalCast world={game.world} rival={story.rival} />}
       <div className="play-caption" aria-live="polite" aria-atomic="true">
-        {showing
-          ? game.failed
-            ? game.failureReason
-            : game.wreck?.caption
-          : ''}
+        {caption}
       </div>
+      {story && goal && (
+        <span className="runway-goal">{runwayGoal(game, goal)}</span>
+      )}
     </div>
   );
 }

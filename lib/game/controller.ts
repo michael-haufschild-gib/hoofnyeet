@@ -1,6 +1,7 @@
 import { quickKit } from './catalogue/quick-play';
 import { recordPose } from './session/capture';
-import { act, applyCrashFrame, createGame, type Action } from './simulation';
+import { ride } from './session/gallop';
+import { applyCrashFrame, createGame, type Action } from './simulation';
 import type { PlayInput, PointerKey, ViewState } from './session/model';
 import { Playhead } from './playback/player';
 import { createTimeline, landmarkTime } from './playback/timeline';
@@ -28,8 +29,8 @@ import {
   chooseCampaign,
   startChallengeLink,
 } from './session/session-progress';
-import { launchLevel } from './session/level-preparation';
-import { advanceFrame, drainEvents } from './session/frame-loop';
+import { launchLevel, preparePreview } from './session/level-preparation';
+import { advanceFrame, drainEvents, layoutChanged } from './session/frame-loop';
 
 export type { Recording, Screen, ViewState } from './session/model';
 
@@ -55,9 +56,8 @@ export class GameController extends GameSession {
       this.storage = undefined;
     }
     this.restoreSave();
-    // Resize the drawing buffer in the next frame, outside observer delivery.
     this.observer = new ResizeObserver(() => {
-      this.resizePending = true;
+      layoutChanged(this, 'arena');
       this.wake();
     });
     this.observer.observe(canvas.parentElement ?? canvas);
@@ -65,26 +65,8 @@ export class GameController extends GameSession {
     if (this.caption) this.observer.observe(this.caption);
     this.unbind = bindSession(this, canvas);
     startChallengeLink(this, window.location.search);
-    if (preload) void this.preparePreview();
+    if (preload) void preparePreview(this);
     else this.publish();
-  }
-
-  /** Browser inspection tools sometimes draw a pose before choosing a level. */
-  private async preparePreview() {
-    this.ready = false;
-    try {
-      await Promise.all([
-        this.prepareRenderer().then((renderer) =>
-          renderer.loadWorld('farm', 'preview'),
-        ),
-        this.preparePhysics(),
-      ]);
-      this.ready = true;
-    } catch (error) {
-      this.error =
-        error instanceof Error ? error.message : 'Could not load the preview.';
-    }
-    if (!this.disposed) this.publish();
   }
 
   /**
@@ -251,6 +233,8 @@ export class GameController extends GameSession {
     if (!this.run) return;
     if (reward === 'keep' && !keepLoadout(this.run)) return;
     if (nextStage(this.run)) {
+      // A full rack can keep its kit directly from the scorecard.
+      if (this.screen === 'results') this.releaseAttempt();
       this.screen = 'briefing';
       this.state.phase = 'title';
       this.state.world = this.run.world;
@@ -280,17 +264,10 @@ export class GameController extends GameSession {
     if (this.state.phase === 'landing' && this.crash) {
       this.crash.action(action);
       applyCrashFrame(this.state, this.crash.snapshot());
-    } else this.ride(action, source);
+    } else ride(this, action, source);
     drainEvents(this);
     recordPose(this);
     this.publish();
-  }
-
-  private ride(action: Action, source: PlayInput) {
-    if (this.state.phase === 'runup') this.playInput = source;
-    if (action === 'primary' && this.state.phase === 'runup')
-      this.lastGallop = this.state.time;
-    act(this.state, action);
   }
 
   /** Presses a control, ignoring a pointer already held down. */
@@ -441,7 +418,7 @@ export class GameController extends GameSession {
     if (this.hud) this.observer.unobserve(this.hud);
     this.hud = element;
     if (element) this.observer.observe(element);
-    this.resizePending = true;
+    layoutChanged(this, 'hud');
     this.wake();
   }
 

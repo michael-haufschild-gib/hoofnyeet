@@ -1,6 +1,9 @@
+import { relicById } from '@/lib/game/content';
+import { judged } from '@/lib/game/acts/jury';
 import { Postmark } from '../post/postmark';
 import type { StampId } from '@/lib/game/catalogue/mastery';
 import { SurpriseButton } from '../quick/die';
+import type { JudgeControls } from '../scoreboard/geese';
 import { CurtainCall } from '../scoreboard/curtain-call';
 import { missingSkill } from '../arcade/skill-progress';
 import { missingBadges } from '../arcade/crowd';
@@ -10,7 +13,8 @@ import { ResultSummary, type SummaryProps } from '../scoreboard/summary';
 import { RetryTip } from '../scoreboard/retry-tip';
 import { hatAsset, hatById, type PonyId } from '@/lib/game/catalogue/cosmetics';
 import type { GameState, Hat } from '@/lib/game/simulation';
-import type { RunState } from '@/lib/game/run';
+import { canKeepLoadout, type RunState } from '@/lib/game/run';
+import { avoidRepeatedSubmit } from './shell-actions';
 
 type Goal = SummaryProps['goal'];
 
@@ -30,14 +34,11 @@ function ResultReason({
   return <p className="result-reason">{reasonText(game, goal)}</p>;
 }
 
-function judged(game: GameState) {
-  return !!game.routine?.settled && game.routine.completed > 0;
-}
-
 /** When the judges occupy the coach's slot, keep the controls beside the miss. */
 function missingHits(game: GameState, hits: number) {
   const need = `${hits} more boss hit${hits === 1 ? '' : 's'}`;
-  if (!judged(game)) return need;
+  if ((game.contentVersion ?? 0) >= 8) return need + ' (BOUNCE)';
+  if (!judged(game.routine)) return need;
   const crew = game.crew?.team.length || game.wreck?.show?.volunteers;
   return need + (crew ? ' (try CALL)' : ' (ROLL + CALL)');
 }
@@ -59,17 +60,41 @@ function reasonText(game: GameState, goal: Goal) {
   return needs.join(' · ');
 }
 
-/** Shortcut into the wardrobe when this attempt unlocked a hat. */
-function UnlockNote({ hats, onOpen }: { hats: Hat[]; onOpen: () => void }) {
-  const latest = hats[hats.length - 1];
-  if (!latest) return null;
+/** Gear expands future personal draws. Only the hat opens the wardrobe. */
+function UnlockNote({
+  newHats,
+  newGear,
+  onWardrobe,
+}: Pick<ResultProps, 'newHats' | 'newGear' | 'onWardrobe'>) {
+  const latest = newHats[newHats.length - 1];
+  if (!latest && !newGear.length) return null;
+  const more = newHats.length > 1 ? ` +${newHats.length - 1}` : '';
   return (
-    <button className="unlock-note" onClick={onOpen}>
-      <img src={hatAsset(latest)} width={23} height={23} alt="" />
-      {hatById(latest).name} unlocked
-      {hats.length > 1 && ` +${hats.length - 1}`}
-      <ChevronRight size={13} />
-    </button>
+    <div className="result-unlocks">
+      {latest && (
+        <button
+          className="unlock-note"
+          onClick={onWardrobe}
+          aria-label={hatById(latest).name + ' unlocked' + more}
+        >
+          <img src={hatAsset(latest)} width={23} height={23} alt="" />
+          <span>
+            {hatById(latest).name}
+            <span> unlocked</span>
+            {more}
+          </span>
+          <ChevronRight size={13} />
+        </button>
+      )}
+      {newGear.length > 0 && (
+        <p className="gear-note">
+          <strong>New Tours may offer</strong>
+          {newGear.map((id) => (
+            <span key={id}>{relicById(id).name}</span>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -79,11 +104,9 @@ function MainAction({
   onNext,
   onRetry,
   onAgain,
-}: {
-  run: RunState;
-  onNext: () => void;
-  onRetry: () => void;
-  onAgain: () => void;
+  onKeep,
+}: Pick<ResultProps, 'run' | 'onNext' | 'onRetry' | 'onAgain'> & {
+  onKeep?: () => void;
 }) {
   if (run.mode === 'quick')
     return (
@@ -101,9 +124,29 @@ function MainAction({
     );
   if (run.status === 'pitstop') {
     return (
-      <button className="start-button arcade-button" onClick={onNext}>
-        NEXT <MoveRight size={20} />
-      </button>
+      <>
+        <button
+          className="start-button arcade-button"
+          aria-label="NEXT"
+          aria-describedby={onKeep ? 'pick-perk' : undefined}
+          onClick={onNext}
+        >
+          <span>NEXT{onKeep && <small id="pick-perk">Pick a perk</small>}</span>
+          <MoveRight size={20} />
+        </button>
+        {onKeep && (
+          <button
+            className="arcade-button keep-kit"
+            aria-label="KEEP KIT"
+            aria-describedby="skip-pick"
+            onClick={onKeep}
+          >
+            <span>
+              KEEP KIT <small id="skip-pick">Skip free pick</small>
+            </span>
+          </button>
+        )}
+      </>
     );
   }
   if (run.status === 'briefing') {
@@ -121,13 +164,16 @@ function MainAction({
 }
 
 interface ResultProps extends SummaryProps {
+  controls?: JudgeControls;
   newHats: Hat[];
+  newGear: string[];
   newStamps: StampId[];
   onStamps: () => void;
   notice: string;
   onWardrobe: () => void;
   onMic: () => void;
   onNext: () => void;
+  onKeep: () => void;
   onRetry: () => void;
   onAgain: () => void;
   onSurprise: () => void;
@@ -137,12 +183,12 @@ interface ResultProps extends SummaryProps {
 }
 
 function ResultOverview(props: ResultProps) {
-  const { game, run, goal, newHats, notice, onWardrobe } = props;
+  const { game, run, goal, notice } = props;
   return (
     <div className="result-overview">
       <ResultSummary {...props} />
       <ResultReason game={game} run={run} goal={goal} />
-      <UnlockNote hats={newHats} onOpen={onWardrobe} />
+      <UnlockNote {...props} />
       {notice && <output className="inline-notice">{notice}</output>}
     </div>
   );
@@ -164,11 +210,14 @@ export function AttemptResults(props: ResultProps) {
     onShare,
   } = props;
   const speaker = game.outfit?.ponyId ?? pony;
+  const keep = canKeepLoadout(run);
   return (
     <div className="verdict-stage">
       <CurtainCall
         key={game.round + '-' + speaker}
         pony={speaker}
+        run={run}
+        gentle={props.gentle}
         game={game}
         champion={
           newBest ||
@@ -181,15 +230,20 @@ export function AttemptResults(props: ResultProps) {
       <section className="result-screen" aria-label="Attempt results">
         <div className="result-content">
           <ResultOverview {...props} />
-          {judged(game) ? (
-            <RoutineVerdict game={game} />
+          {judged(game.routine) ? (
+            <RoutineVerdict
+              game={game}
+              goal={props.goal}
+              controls={props.controls}
+            />
           ) : (
             <RetryTip game={game} goal={props.goal} status={run.status} />
           )}
         </div>
         <div
+          onKeyDown={avoidRepeatedSubmit}
           className={
-            run.mode === 'quick'
+            run.mode === 'quick' || keep
               ? 'result-main-actions quick-options'
               : 'result-main-actions'
           }
@@ -200,6 +254,7 @@ export function AttemptResults(props: ResultProps) {
           <MainAction
             run={run}
             onNext={onNext}
+            onKeep={keep ? props.onKeep : undefined}
             onRetry={onRetry}
             onAgain={onAgain}
           />

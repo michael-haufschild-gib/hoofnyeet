@@ -28,7 +28,7 @@ function HomeScreen({
       dailyBest={dailyBest}
       onPlayTour={() => {
         if (savedRun(view.save, 'tour')) {
-          void controller.current?.resumeRun().then(actions.focus);
+          void controller.current?.resumeRun();
           return;
         }
         actions.start('tour');
@@ -91,12 +91,12 @@ export function PlanningScreens({
           worlds={derived.worlds}
           ready={view.ready}
           tourBest={derived.tourBest}
-          onSwitchPair={() => controller.current?.switchPair()}
+          onSwitchPair={(mask) => controller.current?.switchPair(mask)}
           onSelectCampaign={(campaign) =>
             controller.current?.selectCampaign(campaign)
           }
           onPlayWorld={(world) => {
-            void controller.current?.launch(world).then(actions.focus);
+            void controller.current?.launch(world);
           }}
         />
       )}

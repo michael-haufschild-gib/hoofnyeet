@@ -94,7 +94,10 @@ test('title dice, pause, same kit and new kit are playable with native controls'
   const ledger = page.getByRole('region', { name: 'Borrowed gear' });
   for (const id of first.gear)
     await expect(ledger).toContainText(relicById(id).name);
-  expect(requests).toEqual(new Set(first.gear.map(relicArt)));
+  const pictures = new Set(first.gear.map(relicArt));
+  // Cold Storage throws frozen fish even when the cod isn't the equipped power.
+  if (first.gear.includes('fridge')) pictures.add(relicArt('cod'));
+  expect(requests).toEqual(pictures);
   await clearTarget(page, '.gear-card .arcade-button');
   await page.screenshot({ path: info.outputPath('pause.png') });
   await press('RESUME');

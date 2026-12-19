@@ -1,0 +1,70 @@
+/* The porthole follows the boot into the existing landing headline.
+   Hold the last cel for reduced motion and for readers tapping straight on. */
+.result-overview h2.boot-headline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.17em;
+  line-height: 1;
+  max-width: 100%;
+  font-size: clamp(18px, min(5.6vw, 4.3vh), 41px);
+}
+.boot-headline i {
+  flex: none;
+  width: 1.92em;
+  aspect-ratio: 1;
+  background: url('/arcade/kit-revenge.webp') 0 0 / 300% 200% no-repeat;
+  transform: rotate(-10deg);
+  animation: clue-in 520ms ease-out;
+}
+.boot-headline i[data-wings] {
+  background: url('/art/sprites/wings.webp') center / contain no-repeat;
+}
+[data-clue='cluck'] i {
+  transform: rotate(15deg);
+}
+[data-clue='trigger'] i {
+  background-position: 50% 0;
+}
+[data-clue='egg'] i {
+  background-position: 100% 0;
+}
+[data-clue='peek'] i {
+  background-position: 0 100%;
+}
+[data-clue='pilot'] i {
+  background-position: 100% 100%;
+  transform: rotate(-8deg);
+  animation:
+    clue-in 520ms ease-out,
+    open-hatch 730ms step-end;
+}
+@keyframes open-hatch {
+  0% {
+    background-position: 0 100%;
+  }
+  22%,
+  61% {
+    background-position: 50% 100%;
+  }
+  49%,
+  79% {
+    background-position: 100% 100%;
+  }
+}
+@keyframes clue-in {
+  0% {
+    transform: scale(0.45) rotate(-30deg);
+  }
+  43% {
+    transform: scale(1.26, 0.89) rotate(8deg);
+  }
+  70% {
+    transform: scale(0.91, 1.12) rotate(-13deg);
+  }
+}
+@media (max-height: 568px) {
+  .boot-headline i {
+    width: 1.48em;
+  }
+}

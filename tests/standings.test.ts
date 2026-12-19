@@ -41,12 +41,14 @@ function results(
       newBest: false,
       newTourBest: false,
       newHats: [],
+      newGear: [],
       newStamps: [],
       onStamps: noAction,
       notice: '',
       onMic: noAction,
       onWardrobe: noAction,
       onNext: noAction,
+      onKeep: noAction,
       onRetry: noAction,
       onAgain: noAction,
       onSurprise: noAction,
@@ -111,7 +113,8 @@ void test('a defeated final boss still needs all three crowd actions and a faile
   const text = results(run, 780, 1500, 12);
   assert.match(text, /Catch a friend/);
   assert.match(text, /call your crew/);
-  assert.match(text, /bounce on beat/);
+  assert.match(text, /tap BOUNCE after the kicks/);
+  assert.doesNotMatch(text, /on beat/);
   assert.doesNotMatch(text, /more havoc/);
   assert.doesNotMatch(text, /more boss/);
 });

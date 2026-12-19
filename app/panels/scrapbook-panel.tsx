@@ -29,6 +29,29 @@ function dailyDate(key: string) {
   });
 }
 
+function PreviousQuick({ save }: { save: SaveData }) {
+  const entries = Object.entries(save.priorQuick);
+  if (!entries.length) return null;
+  return (
+    <section className="daily-records" aria-label="Previous Quick Play records">
+      <div>
+        <h3>QUICK PLAY</h3>
+        <span>Retired courses · old scoring rules</span>
+      </div>
+      <ol>
+        {entries.reverse().map(([revision, points]) => (
+          <li key={revision}>
+            <b>{revision}</b>
+            <strong>
+              {points.toLocaleString()} <small>pts</small>
+            </strong>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** The five most recent completed dailies, newest first. */
 function DailyRecords({ save }: { save: SaveData }) {
   const entries = Object.entries(save.daily)
@@ -220,6 +243,7 @@ export function ScrapbookPanel({
         </span>
       </div>
       <AlbumLink stamps={save.stamps} onOpen={onStamps} />
+      <PreviousQuick save={save} />
       <DailyRecords save={save} />
       <RecentClips archive={archive} onSelectIncident={onSelectIncident} />
       <h3>

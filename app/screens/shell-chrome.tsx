@@ -1,5 +1,6 @@
+import type { ComponentProps } from 'react';
 import { Play } from 'lucide-react';
-import { ChickenRun } from './rehearsal';
+import { ChickenRun, type GuideKeyboard } from './rehearsal';
 import type { ViewState } from '@/lib/game/controller';
 import {
   Dialog,
@@ -7,10 +8,25 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { RunHint } from './control-hint';
+import { CourseProgress } from './overlays';
+import { RunHint, type GuideKit } from './control-hint';
 import type { GameState } from '@/lib/game/simulation';
 import type { SaveData } from '@/lib/game/storage';
+import { assignedAction } from '@/lib/game/session/bindings';
 import type { Derived } from './derive-view';
+
+// WebKit can leave focus on the dialog, which normally traps every arrow.
+// Let the field handle its Run binding while the confirmed course loads.
+function queuedRun(
+  save: SaveData,
+  queued: boolean,
+): ComponentProps<typeof DialogContent>['onKeyDown'] {
+  if (!queued) return;
+  return (e) => {
+    if (assignedAction(save, e.code, true) === 'primary')
+      e.preventBaseUIHandler();
+  };
+}
 
 /** The first-run guide, shown once until the player dismisses it. */
 export function TutorialDialog({
@@ -20,10 +36,14 @@ export function TutorialDialog({
   onDismiss,
   onBack,
   preparation,
-  legacy = false,
+  contentVersion,
+  kit,
+  keyboard,
 }: {
   open: boolean;
-  legacy?: boolean;
+  contentVersion: number;
+  kit?: GuideKit;
+  keyboard: GuideKeyboard;
   save: SaveData;
   assisted: boolean;
   onDismiss: () => void;
@@ -41,24 +61,41 @@ export function TutorialDialog({
         if (!next) close();
       }}
     >
-      <DialogContent className="first-run-guide" showCloseButton={false}>
+      <DialogContent
+        className="first-run-guide"
+        data-field-control={preparation?.guide}
+        onKeyDown={queuedRun(save, queued)}
+        showCloseButton={false}
+      >
         <DialogTitle>How to play</DialogTitle>
         <DialogDescription>
-          <RunHint code={save.primaryKey} assisted={assisted} /> to build speed.
-          Jump on green. Gold flies farthest.
+          <RunHint save={save} assisted={assisted} pair={keyboard.pair} /> to
+          build speed.{' '}
+          {contentVersion >= 10
+            ? 'Then JUMP whenever you feel like it.'
+            : 'Jump on green. Gold flies farthest.'}
         </DialogDescription>
-        <ChickenRun save={save} assisted={assisted} />
-        <p className="lesson-after">
-          {legacy
-            ? 'On landing, kick three times. Then bounce on green!'
-            : 'Bounce to charge your power. Fire it to go farther!'}
-        </p>
+        <ChickenRun
+          save={save}
+          assisted={assisted}
+          contentVersion={contentVersion}
+          kit={kit}
+          keyboard={keyboard}
+        />
+        {contentVersion < 10 && (
+          <p className="lesson-after">
+            {contentVersion < 8
+              ? 'Use up your kicks. Then tap BOUNCE.'
+              : 'Bounce to charge your power. Fire it to go farther!'}
+          </p>
+        )}
         <div className="lesson-foot">
           <button className="table-link lesson-back" onClick={onBack}>
             Back
           </button>
           <button
             className="arcade-button"
+            data-field-control={preparation?.guide}
             disabled={queued}
             onClick={onDismiss}
           >
@@ -69,15 +106,7 @@ export function TutorialDialog({
           </button>
         </div>
         {preparation && (
-          <div className="loading-track">
-            <span>Preparing course</span>
-            <progress
-              aria-label="Course assets"
-              max={1}
-              value={preparation.progress}
-            />
-            <strong>{Math.round(preparation.progress * 100)}%</strong>
-          </div>
+          <CourseProgress progress={preparation.progress} guide />
         )}
       </DialogContent>
     </Dialog>
@@ -90,6 +119,7 @@ function announcement(game: GameState, derived: Derived) {
     return `Attempt complete. ${game.distance.toFixed(1)} metres. ${game.havoc} havoc.`;
   }
   if (game.paused || derived.replay) return '';
+  if (game.phase === 'runup' && game.firstRun) return 'Run when ready';
   if (game.phase === 'runup' && derived.jump.ready) return 'Jump now';
   return game.phase === 'countdown' ? 'Get ready' : '';
 }

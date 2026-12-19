@@ -188,3 +188,32 @@ test('an old challenge has a readable recovery and an old daily resumes with pre
   ).toEqual({ seed, salvage: 270, equipment: ['beans', 'wings'] });
   await expect(page.locator('.route-card').first()).toBeVisible();
 });
+
+test('an earlier Quick score has its own place in the scrapbook', async ({
+  page,
+}) => {
+  const errors = await openArena(page);
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'hoof-and-yeet:v2',
+      JSON.stringify({
+        version: 2,
+        bestQuick: 84000,
+        best: 2035,
+        controlsSeen: true,
+      }),
+    );
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.__hoof?.ready);
+  await page.getByRole('button', { name: 'Settings and hats' }).click();
+  await page.getByRole('button', { name: 'Scrapbook', exact: true }).click();
+  const records = page.getByRole('region', {
+    name: 'Previous Quick Play records',
+  });
+  await expect(records).toContainText('v9');
+  await expect(records).toContainText('84,000');
+  await expect(page.locator('.scrapbook-stats')).toContainText('2035.0m');
+  await expect(page.locator('.scrapbook-points')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

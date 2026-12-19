@@ -24,6 +24,8 @@
   translate: none;
   transform: translate(-50%, -50%);
   animation: none;
+  /* Prevent the dialog utility from tweening its whole grid on resize. */
+  transition: none;
 }
 .horse-dialog[data-slot='dialog-content'] {
   --side: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));

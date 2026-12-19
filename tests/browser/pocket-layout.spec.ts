@@ -44,6 +44,8 @@ async function greenJump(page: Page) {
       Object.assign(game.state, {
         world: run.world,
         phase: 'runup',
+        reactive: true,
+        contentVersion: run.contentVersion,
         paused: false,
         boss: true,
         speed,
@@ -58,7 +60,7 @@ async function greenJump(page: Page) {
   );
 }
 
-test('the green jump signal clears the live boss objective on compact screens', async ({
+test('the jump stays clear and the boss objective fits in Pause on compact screens', async ({
   page,
 }) => {
   await greenJump(page);
@@ -70,36 +72,30 @@ test('the green jump signal clears the live boss objective on compact screens', 
     [812, 375],
   ] as const) {
     await page.setViewportSize({ width, height });
-    const cue = page.locator('.action-pad.secondary.hot .bank-rail');
+    const cue = page.locator('.action-pad.secondary.hot');
+    await expect(
+      page.locator('.bank-rail, .pad-clock, .action-pad.secondary progress'),
+    ).toHaveCount(0);
     await expect(cue).toBeInViewport({ ratio: 1 });
     const overrun = await page
       .locator('.play-controls')
       .evaluate((node) => node.scrollWidth - node.clientWidth);
-    expect(overrun, width + 'px jump needle overrun').toBeLessThanOrEqual(1);
+    expect(overrun, width + 'px jump button overrun').toBeLessThanOrEqual(1);
     const goal = page.getByRole('group', { name: 'Boss objective' });
+    await expect(goal).toHaveCount(0);
+    await expect(page.locator('.hud')).toBeEmpty();
+    await page.getByRole('button', { name: 'Pause game' }).click();
     await expect(goal).toBeInViewport({ ratio: 1 });
-    const result = await goal.evaluate((node) => {
-      const signal = document.querySelector(
-        '.action-pad.secondary.hot .bank-rail',
-      );
-      if (!signal || !(node instanceof HTMLElement))
-        throw Error('Missing jump dial');
-      const a = node.getBoundingClientRect();
-      const b = signal.getBoundingClientRect();
-      return {
-        gap: Math.max(b.top - a.bottom, b.left - a.right),
-        target: node.innerText,
-      };
-    });
-    expect(result.gap, width + 'px jump cue clearance').toBeGreaterThanOrEqual(
-      2,
-    );
-    expect(result.target).toMatch(/340 m/);
-    expect(result.target).toMatch(/3 hits/);
-    expect(result.target).toMatch(/800 havoc/);
-    expect(result.target).toMatch(/0\/2 bounces/);
-    expect(result.target).toMatch(/Catch/);
-    expect(result.target).toMatch(/Send rider/);
+    const target = await goal.innerText();
+    expect(target).toMatch(/340 m/);
+    expect(target).toMatch(/3 hits/);
+    expect(target).toMatch(/800 havoc/);
+    expect(target).toMatch(/0\/2 bounces/);
+    expect(target).toMatch(/Catch/);
+    expect(target).toMatch(/bounces\s*Riders auto-fire/);
+    await page.getByRole('button', { name: 'RESUME' }).click();
+    await expect(goal).toHaveCount(0);
+    await expect(cue).toBeInViewport({ ratio: 1 });
   }
   await page.evaluate(() => {
     const game = window.__hoof;
@@ -108,6 +104,8 @@ test('the green jump signal clears the live boss objective on compact screens', 
     game.state.bossHits = 2;
     game.publish();
   });
+  await expect(page.locator('.metres')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Pause game' }).click();
   const flight = page.getByRole('group', { name: 'Boss objective' });
   await expect(flight).toContainText('2/3 hits', { useInnerText: true });
   await expect(flight).toContainText('Catch', { useInnerText: true });
@@ -218,5 +216,112 @@ test('the course buttons keep their entire action visible inside each short rout
       );
       await expect(action).toBeInViewport({ ratio: 1 });
     }
+  }
+});
+
+test('all eighteen destinations and their full names fit both small world pickers', async ({
+  page,
+}) => {
+  await menu(page);
+  for (const name of ['Levels', 'Free play']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    const grid = page.locator('.level-browser button');
+    await expect(grid).toHaveCount(18);
+    for (const [width, height] of [
+      [320, 450],
+      [320, 568],
+      [375, 667],
+      [568, 320],
+      [667, 375],
+      [844, 390],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const hidden = await grid.evaluateAll((buttons) => {
+        const box = document
+          .querySelector('.dialog-body')!
+          .getBoundingClientRect();
+        const shuffle = document
+          .querySelector('.browse-shuffle button')
+          ?.getBoundingClientRect();
+        return buttons
+          .filter((button) => {
+            const b = button.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(button.querySelector('b')!);
+            const ink = text.getBoundingClientRect();
+            const first = document.elementFromPoint(
+              b.x + b.width / 2,
+              b.y + b.height / 2,
+            );
+            return (
+              !button.contains(first) ||
+              b.top < box.top ||
+              b.bottom > box.bottom ||
+              b.height < 44 ||
+              ink.left < b.left ||
+              ink.right > b.right ||
+              ink.top < b.top ||
+              ink.bottom > b.bottom ||
+              (shuffle && shuffle.bottom + 3 > b.top)
+            );
+          })
+          .map((button) => button.textContent);
+      });
+      expect.soft(hidden, name + ' ' + width + '×' + height).toEqual([]);
+    }
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+});
+
+test('the two local feuds play out on the same three level buttons', async ({
+  page,
+}) => {
+  await menu(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const lines: [string, string, string][] = [
+    ['Eggatha’s lost her cock.', 'Porkchop’s having a birthday.', 'Play here'],
+    [
+      'The baler’s crowing at dawn.',
+      'The cake’s eaten the guests.',
+      'Crash here',
+    ],
+    [
+      '“I’ve never swallowed a cock.”',
+      '“Go on, birthday boy. Blow me.”',
+      'Wreck boss',
+    ],
+  ];
+  for (const [stage, [farm, cake, action]] of lines.entries()) {
+    const run = newRun('tour', 713);
+    run.stage = stage;
+    await page.evaluate((current) => {
+      const controller = window.__hoof;
+      controller.run = current;
+      controller.screen = 'briefing';
+      controller.publish();
+    }, run);
+    await expect(page.locator('.route-copy p')).toHaveText([farm, cake], {
+      timeout: 1800,
+    });
+    await expect(page.locator('.route-go')).toHaveText([action, action]);
+    const barn = page.locator('.route-card').first();
+    await expect(barn).toHaveAccessibleDescription(new RegExp(farm));
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+      [667, 375],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(barn.locator('p')).toBeInViewport({
+        ratio: 1,
+        timeout: 1200,
+      });
+    }
+    await expect(barn.locator('.route-rival')).toHaveCount(Number(stage === 2));
+    if (stage === 2)
+      await expect(barn.locator('.route-rival')).toHaveCSS(
+        'background-image',
+        /rival-farm\.webp/,
+      );
   }
 });

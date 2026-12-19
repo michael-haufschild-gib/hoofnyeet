@@ -1,55 +1,59 @@
+import { MOVES } from '@/lib/game/equipment/second';
+import { relicById } from '@/lib/game/content';
+import type { RunState } from '@/lib/game/run';
+import {
+  keyLabel,
+  type Bindings,
+  type KeyPair,
+} from '@/lib/game/session/bindings';
 import { ArrowUp, Zap } from 'lucide-react';
 import type { Action } from '@/lib/game/simulation';
 
-const ARROW_LABELS: Record<string, string> = {
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  ArrowLeft: '←',
-  ArrowRight: '→',
-};
-
-/** Renders a `KeyboardEvent.code` as the glyph a player recognises on a key cap. */
-export function keyLabel(code: string) {
-  return ARROW_LABELS[code] ?? code.replace(/^Key|^Digit/, '');
-}
-
 /** Explain the keyboard shortcut without giving touch-only players a key prompt. */
 export function RunHint({
-  code,
+  save,
+  pair,
   assisted,
 }: {
-  code: string;
+  save: Bindings;
+  pair?: KeyPair;
   assisted: boolean;
 }) {
-  return assisted ? (
+  return (
     <>
-      <span className="guide-run-key">Hold {keyLabel(code)} or </span>
-      <span className="guide-run-tap">hold Run</span>
-    </>
-  ) : (
-    <>
-      <span className="guide-run-key">Hold {keyLabel(code)} or </span>
-      <span className="guide-run-tap">tap Run</span>
+      <span className="guide-run-key">
+        Hold {keyLabel(save, 'primary', { runway: true, pair })} or{' '}
+      </span>
+      <span className="guide-run-tap">{assisted ? 'hold' : 'tap'} Run</span>
     </>
   );
 }
 
 /**
  * The keyboard, mouse and touch bindings for one action, shown on the title
- * screen and in the first-run guide. `keyCode` is a `KeyboardEvent.code`.
+ * screen and in the first-run guide.
  */
 export function ControlHint({
   action,
-  keyCode,
+  save,
+  pair,
+  hold = false,
+  runway = false,
 }: {
   action: Action;
-  keyCode: string;
+  hold?: boolean;
+  runway?: boolean;
+  save: Bindings;
+  pair?: KeyPair;
 }) {
   const primary = action === 'primary';
+  const left = hold ? 'Hold left' : 'Tap left';
   return (
     <span className="guide-input">
       <span className="guide-keyboard">
-        <kbd className={`guide-key ${action}`}>{keyLabel(keyCode)}</kbd>
+        <kbd className={`guide-key ${action}`}>
+          {keyLabel(save, action, { runway, pair })}
+        </kbd>
         <span className="guide-mouse">
           or {primary ? 'left click' : 'right click'}
         </span>
@@ -58,8 +62,86 @@ export function ControlHint({
         <span className={`guide-key ${action}`} aria-hidden="true">
           {primary ? <Zap size={18} /> : <ArrowUp size={18} />}
         </span>
-        <b>{primary ? 'Tap left' : 'Tap right'}</b>
+        <b>{primary ? left : 'Tap right'}</b>
       </span>
     </span>
+  );
+}
+
+/** Only the equipped moves matter while the rest of the course is still loading. */
+export type GuideKit = Pick<RunState, 'ability' | 'passives'>;
+
+/** Show the moves that take over each side after the jump. */
+export function AfterJump({
+  kit,
+  save,
+  pair,
+}: {
+  kit?: GuideKit;
+  save: Bindings;
+  pair?: KeyPair;
+}) {
+  const id = kit && relicById(kit.ability)?.ability;
+  const move = id ? MOVES[id] : undefined;
+  return (
+    <table className="pad-map" aria-label="Moves after jumping">
+      <colgroup>
+        <col />
+        <col className="pad-phase" />
+        <col />
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="sr-only">Left</span>
+            <kbd className="guide-run-key">
+              {keyLabel(save, 'primary', { pair })}
+            </kbd>
+          </th>
+          <th scope="col">
+            <span className="sr-only">Phase</span>
+            <span className="guide-run-key">Then</span>
+          </th>
+          <th scope="col">
+            <span className="sr-only">Right</span>
+            <kbd className="guide-run-key">
+              {keyLabel(save, 'secondary', { pair })}
+            </kbd>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <b>BUCK</b> for speed
+          </td>
+          <th scope="row">Leap</th>
+          <td>
+            <b>BITE</b> for lift
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <b>
+              {kit?.passives.includes('beans') ? 'FART BOOST' : 'FLAP'} · SPIT ·
+              HONK
+            </b>
+          </td>
+          <th scope="row">Air</th>
+          <td>
+            <b>{move?.air ?? 'Trick'}</b> for riders
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <b>BOUNCE</b> to charge
+          </td>
+          <th scope="row">Dirt</th>
+          <td>
+            <b>{move?.ground ?? 'Power'}</b> for speed
+          </td>
+        </tr>
+      </tbody>
+    </table>
   );
 }

@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { nativeActions, returnHome } from './inputs';
+import { nativeActions, resumePlay, returnHome } from './inputs';
 import { RELICS, WORLDS } from '../../lib/game/content';
 import type { Sprite } from 'pixi.js';
 
@@ -88,10 +88,11 @@ test('Quick play deals a new level and extras after a manual pick without changi
   page,
 }) => {
   await page.goto('/');
+  const pause = page.getByRole('button', { name: 'Pause game' });
   await page.waitForFunction(() => window.__hoof?.ready);
   await page.getByRole('button', { name: /^PLAY TOUR/ }).click();
   await page.locator('.route-card').first().click();
-  await page.waitForFunction(() => window.__hoof.screen === 'game');
+  await expect(pause).toBeVisible();
   await returnHome(page);
   const saved = await page.evaluate(() =>
     structuredClone(window.__hoof.save.run),
@@ -100,11 +101,11 @@ test('Quick play deals a new level and extras after a manual pick without changi
   await page
     .getByRole('button', { name: 'Play Cheese Moon', exact: true })
     .click();
-  await page.waitForFunction(() => window.__hoof.screen === 'game');
+  await expect(pause).toBeVisible();
   expect(await page.evaluate(() => window.__hoof.state.world)).toBe('moon');
   await returnHome(page);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await page.waitForFunction(() => window.__hoof.screen === 'game');
+  await expect(pause).toBeVisible();
   const fresh = await page.evaluate(() => window.__hoof.state);
   expect(fresh.world).not.toBe('moon');
   expect(fresh.equipment).toHaveLength(4);
@@ -149,9 +150,12 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
       })),
     )
     .toEqual({ ability: 'dynamite', saved: 'dynamite', gear: true });
+  await expect(page.getByLabel('Equipped ability')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause game' }).click();
   await expect(page.getByLabel('Equipped ability')).toContainText(
     'Dynamite Diaper',
   );
+  await resumePlay(page, await page.evaluate(() => window.__hoof.state.time));
   await page.screenshot({
     path: `output/playwright/navigation-${info.project.name}-equipped.png`,
   });

@@ -63,6 +63,36 @@ const post: Record<WorldId, readonly [string, string, string]> = {
     'Wake me in five. No, the other five.',
     'At the third stroke, the time will be mostly feathers.',
   ],
+  glue: [
+    'I licked the stamp. Post the whole bloody lizard.',
+    'Dad always said we’d stick together. He’s on my arse.',
+    'For gallantry in the field. For ingredients, peel here.',
+  ],
+  chapel: [
+    'He got down on one knee. I’m still holding the rest.',
+    'We saved you a slice of Uncle Colin.',
+    'Till death do us part took fucking ages. I helped.',
+  ],
+  vault: [
+    'They said I’d earn interest. So far it’s a leech.',
+    'I know the combination. It’s still beating.',
+    'I went in to give blood. He asked whose. Awkward.',
+  ],
+  radio: [
+    'Caller, you’re live. Christ, that’s a first.',
+    'Found Gran’s teeth. They’re playing the B-side.',
+    'That was my last single. The next one’s a double yolker.',
+  ],
+  hatchery: [
+    'I’ve hatched a sock. The father’s gone through the wash.',
+    'The midwife says push. The spur says fuck off.',
+    'Six hours in labour and the bastard came out laced.',
+  ],
+  uranus: [
+    'One small wipe for man. I’m going to need a bigger roll.',
+    'Just passed Saturn. Haven’t eaten corn in years.',
+    'He’s got his father’s arse. Both cheeks are in orbit.',
+  ],
 };
 
 /** The postmarks keep their captions when the route order changes. */

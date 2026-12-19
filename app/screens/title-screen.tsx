@@ -69,9 +69,11 @@ function PlayButtons(props: TitleProps) {
         <Sticker name="flags" />
         <span>
           {tour ? 'RESUME TOUR' : 'PLAY TOUR'}
+          {!tour && <small aria-hidden="true">Who’s in the boot?</small>}
           {tour && (
             <small>
               Event {tour.stage + 1} / {campaignStep(tour).events}
+              {tour.status === 'pitstop' && ' cleared'}
             </small>
           )}
         </span>

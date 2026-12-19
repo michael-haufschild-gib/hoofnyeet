@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { smallPhone, test, expect, type Page } from './fixtures';
 
 async function pitstop(page: Page) {
   await page.goto('/');
@@ -179,10 +179,7 @@ test('native touch can inspect every replacement and cancel or choose in small p
 test('ability offers show the real gained and lost pairs, including paid replacements, without another confirmation', async ({
   page,
 }, info) => {
-  if (info.project.name === 'phone')
-    await page.setViewportSize({ width: 320, height: 568 });
-  if (info.project.name === 'phone-landscape')
-    await page.setViewportSize({ width: 667, height: 375 });
+  await smallPhone(page, info.project.name);
   for (const paid of [false, true]) {
     await pitstop(page);
     const expected = await page.evaluate(async (paid) => {

@@ -75,14 +75,14 @@ function validCampaign(
 }
 
 function validCircuit(row: Row, pairs: unknown, seed: number): pairs is number {
-  if (!validPairs(pairs)) return false;
   if (!playableVersion(row.contentVersion)) return pairs === 0;
+  if (!validPairs(pairs, row.contentVersion)) return false;
   if (row.mode !== 'daily') return true;
   if (row.contentVersion === 7 && row.pairs === undefined) return true;
   const date = validDailyDate(row.dailyDate, seed, row.contentVersion)
     ? row.dailyDate
     : undefined;
-  return pairs === dailyPairs(date);
+  return pairs === dailyPairs(date, row.contentVersion);
 }
 
 function identity(row: Row) {

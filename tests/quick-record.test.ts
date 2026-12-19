@@ -98,3 +98,62 @@ void test('v7 Quick invitations can improve lifetime distance without moving cur
     }
   }
 });
+
+void test('an unversioned Quick trophy stays in its original bracket after a new run and tab merge', () => {
+  const old = reload({ version: 2, bestQuick: 84000, best: 4000 });
+  assert.equal(old.bestQuick, 0);
+  assert.equal(old.best, 4000);
+  assert.deepEqual(old.priorQuick, { v9: 84000 });
+  const current = newRun('quick', 16);
+  const game = Object.assign(createGame(), {
+    distance: 500,
+    style: 60,
+    launched: true,
+  });
+  const played = reload(finishRound(old, game, current));
+  assert.equal(played.bestQuick, 5060);
+  assert.deepEqual(played.priorQuick, { v9: 84000 });
+  const other = reload({ version: 2, bestQuick: 99000 });
+  reconcileProgress(played, { before: old, incoming: other }, null);
+  const restored = reload(played);
+  assert.equal(restored.bestQuick, 5060);
+  assert.deepEqual(restored.priorQuick, { v9: 99000 });
+  assert.equal(restored.best, 4000);
+});
+
+void test('v9 Quick rematches keep their kit without setting a score on the next course', () => {
+  const linked = runFromChallenge(
+    '?v=9&mode=quick&world=office&seed=32&deal=30',
+  );
+  if (!linked) assert.fail('Missing version nine invitation');
+  assert.equal(linked.ability, 'dentures');
+  assert.equal(linked.contentVersion, 9);
+  const game = {
+    ...createGame(),
+    contentVersion: 9,
+    launched: true,
+    distance: 3100,
+  };
+  const result = finishRound(defaultSave(), game, linked);
+  assert.equal(result.bestQuick, 0);
+  assert.equal(result.best, 3100);
+});
+
+void test('malformed or future Quick marks cannot appear in either collection bracket', () => {
+  const restored = reload({
+    version: 2,
+    quickRevision: 88,
+    bestQuick: 7000,
+    priorQuick: {
+      v9: -1,
+      '9': 2,
+      v8: 92,
+      v10: 1000,
+      v99: 5000,
+      v09: 400,
+      foo: 2,
+    },
+  });
+  assert.equal(restored.bestQuick, 0);
+  assert.deepEqual(restored.priorQuick, {});
+});

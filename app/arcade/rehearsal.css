@@ -36,6 +36,16 @@
   font: 400 clamp(15px, 4vw, 21px)/1 var(--display);
   white-space: nowrap;
 }
+/* Dodge the long early leap. Keep the whole caption on the free side. */
+.hen-runway > output[data-side] {
+  font-size: clamp(12px, 3.5vw, 20px);
+  transform: rotate(-2deg);
+  left: 2%;
+}
+.hen-runway > output[data-side='right'] {
+  left: auto;
+  right: 2%;
+}
 .hen-gate {
   left: var(--run-in);
   width: var(--span);
@@ -137,8 +147,8 @@
   );
 }
 .rehearsal .jump-lesson {
-  background: #62e4ff;
-  box-shadow: inset 0 -5px #339dea;
+  background: #ffd335;
+  box-shadow: inset 0 -5px #ff973e;
 }
 .rehearsal[data-step='green'] .jump-lesson,
 .rehearsal[data-step='green'] .hen-runway > output {
@@ -245,6 +255,9 @@
   .hen {
     font-size: 33px;
   }
+  .rehearsal[data-guided='true'] .hen {
+    font-size: clamp(24px, 7.5vh, 33px);
+  }
   .hen-runway > output {
     font-size: 16px;
     top: 4px;
@@ -273,7 +286,7 @@
   .first-run-guide [data-slot='dialog-title'] {
     font-size: 22px;
   }
-  .first-run-action > span:last-child {
+  .first-run-action > .old-flight {
     display: none;
   }
 }
@@ -292,5 +305,68 @@
   }
   .first-run-guide .lesson-after {
     font-size: 13px;
+  }
+}
+
+/* Read down from a thumb, or across from the same phase. */
+.pad-map {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: clamp(12px, 2.7vw, 15px);
+  line-height: 1.2;
+}
+.pad-map .pad-phase {
+  width: 3em;
+}
+.pad-map th {
+  color: #84214b;
+  font-weight: 900;
+}
+.pad-map td {
+  padding-block: 0.22em;
+  text-wrap: balance;
+}
+.pad-map tr + tr {
+  border-top: 1px dashed #deaa77;
+}
+.pad-map b {
+  font: 400 1.12em/1 var(--display);
+}
+@media (max-width: 359px) {
+  .pad-map b {
+    font-size: 1.03em;
+  }
+}
+@media (max-height: 480px) {
+  .pad-map td {
+    padding-block: 1px;
+  }
+  .rehearsal[data-guided='true'] .guide-touch,
+  .rehearsal[data-guided='true'] .guide-keyboard {
+    flex-direction: row;
+  }
+  .rehearsal[data-guided='true'] .guide-key {
+    min-width: 29px;
+    padding-inline: 4px;
+    font-size: 13px;
+    height: 24px;
+  }
+}
+@media (max-height: 350px) and (min-width: 510px) {
+  .rehearsal[data-guided='true'] {
+    gap: 4px;
+  }
+  .rehearsal[data-guided='true'] .first-run-action {
+    flex-direction: row;
+    min-height: 44px;
+    gap: 5px;
+  }
+  .rehearsal[data-guided='true'] .first-run-action > b {
+    font-size: 16px;
+  }
+  .pad-map {
+    font-size: 12px;
   }
 }

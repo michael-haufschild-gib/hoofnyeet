@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import { nativeActions } from './inputs';
 import type { GameController } from '../../lib/game/controller';
-import { challengeUrl, newRun, objective } from '../../lib/game/run';
+import { challengeUrl, newRun } from '../../lib/game/run';
 import type { Container } from 'pixi.js';
 // Multi-minute traces can exhaust disk space; keep per-event images and outcomes.
 test.use({ trace: 'off' });
@@ -36,7 +36,6 @@ for (const campaign of ['classic', 'grand'] as const)
         ? await page.context().newCDPSession(page)
         : null;
     for (let event = 0; event < eventCount; event++) {
-      const lesson = objective({ ...tour, stage: event }).skill?.kind;
       if (event % 3 === 0) {
         const route = page.locator('.route-card');
         await expect(route).toHaveCount(
@@ -60,7 +59,6 @@ for (const campaign of ['classic', 'grand'] as const)
             !!document.querySelector('.action-pad.' + selector + ':enabled');
           return {
             ...window.__hoof.snapshot(),
-            caught: !!window.__hoof.state.crew?.team.length,
             primary:
               button('primary.hot') ||
               (button('primary') &&
@@ -76,12 +74,8 @@ for (const campaign of ['classic', 'grand'] as const)
             await action('primary');
             flapsAt = i;
           }
-          // A last-second roll can collect a guest but still land mid-spin.
-          // Once the required trick is complete, protect a clean landing.
-          const done =
-            s.flips > 0 &&
-            (lesson === 'clean-roll' || (lesson === 'catch-clean' && s.caught));
-          if (s.secondary && !done) await action('secondary');
+          // Keep spinning even when touchdown will interrupt the next one.
+          if (s.secondary) await action('secondary');
         } else if (s.phase === 'landing') {
           if (s.primary) await action('primary');
           if (s.secondary) await action('secondary');

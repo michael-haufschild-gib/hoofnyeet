@@ -1,15 +1,16 @@
 import { holdRun } from '@/lib/game/session/gallop';
+import { avoidRepeatedSubmit } from './shell-actions';
 import { lessonTarget } from '../arcade/skill-progress';
 import { hasDeal, QuickLedger } from '../quick/gear';
-import { Heart, MoveRight, Repeat2, Skull, Trophy } from 'lucide-react';
+import { Check, Heart, MoveRight, Skull, Trophy } from 'lucide-react';
 import type { CSSProperties } from 'react';
-import { HOME_TEAM } from '@/lib/game/catalogue/crew';
-import { FriendArt } from '../arcade/sticker';
+import { feud, LocalCast } from '../tour/feud';
 import { CampaignPicker, CampaignRoute } from '../campaign-route';
 import { CHALLENGE_RULES } from '@/lib/game/catalogue/challenge-rules';
 import type { Campaign } from '@/lib/game/campaign';
 import { objective, type RunState } from '@/lib/game/run';
-import { campaignStep, canSwitchPair } from '@/lib/game/campaign';
+import { campaignStep, pairChoices } from '@/lib/game/campaign';
+import { stopNames } from '../tour/stop-names';
 import type { WorldDefinition, WorldId } from '@/lib/game/content';
 
 /** The route step the run is on, or `null` before a run exists. */
@@ -22,15 +23,16 @@ function RouteChoice({
   count,
   ready,
   campaign,
-  flip,
+  onPick,
 }: {
   run: RunState;
   count: number;
   ready: boolean;
   campaign: Campaign | undefined;
-  flip: () => void;
+  onPick: (mask: number) => void;
 }) {
-  const switchable = canSwitchPair(run);
+  const options = pairChoices(run);
+  const switchable = options.length > 0;
   return (
     <div className={switchable ? 'route-choice switchable' : 'route-choice'}>
       <h2 aria-live="polite">
@@ -41,16 +43,24 @@ function RouteChoice({
             : 'Same course. Your turn.'}
       </h2>
       {switchable && (
-        <button
-          type="button"
-          className="swap-pair"
-          disabled={!ready}
-          onClick={flip}
-          aria-controls="course-pair"
-        >
-          <Repeat2 aria-hidden="true" />
-          Switch pair
-        </button>
+        <fieldset className="level-pairs" aria-label="Level pair">
+          {options.map(({ mask, worlds }) => {
+            const label = worlds.map(({ id }) => stopNames[id]).join(' + ');
+            return (
+              <button
+                key={mask}
+                type="button"
+                disabled={!ready}
+                aria-pressed={mask === (run.pairs ?? 0)}
+                aria-controls="course-pair"
+                onClick={() => onPick(mask)}
+              >
+                <Check size={16} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </fieldset>
       )}
     </div>
   );
@@ -93,23 +103,33 @@ const conditions: Record<WorldId, string> = {
   opera: 'Volcanic lift',
   gut: 'Gut rush',
   clock: 'Slow descent',
+  glue: 'Slippery lift',
+  chapel: 'Bridal tailwind',
+  vault: 'Heavy gravity',
+  radio: 'Light headwind',
+  hatchery: 'Boot up the arse',
+  uranus: 'Low gravity',
 };
 
 /** One selectable level, tinted with the world's own colour. */
 function RouteCard({
   world,
   ready,
+  run,
   onPlay,
 }: {
   world: WorldDefinition;
   ready: boolean;
+  run: RunState;
   onPlay: () => void;
 }) {
+  const story = feud(run, world.id);
   return (
     <button
       className="route-card"
+      onKeyDown={avoidRepeatedSubmit}
       aria-label={`Play ${world.name}`}
-      aria-describedby={`level-${world.id}`}
+      aria-describedby={`level-${world.id} plot-${world.id}`}
       disabled={!ready}
       style={
         {
@@ -120,19 +140,24 @@ function RouteCard({
       onClick={onPlay}
     >
       <div className="route-picture" id={`level-${world.id}`}>
-        <img src={world.art} alt="" width={600} height={300} />
-        <FriendArt id={HOME_TEAM[world.id]} />
+        <img
+          src={'/arcade/cards/' + world.id + '.webp'}
+          alt=""
+          width={420}
+          height={280}
+        />
+        <LocalCast rival={story?.rival} world={world.id} />
         <span>{conditions[world.id]}</span>
       </div>
       <div className="route-copy">
         <h3>{world.name}</h3>
-        <p>{world.description}</p>
+        <p id={`plot-${world.id}`}>{story?.line ?? world.description}</p>
         <span className="route-boss">
           <Skull size={14} />
           {world.boss}
         </span>
         <span className="route-go">
-          Play here <MoveRight size={17} />
+          {story?.action ?? 'Play here'} <MoveRight size={17} />
         </span>
       </div>
     </button>
@@ -219,7 +244,7 @@ export function Briefing({
   ready: boolean;
   tourBest: number;
   onSelectCampaign: (campaign: Campaign) => void;
-  onSwitchPair: () => void;
+  onSwitchPair: (mask: number) => void;
   onPlayWorld: (world: WorldId) => void;
 }) {
   return (
@@ -242,7 +267,7 @@ export function Briefing({
           count={worlds.length}
           ready={ready}
           campaign={route?.campaign}
-          flip={onSwitchPair}
+          onPick={onSwitchPair}
         />
         <RuleNote run={run} />
         <CampaignRoute run={run} />
@@ -257,6 +282,7 @@ export function Briefing({
             key={world.id}
             world={world}
             ready={ready}
+            run={run}
             onPlay={() => onPlayWorld(world.id)}
           />
         ))}

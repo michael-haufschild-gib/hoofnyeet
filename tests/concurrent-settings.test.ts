@@ -30,24 +30,24 @@ void test('a different campaign and key map survive an older tab starting Quick'
   first.startRun('tour');
   first.selectCampaign('grand');
   first.setPreference('primaryKey', 'KeyR');
-  first.setPreference('secondaryKey', 'Space');
+  first.setPreference('secondaryKey', 'ArrowLeft');
   stale.startRun('quick');
   stale.refreshProgress();
   assert.deepEqual(
     [stale.save.primaryKey, stale.save.secondaryKey],
-    ['Space', 'ArrowUp'],
+    ['ArrowLeft', 'ArrowRight'],
   );
   stale.home();
   assert.equal(reload().campaign, 'grand');
   assert.deepEqual(
     [reload().primaryKey, reload().secondaryKey],
-    ['KeyR', 'Space'],
+    ['KeyR', 'ArrowLeft'],
   );
-  // The pair must change together or both actions could become Space.
+  // The pair must change together or both actions could become ArrowLeft.
   stale.setPreference('secondaryKey', 'KeyB');
   assert.deepEqual(
     [reload().primaryKey, reload().secondaryKey],
-    ['Space', 'KeyB'],
+    ['ArrowLeft', 'KeyB'],
   );
   assert.equal(reload().campaign, 'grand');
 });

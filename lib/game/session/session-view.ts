@@ -1,6 +1,7 @@
-import { canSwitchPair, campaignStep, selectPairs } from '../campaign';
+import { pairChoices, selectPairs } from '../campaign';
 import { Repertoire } from '../acts/casting';
 import { QuickDeck } from '../catalogue/quick-play';
+import { roadSpeed } from '../data/motion-clock';
 import { copyData } from '../data/copy';
 import {
   createClock,
@@ -54,6 +55,7 @@ export class GameSession {
   newQuickBest = false;
   newTourBest = false;
   newHats: Hat[] = [];
+  newGear: string[] = [];
   newStamps: StampId[] = [];
   wardrobe: ViewState['wardrobe'] = null;
   hatRequest = 0;
@@ -69,6 +71,7 @@ export class GameSession {
   recordTime = 0;
   disposed = false;
   playInput?: PlayInput;
+  keyPair?: ViewState['keyPair'];
   held = new Set<string>();
   storage: Storage | undefined;
   protected readonly saved: SaveSnapshot = {};
@@ -94,6 +97,7 @@ export class GameSession {
   exporting = false;
   graphics?: GameRenderer;
   physics?: typeof CrashWorld;
+  landingPrepared = false;
   private drawing?: Promise<GameRenderer>;
   readonly canvas: HTMLCanvasElement;
   private readonly onView: (v: ViewState) => void;
@@ -170,6 +174,7 @@ export class GameSession {
     this.pictureTime = undefined;
     this.audio.music = this.save.music;
     this.audio.effects = this.save.effects;
+    this.audio.gentle = this.save.gentle;
     if (!this.graphics) return;
     this.graphics.reduced = this.save.reduced;
     this.graphics.gentle = this.save.gentle;
@@ -225,19 +230,26 @@ export class GameSession {
   }
 
   /** Change only the current pair at a fresh personal Tour briefing. */
-  switchPair() {
+  switchPair(mask: number) {
     const run = this.run;
     if (!run || this.screen !== 'briefing' || !this.ready || this.preparation)
       return;
     if (
       this.graphicsLost ||
       this.disposed ||
-      !canSwitchPair(run) ||
+      mask === (run.pairs ?? 0) ||
+      !pairChoices(run).some((option) => option.mask === mask) ||
       !this.refreshProgress(true)
     )
       return;
-    selectPairs(run, (run.pairs ?? 0) ^ (1 << campaignStep(run).act));
+    selectPairs(run, mask);
     this.persist();
+    this.publish();
+  }
+
+  /** The chicken teaches the prompts without registering a real input. */
+  practiceKeys(pair: NonNullable<ViewState['keyPair']>) {
+    this.keyPair = pair;
     this.publish();
   }
 
@@ -249,6 +261,7 @@ export class GameSession {
   /** Forgets every held control, so nothing repeats across a screen change. */
   clearInputs() {
     this.held.clear();
+    if (this.state.firstRun === 'queued') this.state.firstRun = 'waiting';
   }
 
   /** Return to the unchanged results, even from a paused or scrubbed frame. */
@@ -321,10 +334,12 @@ function viewState(c: GameSession): ViewState {
     game: {
       ...frame,
       paused: c.state.paused,
+      roadSpeed: c.playback ? undefined : roadSpeed(frame, c.frames),
       events: [],
       rings: [...frame.rings],
     },
     playInput: c.playInput,
+    keyPair: c.keyPair,
     playback: c.playback?.controls() ?? null,
     save: c.save,
     run: c.run ? copyData(c.run) : null,
@@ -338,6 +353,7 @@ function viewState(c: GameSession): ViewState {
     newQuickBest: c.newQuickBest,
     newTourBest: c.newTourBest,
     newHats: c.newHats,
+    newGear: c.newGear,
     newStamps: c.newStamps,
     archiveFailed: c.archiveFailed,
     wardrobe: c.wardrobe ? { ...c.wardrobe } : null,

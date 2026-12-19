@@ -5,6 +5,12 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import {
+  assignedAction,
+  keyLabel,
+  keyPair,
+  type KeyPair,
+} from '@/lib/game/session/bindings';
 import { Rehearsal } from '@/lib/game/crew/chicken';
 import {
   buttonAction,
@@ -15,10 +21,11 @@ import {
 import type { Action } from '@/lib/game/game-state';
 import type { SaveData } from '@/lib/game/storage';
 import { Sticker, FriendArt } from '../arcade/sticker';
-import { ControlHint } from './control-hint';
+import { AfterJump, ControlHint, type GuideKit } from './control-hint';
 
 const notes = {
   waiting: 'Try it on a chicken!',
+  'run-first': 'Run first!',
   running: 'Run, chicken!',
   green: 'JUMP NOW!',
   early: 'Too early. Scrambled.',
@@ -26,19 +33,30 @@ const notes = {
   jump: 'Mind the eggs…',
 };
 
-type ActionPad = { keyCode: string; action: Action; assisted: boolean };
+/** Practice and the real gate share labels, never held keys or actions. */
+export interface GuideKeyboard {
+  pair?: KeyPair;
+  choose: (pair: KeyPair) => void;
+}
+
+type BirdPose = ReturnType<Rehearsal['pose']>;
+type ActionPad = { action: Action; assisted: boolean };
 type Press = (action: Action, binding?: string) => void;
 
 function keyAction(
   e: KeyboardEvent<HTMLButtonElement>,
   save: SaveData,
   press: Press,
+  keyboard: GuideKeyboard,
 ) {
   if (isReservedKey(e.nativeEvent)) return;
-  if (e.code !== save.primaryKey && e.code !== save.secondaryKey) return;
+  const action = assignedAction(save, e.code, true);
+  if (!action) return;
   e.preventDefault();
-  if (!e.repeat)
-    press(e.code === save.primaryKey ? 'primary' : 'secondary', e.code);
+  if (e.repeat) return;
+  const pair = keyPair(e.code);
+  if (pair && pair !== keyboard.pair) keyboard.choose(pair);
+  press(action, e.code);
 }
 
 /** Both keys and the two real mouse buttons work here before any drawing
@@ -76,10 +94,7 @@ function padEvents(action: Action, press: Press, bird: Rehearsal) {
   };
 }
 
-function trial(
-  bird: Rehearsal,
-  draw: (pose: ReturnType<Rehearsal['pose']>) => void,
-) {
+function trial(bird: Rehearsal, draw: (pose: BirdPose) => void) {
   let id = 0;
   let last = 0;
   function next(now: number) {
@@ -106,8 +121,8 @@ function trial(
   };
 }
 
-function useChicken(save: SaveData, assisted: boolean) {
-  const [actor] = useState(() => new Rehearsal(save.primaryKey, assisted));
+function useChicken(save: SaveData, assisted: boolean, contentVersion: number) {
+  const [actor] = useState(() => new Rehearsal(save, assisted, contentVersion));
   const [pose, draw] = useState(() => actor.pose());
   const [show] = useState(() => trial(actor, draw));
   useEffect(() => {
@@ -124,18 +139,27 @@ function useChicken(save: SaveData, assisted: boolean) {
   return { actor, pose, press: show.play };
 }
 
+function practiceLabel(pad: ActionPad, version: number) {
+  if (pad.action === 'secondary')
+    return version >= 10 ? 'Jump any time' : 'Jump on green';
+  if (version >= 10 && pad.assisted) return 'Tap or hold Run';
+  return pad.assisted ? 'Hold to run' : 'Run up';
+}
+
 function PracticePad({
   pad,
   actor,
   press,
+  keyboard,
   save,
 }: {
   save: SaveData;
   pad: ActionPad;
   actor: Rehearsal;
   press: Press;
+  keyboard: GuideKeyboard;
 }) {
-  const { action, assisted, keyCode } = pad;
+  const { action } = pad;
   const jump = action === 'secondary';
   return (
     <button
@@ -143,33 +167,47 @@ function PracticePad({
       className={'first-run-action' + (jump ? ' jump-lesson' : '')}
       aria-label={jump ? 'Practice jumping' : 'Practice running'}
       {...padEvents(action, press, actor)}
-      onKeyDown={(e) => keyAction(e, save, press)}
+      onKeyDown={(e) => keyAction(e, save, press, keyboard)}
       onContextMenu={(e) => e.preventDefault()}
       onClick={(e) => {
         if (!e.detail) press(action);
       }}
     >
       <Sticker name={jump ? 'rocket' : 'shoe'} />
-      <b>{jump ? 'Jump on green' : assisted ? 'Hold to run' : 'Run up'}</b>
-      <ControlHint action={action} keyCode={keyCode} />
-      <span>
-        {jump ? (
-          <>
-            <strong>Roll</strong> to recruit
-          </>
-        ) : (
-          <>
-            <strong>Flap</strong> for lift
-          </>
-        )}
-      </span>
+      <b>{practiceLabel(pad, actor.contentVersion)}</b>
+      <ControlHint
+        runway
+        action={action}
+        pair={keyboard.pair}
+        save={save}
+        hold={actor.contentVersion >= 10 && pad.assisted}
+      />
+      {actor.contentVersion < 10 && (
+        <span className="old-flight">
+          <span className="guide-run-key">
+            {keyLabel(save, action, { pair: keyboard.pair })} ·{' '}
+          </span>
+          {jump ? (
+            <>
+              <strong>Roll</strong> to recruit
+            </>
+          ) : (
+            <>
+              <strong>Flap</strong> for lift
+            </>
+          )}
+        </span>
+      )}
     </button>
   );
 }
 
-function verdict(pose: ReturnType<Rehearsal['pose']>) {
+function verdict(pose: BirdPose) {
+  if (pose.guided && pose.result === 'running') return 'Jump any time!';
+  if (pose.result !== 'perfect' && pose.result !== 'safe')
+    return notes[pose.result];
+  if (pose.guided) return 'CLUCK ME! IT FLIES!';
   if (pose.result === 'perfect') return 'BULLSEYE! ' + pose.launch + '%';
-  if (pose.result !== 'safe') return notes[pose.result];
   const nudge = pose.gold
     ? pose.early
       ? 'Jump later'
@@ -178,24 +216,14 @@ function verdict(pose: ReturnType<Rehearsal['pose']>) {
   return pose.launch + '% · ' + nudge;
 }
 
-/** A miniature rehearsal is entirely optional. It retains the same chicken
- * as a cold course becomes playable and stops its clock at every outcome. */
-export function ChickenRun({
-  save,
-  assisted,
-}: {
-  save: SaveData;
-  assisted: boolean;
-}) {
-  const { actor, pose, press } = useChicken(save, assisted);
-  const { start, end, x, y, result } = pose;
-  const miss = result === 'early' || result === 'late';
-  const reduced = save.reduced;
-  const turn = reduced
-    ? 0
-    : result === 'perfect' || result === 'safe'
-      ? Math.min(92, -y)
-      : 0;
+function captionSide({ guided, result, x }: BirdPose) {
+  if (!guided || result === 'waiting' || result === 'run-first') return;
+  return x < 50 ? 'right' : 'left';
+}
+
+function JumpBand({ pose }: { pose: BirdPose }) {
+  if (pose.guided) return null;
+  const { start, end } = pose;
   const gate: CSSProperties & { '--run-in': string; '--span': string } = {
     '--run-in': start + '%',
     '--span': end - start + '%',
@@ -204,42 +232,77 @@ export function ChickenRun({
     '--gold-x': (pose.gold?.left ?? 0) + '%',
     '--gold-width': (pose.gold?.width ?? 0) + '%',
   };
+  return (
+    <>
+      <div className="hen-gate" style={gate} />
+      {pose.gold && (
+        <div aria-hidden="true" className="hen-gold" style={mark} />
+      )}
+    </>
+  );
+}
+
+/** A miniature rehearsal is entirely optional. It retains the same chicken
+ * as a cold course becomes playable and stops its clock at every outcome. */
+export function ChickenRun({
+  keyboard,
+  save,
+  assisted,
+  contentVersion,
+  kit,
+}: {
+  kit?: GuideKit;
+  save: SaveData;
+  keyboard: GuideKeyboard;
+  assisted: boolean;
+  contentVersion: number;
+}) {
+  const { actor, pose, press } = useChicken(save, assisted, contentVersion);
+  const { x, y, result } = pose;
+  const miss = result === 'early' || result === 'late';
+  const reduced = save.reduced;
+  const lift = pose.guided ? 0.27 : 0.345;
+  const turn = reduced
+    ? 0
+    : result === 'perfect' || result === 'safe'
+      ? Math.min(92, -y)
+      : 0;
   const hen: CSSProperties & {
     '--run': string;
     '--hop': string;
     '--spin': string;
   } = {
     '--run': x + '%',
-    '--hop': y * (reduced ? 0.14 : 0.345) + '%',
+    '--hop': y * (reduced ? 0.14 : lift) + '%',
     '--spin': turn + 'deg',
   };
   return (
-    <div className="rehearsal" data-step={result}>
+    <div className="rehearsal" data-step={result} data-guided={pose.guided}>
       <div className="hen-runway">
-        <div className="hen-gate" style={gate} />
         <div className="hen-boot" />
-        {pose.gold && (
-          <div aria-hidden="true" className="hen-gold" style={mark} />
-        )}
+        <JumpBand pose={pose} />
         <span className="hen" style={hen}>
           {miss ? <i className="fried-egg" /> : <FriendArt id="eggatha" />}
         </span>
-        <output>{verdict(pose)}</output>
+        <output data-side={captionSide(pose)}>{verdict(pose)}</output>
       </div>
       <div className="first-run-actions">
         <PracticePad
           actor={actor}
+          keyboard={keyboard}
           save={save}
           press={press}
-          pad={{ keyCode: save.primaryKey, assisted, action: 'primary' }}
+          pad={{ assisted, action: 'primary' }}
         />
         <PracticePad
           actor={actor}
+          keyboard={keyboard}
           save={save}
           press={press}
-          pad={{ keyCode: save.secondaryKey, assisted, action: 'secondary' }}
+          pad={{ assisted, action: 'secondary' }}
         />
       </div>
+      {pose.guided && <AfterJump kit={kit} save={save} pair={keyboard.pair} />}
     </div>
   );
 }

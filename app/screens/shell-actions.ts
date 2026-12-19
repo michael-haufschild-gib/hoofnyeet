@@ -1,7 +1,7 @@
-import type { RefObject } from 'react';
+import type { KeyboardEvent, RefObject } from 'react';
+import type { Screen } from '@/lib/game/controller';
 import type { Campaign } from '@/lib/game/campaign';
-import type { RunMode, RunState } from '@/lib/game/run';
-import { relicById } from '@/lib/game/content';
+import { pitOffer, type RunMode, type RunState } from '@/lib/game/run';
 import type { ControllerRef, PanelId, ShellActions } from './types';
 import type { useClipExport } from './use-clip-export';
 import type { PanelStateStore } from './use-panel-state';
@@ -31,19 +31,37 @@ function focusField(ctx: ShellContext) {
   ctx.canvas.current?.focus({ preventScroll: true });
 }
 
+/** A held key can follow focus to a different button during a screen change. */
+export function avoidRepeatedSubmit(event: KeyboardEvent) {
+  if (event.repeat && (event.key === 'Enter' || event.code === 'Space'))
+    event.preventDefault();
+}
+
+/** Main action when a new field, scorecard or route choice appears. */
+export function playTarget(
+  screen: Screen | undefined,
+  canvas: HTMLCanvasElement | null,
+) {
+  if (screen === 'game') return canvas;
+  if (screen === 'results')
+    return document.querySelector<HTMLButtonElement>(
+      '.result-main-actions .start-button',
+    );
+  if (screen === 'briefing')
+    return document.querySelector<HTMLButtonElement>(
+      '.route-card:not(:disabled)',
+    );
+  return null;
+}
+
 /**
  * Where focus lands after the replace-a-perk dialog closes: back to the button
  * that opened it when it still exists, and otherwise to whatever the current
  * screen offers, so focus is never dropped onto the document body.
  */
 function replacementFocus(ctx: ShellContext) {
-  const screen = ctx.controller.current?.screen;
-  if (screen === 'game') return ctx.canvas.current;
-  if (screen === 'briefing') {
-    return document.querySelector<HTMLButtonElement>(
-      '.route-card:not(:disabled)',
-    );
-  }
+  const target = playTarget(ctx.controller.current?.screen, ctx.canvas.current);
+  if (target) return target;
   const trigger = ctx.replacementTrigger.current;
   if (trigger?.isConnected && !trigger.disabled) return trigger;
   return document.querySelector<HTMLButtonElement>(
@@ -82,7 +100,7 @@ function takeUpgrade(ctx: ShellContext, id: string, replace?: string) {
   const controller = ctx.controller.current;
   if (!controller?.choose(id, replace)) return;
   if (ctx.panels.panel === 'replacement') closePanel(ctx);
-  if (!ctx.shopping) void controller.next(true).then(() => focusField(ctx));
+  if (!ctx.shopping) void controller.next(true);
 }
 
 /**
@@ -95,12 +113,15 @@ function chooseOffer(
   trigger: HTMLButtonElement,
 ) {
   const run = ctx.run;
-  if (run && relicById(id).category !== 'active' && run.passives.length >= 4) {
+  if (!run) return;
+  const { replacements } = pitOffer(run, id);
+  if (replacements.length) {
     ctx.replacementTrigger.current = trigger;
     ctx.panels.setReplacement({
       incoming: id,
-      passives: [...run.passives],
+      passives: [...replacements],
       ability: run.ability,
+      rules: run.rules,
     });
     openPanel(ctx, 'replacement');
     return;
@@ -119,7 +140,7 @@ function startRun(ctx: ShellContext, mode: RunMode, campaign?: Campaign) {
 function continueTour(ctx: ShellContext) {
   ctx.setShopping(false);
   const reward = ctx.run?.rewardTaken ? undefined : 'keep';
-  void ctx.controller.current?.next(true, reward).then(() => focusField(ctx));
+  void ctx.controller.current?.next(true, reward);
 }
 
 /** Opens the wardrobe, which lives behind the settings dialog's second tab. */
@@ -137,11 +158,10 @@ export function shellActions(context: ShellContextFactory) {
     surprise: () => {
       const ctx = context();
       ctx.clipExport.setNotice('');
-      void ctx.controller.current?.surprise().then(() => focusField(ctx));
+      void ctx.controller.current?.surprise();
     },
     launch: () => {
-      const ctx = context();
-      void ctx.controller.current?.launch().then(() => focusField(ctx));
+      void context().controller.current?.launch();
     },
     takeUpgrade: (id, replace) => takeUpgrade(context(), id, replace),
     continueTour: () => continueTour(context()),

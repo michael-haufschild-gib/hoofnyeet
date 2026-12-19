@@ -1,55 +1,97 @@
-/* Score and live inventory share one line on wide screens. Meter height
-   stays fixed through a roll so it never nudges the follow camera. */
+/* A single inked number above the action. The space stays fixed even
+   before takeoff, so the first metre cannot nudge the camera. */
 .hud {
-  --digits: clamp(29px, 3.2vw, 56px);
-  --sub: clamp(12px, 1vw, 16px);
   position: absolute;
-  left: var(--safe-left);
   top: var(--safe-top);
-  right: calc(var(--safe-right) + clamp(100px, 10vw, 170px));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 13px;
-  font-family: var(--display);
-  line-height: 1;
+  left: var(--safe-left);
   z-index: 3;
   pointer-events: none;
-  color: var(--ink);
+  font: 400 clamp(29px, min(8vw, 5.4vh), 54px)/1 var(--display);
+  height: 1.2em;
+  width: 5.1em;
+  padding-left: 0.13em;
+  color: #fff9e6;
+  white-space: nowrap;
+}
+.metres,
+.replay-havoc {
+  font: inherit;
+  display: inline-block;
+  line-height: 1.2;
+  -webkit-text-stroke: 0.15em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 0.09em 0 var(--ink);
+}
+.metres small {
+  color: #ffdf45;
+  font-size: 0.68em;
+  -webkit-text-stroke-width: 0.2em;
+  paint-order: stroke fill;
+}
+.replay-havoc {
+  font-size: 0.62em;
+  margin-inline-start: 1em;
+}
+@supports not (paint-order: stroke fill) {
+  .metres,
+  .metres small,
+  .replay-havoc {
+    -webkit-text-stroke-width: 0;
+    text-shadow:
+      2px 2px var(--ink),
+      -2px -2px var(--ink),
+      2px -2px var(--ink),
+      -2px 2px var(--ink);
+  }
 }
 
-.hud-metric,
-.style-readout,
-.havoc-readout,
-.ability-hint,
-.boss-progress,
-.crew-strip {
+/* Extra figures are available only on pause. */
+.run-details {
+  --digits: 25px;
+  --sub: 12px;
+  width: 100%;
+  margin-top: 12px;
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--ink);
+  font: 400 var(--sub)/1 var(--display);
+}
+.run-details > * {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  min-height: calc(var(--digits) * 1.94);
-  padding: 6px 12px;
-  border: var(--border) solid var(--ink);
-  border-radius: 18px;
-  background: #fff8da;
-  box-shadow:
-    0 var(--shadow) var(--ink),
-    inset 0 -4px #ffc27566;
+  min-width: 0;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: #ffebbc;
 }
-.hud-metric,
-.style-readout,
-.havoc-readout {
-  min-width: calc(var(--digits) * 3.5);
+.run-details > :only-child,
+.run-details .gallop-meter,
+.run-details .boss-progress,
+.run-details .ability-hint {
+  grid-column: 1/-1;
 }
-.hud-metric {
-  min-width: calc(var(--digits) * 4.6);
+.run-details .boss-progress {
+  grid-row: 1;
 }
-.gallop-meter {
-  min-width: calc(var(--digits) * 5.35);
+.run-details .sprint {
+  min-width: 0;
+  background: #ffde47;
+}
+.run-details .quick-tally[data-record] {
+  background: #acf15f;
+}
+.run-details .sprint strong small {
+  display: inline;
+  font-size: 0.54em;
+}
+.hud-metric > span:last-child {
+  white-space: normal;
+  text-align: center;
 }
 .hud-metric strong,
 .style-readout > strong,
@@ -78,22 +120,38 @@
     900 var(--sub)/1 Nunito,
     sans-serif;
   text-transform: none;
-  white-space: nowrap;
+  text-wrap: balance;
 }
-.hud .target-cleared {
+.run-details .launch-hits {
+  flex-direction: row;
+  align-items: center;
+  gap: calc(var(--digits) * 0.33);
+}
+.run-details .launch-hits strong {
+  display: flex;
+  gap: 0.08em;
+  font-size: calc(var(--digits) * 0.83);
+  align-items: center;
+  min-width: 2.13em;
+}
+.launch-hits .ring-prop {
+  flex-shrink: 0;
+  font-size: 1.15em;
+}
+.run-details .target-cleared {
   color: #086234;
 }
-.hud .style-chain,
+.run-details .style-chain,
 .crew-strip > span b {
   padding: 1px 4px;
   border-radius: 5px;
   font-weight: 400;
-  font-size: 1.07em;
+  font-size: 1em;
   background: var(--ink);
   color: #fff064;
 }
-.hud .style-readout progress,
-.hud .speed-track {
+.run-details .style-readout progress,
+.run-details .speed-track {
   appearance: none;
   -webkit-appearance: none;
   border: 0;
@@ -103,23 +161,23 @@
   border-radius: 8px;
   overflow: hidden;
 }
-.hud .style-readout progress {
+.run-details .style-readout progress {
   position: absolute;
   bottom: 0;
   left: 10%;
   width: 80%;
   height: 3px;
 }
-.hud .style-readout progress::-webkit-progress-bar {
+.run-details .style-readout progress::-webkit-progress-bar {
   background: transparent;
 }
-.hud .style-readout progress::-webkit-progress-value {
+.run-details .style-readout progress::-webkit-progress-value {
   background: var(--ink);
 }
-.hud .style-readout progress::-moz-progress-bar {
+.run-details .style-readout progress::-moz-progress-bar {
   background: var(--ink);
 }
-.hud .speed-track {
+.run-details .speed-track {
   margin: 5px 0 3px;
   height: calc(var(--digits) * 0.54);
   border: 2px solid var(--ink);
@@ -127,12 +185,12 @@
   border-radius: 12px;
   flex: 0 0 auto;
 }
-.hud .speed-track::-webkit-meter-bar {
+.run-details .speed-track::-webkit-meter-bar {
   border: 0;
   background: var(--ink);
   height: 100%;
 }
-.hud .speed-track::-webkit-meter-optimum-value {
+.run-details .speed-track::-webkit-meter-optimum-value {
   border-radius: 8px;
   background: repeating-linear-gradient(
     113deg,
@@ -140,7 +198,7 @@
     #6f4044 14px 16px
   );
 }
-.hud .speed-track::-moz-meter-bar {
+.run-details .speed-track::-moz-meter-bar {
   border-radius: 8px;
   background: repeating-linear-gradient(
     113deg,
@@ -148,10 +206,10 @@
     #6f4044 14px 16px
   );
 }
-.gallop-meter span {
-  width: 100%;
+.gallop-meter > span {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 0.8em;
 }
 .gallop-meter span b {
   font-weight: 400;
@@ -188,30 +246,44 @@
     sans-serif;
   margin-top: 4px;
 }
-.crew-strip {
-  min-width: calc(var(--digits) * 2.8);
+.run-details .quick-tally + .crew-strip {
+  grid-column: auto;
+  flex-direction: column;
+  gap: 3px;
+}
+.run-details .crew-strip {
+  grid-column: 1/-1;
+  flex-direction: row;
+  gap: 8px;
 }
 .signed-on {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
   display: flex;
   align-items: center;
   min-height: calc(var(--digits)*1.02);
   padding-bottom: 1px;
 }
 .signed-on > span {
-  font-size: calc(var(--digits)*0.94);
+  font-size: 24px;
   position: relative;
 }
 .signed-on > span + span {
   margin-left: -0.27em;
 }
+/* A text star forces a cold fallback font lookup on the third catch.
+   Pin the badge below the face and above overlapping portraits. */
 .signed-on > .fever-seat::after {
   position: absolute;
-  content: '★';
-  color: #ffdf33;
-  font-size: 0.46em;
-  text-shadow: var(--label-outline);
-  top: 0;
-  right: 0;
+  content: '';
+  top: 0.5em;
+  right: -0.02em;
+  z-index: 1;
+  width: 0.54em;
+  height: 0.54em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M14 2 18 10 26 11 20 17 21.5 25 14 21 6.5 25 8 17 2 11 10 10Z' fill='%23ffdf33' stroke='%23300d32' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 .boss-progress {
   font: 400 calc(var(--sub) * 1.18)/1.1 var(--display);
@@ -268,229 +340,4 @@
 }
 .boss-summary {
   display: none;
-}
-
-/* Only the approach uses this slot. Once the pony leaves the bed the
-   normal counter, crew receipts and equipped ability return together. */
-@media (max-width: 650px), (max-height: 480px) {
-  .hud[data-preview='boss'] .ability-hint,
-  .hud[data-preview='boss'] .boss-counts,
-  .hud[data-preview='boss'] .boss-tasks {
-    display: none;
-  }
-  .hud[data-preview='boss'] .boss-summary {
-    display: grid;
-    gap: 3px;
-    white-space: nowrap;
-  }
-}
-
-.boss-alert {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 6px;
-  font:
-    900 13px/1.25 Nunito,
-    sans-serif;
-  text-align: left;
-  background: #601550;
-  color: var(--cream);
-  border: 2px solid var(--ink);
-  padding: 6px 16px;
-  border-radius: 16px;
-}
-
-.boss-alert b {
-  display: block;
-  font: 400 16px/1.2 var(--display);
-  color: #ffe03a;
-}
-
-@media (max-width: 1100px) {
-  .hud {
-    gap: 8px;
-  }
-  .hud-metric,
-  .style-readout,
-  .havoc-readout,
-  .ability-hint,
-  .crew-strip,
-  .boss-progress {
-    padding: 6px 9px;
-    border-radius: 13px;
-  }
-  .aloft .ability-hint span {
-    display: none;
-  }
-}
-@media (max-width: 780px), (max-height: 480px) {
-  .hud {
-    --digits: 24px;
-    --sub: 11px;
-  }
-  .ability-hint {
-    min-height: 39px;
-  }
-  .aloft .ability-hint {
-    padding: 4px;
-    min-height: 0;
-  }
-  .ability-hint img {
-    width: 25px;
-  }
-  .crew-strip {
-    min-width: 72px;
-  }
-  .signed-on > span {
-    font-size: 24px;
-  }
-  .boss-progress {
-    font-size: 12px;
-  }
-  .hud-metric > span:last-child:not(:first-child),
-  .style-readout > small,
-  .havoc-readout small,
-  .crew-strip small {
-    font-size: 10px;
-  }
-}
-@media (max-height: 480px) and (orientation: landscape) {
-  .hud {
-    --digits: 22px;
-    --sub: 10px;
-    gap: 6px;
-    right: calc(var(--safe-right) + 100px);
-  }
-  .hud-metric,
-  .style-readout,
-  .havoc-readout,
-  .ability-hint,
-  .crew-strip,
-  .boss-progress {
-    padding: 4px 7px;
-    border-radius: 10px;
-  }
-  .hud .gallop-meter {
-    min-height: 35px;
-  }
-  .hud .ability-hint > span {
-    display: none;
-  }
-  .aloft .crew-strip {
-    flex-direction: row;
-    align-items: center;
-    gap: 5px;
-  }
-  .aloft .crew-strip > span {
-    font-size: 10px;
-  }
-  .signed-on > span {
-    font-size: 23px;
-  }
-  .hud.aloft .ability-hint {
-    display: none;
-  }
-  .boss-progress {
-    font-size: 11px;
-  }
-  .boss-counts > svg {
-    display: none;
-  }
-}
-@media (max-height: 480px) and (max-width: 560px) and (orientation: landscape) {
-  .hud[data-preview='boss'] .gallop-meter {
-    min-width: 86px;
-  }
-}
-
-@media (orientation: portrait) and (max-width: 650px) {
-  .hud {
-    --digits: clamp(23px, 6.25vw, 35px);
-    --sub: 11px;
-    right: calc(var(--safe-right) + 48px);
-    gap: 7px;
-  }
-  .hud-metric,
-  .style-readout,
-  .havoc-readout,
-  .ability-hint,
-  .crew-strip,
-  .boss-progress {
-    padding: 6px 8px;
-    border-radius: 12px;
-  }
-  .hud-metric {
-    min-width: calc(var(--digits) * 4.8);
-  }
-  .style-readout,
-  .havoc-readout {
-    min-width: calc(var(--digits)*3.44);
-  }
-  .hud .ability-hint {
-    min-height: 39px;
-    gap: 4px;
-  }
-  .aloft .ability-hint {
-    order: 4;
-    min-height: 0;
-    padding: 5px;
-  }
-  .hud:not(.aloft) .ability-hint {
-    max-width: 45%;
-  }
-  .hud .ability-hint b {
-    font-size: 12px;
-  }
-  .hud .ability-hint small {
-    font-size: 10px;
-  }
-  .hud-metric > span:last-child:not(:first-child),
-  .style-readout > small {
-    font-size: 10px;
-  }
-  .crew-strip {
-    order: 3;
-    flex-direction: row;
-    align-items: center;
-    min-height: 39px;
-    gap: 7px;
-    padding-block: 3px;
-  }
-  .signed-on > span {
-    font-size: 27px;
-  }
-  .boss-progress {
-    order: 5;
-    min-height: 35px;
-    font-size: 12px;
-    gap: 4px;
-  }
-}
-@media (max-width: 374px) {
-  .hud {
-    --sub: 10px;
-    gap: 6px;
-  }
-  .hud .gallop-meter {
-    min-width: 108px;
-  }
-  .hud[data-preview='boss'] .boss-progress {
-    font-size: 11px;
-    margin-right: 0;
-  }
-  .hud .ability-hint {
-    padding: 5px;
-    min-height: 34px;
-  }
-  .hud:not(.aloft) .ability-hint {
-    max-width: 49%;
-  }
-  .hud .ability-hint img {
-    width: 22px;
-  }
-  .hud:not(.aloft) .ability-hint small {
-    display: none;
-  }
 }

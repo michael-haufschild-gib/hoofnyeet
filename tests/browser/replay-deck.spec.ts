@@ -9,10 +9,10 @@ async function launch(page: Page) {
   await button(page, 'Quick play').click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   // A hot run opens its recording before the jump.
-  await page.keyboard.down('Space');
+  await page.keyboard.down('ArrowRight');
   await page.waitForFunction(() => window.__hoof.snapshot().jump.ready);
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.up('Space');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.up('ArrowRight');
   await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
 }
 

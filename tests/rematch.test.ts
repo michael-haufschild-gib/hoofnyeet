@@ -65,7 +65,7 @@ void test('restarting a shared Grand Tour keeps the draw pool and rules but drop
 void test('restarting a dated daily reuses its leaderboard while an undated daily stays unranked', () => {
   const run = newRun('daily', undefined, false, '2026-12-14');
   run.target = 10;
-  assert.equal(dailyRecordKey(restartChallenge(run)), 'v9:2026-12-14');
+  assert.equal(dailyRecordKey(restartChallenge(run)), 'v10:2026-12-14');
   run.dailyDate = undefined;
   const anonymous = restartChallenge(run);
   assert.equal(dailyRecordKey(anonymous), null);

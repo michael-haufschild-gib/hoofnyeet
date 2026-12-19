@@ -334,9 +334,6 @@
     font-size: 16px;
     margin: 0 0 0.38em;
   }
-  .panel-free .level-browser {
-    --room: 139px;
-  }
   .pick-extras {
     height: calc(var(--panel-height) - 103px);
   }

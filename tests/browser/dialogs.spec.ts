@@ -64,7 +64,10 @@ test('closing settings leaves gameplay paused and native resume reclaims both co
   await page.waitForFunction(() => window.__hoof?.ready);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
-  await page.getByRole('button', { name: 'Pause game', exact: true }).click();
+  const bar = page.locator('.topbar');
+  expect(await bar.count()).toBe(0);
+  const pause = page.getByRole('button', { name: 'Pause game', exact: true });
+  await pause.click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(true);
   await expect(page.getByRole('dialog', { includeHidden: true })).toHaveCount(
@@ -81,8 +84,14 @@ test('closing settings leaves gameplay paused and native resume reclaims both co
   await expect(resume).toBeFocused();
   await resume.click();
   const before = await page.evaluate(() => window.__hoof.state.taps);
-  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(before + 1);
+  await pause.click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(bar).toBeVisible();
+  await expect(
+    bar.getByRole('button', { name: 'Settings and hats' }),
+  ).toBeVisible();
 });
 
 declare global {

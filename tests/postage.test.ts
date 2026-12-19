@@ -6,7 +6,7 @@ import { postscript } from '../app/post/letters';
 import { stampCard, STAMP_KINDS } from '../lib/game/catalogue/mastery';
 import { WORLDS } from '../lib/game/content';
 
-void test('the postal service delivers all 36 illustrated jokes, without cutting a single sticker', async () => {
+void test('the postal service delivers all 54 illustrated jokes, without cutting a single sticker', async () => {
   const replies = new Set<string>();
   let total = 0;
   for (const { id } of WORLDS) {
@@ -51,6 +51,6 @@ void test('the postal service delivers all 36 illustrated jokes, without cutting
       assert.ok(coverage > 0.36 && coverage < 0.89, card.id + ' ' + coverage);
     }
   }
-  assert.equal(replies.size, 36);
+  assert.equal(replies.size, 54);
   assert.ok(total < 700 * 1024, 'album is only fetched on demand');
 });

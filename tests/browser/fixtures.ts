@@ -63,6 +63,24 @@ export const test = base.extend<{ firstRun: boolean; preload: boolean }>({
 export { expect };
 export type { Page } from '@playwright/test';
 
+/** A recovered renderer has every layer exactly once, in drawing order. */
+export async function expectWholeStage(page: Page) {
+  const layers = await page.evaluate(() => {
+    const r = window.__hoof.renderer;
+    const order = [
+      r.scene,
+      r.breakout,
+      r.routineShow.front,
+      r.playerMarker.parent,
+      r.cast.overlay,
+    ];
+    return r.app.stage.children.map((node) =>
+      order.findIndex((layer) => node === layer),
+    );
+  });
+  expect(layers).toEqual([0, 1, 2, 3, 4]);
+}
+
 /** Capture errors before the first script and open a ready test arena. */
 export async function openArena(page: Page) {
   const errors: string[] = [];
@@ -91,4 +109,12 @@ export function tourViewports(project: string): [number, number][] {
     [1280, 600],
     [1440, 900],
   ];
+}
+
+/** Exercise the cramped edges of both phone layouts. */
+export async function smallPhone(page: Page, project: string) {
+  if (project === 'phone')
+    await page.setViewportSize({ width: 320, height: 568 });
+  if (project === 'phone-landscape')
+    await page.setViewportSize({ width: 667, height: 375 });
 }

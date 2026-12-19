@@ -17,6 +17,7 @@ import {
 } from '../lib/game/run';
 import { defaultSave, readSave } from '../lib/game/storage';
 import { menu } from './support/menu';
+import { plate, results, words } from './support/scorecard';
 
 function pitStop(stage: number) {
   const run = newRun('tour', 127);
@@ -114,4 +115,54 @@ void test('only explicit Keep can leave a full shop unclaimed, and the unchanged
     before,
   );
   assert.equal(run.world, 'moon');
+});
+
+void test('four-slot offers name the perk to keep and suppress invalid one-flap bonuses, even on paid picks', () => {
+  const run = pitStop(5);
+  run.rules = 'one-flap';
+  run.passives = ['confetti', 'feather', 'eyes', 'beans'];
+  run.offers = ['wings', 'acrobat', 'piano'];
+  for (const paid of [false, true]) {
+    run.rewardTaken = paid;
+    const view = markup(run);
+    assert.doesNotMatch(view, /extra panic flaps|\+1 flap|Organ Ovation/);
+    assert.match(view, /8% less gravity/);
+    assert.match(view, /Keep Explosive confetti/);
+    assert.match(view, /Exploding pianos/);
+  }
+  run.rules = 'standard';
+  const standard = markup(run);
+  assert.match(standard, /Organ Ovation/);
+  assert.match(standard, /extra panic flaps/);
+});
+
+void test('the card only offers to skip a free pick at a full rack', () => {
+  const full = pitStop(5);
+  function options(run: RunState) {
+    return words(results({ ...plate(run.stage, true, 10), run }));
+  }
+  assert.match(options(full), /NEXT Pick a perk KEEP KIT Skip free pick/);
+  assert.doesNotMatch(options(pitStop(0)), /KEEP KIT/);
+  assert.doesNotMatch(options({ ...full, offers: [] }), /KEEP KIT/);
+  assert.doesNotMatch(options({ ...full, rewardTaken: true }), /KEEP KIT/);
+  assert.doesNotMatch(options({ ...full, status: 'briefing' }), /KEEP KIT/);
+});
+
+void test('keeping gear at results releases the attempt and saves the next act exactly once', async (t) => {
+  const { game } = menu();
+  t.after(() => game.dispose());
+  const full = pitStop(5);
+  game.run = full;
+  game.screen = 'results';
+  game.state.phase = 'results';
+  game.frames = [{ ...game.state, time: 13 }];
+  const build = items(full);
+  const cash = full.salvage;
+  await game.next(true, 'keep');
+  await game.next(true, 'keep');
+  assert.equal(game.frames.length, 0);
+  assert.equal(game.screen, 'briefing');
+  assert.equal(game.save.run?.stage, 6);
+  assert.equal(game.save.run?.salvage, cash);
+  assert.deepEqual(items(full), build);
 });

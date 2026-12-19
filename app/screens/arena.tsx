@@ -1,5 +1,6 @@
 import { CONTENT_VERSION } from '@/lib/game/content';
 import type { RefObject } from 'react';
+import { promptWord } from '../arcade/in-field/prompt';
 import { FieldSignals } from '../arcade/in-field/signals';
 import { ArenaTop, GameCanvas } from './game-canvas';
 import { PlanningScreens } from './planning';
@@ -88,8 +89,17 @@ function liveCues(
       save={view.save}
       controller={controller}
       source={view.playInput}
+      pair={view.keyPair}
     />
   );
+}
+
+function judgeControls({ save, playInput, keyPair }: ViewState) {
+  if (!playInput || playInput === 'touch') return;
+  return {
+    primary: promptWord('primary', save, playInput, { pair: keyPair }),
+    secondary: promptWord('secondary', save, playInput, { pair: keyPair }),
+  };
 }
 
 /** The screens drawn over a live or just-finished attempt. */
@@ -109,6 +119,8 @@ function PlayScreens({
   actions: ShellActions;
 }) {
   const { game, run, goal, route } = derived;
+  const bestQuick =
+    run?.contentVersion === CONTENT_VERSION ? view.save.bestQuick : undefined;
   return (
     <>
       {derived.playing && (
@@ -116,18 +128,15 @@ function PlayScreens({
           game={game}
           run={run}
           goal={goal}
-          speed={derived.speed}
-          crashing={derived.crashing}
           replay={derived.replay}
-          best={view.save.best}
-          bestQuick={view.save.bestQuick}
-          contractClear={derived.contractClear}
           hudRef={hudRef}
         />
       )}
       {liveCues(view, derived, controller)}
       {derived.results && run && (
         <AttemptResults
+          controls={judgeControls(view)}
+          gentle={view.save.gentle}
           pony={view.save.pony}
           game={game}
           run={run}
@@ -135,13 +144,10 @@ function PlayScreens({
           goal={goal}
           newBest={view.newBest}
           newQuickBest={view.newQuickBest}
-          bestQuick={
-            run.contentVersion === CONTENT_VERSION
-              ? view.save.bestQuick
-              : undefined
-          }
+          bestQuick={bestQuick}
           newTourBest={view.newTourBest}
           newHats={view.newHats}
+          newGear={view.newGear}
           newStamps={view.newStamps}
           onStamps={() => actions.open('stamps')}
           notice={
@@ -152,6 +158,7 @@ function PlayScreens({
           }
           onWardrobe={actions.openWardrobe}
           onMic={() => speak(controller, game.world)}
+          onKeep={actions.continueTour}
           onNext={() => {
             actions.setShopping(false);
             controller.current?.pitstop();
@@ -159,12 +166,9 @@ function PlayScreens({
           onRetry={actions.launch}
           onSurprise={actions.surprise}
           onAgain={() => {
-            void controller.current?.again().then(actions.focus);
+            void controller.current?.again();
           }}
-          onReplay={() => {
-            controller.current?.replayIncident();
-            actions.focus();
-          }}
+          onReplay={() => controller.current?.replayIncident()}
           onShare={() => actions.open('clip')}
         />
       )}
@@ -232,7 +236,9 @@ export function Arena({
       />
       <Ticker
         game={game}
-        showing={derived.playing && derived.crashing && !game.paused}
+        goal={derived.goal}
+        showing={derived.playing && !game.paused}
+        run={derived.replay ? null : derived.run}
       />
     </section>
   );

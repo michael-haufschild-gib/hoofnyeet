@@ -8,6 +8,28 @@
   pointer-events: none;
   background: url('/arcade/arcade-icons.webp') no-repeat 0 0 / 300% 300%;
 }
+.ring-prop {
+  width: 1em;
+  height: 1em;
+  background: url('/arcade/kit-heckle.webp') no-repeat 100% 0 / 300% 200%;
+}
+.ring-prop.buck,
+.ring-prop.bite {
+  background-image: url('/arcade/kit-dental.webp');
+  background-position: 50% 0;
+}
+.ring-prop.bite {
+  background-position: 0 0;
+}
+.ring-prop.fart {
+  background-position: 0 100%;
+}
+.ring-prop.angel {
+  background-position: 50% 100%;
+}
+.ring-prop.brain {
+  background-position: 100% 100%;
+}
 .sticker-flags {
   background-position: 50% 0;
 }
@@ -67,6 +89,30 @@
 .crew-snooze {
   background-image: url('/arcade/kit-clock.webp');
 }
+.crew-gecko {
+  background-image: url('/arcade/kit-glue.webp');
+}
+.crew-bear {
+  background-image: url('/arcade/kit-chapel.webp');
+}
+.crew-leech {
+  background-image: url('/arcade/kit-vault.webp');
+}
+.crew-macaw {
+  background-image: url('/arcade/kit-radio.webp');
+}
+.crew-sock {
+  background-image: url('/arcade/kit-hatchery.webp');
+}
+.crew-tissue {
+  background-image: url('/arcade/kit-uranus.webp');
+}
+.crew-gecko,
+.crew-bear,
+.crew-leech,
+.crew-macaw,
+.crew-sock,
+.crew-tissue,
 .crew-siren,
 .crew-gravy,
 .crew-hamlet,

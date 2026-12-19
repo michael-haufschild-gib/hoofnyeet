@@ -1,5 +1,8 @@
+import type { ViewState } from '@/lib/game/controller';
+import { CONTENT_VERSION } from '@/lib/game/content';
+import type { Derived } from '../screens/derive-view';
+import { RunDetails } from '../screens/play-hud';
 import { hasDeal, QuickLedger } from '../quick/gear';
-import type { RunState } from '@/lib/game/run';
 import { useRef, type KeyboardEvent } from 'react';
 import { Home, Play, Settings2 } from 'lucide-react';
 
@@ -24,18 +27,19 @@ function pauseKey(
 
 /** Pause without losing the current jump, flight or rebound. */
 export function PauseScreen({
-  save,
-  run,
+  view,
+  derived,
   onResume,
   onSettings,
   onHome,
 }: {
-  save: SaveData;
-  run: RunState | null;
+  view: ViewState;
+  derived: Derived;
   onResume: () => void;
   onSettings: () => void;
   onHome: () => void;
 }) {
+  const { game, save, run } = view;
   const resume = useRef<HTMLButtonElement>(null);
   return (
     <Dialog
@@ -60,7 +64,14 @@ export function PauseScreen({
         showCloseButton={false}
         onKeyDown={(e) => pauseKey(e, save, onResume)}
       >
-        <DialogTitle>Paused.</DialogTitle>
+        <DialogTitle>
+          Paused.
+          {run && run.mode !== 'quick' && (
+            <small className="event-chip">
+              Event {run.stage + 1} / {derived.route?.events}
+            </small>
+          )}
+        </DialogTitle>
         <button ref={resume} className="arcade-button" onClick={onResume}>
           RESUME <Play size={19} fill="currentColor" />
         </button>
@@ -72,7 +83,22 @@ export function PauseScreen({
             <Home size={16} /> Home
           </button>
         </div>
-        <QuickLedger run={run} />
+        <div className="pause-info">
+          <RunDetails
+            game={game}
+            run={run}
+            goal={derived.goal}
+            best={save.best}
+            bestQuick={
+              run?.contentVersion === CONTENT_VERSION
+                ? save.bestQuick
+                : undefined
+            }
+            stamps={save.stamps}
+            contractClear={derived.contractClear}
+          />
+          <QuickLedger run={run} />
+        </div>
       </DialogContent>
     </Dialog>
   );

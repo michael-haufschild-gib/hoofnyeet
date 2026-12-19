@@ -14,4 +14,10 @@ export const stopNames: Record<WorldId, string> = {
   opera: 'Falsetto',
   gut: 'Guts',
   clock: 'Cuckoo',
+  glue: 'Glue',
+  chapel: 'Chapel',
+  vault: 'Vault',
+  radio: 'Radio',
+  hatchery: 'Boots',
+  uranus: 'Uranus',
 };

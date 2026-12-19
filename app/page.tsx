@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { holdRun } from '@/lib/game/session/gallop';
 import { Topbar } from './screens/topbar';
 import { Arena } from './screens/arena';
 import { PauseScreen } from './arcade/pause';
 import { ReplayDeck } from './arcade/replay-deck';
 import { ActionPads } from './screens/action-pads';
+import { useResultTaps } from './arcade/in-field/result-taps';
+import { CONTENT_VERSION } from '@/lib/game/content';
 import { LiveAnnouncer, TutorialDialog } from './screens/shell-chrome';
 import { PanelDialog } from './panels/panel-dialog';
 import { deriveView, type Derived } from './screens/derive-view';
-import { shellActions } from './screens/shell-actions';
+import { playTarget, shellActions } from './screens/shell-actions';
 import { useClipExport } from './screens/use-clip-export';
 import { usePanelState, type PanelStateStore } from './screens/use-panel-state';
 import { usePonyPortraits } from './screens/use-pony-portraits';
@@ -33,6 +42,7 @@ const initial: ViewState = {
   newBest: false,
   newTourBest: false,
   newHats: [],
+  newGear: [],
   newStamps: [],
   archiveFailed: false,
   wardrobe: null,
@@ -95,28 +105,55 @@ function showPause(view: ViewState) {
   );
 }
 
-/** The dialogs the page can raise over the arena. */
-function Dialogs({
-  view,
-  panels,
-  portraits,
-  clipExport,
-  controller,
-  actions,
-}: {
+/** Both channels follow the single sound button in the menu. */
+function toggleSound(controller: ControllerRef, save: ViewState['save']) {
+  const on = !(save.music || save.effects);
+  controller.current?.setPreference('music', on);
+  controller.current?.setPreference('effects', on);
+}
+
+interface DialogProps {
   view: ViewState;
+  derived: Derived;
   panels: PanelStateStore;
   portraits: ReturnType<typeof usePonyPortraits>;
   clipExport: ReturnType<typeof useClipExport>;
   controller: ControllerRef;
   actions: ReturnType<typeof shellActions>;
-}) {
+}
+
+/** A panel stays mounted while it closes. Only skip updates between two
+ * live frames with neither a panel, a guide nor a pause card. */
+function quietField({ view, panels }: DialogProps) {
+  return (
+    view.screen === 'game' &&
+    !view.game.paused &&
+    !view.preparation &&
+    !view.tutorial &&
+    !panels.panel
+  );
+}
+
+const Dialogs = memo(
+  DialogLayer,
+  (previous, next) => quietField(previous) && quietField(next),
+);
+
+function DialogLayer({
+  view,
+  derived,
+  panels,
+  portraits,
+  clipExport,
+  controller,
+  actions,
+}: DialogProps) {
   return (
     <>
       {!panels.panel && showPause(view) && (
         <PauseScreen
-          save={view.save}
-          run={view.run}
+          view={view}
+          derived={derived}
           onResume={() => {
             controller.current?.pause(false);
             actions.focus();
@@ -148,7 +185,12 @@ function Dialogs({
           (view.tutorial || !!view.preparation?.guide)
         }
         preparation={view.preparation}
-        legacy={(view.run?.contentVersion ?? 8) < 8}
+        contentVersion={view.run?.contentVersion ?? CONTENT_VERSION}
+        kit={view.run ?? undefined}
+        keyboard={{
+          pair: view.keyPair,
+          choose: (pair) => controller.current?.practiceKeys(pair),
+        }}
         onBack={() => controller.current?.home()}
         save={view.save}
         assisted={holdRun(view.run)}
@@ -182,11 +224,31 @@ function FieldControls({
   return (
     <ActionPads
       game={derived.game}
+      goal={derived.goal}
       save={view.save}
+      pair={view.keyPair}
       assisted={holdRun(view.run)}
       controller={controller}
     />
   );
+}
+
+// Follow a keyboard player from the field to the next action. Leave
+// a chosen control, a dialog or a touch player's scorecard alone.
+function usePlayFocus(
+  { screen, ready, playInput }: ViewState,
+  { panel }: PanelStateStore,
+  canvas: RefObject<HTMLCanvasElement | null>,
+) {
+  useEffect(() => {
+    if (!ready || panel) return;
+    const results = screen === 'results';
+    if (results && playInput !== 'keyboard') return;
+    const active = document.activeElement;
+    if (active !== document.body && !(results && active === canvas.current))
+      return;
+    playTarget(screen, canvas.current)?.focus({ preventScroll: true });
+  }, [screen, ready, playInput, panel, canvas]);
 }
 
 /**
@@ -222,7 +284,10 @@ export default function Home() {
     controller.current?.observeHud(node);
   }, []);
 
+  usePlayFocus(view, panels, canvas);
+
   const derived = deriveView(view);
+  const resultTaps = useResultTaps(derived);
   const actions = shellActions(() => ({
     controller,
     canvas,
@@ -236,21 +301,22 @@ export default function Home() {
   }));
 
   return (
-    <main className={pageClassName(view, derived.home, derived.playing)}>
-      <Topbar
-        home={derived.home}
-        best={view.save.best}
-        onHelp={() => actions.open('help')}
-        onRecord={() => actions.open('scrapbook')}
-        soundOn={!!(view.save.music || view.save.effects)}
-        onHome={() => controller.current?.home()}
-        onToggleSound={() => {
-          const on = !(view.save.music || view.save.effects);
-          controller.current?.setPreference('music', on);
-          controller.current?.setPreference('effects', on);
-        }}
-        onSettings={() => actions.open('settings')}
-      />
+    <main
+      className={pageClassName(view, derived.home, derived.playing)}
+      {...resultTaps}
+    >
+      {!derived.playing && (
+        <Topbar
+          home={derived.home}
+          best={view.save.best}
+          onHelp={() => actions.open('help')}
+          onRecord={() => actions.open('scrapbook')}
+          soundOn={!!(view.save.music || view.save.effects)}
+          onHome={() => controller.current?.home()}
+          onToggleSound={() => toggleSound(controller, view.save)}
+          onSettings={() => actions.open('settings')}
+        />
+      )}
       <Arena
         view={view}
         derived={derived}
@@ -266,6 +332,7 @@ export default function Home() {
       <FieldControls view={view} derived={derived} controller={controller} />
       <Dialogs
         view={view}
+        derived={derived}
         panels={panels}
         portraits={portraits}
         clipExport={clipExport}

@@ -1,5 +1,5 @@
 import type { signature } from '@/lib/game/equipment/second';
-import type { PadState } from '../pad';
+import { pad, type PadState } from '../pad';
 import {
   bankCue,
   canBank,
@@ -8,11 +8,10 @@ import {
   RINGS,
 } from '@/lib/game/catalogue/encores/banking';
 
-function leftDetail(bank: Bank, time: number) {
+function leftDetail(bank: Bank, ready: boolean) {
   if (bank.state !== 'live')
     return bank.state === 'banked' ? 'Final boost' : 'Here comes the shoe';
-  if (bankCue(bank, time)?.ready)
-    return bank.turn + 1 + ' / ' + RINGS.count + ' · Perfect!';
+  if (ready) return bank.turn + 1 + ' / ' + RINGS.count + ' · Perfect!';
   return 'Recharging';
 }
 
@@ -28,16 +27,61 @@ function rightDetail(bank: Bank, time: number) {
   return bank.turn ? 'Bounce to fill' : 'Bounce first';
 }
 
+// Keep the two names and pictures in order while only the live move
+// owns the control. The pile at the end has no more charges to offer.
+function floorPad(
+  live: boolean,
+  charged: boolean,
+  power: PadState,
+  free: PadState,
+): PadState {
+  if (!live) return free;
+  return { ...(charged ? power : free), alternatives: [power, free] };
+}
+
+function floorPads(
+  bank: Bank,
+  time: number,
+  move: ReturnType<typeof signature>,
+  gentle: boolean,
+) {
+  const live = bank.state === 'live';
+  const ready = !!bankCue(bank, time)?.ready;
+  const primary = floorPad(
+    live,
+    ready,
+    pad('bounce', 'BOUNCE', leftDetail(bank, ready), true),
+    pad('punch', 'PUNCH', live ? 'Uppercut!' : 'Punch the pile!'),
+  );
+  const secondary = floorPad(
+    live,
+    canBank(bank, time),
+    pad(
+      move ? 'special' : 'boost',
+      move?.ground ?? 'BOOST',
+      move?.crash ?? rightDetail(bank, time),
+      true,
+    ),
+    gentle
+      ? pad('angel', 'FART', 'Summon an angel')
+      : pad('fart', 'FART', live ? 'Summon a demon' : 'From hell!'),
+  );
+  return { primary, secondary };
+}
+
 /** The safe-area controls match the field through every hit and settle. */
 export function bankPads(
   bank: Bank,
   time: number,
   move?: ReturnType<typeof signature>,
+  free = false,
+  gentle = false,
 ) {
+  if (free) return floorPads(bank, time, move, gentle);
   const cue = bankCue(bank, time);
   const primary: PadState = {
     label: cue ? 'BOUNCE' : bank.state === 'banked' ? 'FULL TILT' : 'DONE',
-    detail: leftDetail(bank, time),
+    detail: leftDetail(bank, !!cue?.ready),
     icon: 'pulse',
     disabled: !cue?.ready,
     hot: !!cue?.open,

@@ -8,6 +8,7 @@ import {
 } from '@/lib/game/run';
 import type { campaignStep } from '@/lib/game/campaign';
 import { afterLandingMetres, distanceLabel } from './distance';
+import { bootHeadline } from './boot-clue';
 
 type Route = ReturnType<typeof campaignStep> | null;
 type Goal = ReturnType<typeof objective> | null;
@@ -50,6 +51,27 @@ function scoreLabel(newQuickBest?: boolean, bestQuick?: number) {
   return bestQuick ? 'Best ' + bestQuick.toLocaleString() + ' pts' : 'points';
 }
 
+function TourPoints({
+  run,
+  game,
+  best,
+}: {
+  run: RunState;
+  game: GameState;
+  best: boolean;
+}) {
+  const cleared = run.status === 'pitstop' || run.status === 'won';
+  const gain = cleared ? attemptScore(run.result ?? game) : 0;
+  return (
+    <span className={best ? 'new-tour-record' : ''} aria-label="Tour score">
+      <b>+{gain.toLocaleString()}</b>
+      <span className="tour-total">
+        {run.score.toLocaleString()} {best ? 'tour best' : 'total'}
+      </span>
+    </span>
+  );
+}
+
 /** The three headline numbers, plus the tour total outside quick play. */
 function ResultStats({
   game,
@@ -84,13 +106,7 @@ function ResultStats({
           {scoreLabel(newQuickBest, bestQuick)}
         </span>
       ) : (
-        <span
-          className={newTourBest ? 'new-tour-record' : ''}
-          aria-label="Tour score"
-        >
-          <b>{run.score.toLocaleString()}</b>{' '}
-          {newTourBest ? 'tour best' : 'banked'}
-        </span>
+        <TourPoints run={run} game={game} best={newTourBest} />
       )}
     </div>
   );
@@ -102,6 +118,7 @@ export interface SummaryProps {
   run: RunState;
   route: Route;
   goal: Goal;
+  gentle?: boolean;
   newBest: boolean;
   newQuickBest?: boolean;
   bestQuick?: number;
@@ -127,13 +144,18 @@ function ResultStamp(props: SummaryProps) {
       </div>
       {goal?.boss && game.launched && !game.failed && (
         <span>
-          {game.bossHits}/{goal.bossHits} boss hits ·{' '}
-          {goal.skill
-            ? (game.wreck?.show?.bounces ?? 0) + ' bounces'
-            : Math.min(crowdProgress(game).count, goal.badges) +
-              '/' +
-              goal.badges +
-              ' badges'}
+          {Math.min(game.bossHits, goal.bossHits)}/{goal.bossHits} boss{' '}
+          {goal.bossHits === 1 ? 'hit' : 'hits'}
+          {!goal.skill && (
+            <>
+              {' '}
+              · {Math.min(crowdProgress(game).count, goal.badges)}/{goal.badges}{' '}
+              badges
+            </>
+          )}
+          {goal.skill && !game.wreck?.show?.bank && (
+            <> · {game.wreck?.show?.bounces ?? 0} bounces</>
+          )}
         </span>
       )}
     </div>
@@ -159,19 +181,23 @@ export function ResultSummary(props: SummaryProps) {
   return (
     <>
       <ResultStamp {...props} />
-      <h2>
-        {game.failed
-          ? game.jumpMiss
-            ? JUMP_MISSES[game.jumpMiss].title
-            : 'Premature yeet.'
-          : LANDINGS[game.landing].name}
-      </h2>
-      <p className="result-measure">
-        <ResultMeasure game={game} goal={goal} />
-      </p>
-      <div className="result-distance">
-        {distanceLabel(game.distance, goal?.distance)}
-        <span>m</span>
+      {bootHeadline(game, run, props.gentle) ?? (
+        <h2>
+          {game.failed
+            ? game.jumpMiss
+              ? JUMP_MISSES[game.jumpMiss].title
+              : 'Premature yeet.'
+            : LANDINGS[game.landing].name}
+        </h2>
+      )}
+      <div className="result-flight">
+        <p className="result-measure">
+          <ResultMeasure game={game} goal={goal} />
+        </p>
+        <div className="result-distance">
+          {distanceLabel(game.distance, goal?.distance)}
+          <span>m</span>
+        </div>
       </div>
       <ResultStats
         game={game}

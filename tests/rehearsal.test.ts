@@ -1,5 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { act, stepGame } from '../lib/game/simulation';
+import { gallop } from '../lib/game/session/gallop';
 import { waitingCourse } from './support/waiting-course';
 
 function stalled(t: TestContext) {
@@ -46,6 +48,7 @@ void test('early Play belongs to the current loading job only', async (t) => {
     const lost = variant === 'failure' || variant === 'back';
     assert.equal(game.run?.attempt, lost ? 0 : 1);
     assert.equal(game.save.controlsSeen, !lost);
+    assert.equal(game.state.firstRun, lost ? undefined : 'waiting');
     assert.equal(game.tutorial, false);
     if (lost) {
       assert.notEqual(game.screen, 'game');
@@ -72,4 +75,38 @@ void test('repeat players cannot queue an invisible lesson or alter their countd
   await launch;
   assert.equal(game.tutorial, false);
   assert.equal(game.state.phaseTime, 1.45);
+  assert.equal(game.state.firstRun, undefined);
+});
+
+void test('a returning Tour or Daily player can read the opening without losing a try', async (t) => {
+  for (const mode of ['tour', 'daily'] as const) {
+    const { game, gate } = waitingCourse(t);
+    game.save.rounds = 3;
+    game.save.controlsSeen = true;
+    game.startRun(mode);
+    const run = game.run;
+    if (!run) assert.fail('Missing run');
+    const launch = game.launch(run.world);
+    gate.resolve();
+    await launch;
+    const s = game.state;
+    assert.equal(s.phaseTime, 1.45);
+    if (mode === 'daily') act(s, 'primary');
+    const x = s.x;
+    for (let i = 0; i < (mode === 'tour' ? 1800 : 136); i++) {
+      gallop(game);
+      stepGame(s);
+    }
+    assert.equal(s.phase, 'runup');
+    assert.equal(s.failed, false);
+    if (mode === 'tour') {
+      assert.equal(s.x, x);
+      assert.equal(s.taps, 0);
+      act(s, 'primary');
+      stepGame(s);
+    }
+    assert.ok(s.x > x);
+    assert.equal(s.taps, 1);
+    assert.equal(s.firstRun, undefined);
+  }
 });

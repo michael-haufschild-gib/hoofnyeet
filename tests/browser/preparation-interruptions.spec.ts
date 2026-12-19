@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, expectWholeStage } from './fixtures';
 
 declare global {
   interface Window {
@@ -55,14 +55,13 @@ test('without ImageBitmap a stalled portrait can retry and the old image cannot 
       healthy: image instanceof HTMLImageElement && image.naturalWidth > 0,
       replaced: image !== window.__stuckPixels?.image,
       alpha: torso?.alphaMode,
-      layers: renderer.app.stage.children.length,
     };
   });
+  await expectWholeStage(page);
   expect(source).toEqual({
     healthy: true,
     replaced: true,
     alpha: 'premultiply-alpha-on-upload',
-    layers: 3,
   });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
@@ -123,15 +122,14 @@ test('a stalled engine download aborts before a successful retry on the same cou
       attempt: game.run?.attempt,
       seed: game.run?.seed,
       insurance: game.run?.insurance,
-      layers: game.renderer.app.stage.children.length,
       pending: game.renderer.app.renderer.prepare.getQueue().length,
     };
   });
+  await expectWholeStage(page);
   expect(resumed).toEqual({
     attempt: 1,
     seed: held.seed,
     insurance: held.insurance,
-    layers: 3,
     pending: 0,
   });
   await expect(page.getByRole('alert')).not.toBeVisible();

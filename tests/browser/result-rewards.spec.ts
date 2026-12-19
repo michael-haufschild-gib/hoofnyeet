@@ -80,6 +80,7 @@ test('earned outfits, failed objectives and expanded skating verdicts keep separ
         });
         c.newHats = ['party', 'crown', 'space', 'brain', 'disco'];
         c.save.hats = ['helmet', ...c.newHats];
+        c.newGear = ['piano', 'acrobat'];
         c.screen = 'results';
         c.publish();
       }, retry);
@@ -96,6 +97,14 @@ test('earned outfits, failed objectives and expanded skating verdicts keep separ
       });
       await expect(summary).toBeVisible();
       await expect(unlock).toBeVisible();
+      for (const label of [
+        'New Tours may offer',
+        'Piano subscription',
+        'Gymnastics receipt',
+      ])
+        await expect(result.getByText(label, { exact: true })).toBeInViewport({
+          ratio: 1,
+        });
       await result.locator('.result-content').evaluate((el) => {
         el.scrollTop = 0;
       });
@@ -215,9 +224,15 @@ test('a missed jump teaches the retry beside the score on short screens', async 
     () => window.__hoof.screen === 'results' && window.__hoof.state.failed,
   );
   const results = page.getByRole('region', { name: 'Attempt results' });
-  const coach = results.getByText(/jump.*green/i);
+  const coach = results.getByText(/RUN first.*JUMP.*post/i);
   await expect(results).toBeVisible();
   await expect(coach).toBeInViewport({ timeout: 1500 });
+  await expect(
+    results.getByText('Lucky last hoof', { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    results.getByText('New Tours may offer', { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   const map = await results.evaluate((el) => {
     const read = (selector: string) =>
       el.querySelector(selector)!.getBoundingClientRect();

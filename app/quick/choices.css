@@ -118,7 +118,7 @@
     gap: 7px;
   }
 }
-@media (max-height: 500px) and (min-width: 510px) {
+@media (max-height: 579px) and (min-width: 510px) {
   .quick-options .arcade-button {
     font-size: clamp(14px, 2.35vw, 20px);
     padding-block: 0.27em 0.47em;

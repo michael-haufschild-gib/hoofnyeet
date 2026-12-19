@@ -4,11 +4,11 @@ import type { ControllerRef } from '../../screens/types';
 import { jumpEye, jumpRail } from './approach';
 import { Dial, moveEye } from './dial';
 
-/** Only the trampoline jump uses an aiming rail. */
+/** Only old challenge links used an aiming rail for launch. */
 export function padClock(game: GameState) {
-  return game.phase === 'runup'
-    ? jumpRail(game.x, jumpTarget(game))
-    : undefined;
+  if (game.phase !== 'runup') return;
+  const gate = jumpTarget(game);
+  return gate.guided ? undefined : jumpRail(game.x, gate);
 }
 
 function update(cursor: HTMLElement, game: GameState) {

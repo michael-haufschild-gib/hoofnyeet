@@ -209,11 +209,14 @@ test('a saved settings toggle survives a reload, and a repeated key or touch pre
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   await page.locator('canvas').focus();
-  await page.keyboard.down('Space');
-  const taps = await page.evaluate(() => window.__hoof.state.taps);
-  await page.keyboard.down('Space');
-  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(taps);
-  await page.keyboard.up('Space');
+  // Isolate the OS repeat from the automatic stride every 18 physics ticks.
+  await page.evaluate(() => window.__hoof.setExporting(true));
+  await page.keyboard.down('ArrowRight');
+  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
+  await page.keyboard.down('ArrowRight');
+  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
+  await page.keyboard.up('ArrowRight');
+  await page.evaluate(() => window.__hoof.setExporting(false));
   if (info.project.name === 'phone-landscape') {
     const session = await page.context().newCDPSession(page);
     const a = await page.locator('.action-pad.primary').boundingBox(),

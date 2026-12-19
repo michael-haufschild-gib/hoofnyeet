@@ -1,9 +1,10 @@
-import { applyImpactFreeze, sceneRate } from '../data/motion-clock';
+import { applyImpactFreeze, sceneRate, stampScore } from '../data/motion-clock';
 import { timing } from './action-time';
 import { gallop } from './gallop';
 import { recordPose } from './capture';
 import { applyCrashFrame, type GameState, STEP } from '../simulation';
-import { recordPerkEvent } from '../effects/motion/perk-motion';
+import { trackCrashDistance } from '../game-state';
+import { focusX } from '../crash/frame';
 import { checkpointMiss, completeRound } from './session-progress';
 import type { GameSession } from './session-view';
 
@@ -23,18 +24,43 @@ export function drainEvents(c: GameSession) {
   c.state.events = [];
   if (events.length) c.pictureTime = undefined;
   for (const e of events) {
-    const recorded = {
-      ...recordPerkEvent(e, c.state),
-      time: c.recordTime,
-    };
+    const renderer = c.renderer;
+    const recorded = renderer.captureEvent(e, c.state);
+    recorded.time = c.recordTime;
     applyImpactFreeze(c.state, e.freeze);
     c.audio.event(recorded);
-    c.renderer.event(recorded);
+    renderer.event(recorded);
     c.recordedEvents.push(recorded);
   }
   if (c.recordedEvents.length > EVENT_LIMIT)
     c.recordedEvents.splice(0, c.recordedEvents.length - EVENT_LIMIT);
   return events.length > 0;
+}
+
+/**
+ * HUD teardown precedes layout. The final pose is already on the canvas, so
+ * wait for the arena's measured bounds. Refit that still before paint while
+ * CSS owns the size of its absolutely positioned canvas. Live and detached
+ * views resize outside observer delivery, as does the first cut from replay.
+ */
+export function layoutChanged(c: GameSession, source: 'hud' | 'arena') {
+  const still =
+    c.canvas.parentElement &&
+    !c.hud &&
+    c.screen === 'results' &&
+    c.pictureTime === c.state.time;
+  if (still && source === 'hud') return;
+  c.resizePending = true;
+  if (
+    still &&
+    c.graphics?.ready &&
+    !c.graphicsLost &&
+    !c.exporting &&
+    !c.disposed
+  ) {
+    syncViewport(c);
+    presentStill(c);
+  }
 }
 
 /** Matches the drawing buffer and the HUD insets to the current layout. */
@@ -53,16 +79,45 @@ function syncViewport(c: GameSession) {
   );
 }
 
-/** Advances the ragdoll world and folds its pose back into the game state. */
-function stepCrash(c: GameSession) {
-  if (c.state.phase !== 'landing' || !c.state.reactive) return;
+/** The renderer, HUD and recordings only see complete immutable poses.
+ * A hit stop can reuse the same picture across several recording ticks. */
+function sampleCrash({ state, crash }: GameSession, needsPose = true) {
+  if (
+    !crash ||
+    state.phase !== 'landing' ||
+    crash.elapsed === state.wreck?.time
+  )
+    return;
+  if (
+    !needsPose &&
+    !state.events.length &&
+    !state.failed &&
+    state.wreck &&
+    !crash.needsFrame(state.wreck)
+  )
+    return;
+  applyCrashFrame(state, crash.snapshot());
+}
+
+/** The solver runs at 120 Hz. Silent intermediate ticks only need to
+ * count the distance peak. A missed launch also reads the last stomp's
+ * exact time on the next tick, so always sample its short crash. */
+function stepCrash(c: GameSession, scheduled: boolean) {
+  const { state } = c;
+  if (state.phase !== 'landing' || !state.reactive) return;
   if (!c.physics) throw new Error('Collision engine was not prepared.');
   if (!c.crash) {
     checkpointMiss(c);
-    c.crash = new c.physics(c.state);
+    c.crash = new c.physics(state);
   }
-  if (c.state.time > c.previousSimTime) c.crash.step(STEP);
-  applyCrashFrame(c.state, c.crash.snapshot());
+  if (state.time > c.previousSimTime) {
+    // Only when another step follows can we know a pose went unseen.
+    // Count its peak just before Rapier overwrites it.
+    if (state.wreck && c.crash.elapsed !== state.wreck.time)
+      trackCrashDistance(state, focusX(c.crash));
+    c.crash.step(STEP);
+  }
+  sampleCrash(c, scheduled);
 }
 
 /**
@@ -72,13 +127,15 @@ function stepCrash(c: GameSession) {
  * starting with ignition, a committed jump or the first crash.
  */
 function stepSimulation(c: GameSession, wallStep: number) {
+  const scheduled = (c.recordTick + 1) % 4 === 0;
   gallop(c);
-  stepCrash(c);
+  stepCrash(c, scheduled);
   c.previousSimTime = c.state.time;
   c.recordTime += wallStep;
+  stampScore(c.state, c.recordTime);
   const beat = drainEvents(c);
   c.recordTick++;
-  if (beat || c.recordTick % 4 === 0) recordPose(c);
+  if (beat || scheduled) recordPose(c);
 }
 
 /** Advance the playback clock once and share the same sample with the HUD. */
@@ -126,8 +183,8 @@ function presentFrame(c: GameSession, now: number, dt: number) {
   const previous = c.state.phase;
   const cue = timing(c.state);
   if (c.ready && c.state.phase !== 'replay') {
-    const rate = c.state.hitStop > 0 ? 1 : sceneRate(c.state);
-    c.clock.advance(c.state, dt * rate, () => stepSimulation(c, STEP / rate));
+    c.clock.advance(c.state, dt, (step) => stepSimulation(c, step), sceneRate);
+    sampleCrash(c);
   }
   if (c.state.phase !== 'replay') drainEvents(c);
   if (c.state.phase === 'results' && previous !== 'results') completeRound(c);

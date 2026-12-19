@@ -128,6 +128,7 @@ export function reconcileProgress(
   syncStampHats(local);
   local.discoveries = union(incoming.discoveries, local.discoveries);
   local.landings = union(incoming.landings, local.landings);
+  local.priorQuick = records(local.priorQuick, {}, incoming.priorQuick);
   local.daily = records(local.daily, before.daily, incoming.daily);
   local.tourBests = records(
     local.tourBests,

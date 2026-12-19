@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { keyLabel, type Binding } from '@/lib/game/session/bindings';
 import { remapIntent } from '@/lib/game/session/session-input';
 import { BookOpen, ChevronRight } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
@@ -16,7 +17,7 @@ import type { ControllerRef } from '../screens/types';
 export type SettingsTab = 'controls' | 'wardrobe' | 'rules';
 
 /** Which key binding is waiting for the next keypress, or `null` when none is. */
-export type RemapTarget = 'primaryKey' | 'secondaryKey' | null;
+export type RemapTarget = Binding | null;
 
 const TABS: SettingsTab[] = ['controls', 'wardrobe', 'rules'];
 
@@ -140,23 +141,25 @@ function RulesTab({
   );
 }
 
+const actions = { primaryKey: 'primary', secondaryKey: 'secondary' } as const;
+
 /** One key binding, which listens for the next keypress once armed. */
 function RemapButton({
   save,
   binding,
-  index,
   remap,
   onRemap,
   controller,
 }: {
   save: SaveData;
-  binding: 'primaryKey' | 'secondaryKey';
-  index: number;
+  binding: Binding;
   remap: RemapTarget;
   onRemap: (target: RemapTarget) => void;
   controller: ControllerRef;
 }) {
-  const role = index === 0 ? 'RUN / FLAP / BOUNCE' : 'JUMP / TRICK / POWER';
+  const action = actions[binding];
+  const role =
+    action === 'primary' ? 'JUMP / FLAP / BOUNCE' : 'RUN / TRICK / POWER';
   const listening = remap === binding;
   const hint = 'PRESS A KEY · ESC TO CANCEL';
   const [prompt, setPrompt] = useState(hint);
@@ -193,7 +196,7 @@ function RemapButton({
       }}
     >
       <span aria-live="polite">
-        {listening ? prompt : `${role}: ${save[binding]}`}
+        {listening ? prompt : `${role} · ${keyLabel(save, action)}`}
       </span>
     </button>
   );
@@ -236,12 +239,11 @@ function ControlsTab({
       </div>
       <h3>Keys</h3>
       <div className="remap-buttons">
-        {(['primaryKey', 'secondaryKey'] as const).map((binding, index) => (
+        {(['primaryKey', 'secondaryKey'] as const).map((binding) => (
           <RemapButton
             key={binding}
             save={save}
             binding={binding}
-            index={index}
             remap={remap}
             onRemap={onRemap}
             controller={controller}

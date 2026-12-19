@@ -196,6 +196,9 @@
   text-wrap: balance;
   font: 400 clamp(25px, min(3vw, 5.2vh), 48px)/1 var(--display);
 }
+.result-flight {
+  display: contents;
+}
 .result-measure {
   color: #68354c;
   font-size: 0.93em;
@@ -241,6 +244,14 @@
   background: #fce597;
   color: #903512;
 }
+.result-stats .tour-total {
+  font: 400 1em/1 var(--display);
+  white-space: nowrap;
+}
+.result-stats > span.new-tour-record:last-child {
+  background: #d1f579;
+  color: #235129;
+}
 .result-stats b {
   font: 400 1.7em/1.1 var(--display);
   color: var(--ink);
@@ -255,6 +266,37 @@
 }
 .result-reason {
   color: #991a42;
+}
+.result-unlocks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  gap: 0.7em;
+  font-size: min(1em, 16px);
+}
+.gear-note {
+  flex: none;
+  display: grid;
+  align-items: center;
+  text-align: left;
+  column-gap: 0.5em;
+  color: #146634;
+  margin: 0;
+  font: 400 1em/1 var(--display);
+}
+.gear-note strong {
+  grid-row: 1 / span 2;
+  text-wrap: balance;
+  color: #165989;
+  font-weight: inherit;
+}
+.gear-note:not(:only-child) strong {
+  max-width: 4.55em;
+  text-align: center;
+}
+.gear-note span {
+  grid-column: 2;
 }
 .unlock-note {
   color: #7d3112;
@@ -276,9 +318,43 @@
   height: 1.95em;
   object-fit: contain;
 }
+.unlock-note:not(:only-child) {
+  font: 400 1em/1 var(--display);
+  text-wrap: balance;
+}
+@media (max-width: 510px), (max-width: 840px) and (max-height: 579px) {
+  .result-unlocks {
+    font-size: clamp(11px, min(3.2vw, 3.25vh), 13px);
+    letter-spacing: -0.02em;
+    gap: 0.4em;
+  }
+  .unlock-note:not(:only-child) {
+    gap: 0.1em;
+  }
+  .unlock-note:not(:only-child) img {
+    width: 1.6em;
+  }
+  .unlock-note:not(:only-child) span span {
+    display: none;
+  }
+  .unlock-note:not(:only-child) svg {
+    width: 0.75em;
+  }
+  .gear-note:not(:only-child) {
+    column-gap: 0.3em;
+  }
+  .gear-note:only-child {
+    font-size: 13px;
+  }
+}
 .result-main-actions .arcade-button {
   width: 100%;
   font-size: clamp(23px, 3.7vh, 38px);
+}
+.arcade-button.keep-kit {
+  --fill: #aff4ff;
+  --mid: #5cdfff;
+  --base: #35a2f1;
 }
 .result-links {
   display: grid;
@@ -404,11 +480,8 @@
     font-size: 13px;
     min-height: 28px;
   }
-  .result-links button {
-    min-height: 37px;
-  }
 }
-@media (max-height: 500px) and (min-width: 510px) {
+@media (max-height: 579px) and (min-width: 510px) {
   .verdict-stage {
     grid-template-columns: minmax(0, 820px);
     align-content: center;
@@ -437,6 +510,7 @@
   }
   .result-overview {
     grid-area: 1/1;
+    padding-block: 1px;
   }
   .result-overview h2 {
     font-size: clamp(19px, 3vw, 26px);
@@ -502,7 +576,7 @@
     font-size: 11px;
   }
 }
-@media (max-width: 510px) and (max-height: 500px) {
+@media (max-width: 509px) and (max-height: 579px) {
   .curtain-call {
     display: none;
   }

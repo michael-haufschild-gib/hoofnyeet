@@ -9,6 +9,7 @@ import {
   TRACK,
   type GameState,
 } from '../lib/game/simulation';
+import type { PonyOutfit } from '../lib/game/catalogue/cosmetics';
 import { recordPose } from '../lib/game/session/capture';
 import { INCIDENT_WINDOW } from '../lib/game/catalogue/escalation';
 import { replayFrame } from '../lib/game/replay';
@@ -163,4 +164,38 @@ void test('one detached incident preserves the shared and changing parts of ever
   captured.state.rings.push(3);
   assert.deepEqual(first.equipment, []);
   assert.deepEqual(last.rings, [2]);
+});
+
+void test('input frames reuse stable costumes and keep same-tick changes out of prior poses', () => {
+  const state = createGame();
+  state.phase = 'flight';
+  const renderer: PonyOutfit = { hat: 'party', ponyId: 'buttercup' };
+  const frames: GameState[] = [];
+  const cut = { state, renderer, frames, recordTime: 1 };
+  recordPose(cut);
+  cut.recordTime += STEP;
+  recordPose(cut);
+  const first = frames[0]?.outfit;
+  assert.deepEqual(first, renderer);
+  assert.notEqual(first, renderer);
+  assert.equal(frames[1]?.outfit, first);
+  renderer.hat = 'crown';
+  recordPose(cut);
+  cut.recordTime += STEP;
+  renderer.ponyId = 'pistachio';
+  recordPose(cut);
+  cut.recordTime += STEP;
+  recordPose(cut);
+  const copy = structuredClone(frames);
+  assert.deepEqual(
+    copy.map((frame) => frame.outfit),
+    [
+      { hat: 'party', ponyId: 'buttercup' },
+      { hat: 'crown', ponyId: 'buttercup' },
+      { hat: 'crown', ponyId: 'pistachio' },
+      { hat: 'crown', ponyId: 'pistachio' },
+    ],
+  );
+  assert.equal(copy[2]?.outfit, copy[3]?.outfit);
+  assert.notEqual(copy[2]?.outfit, frames[2]?.outfit);
 });

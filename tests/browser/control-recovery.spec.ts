@@ -87,7 +87,9 @@ test('holding Escape cannot dismiss Pause and a bound P remains reserved for Run
   page,
 }) => {
   await openArena(page);
-  await page.evaluate(() => window.__hoof.setPreference('primaryKey', 'KeyP'));
+  await page.evaluate(() =>
+    window.__hoof.setPreference('secondaryKey', 'KeyP'),
+  );
   await quickCountdown(page);
   await page.keyboard.down('Escape');
   const resume = page.getByRole('button', { name: 'RESUME', exact: true });
@@ -120,4 +122,34 @@ test('keyboard activation of Pause waits for a fresh Enter before accepting Resu
   await page.keyboard.press('Enter');
   await expect(resume).toHaveCount(0);
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(false);
+});
+
+test('field shortcuts still work after tabbing onto the live controls', async ({
+  page,
+}) => {
+  await begin(page);
+  const pause = page.getByRole('button', { name: 'Pause game' });
+  const resume = page.getByRole('button', { name: 'RESUME', exact: true });
+  await page.locator('canvas').focus();
+  await page.keyboard.press('Tab');
+  await expect(pause).toBeFocused();
+  await page.keyboard.press('p');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(resume).toHaveCount(0);
+  const run = page.locator('.action-pad.primary');
+  await run.focus();
+  await page.keyboard.press('d');
+  await page.keyboard.press('ArrowRight');
+  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(resume).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(resume).toHaveCount(0);
+  await page.locator('.action-pad.secondary').focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
+  await run.focus();
+  await page.keyboard.press('d');
+  await page.waitForFunction(() => window.__hoof.state.flips > 0);
 });

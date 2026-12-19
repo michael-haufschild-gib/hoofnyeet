@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ArcadeShot } from '@/lib/game/crew/sightlines';
+import { runwayKeys, type KeyPair } from '@/lib/game/session/bindings';
 import type { PlayInput } from '@/lib/game/session/model';
 import type { GameState } from '@/lib/game/simulation';
 import type { SaveData } from '@/lib/game/storage';
@@ -13,6 +14,7 @@ function lettering(row: HTMLDivElement) {
     shot.live = true;
     if (row.hidden) return;
     const { x, y, size } = promptDock(shot, s.phase === 'runup');
+    if (!font) row.style.removeProperty('visibility');
     if (font !== size) {
       row.style.fontSize = size + 'px';
       font = size;
@@ -40,6 +42,8 @@ function followPrompt(
   const place = lettering(row);
   cast.follow = place;
   if (cast.lastShot) place(cast.lastShot, session.state);
+  // Replacing the menu can precede the first measured gallop by one paint.
+  else row.style.visibility = 'hidden';
   return () => {
     if (cast.follow === place) cast.follow = undefined;
   };
@@ -52,18 +56,25 @@ export function FieldSignals({
   save,
   controller,
   source,
+  pair,
 }: {
   game: GameState;
   save: SaveData;
   controller: ControllerRef;
   source?: PlayInput;
+  pair?: KeyPair;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const action = readyAction(game);
-  const word = promptWord(action, save, source);
+  const word = promptWord(action, save, source, {
+    runway: runwayKeys(game),
+    pair,
+  });
+  // Pixi can already have painted the next phase while React still had
+  // the cue hidden. Dock the returning word before the browser paints.
   useLayoutEffect(
     () => followPrompt(controller.current, ref.current),
-    [controller],
+    [controller, word],
   );
   return (
     <div
@@ -71,6 +82,7 @@ export function FieldSignals({
       hidden={!word}
       ref={ref}
       data-action={action}
+      data-source={source}
       aria-hidden="true"
     >
       <span key={action}>{word}</span>

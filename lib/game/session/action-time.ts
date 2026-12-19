@@ -7,7 +7,6 @@ import {
   stompMeter,
   stompReady,
 } from '../catalogue/crash-show';
-import { rollWindow } from '../catalogue/crew';
 import { pinballCue } from '../catalogue/encores/pinball';
 import { polkaCue } from '../catalogue/encores/polka';
 import type { CrashFrame } from '../catalogue/wreck';
@@ -16,15 +15,18 @@ import {
   centreShot,
   duetCue,
   hornDelay,
+  openBoarding,
   pickupTime,
+  rollOffer,
 } from '../crew/flight';
 import { diveCue } from '../crew/mackerel';
 import { targetQueen } from '../crew/rally';
-import { jumpTarget, PHYSICS, type GameState } from '../simulation';
+import { jumpTarget, type GameState } from '../simulation';
 
 function wing(s: GameState, until: number) {
   const queen = targetQueen(s);
   if (queen) return queen.open ? 6 : 5;
+  if (openBoarding(s) && !s.flaps && hornDelay(s) > 0) return 7;
   if (duetCue(s, until, hornDelay(s)) === 'now') return 4;
   if (diveCue(s) === 'now') return 3;
   if (bubbleCue(s) === 'now') return 2;
@@ -33,13 +35,14 @@ function wing(s: GameState, until: number) {
 
 function air(s: GameState) {
   const until = pickupTime(s);
-  const roll =
-    !s.flipActive && rollWindow(until, PHYSICS.flipTime * s.mod.flip);
+  const roll = rollOffer(s, until);
   return (
     wing(s, until) +
     8 * Number(roll) +
     16 * Number(canSpiral(s)) +
-    32 * Number(roll && centreShot(s, until))
+    32 * Number(roll && centreShot(s, until)) +
+    64 * Number(s.flipActive) +
+    128 * Number(!!s.airAct?.queued)
   );
 }
 

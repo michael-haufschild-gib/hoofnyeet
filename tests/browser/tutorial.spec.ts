@@ -1,3 +1,5 @@
+import { TRACK } from '../../lib/game/simulation';
+import { nativeActions } from './inputs';
 import { test, expect, openArena } from './fixtures';
 
 test.use({ firstRun: true });
@@ -9,12 +11,18 @@ test('first-run instructions use the device controls, hold the countdown, and ar
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   const guide = page.getByRole('dialog', { name: 'How to play' });
   await expect(guide).toBeVisible();
+  const touch = info.project.name.startsWith('phone');
+  const runway = guide.locator('.guide-keyboard .guide-key');
+  const air = guide.locator('.pad-map thead kbd');
+  if (!touch) {
+    await expect(runway).toHaveText(['→ / D', '← / A']);
+    await expect(air).toHaveText(['← / A', '→ / D']);
+  }
   const time = await page.evaluate(() => window.__hoof.state.phaseTime);
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => window.__hoof.state.phaseTime)).toBe(time);
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(0);
-  const touch = info.project.name.startsWith('phone');
   await expect(guide.locator('.guide-touch').first()).toBeVisible({
     visible: touch,
   });
@@ -22,6 +30,8 @@ test('first-run instructions use the device controls, hold the countdown, and ar
     visible: !touch,
   });
   if (!touch) {
+    await expect(runway).toHaveText(['→', '←']);
+    await expect(air).toHaveText(['←', '→']);
     await expect(guide.getByText('left click', { exact: false })).toBeVisible();
     await expect(
       guide.getByText('right click', { exact: false }),
@@ -40,6 +50,23 @@ test('first-run instructions use the device controls, hold the countdown, and ar
   await expect(guide).not.toBeVisible();
   await page.waitForFunction(() => window.__hoof.state.phaseTime > 0.1);
   expect(await page.evaluate(() => window.__hoof.save.controlsSeen)).toBe(true);
+  await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
+  const scene = await page.evaluate(() => window.__hoof.state.time);
+  await page.waitForFunction(
+    (at) => window.__hoof.state.time > at + 0.4,
+    scene,
+  );
+  expect(await page.evaluate(() => window.__hoof.state.x)).toBe(TRACK.start);
+  await expect(page.locator('.action-pad.primary')).toHaveClass(/hot/);
+  await expect(page.getByText('Run when ready', { exact: true })).toHaveCount(
+    1,
+  );
+  const press = await nativeActions(page, touch);
+  await press('primary');
+  await page.waitForFunction(() => window.__hoof.state.taps === 1);
+  await press('secondary');
+  await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
+  expect(await page.evaluate(() => window.__hoof.state.failed)).toBe(false);
   await page.reload();
   await page.waitForFunction(() => window.__hoof?.ready);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
@@ -57,10 +84,17 @@ test('a first shared run teaches its own assisted controls and again keeps the e
     .getByRole('button', { name: 'Play Ministry of Horse Affairs' })
     .click();
   const guide = page.getByRole('dialog', { name: 'How to play' });
+  await expect(guide.locator('.hen-gate')).toBeVisible();
+  await expect(guide.locator('[data-slot="dialog-description"]')).toContainText(
+    'speed. Jump on green.',
+  );
+  await expect(guide.locator('.lesson-after')).toHaveText(
+    'Use up your kicks. Then tap BOUNCE.',
+  );
   await expect(guide.getByText('Hold to run', { exact: true })).toBeVisible();
   await guide.getByRole('button', { name: 'LET’S GO' }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   await page.getByRole('button', { name: 'AGAIN', exact: true }).click();
   await page.waitForFunction(
     () => window.__hoof.screen === 'game' && window.__hoof.ready,

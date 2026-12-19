@@ -24,12 +24,14 @@
 }
 .judge-cards {
   display: grid;
+  /* Reserve the outer corners of the two tilted paddles. */
+  padding-inline: 0.37em;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5em;
   align-items: end;
 }
 .judge-card {
-  --paddle: #a9f276;
+  --paddle: #e4bcff;
   --tilt: -3deg;
   position: relative;
   display: flex;
@@ -41,12 +43,12 @@
   animation: paddle-up 0.22s cubic-bezier(0.21, 1.5, 0.65, 1) 0.22s backwards;
 }
 .judge-card:nth-child(2) {
-  --paddle: #ffcf39;
+  --paddle: #c7f478;
   --tilt: 1deg;
   animation-delay: 0.32s;
 }
 .judge-card:last-child {
-  --paddle: #ff9abe;
+  --paddle: #ff967f;
   --tilt: 4deg;
   animation-delay: 0.5s;
 }
@@ -58,12 +60,23 @@
 }
 .judge-goose {
   position: relative;
-  width: auto;
+  display: block;
+  aspect-ratio: 1;
+  flex: none;
+  background: url('/arcade/kit-jury.webp') left top / 300% 200% no-repeat;
   height: clamp(32px, 4.8vh, 62px);
   margin: 0 0 -0.4em;
   transition: transform 0.18s ease-out;
 }
+.goose-1 {
+  background-position-x: center;
+}
+.judge-goose.ecstatic,
+.routine-summary[aria-expanded='true'] .judge-goose {
+  background-position-y: bottom;
+}
 .goose-2 {
+  background-position-x: right;
   transform: scaleX(-1);
 }
 .routine-summary:hover .goose-0 {
@@ -206,13 +219,23 @@
     font-size: 11px;
   }
 }
-@media (max-height: 500px) and (min-width: 510px) {
+/* Every receipt includes the bird and its mark. Trade the duplicate
+   paddles for three reasons and a full-size close button. */
+.live-jury[data-open] .landing-lesson,
+.live-jury[data-open] .judge-cards {
+  display: none;
+}
+.live-jury[data-open] .routine-summary {
+  min-height: 44px;
+}
+@media (max-height: 579px) and (min-width: 510px) {
   .routine-verdict {
     border-top: 0;
     margin: 0;
   }
   .routine-summary {
-    padding: 0 0 5px;
+    /* Keep the tilted outer paddles inside their button's hit area. */
+    padding: 4px 0 1px;
   }
   .routine-scroll {
     min-height: 0;
@@ -226,6 +249,13 @@
   }
   .judge-paddle b {
     font-size: clamp(20px, 6.2vh, 30px);
+  }
+  .live-jury .routine-scroll {
+    max-height: none;
+  }
+  .live-jury .juror-fee {
+    padding: 3px;
+    min-height: 36px;
   }
 }
 @media (max-height: 360px) {
@@ -263,7 +293,7 @@
   flex-shrink: 0;
   transform: rotate(-10deg);
 }
-@media (max-height: 500px) and (min-width: 510px) {
+@media (max-height: 579px) and (min-width: 510px) {
   .retry-tip {
     grid-area: 1/2;
     flex-direction: column;
@@ -313,7 +343,9 @@
   color: #146634;
 }
 .landing-lesson p {
-  margin: 0.22em 0 0;
+  /* Give the key glyphs room inside the line box on compact scorecards. */
+  margin: 0;
+  padding-block: max(2px, 0.16em);
   text-wrap: balance;
   font-size: max(0.9em, 12px);
 }
@@ -342,5 +374,74 @@
   }
   .retry-tip .landing-lesson div {
     justify-content: flex-start;
+  }
+}
+
+/* Keep the punchline, next step and all three scores in the first glance.
+   On narrow cards a beak overlaps the paddle rim instead of adding a row. */
+.live-jury .judge-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+}
+.live-jury .judge-paddle,
+.live-jury .judge-card .judge-goose {
+  grid-area: 1 / 1;
+}
+.live-jury .judge-card .judge-goose {
+  position: relative;
+  z-index: 1;
+  width: min(54%, 4.4em);
+  height: auto;
+  margin: -0.38em 0 -0.13em -0.1em;
+}
+.live-jury .judge-paddle {
+  padding-left: min(48%, 4.1em);
+}
+.live-jury .routine-expand {
+  margin-top: 0.3em;
+}
+.routine-ledger .juror-fee {
+  padding-left: 4px;
+  gap: 6px;
+}
+.juror-fee .judge-goose {
+  height: clamp(30px, 4.7vh, 44px);
+  margin: 0;
+}
+.juror-fee span {
+  flex: 1;
+}
+@media (max-height: 760px) and (min-width: 761px) {
+  .result-screen:has(.live-jury) {
+    gap: 9px;
+    padding-block: 12px 15px;
+  }
+}
+@media (max-height: 610px) and (max-width: 509px) {
+  .result-screen:has(.live-jury) {
+    padding: 6px 10px 11px;
+    gap: 6px;
+  }
+  .result-screen:where(:has(.live-jury)) .result-overview {
+    gap: 2px;
+  }
+  .result-screen:where(:has(.live-jury)) .result-overview h2 {
+    font-size: clamp(19px, 6vw, 25px);
+    letter-spacing: -0.01em;
+  }
+  .result-screen:where(:has(.live-jury)) .result-distance {
+    font-size: 48px;
+  }
+  .live-jury .landing-lesson {
+    margin-top: 3px;
+    padding: 3px 1px;
+  }
+  .live-jury .routine-summary {
+    gap: 3px;
+  }
+  .live-jury .routine-expand {
+    margin-top: 2px;
   }
 }

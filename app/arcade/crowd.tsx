@@ -1,7 +1,9 @@
+import { LocalCast } from '../tour/feud';
 import { lessonTarget } from './skill-progress';
 import { Skull, Check } from 'lucide-react';
 import { worldById } from '@/lib/game/content';
-import { crowdProgress, objective, type RunState } from '@/lib/game/run';
+import { acceptsBounceTap } from '@/lib/game/catalogue/crowd-goals';
+import { crowdProgress, type objective, type RunState } from '@/lib/game/run';
 import type { GameState } from '@/lib/game/simulation';
 
 type Goal = ReturnType<typeof objective>;
@@ -16,7 +18,11 @@ const tasks = {
 export function missingBadges(game: GameState, required: number) {
   const { remaining, missing } = crowdProgress(game, required);
   if (!remaining) return '';
-  const options = missing.map((key) => tasks[key]);
+  const options = missing.map((key) =>
+    key === 'bounce' && required === 3
+      ? 'tap BOUNCE after the kicks'
+      : tasks[key],
+  );
   const first = options[0] ?? '';
   const start = first.charAt(0).toUpperCase() + first.slice(1);
   if (remaining < missing.length) {
@@ -29,17 +35,20 @@ export function missingBadges(game: GameState, required: number) {
 }
 
 function Mission({ required }: { required: number }) {
-  if (required === 3) return <>Catch, call and bounce</>;
+  if (required === 3) return <>Catch, call and tap Bounce</>;
   return <>Pick {required} · Catch, call or bounce</>;
 }
 
 /** Warn about the next boss before a perk choice starts the next event. */
-export function UpNext({ run }: { run: RunState }) {
-  const next = objective({ ...run, stage: run.stage + 1 });
+export function UpNext({ run, next }: { run: RunState; next: Goal }) {
   if (!next.boss) return null;
   return (
     <aside className="boss-alert" aria-label="Next boss">
-      <Skull />
+      {run.contentVersion >= 10 ? (
+        <LocalCast world={run.world} rival />
+      ) : (
+        <Skull />
+      )}
       <span>
         Next up · {worldById(run.world).boss}
         <b>
@@ -123,7 +132,11 @@ export function BossProgress({
         </b>
         <BadgeTask done={status.caught} label="Catch" optional={enough} />
         <BadgeTask done={status.called} label="Call" optional={enough} />
-        <BadgeTask done={status.bounced} label="Bounce" optional={enough} />
+        <BadgeTask
+          done={status.bounced}
+          label={acceptsBounceTap(game) ? 'Tap Bounce' : 'Bounce'}
+          optional={enough}
+        />
       </div>
     </fieldset>
   );

@@ -52,12 +52,13 @@ async function compose(
       applyCrashFrame(s, c.crash.snapshot());
     }
     c.publish();
+    // A real frame paints Pixi before React commits the newly visible word.
+    c.renderer.draw(s, 0, s.time);
     c.canvas.focus();
     await document.fonts.ready;
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
-    c.renderer.draw(s, 0, s.time);
   }, phase);
 }
 
@@ -68,7 +69,7 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
   await compose(page, 'gallop');
   const field = page.locator('canvas[aria-label="Hoof and Yeet game field"]');
   const prompt = page.locator('.field-prompt span');
-  async function signal(side: 'primary' | 'secondary') {
+  async function signal(side: 'primary' | 'secondary', runway = false) {
     await expect(
       page.locator('.field-signal,.bank-field,.jump-gauge,.signal-banner'),
     ).toHaveCount(0);
@@ -83,9 +84,9 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
         ? secondary
           ? 'Click right'
           : 'Click left'
-        : secondary
-          ? 'Press Up'
-          : 'Press Space';
+        : secondary !== runway
+          ? 'Press →'
+          : 'Press ←';
     await expect(prompt).toHaveText(expected);
     await expect(prompt).toBeInViewport({ ratio: 1 });
     const pos = await prompt.evaluate((node) => {
@@ -106,13 +107,13 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
   }
   if (touch) await page.locator('.action-pad.primary').tap();
   else if (device === 'mouse') await field.click();
-  else await page.keyboard.press('Space');
-  await signal('primary');
+  else await page.keyboard.press('ArrowRight');
+  await signal('primary', true);
   await compose(page, 'jump');
-  await signal('secondary');
+  await signal('secondary', true);
   if (touch) await page.locator('.action-pad.secondary').tap();
   else if (device === 'mouse') await field.click({ button: 'right' });
-  else await page.keyboard.press('ArrowUp');
+  else await page.keyboard.press('ArrowLeft');
   expect(
     await page.evaluate(() => [
       window.__hoof.state.phase,
@@ -126,13 +127,52 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
     await page.evaluate(() => window.__hoof.renderer.cast.parade.cue.visible),
   ).toBe(false);
   if (touch) await page.locator('.action-pad.secondary').tap();
-  else if (device === 'mouse') await page.keyboard.press('ArrowUp');
+  else if (device === 'mouse') await page.keyboard.press('ArrowRight');
   else await field.click({ button: 'right' });
   await signal('primary');
   await page.getByRole('button', { name: 'Pause game' }).click();
   await expect(prompt).toBeHidden();
   return errors;
 }
+
+test('D and A use single-letter commands on the runway and in flight', async ({
+  page,
+}, info) => {
+  const errors = await openArena(page);
+  await quickCountdown(page);
+  await compose(page, 'gallop');
+  const word = page.locator('.field-prompt span');
+  await expect(word).toHaveText('Press → / D');
+  if (info.project.use.hasTouch) await expect(word).toBeHidden();
+  await page.keyboard.press('d');
+  await expect(word).toHaveText('Press D');
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await compose(page, 'jump');
+  await expect(word).toHaveText('Press A');
+  await page.screenshot({ path: info.outputPath('jump-key.jpg') });
+  await page.keyboard.press('a');
+  await expect(word).toBeHidden();
+  await compose(page, 'guest');
+  await expect(word).toHaveText('Press D');
+  const offset = await word.evaluate((span) => {
+    const { canvas, renderer } = window.__hoof;
+    const cue = renderer.cast.lastShot?.wager;
+    if (!cue)
+      throw Error('Flight began with no position for the returning command');
+    const rect = span.getBoundingClientRect();
+    const field = canvas.getBoundingClientRect();
+    return Math.hypot(
+      (rect.left + rect.right - cue.left - cue.right) / 2 - field.left,
+      (rect.top + rect.bottom - cue.top - cue.bottom) / 2 - field.top,
+    );
+  });
+  expect(offset).toBeLessThan(1);
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('d');
+  await expect(word).toHaveText('Press A');
+  await page.screenshot({ path: info.outputPath('wing-key.jpg') });
+  expect(errors).toEqual([]);
+});
 
 test('keyboard jump keeps key prompts even with a mouse roll', async ({
   page,
@@ -178,5 +218,50 @@ test('legacy kicks and crew remain available from the two fixed buttons', async 
       return [c.state.wreck?.abilityReady, c.state.wreck?.kicks, c.held.size];
     }),
   ).toEqual([false, 2, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('tapping an approaching rider on the left side of the field books a seat without a dial', async ({
+  page,
+}, info) => {
+  test.skip(!info.project.name.startsWith('phone'), 'touch targeting');
+  const errors = await openArena(page);
+  await quickCountdown(page);
+  await compose(page, 'guest');
+  const target = await page.evaluate(() => {
+    const { state, renderer, canvas } = window.__hoof;
+    // The bubble is over the pony just before the actual crossing.
+    state.equipment = ['spring'];
+    state.ability = 'spring';
+    state.bill = undefined;
+    state.weather = undefined;
+    state.phaseTime = 1.249;
+    renderer.reset();
+    renderer.draw(state, 0, state.time);
+    const { bubble, cue, dial, action } = renderer.cast.parade;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + (bubble.x / renderer.w) * rect.width,
+      y: rect.top + (bubble.y / renderer.h) * rect.height,
+      leftSide: bubble.x < renderer.w / 2,
+      action,
+      artwork: bubble.visible,
+      meter: dial.visible,
+      prompt: cue.visible,
+    };
+  });
+  expect(target).toMatchObject({
+    artwork: true,
+    leftSide: true,
+    action: 'secondary',
+    meter: false,
+    prompt: false,
+  });
+  await page.touchscreen.tap(target.x, target.y);
+  const receipt = await page.evaluate(() => {
+    const s = window.__hoof.state;
+    return [s.flipActive, s.crew?.reserved, s.flaps];
+  });
+  expect(receipt).toEqual([true, 0, 2]);
   expect(errors).toEqual([]);
 });

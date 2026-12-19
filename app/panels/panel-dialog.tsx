@@ -1,5 +1,5 @@
 import { FreePlay } from '../quick/free-play';
-import { lazy, Suspense, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -19,6 +19,7 @@ import {
 import { ScrapbookPanel } from './scrapbook-panel';
 import { ClipPanel } from './clip-panel';
 import { EquipmentChoice, type ReplacementChoice } from '../equipment-choice';
+import { avoidRepeatedSubmit } from '../screens/shell-actions';
 import type { ControllerRef, PanelId } from '../screens/types';
 import type { useClipExport } from '../screens/use-clip-export';
 import type { IncidentShelf } from './use-incidents';
@@ -59,7 +60,6 @@ export interface PanelActions {
   surprise: () => void;
   close: () => void;
   finishClose: () => void;
-  focus: () => void;
   open: (panel: PanelId) => void;
   takeUpgrade: (id: string, replace?: string) => void;
   replacementFocus: () => HTMLElement | null;
@@ -98,11 +98,6 @@ function ExportPanel({
       onSaveImage={clipExport.saveImage}
     />
   );
-}
-
-function avoidRepeatedSubmit(event: KeyboardEvent<HTMLButtonElement>) {
-  if (event.repeat && (event.key === 'Enter' || event.code === 'Space'))
-    event.preventDefault();
 }
 
 // Only the checkpoint on the original slip can be retired. Keep its details
@@ -161,7 +156,7 @@ function CoursePicker({
           ready={view.ready && open}
           onPlay={(world, ids) => {
             actions.close();
-            void controller.current?.start(world, ids).then(actions.focus);
+            void controller.current?.start(world, ids);
           }}
         />
       )}
@@ -174,7 +169,7 @@ function CoursePicker({
           }}
           onPlay={(world) => {
             actions.close();
-            void controller.current?.start(world).then(actions.focus);
+            void controller.current?.start(world);
           }}
         />
       )}
@@ -197,7 +192,7 @@ function Collection({
           onBack={() => actions.open('scrapbook')}
           onPlay={(world) => {
             actions.close();
-            void controller.current?.start(world).then(actions.focus);
+            void controller.current?.start(world);
           }}
         />
       </Suspense>
@@ -220,16 +215,16 @@ function Collection({
 function PanelBody(props: DialogProps) {
   const { view, state, actions, clipExport, controller } = props;
   const { panel } = state;
+  if (panel === 'help') return <HelpPanel save={view.save} />;
   return (
     <div className="dialog-body" key={panel}>
-      {panel === 'help' && <HelpPanel save={view.save} />}
       {panel === 'retire' && <RetireTour {...props} />}
       {panel === 'daily' && (
         <DailyPanel
           save={view.save}
           resume={() => {
             actions.close();
-            void controller.current?.resumeRun('daily').then(actions.focus);
+            void controller.current?.resumeRun('daily');
           }}
           start={() => {
             actions.close();
@@ -266,6 +261,12 @@ function PanelBody(props: DialogProps) {
   );
 }
 
+// Help has no buttons inside the scrollable body. Start at the instructions
+// so native Page Down and arrow keys work immediately, before tabbing to Close.
+function helpFocus() {
+  return document.querySelector<HTMLElement>('.panel-help .lesson');
+}
+
 function retireFocus() {
   return document.querySelector<HTMLButtonElement>(
     '.home-actions .new-tour, .campaign-picker button[aria-pressed="true"]',
@@ -293,6 +294,7 @@ export function PanelDialog({
     >
       <DialogContent
         className={dialogClassName(panel)}
+        initialFocus={panel === 'help' ? helpFocus : undefined}
         showCloseButton={panel !== 'retire'}
         finalFocus={
           panel === 'retire'

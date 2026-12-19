@@ -29,6 +29,7 @@
 }
 .result-links .mail-receipt[data-new='true'] {
   background: #ffdf57;
+  white-space: nowrap;
 }
 .mail-album {
   display: flex;
@@ -53,17 +54,27 @@
 .mail-album small {
   display: block;
   font:
-    900 0.55em/1.2 Nunito,
+    900 max(12px, 0.55em)/1.2 Nunito,
     sans-serif;
   margin-top: 0.15em;
 }
 .mail-album svg {
   stroke-width: 3.5;
 }
-@media (max-width: 960px) and (orientation: landscape), (max-width: 430px) {
+/* The scorecard also splits into columns on short, nearly square screens. */
+@media (max-width: 960px) and (orientation: landscape),
+  (max-width: 430px),
+  (min-width: 510px) and (max-height: 579px) {
   .result-links button {
     font-size: 16px;
     gap: 0.2em;
+  }
+  .result-links .mail-receipt[data-new='true'] {
+    font-size: 14px;
+  }
+  .mail-receipt .mail-cutout {
+    width: 1.35em;
+    height: 1.35em;
   }
   .result-links svg {
     width: 0.85em;
@@ -72,7 +83,18 @@
     gap: 0.25em;
   }
 }
-@media (max-width: 640px) and (orientation: landscape), (max-width: 360px) {
+@media (max-width: 640px) and (orientation: landscape),
+  (max-width: 360px),
+  (min-width: 510px) and (max-width: 579px) and (max-height: 579px) {
+  .result-links .mail-receipt[data-new='true'] {
+    font-size: 13px;
+    letter-spacing: -0.02em;
+    gap: 0.12em;
+  }
+  .mail-receipt .mail-cutout {
+    width: 1.15em;
+    height: 1.15em;
+  }
   .result-links svg {
     display: none;
   }

@@ -1,4 +1,4 @@
-import { jumpTarget, PHYSICS, type GameState } from '@/lib/game/simulation';
+import { jumpTarget } from '@/lib/game/simulation';
 import { campaignStep } from '@/lib/game/campaign';
 import {
   availableWorlds,
@@ -14,12 +14,6 @@ import type { ViewState } from '@/lib/game/controller';
 /** A shared Quick attempt is locked to the sender's world. */
 function worldsFor(run: RunState | null) {
   return run ? availableWorlds(run) : [];
-}
-
-/** Run-up speed as a 0..1 fraction of the playable range, for the meter. */
-function speedFraction(game: GameState) {
-  const span = PHYSICS.maxSpeed - PHYSICS.minSpeed;
-  return Math.max(0, (game.speed - PHYSICS.minSpeed) / span);
 }
 
 /** Include earlier held-input scores now that all daily players can hold. */
@@ -54,7 +48,6 @@ export function deriveView(view: ViewState) {
     route: run ? campaignStep(run) : null,
     worlds: worldsFor(run),
     jump: jumpTarget(game),
-    speed: speedFraction(game),
     build: run ? [...run.passives, run.ability] : [],
     contractClear:
       !!goal && attemptCleared(game, goal, crowdProgress(game).count),

@@ -2,7 +2,9 @@ import { ChevronRight, Stamp } from 'lucide-react';
 import { WORLDS } from '@/lib/game/content';
 import {
   STAMP_KINDS,
+  STAMP_REWARDS,
   stampById,
+  stampTotals,
   type StampCard,
   type StampId,
 } from '@/lib/game/catalogue/mastery';
@@ -39,7 +41,10 @@ export function Postmark({
     >
       {first ? (
         <>
-          <Cutout card={stampById(first)} />+{fresh.length}
+          <Cutout card={stampById(first)} />
+          <span>
+            +{fresh.length} {fresh.length === 1 ? 'stamp' : 'stamps'}
+          </span>
         </>
       ) : (
         <>
@@ -50,6 +55,20 @@ export function Postmark({
   );
 }
 
+/** Same collection progress on the scrapbook link and inside the book. */
+export function stampPrize(stamps: StampId[]) {
+  const totals = stampTotals(stamps);
+  const pending = STAMP_REWARDS.filter((r) => totals[r.field] < r.needed);
+  const next = pending[0];
+  const count = STAMP_REWARDS.length - pending.length;
+  const hats = count + '/' + STAMP_REWARDS.length + ' hats';
+  const kind = next?.field === 'boss' ? 'boss stamps' : 'stamps';
+  const progress = next
+    ? `${totals[next.field]}/${next.needed} ${kind}`
+    : 'All hats delivered!';
+  return { next, hats, progress };
+}
+
 /** Scrapbook shows the latest souvenir, or the first egg as a preview. */
 export function AlbumLink({
   stamps,
@@ -58,11 +77,15 @@ export function AlbumLink({
   stamps: StampId[];
   onOpen: () => void;
 }) {
+  const { hats, progress } = stampPrize(stamps);
   return (
     <button className="mail-album" onClick={onOpen}>
       <Cutout card={stampById(stamps[stamps.length - 1] ?? 'farm:flight')} />
       <span>
-        Stamp book <small>Win four new hats</small>
+        Stamp book{' '}
+        <small>
+          {hats} · {progress}
+        </small>
       </span>
       <b>
         {stamps.length}/{WORLDS.length * STAMP_KINDS.length}

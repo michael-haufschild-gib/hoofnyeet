@@ -23,7 +23,8 @@ function bossTip(game: GameState, goal: Goal) {
   const crowd = crowdProgress(game, goal.badges);
   if (game.bossHits < goal.bossHits) return contactTip(crowd);
   if (!crowd.remaining) return '';
-  if (crowd.caught && crowd.called) return 'Spend every KICK. Then tap BOUNCE.';
+  if (crowd.caught && crowd.called)
+    return 'Spend every KICK. Tap BOUNCE. Even an early tap counts.';
   if (!crowd.caught && goal.badges === 3)
     return 'ROLL on green in flight. Volunteers can’t earn Catch.';
   if (crowd.caught || game.wreck?.show?.waiting.length)
@@ -51,13 +52,20 @@ interface TipProps {
   status: RunState['status'];
 }
 
+function tryAgain(game: GameState) {
+  if (!game.jumpMiss)
+    return 'Keep running. Press JUMP once when it turns green.';
+  if ((game.contentVersion ?? 0) >= 10)
+    return 'RUN first. Then JUMP any time before the post.';
+  return JUMP_MISSES[game.jumpMiss].hint;
+}
+
 function advice({ game, goal, status }: TipProps) {
-  if (game.failed && game.jumpMiss) return JUMP_MISSES[game.jumpMiss].hint;
-  if (goal?.skill && !game.failed) {
+  if (game.failed) return tryAgain(game);
+  if (goal?.skill) {
     const move = skillProgress(game, goal);
     if (!move.done) return move.hint;
   }
-  if (game.failed) return 'Keep running. Press JUMP once when it turns green.';
   if (!goal?.distance) return quickTip(game);
   if (status === 'won')
     return 'Full honours. They’ve pinned the medal to the bag.';
@@ -69,7 +77,9 @@ function retry(game: GameState, goal: Goal) {
   const boss = goal.boss && bossTip(game, goal);
   if (boss) return boss;
   if (game.havoc < goal.havoc)
-    return 'Each BOUNCE earns 100 havoc. Save six for a big BOOST.';
+    return game.contentVersion === 7
+      ? 'KICK through the scenery for havoc. Leave a hoof in every postcode.'
+      : 'Each BOUNCE earns 100 havoc. Save six for a big BOOST.';
   const lift = game.equipment.includes('beans') ? 'FART BOOST' : 'FLAP';
   return (
     'Save a ' + lift + ' for the descent. KICK after landing for distance.'
@@ -84,7 +94,7 @@ export function RetryTip(props: TipProps) {
     <div className="retry-tip">
       <FriendArt id={friend} />
       {game.wreck?.show?.bank ? (
-        <LandingLesson game={game} />
+        <LandingLesson game={game} goal={props.goal} />
       ) : (
         <div>
           <b>{CREW[friend].name} says</b>

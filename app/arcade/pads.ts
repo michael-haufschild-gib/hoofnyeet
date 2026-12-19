@@ -1,9 +1,11 @@
+import { brakeAt } from '@/lib/game/catalogue/encores/banking';
 import { signature } from '@/lib/game/equipment/second';
 import { JUMP_MISSES } from '@/lib/game/catalogue/jump-miss';
 import { bankPads } from './in-field/bank-pads';
 import { air } from './flight-pads';
 import { pad, type PadState } from './pad';
-export type { PadState } from './pad';
+export type { PadMove, PadState } from './pad';
+import { vaultActive } from '@/lib/game/acts/vault';
 import { CREW } from '@/lib/game/catalogue/crew';
 import {
   nextRebound,
@@ -18,24 +20,42 @@ import { polkaCue } from '@/lib/game/catalogue/encores/polka';
 import { stitchCue } from '@/lib/game/catalogue/encores/surgery';
 import { pinballCue } from '@/lib/game/catalogue/encores/pinball';
 import { relicById } from '@/lib/game/content';
-import { jumpTarget, type GameState } from '@/lib/game/simulation';
+import { canSaveJump, jumpTarget, type GameState } from '@/lib/game/simulation';
 import type { CrashFrame } from '@/lib/game/crash/frame';
 
+function jumpHint(ready: boolean, guided: boolean, taps: number) {
+  if (ready) return 'NOW!';
+  if (!guided) return 'Aim for gold';
+  return taps ? 'Let it rip!' : 'Run first';
+}
+
 function runup(game: GameState, assisted: boolean) {
+  if (canSaveJump(game))
+    return {
+      primary: pad('run', 'RUN', 'Save it!', true),
+      secondary: pad('jump', 'JUMP', 'In the air', false, true),
+    };
   const active = game.phase === 'runup';
   const jump = jumpTarget(game);
   const ready = active && jump.ready;
   const distance = jump.start - game.x;
   const press = assisted ? 'Hold to gallop' : 'Tap to gallop';
-  const primary = pad('run', 'RUN', press, false, !active);
+  const primary = pad(
+    'run',
+    'RUN',
+    press,
+    active && !!game.firstRun,
+    !active && !game.firstRun,
+  );
   const secondary = pad(
     'jump',
     'JUMP',
-    ready ? 'NOW!' : 'Aim for gold',
+    jumpHint(ready, jump.guided, game.taps),
     ready,
     !active,
   );
-  if (active) secondary.fill = Math.max(0, Math.min(1, 1 - distance / 400));
+  if (active && !jump.guided)
+    secondary.fill = Math.max(0, Math.min(1, 1 - distance / 400));
   return { primary, secondary };
 }
 
@@ -212,6 +232,11 @@ function dancePads(w: CrashFrame, primary: PadState, secondary: PadState) {
 }
 
 function livePads(game: GameState, assisted: boolean, gentle: boolean) {
+  if (vaultActive(game))
+    return {
+      primary: pad('buck', 'BUCK', 'Kick for speed'),
+      secondary: pad('bite', 'BITE', 'Chomp for lift'),
+    };
   if (game.phase === 'flight') return air(game);
   if (game.phase === 'landing' && game.wreck) {
     if (game.jumpMiss)
@@ -226,7 +251,15 @@ function livePads(game: GameState, assisted: boolean, gentle: boolean) {
         secondary: pad('jump', 'Pony', '0', false, true),
       };
     if (game.wreck.show?.bank)
-      return bankPads(game.wreck.show.bank, game.wreck.time, signature(game));
+      return bankPads(
+        game.wreck.show.bank,
+        game.wreck.time,
+        signature(game),
+        !!game.wreck.show.antics &&
+          !game.wreck.show.stomp &&
+          !game.wreck.settled,
+        gentle,
+      );
     const primary = kickPad(game.wreck, gentle);
     const secondary = responsePad(game, game.wreck);
     dancePads(game.wreck, primary, secondary);
@@ -249,4 +282,15 @@ export function controlPair(
     }
   }
   return pair;
+}
+
+/** The post-match strip replaces both touch controls at the curtain. */
+export function automaticFinish(game: GameState) {
+  const wreck = game.wreck;
+  if (wreck?.show?.antics) return !!wreck.show.stomp || !!wreck.settled;
+  return (
+    !!wreck &&
+    (game.contentVersion ?? 0) >= 9 &&
+    wreck.time >= brakeAt(wreck.show?.bank)
+  );
 }

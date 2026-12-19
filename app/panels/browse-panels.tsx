@@ -1,6 +1,13 @@
 import { SurpriseButton } from '../quick/die';
 import { Play, ChevronRight } from 'lucide-react';
-import { RELICS, WORLDS, relicArt, type WorldId } from '@/lib/game/content';
+import {
+  RELICS,
+  WORLDS,
+  relicArt,
+  relicById,
+  type WorldId,
+} from '@/lib/game/content';
+import { unlockOrder } from '@/lib/game/equipment/unlocks';
 import type { SaveData } from '@/lib/game/storage';
 
 /** Quick play in any world, reachable without starting a tour. */
@@ -63,16 +70,21 @@ export function SceneGrid({
   );
 }
 
-/** One catalogue entry, greyed out until enough attempts have unlocked it. */
+function availability(position: number) {
+  if (position < 0) return 'Available in tours';
+  return position === 0 ? 'Next launch' : `Locked · #${position + 1} in line`;
+}
+
+/** Queue position counts cards. A launch can earn two at once. */
 function UpgradeEntry({
   relic,
-  unlocked,
+  position,
 }: {
   relic: (typeof RELICS)[number];
-  unlocked: boolean;
+  position: number;
 }) {
   return (
-    <article className={unlocked ? '' : 'is-locked'}>
+    <article className={position < 0 ? '' : 'is-locked'}>
       <img
         src={relicArt(relic.id)}
         alt=""
@@ -83,16 +95,20 @@ function UpgradeEntry({
       <div>
         <h4>{relic.name}</h4>
         <p>{relic.description}</p>
-        <small>
-          {unlocked ? 'Available in tours' : 'More attempts unlock this'}
-        </small>
+        <small>{availability(position)}</small>
       </div>
     </article>
   );
 }
 
 /** The two catalogue sections, split by whether an item is spent or passive. */
-function UpgradeSection({ active, save }: { active: boolean; save: SaveData }) {
+function UpgradeSection({
+  active,
+  queue,
+}: {
+  active: boolean;
+  queue: string[];
+}) {
   return (
     <section className="upgrade-library">
       <h3>
@@ -105,26 +121,40 @@ function UpgradeSection({ active, save }: { active: boolean; save: SaveData }) {
       </h3>
       <div className="upgrade-catalogue">
         {RELICS.filter((r) => (r.category === 'active') === active).map((r) => (
-          <UpgradeEntry
-            key={r.id}
-            relic={r}
-            unlocked={save.unlocked.includes(r.id)}
-          />
+          <UpgradeEntry key={r.id} relic={r} position={queue.indexOf(r.id)} />
         ))}
       </div>
     </section>
   );
 }
 
-/** The full upgrade catalogue, showing what a tour could still offer. */
+/** A fresh personal Tour takes its pool from this shelf exactly once. */
 export function UpgradesPanel({ save }: { save: SaveData }) {
+  const queue = unlockOrder.filter((id) => !save.unlocked.includes(id));
+  const next = queue[0];
   return (
     <>
+      <h3>
+        {save.unlocked.length} of {RELICS.length} unlocked
+        {next && <small>Next launch · {relicById(next).name}</small>}
+      </h3>
+      {next && (
+        <p className="upgrade-earn">
+          {queue.length > 1
+            ? 'Launch for one card. Bounce, catch or send a rider to earn a second.'
+            : 'Launch for the last card.'}
+          {queue.includes('lucky') && (
+            <> Miss the jump? Unlock {relicById('lucky').name} once.</>
+          )}
+        </p>
+      )}
       <p className="browse-intro">
-        Play a tour. Clear an event. Pick an upgrade.
+        Play a tour. Clear an event. Pick an upgrade. New Tours draw from this
+        collection. Saved Tours keep their pool. Daily draws from all{' '}
+        {RELICS.length}. Quick and Free play borrow gear.
       </p>
-      <UpgradeSection active save={save} />
-      <UpgradeSection active={false} save={save} />
+      <UpgradeSection active queue={queue} />
+      <UpgradeSection active={false} queue={queue} />
     </>
   );
 }

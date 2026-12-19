@@ -32,6 +32,8 @@
 }
 .mail-address label {
   position: relative;
+  /* WebKit counts long, invisible option text in the dialog's scroll width. */
+  overflow: hidden;
   display: grid;
   align-items: center;
   min-height: 44px;
@@ -184,13 +186,26 @@
   gap: 0.55em;
 }
 .mail-bottom {
-  flex-wrap: wrap;
+  justify-content: space-between;
   border-top: 2px dashed #bd8667;
   padding-top: 0.7em;
 }
 .mail-prize {
-  margin-right: auto;
+  justify-content: center;
   line-height: 1.2;
+}
+.mail-prize img {
+  flex: none;
+  aspect-ratio: 1;
+}
+.mail-hats {
+  max-width: 2em;
+  text-align: center;
+  font: 400 1.3em/1 var(--display);
+}
+.mail-prize strong {
+  display: block;
+  color: #006641;
 }
 .mail-prize small {
   display: block;
@@ -206,58 +221,24 @@
   min-height: 42px;
   font-size: 18px;
 }
-@media (max-width: 560px) {
+@media (max-width: 560px), (max-height: 530px) {
   .mail-guide {
     grid-template-columns: 1fr;
-    gap: 0.45em;
+    gap: 0.35em;
   }
-  .mail-prize {
-    width: 100%;
-  }
-  .mail-bottom .table-link {
-    margin-right: auto;
-  }
+  .mail-bottom .table-link,
   .mail-bottom .arcade-button {
-    font-size: 17px;
+    padding-inline: 0.55em;
+    font-size: 16px;
   }
 }
 @media (min-width: 561px) and (max-height: 530px) {
   .mail-book {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px 18px;
+    gap: 6px 16px;
   }
   .mail-body {
-    grid-area: 1/2/3/3;
-  }
-  .mail-guide {
-    grid-template-columns: 1fr;
-    gap: 0.35em;
-  }
-  .mail-bottom {
-    grid-column: 1/-1;
-  }
-  .mail-stamp {
-    padding-block: 6px;
-  }
-  .mail-label {
-    font-size: 18px;
-  }
-  .mail-address {
-    font-size: 12px;
-  }
-  .mail-address label {
-    font-size: 21px;
-  }
-  .mail-note {
-    padding: 0.45em 0.6em;
-  }
-  .mail-bottom .arcade-button,
-  .mail-bottom .table-link {
-    font-size: 16px;
-  }
-  .panel-stamps .dialog-body {
-    padding: 10px 14px 17px;
-    font-size: 13px;
+    grid-area: 1/2/4/3;
   }
 }
 @media (min-width: 561px) and (min-height: 531px) and (max-height: 740px) {
@@ -265,5 +246,116 @@
     max-width: 485px;
     width: 100%;
     justify-self: center;
+  }
+}
+@media (max-width: 360px), (max-height: 530px) {
+  .mail-bottom .table-link,
+  .mail-bottom .arcade-button {
+    padding-inline: 0.4em;
+    font-size: 14px;
+  }
+}
+@media (max-height: 780px) {
+  .mail-book,
+  .mail-body {
+    row-gap: 10px;
+  }
+}
+@media (max-height: 650px) {
+  .panel-stamps .dialog-body {
+    padding: 8px 12px 16px;
+    font-size: 13px;
+    line-height: 1.21;
+  }
+  .mail-book,
+  .mail-body {
+    row-gap: 8px;
+  }
+  .mail-stamp {
+    padding-block: 6px;
+  }
+  .mail-stamp .mail-cutout {
+    width: 72%;
+    padding-top: 72%;
+  }
+  .mail-label,
+  .mail-address label {
+    font-size: 18px;
+  }
+  .mail-note {
+    padding: 0.45em 0.6em;
+  }
+  .mail-bottom {
+    padding-top: 0.45em;
+  }
+  .mail-prize {
+    gap: 0.32em;
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+  .mail-prize small {
+    font-size: inherit;
+  }
+  .mail-prize img {
+    width: 32px;
+    height: 32px;
+  }
+  .mail-note h3,
+  .mail-note h3 + p {
+    display: inline;
+    margin-right: 0.35em;
+  }
+}
+@media (max-height: 475px), (max-width: 540px) and (max-height: 555px) {
+  .panel-stamps .dialog-heading {
+    min-height: 50px;
+    padding-block: 5px 8px;
+  }
+  .panel-stamps .dialog-body {
+    padding-block: 5px 10px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .mail-book,
+  .mail-body {
+    row-gap: 4px;
+  }
+  .mail-note {
+    padding: 0.3em 0.55em;
+    border-width: 4px;
+  }
+  .mail-guide {
+    font-size: 12px;
+    gap: 0.2em;
+  }
+  .mail-bottom {
+    padding-top: 0;
+    border: 0;
+  }
+}
+@media (max-width: 560px) and (max-height: 500px) {
+  .mail-strip {
+    padding-block: 9px;
+  }
+  .mail-stamp {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 46px;
+  }
+  .mail-stamp .mail-cutout {
+    width: 29px;
+    height: 29px;
+    padding-top: 0;
+  }
+  .mail-label {
+    font-size: 16px;
+  }
+  .mail-seal {
+    top: -11px;
+    right: -3px;
+    font-size: 11px;
+  }
+  .mail-seal svg {
+    width: 12px;
   }
 }

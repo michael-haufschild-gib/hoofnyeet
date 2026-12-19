@@ -1,3 +1,4 @@
+import type { KeyPair } from './bindings';
 import type { StampId } from '../catalogue/mastery';
 import type { Playhead } from '../playback/player';
 import type { Action, GameState, Hat } from '../simulation';
@@ -25,7 +26,8 @@ export type Screen = 'home' | 'briefing' | 'game' | 'results' | 'pitstop';
  */
 export interface ViewState {
   playInput?: PlayInput;
-  game: GameState;
+  keyPair?: KeyPair;
+  game: GameState & { roadSpeed?: number };
   save: SaveData;
   run: RunState | null;
   screen: Screen;
@@ -44,6 +46,7 @@ export interface ViewState {
   newQuickBest?: boolean;
   newTourBest: boolean;
   newHats: Hat[];
+  newGear: string[];
   newStamps: StampId[];
   archiveFailed: boolean;
   wardrobe: { hat: Hat; loading: boolean; error: string } | null;

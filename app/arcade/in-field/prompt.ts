@@ -1,23 +1,25 @@
 import { bankCue, canBank } from '@/lib/game/catalogue/encores/banking';
 import type { PlayInput } from '@/lib/game/session/model';
 import { jumpTarget, type Action, type GameState } from '@/lib/game/simulation';
-import type { SaveData } from '@/lib/game/storage';
+import {
+  keyLabel,
+  type Bindings,
+  type KeyHint,
+} from '@/lib/game/session/bindings';
 import { air } from '../flight-pads';
 import { fieldControls } from './commands';
 
-type Keys = Pick<SaveData, 'primaryKey' | 'secondaryKey'>;
-
-/** Never ask for both bindings, or a keyboard on a touch screen. */
+/** Ask for one action on the last input device. Touch uses the two pads. */
 export function promptWord(
   action: Action | undefined,
-  save: Keys,
+  save: Bindings,
   source: PlayInput = 'keyboard',
+  { runway, pair }: KeyHint = {},
 ) {
   if (!action || source === 'touch') return;
   if (source === 'mouse')
     return action === 'primary' ? 'Click left' : 'Click right';
-  const code = action === 'primary' ? save.primaryKey : save.secondaryKey;
-  return 'Press ' + code.replace(/^Arrow|^Key/, '');
+  return 'Press ' + keyLabel(save, action, { runway, words: true, pair });
 }
 
 function airborne(game: GameState): Action | undefined {

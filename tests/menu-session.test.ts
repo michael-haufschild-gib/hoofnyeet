@@ -267,7 +267,7 @@ void test('resuming a saved pit stop opens sound during the original gesture, wi
 
 void test('the page detaches all controls when a cold session closes', () => {
   const { game, win } = menu();
-  const event = Object.assign(new Event('keydown'), { code: 'ArrowUp' });
+  const event = Object.assign(new Event('keydown'), { code: 'ArrowRight' });
   const down = Object.assign(new Event('keydown'), { code: 'KeyP' });
   game.screen = 'game';
   win.dispatchEvent(down);

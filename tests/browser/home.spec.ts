@@ -159,6 +159,8 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
     await expect(page.locator('.guide-action > b')).toHaveText([
       'Run',
       'Jump',
+      'Buck',
+      'Bite',
       'Flap',
       'Air trick',
       'Bounce',
@@ -188,10 +190,10 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
     window.__hoof.setPreference('secondaryKey', 'KeyW');
   });
   await expect(page.locator('.guide-keyboard .guide-key.primary')).toHaveText(
-    'A',
+    'W',
   );
   await expect(page.locator('.guide-keyboard .guide-key.secondary')).toHaveText(
-    'W',
+    'A',
   );
   await page.keyboard.press('Escape');
   await expect(guide).toHaveCount(0);
@@ -224,6 +226,42 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
   ).toEqual({ phase: 'title', rotation: 0, y: 0, flip: false, flap: 0 });
   await help.click();
   await expect(page.getByRole('group', { name: 'How to play' })).toBeVisible();
+});
+
+test('Help explains both directions and scrolls with keys on short desktop screens', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name.startsWith('phone'));
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto('/');
+  const help = page.getByRole('button', { name: 'How to play', exact: true });
+  await help.focus();
+  await page.keyboard.press('Enter');
+  const body = page.locator('.dialog-body');
+  await expect(body.locator('.guide-inputs kbd')).toHaveText([
+    '→ / D',
+    '← / A',
+  ]);
+  await expect(body.locator('.guide-after kbd')).toHaveText(['← / A', '→ / D']);
+  await expect(body.locator('.guide-pause')).toContainText('Esc or P');
+  await page.screenshot({ path: info.outputPath('controls.png') });
+  await expect(body).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(
+    body.getByText('Bribe the geese for bonus style'),
+  ).toBeInViewport({ ratio: 0.99 });
+  // Let End finish the browser's native animated scroll before reversing it.
+  await expect
+    .poll(() =>
+      body.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.keyboard.press('Home');
+  await expect(body.locator('.guide-inputs')).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-slot="dialog-close"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeFocused();
 });
 
 test('the animated title stays responsive with idle shader owners', async ({

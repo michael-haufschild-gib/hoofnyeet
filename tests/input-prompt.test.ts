@@ -1,5 +1,6 @@
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULT_KEYS } from '../lib/game/session/bindings';
 import { promptWord, readyAction } from '../app/arcade/in-field/prompt';
 import { createGame, jumpTarget } from '../lib/game/simulation';
 import { boardingOrder, GATE } from '../lib/game/catalogue/crew';
@@ -10,7 +11,21 @@ import { waitingCourse } from './support/waiting-course';
 import { RINGS } from '../lib/game/catalogue/encores/banking';
 
 const keys = { primaryKey: 'Space', secondaryKey: 'ArrowUp' };
-void test('one verb and only the jump device, with no touch subtitle or second binding', () => {
+void test('one command for the current device, including both default keyboard layouts', () => {
+  assert.equal(
+    promptWord('primary', DEFAULT_KEYS, 'keyboard', { runway: true }),
+    'Press → / D',
+  );
+  assert.equal(
+    promptWord('secondary', DEFAULT_KEYS, 'keyboard', { runway: true }),
+    'Press ← / A',
+  );
+  assert.equal(
+    promptWord('primary', DEFAULT_KEYS, 'mouse', { runway: true }),
+    'Click left',
+  );
+  assert.equal(promptWord('primary', DEFAULT_KEYS), 'Press ← / A');
+  assert.equal(promptWord('secondary', DEFAULT_KEYS), 'Press → / D');
   assert.equal(promptWord('primary', keys, 'keyboard'), 'Press Space');
   assert.equal(promptWord('secondary', keys, 'keyboard'), 'Press Up');
   assert.equal(
@@ -27,13 +42,77 @@ void test('one verb and only the jump device, with no touch subtitle or second b
   assert.equal(promptWord(undefined, keys, 'keyboard'), undefined);
 });
 
-void test('the jump gesture overrides the gallop gesture until the next attempt', async (t) => {
+void test('a chosen keyboard pair narrows the default hints without masking custom keys or pointer controls', () => {
+  const remapped = { ...DEFAULT_KEYS, secondaryKey: 'KeyF' };
+  assert.equal(
+    promptWord('primary', remapped, 'keyboard', {
+      runway: true,
+      pair: 'letters',
+    }),
+    'Press F',
+  );
+  assert.equal(
+    promptWord('secondary', remapped, 'keyboard', {
+      runway: true,
+      pair: 'letters',
+    }),
+    'Press A',
+  );
+  assert.equal(
+    promptWord('secondary', remapped, 'keyboard', {
+      runway: true,
+      pair: 'arrows',
+    }),
+    'Press ←',
+  );
+  assert.equal(
+    promptWord('primary', DEFAULT_KEYS, 'keyboard', { pair: 'letters' }),
+    'Press A',
+  );
+  assert.equal(
+    promptWord('secondary', DEFAULT_KEYS, 'keyboard', { pair: 'arrows' }),
+    'Press →',
+  );
+  assert.equal(
+    promptWord('primary', DEFAULT_KEYS, 'mouse', {
+      runway: true,
+      pair: 'arrows',
+    }),
+    'Click left',
+  );
+  assert.equal(
+    promptWord('primary', DEFAULT_KEYS, 'touch', { pair: 'letters' }),
+    undefined,
+  );
+});
+
+async function quickCountdown(t: TestContext) {
   const { game, gate, win } = waitingCourse(t);
   Object.assign(win, { performance });
   t.mock.method(game.renderer, 'event', () => {});
   game.save.controlsSeen = true;
   gate.resolve();
   await game.start('farm');
+  return game;
+}
+
+void test('Run held through a returning Quick countdown chooses prompts before the first stride', async (t) => {
+  const game = await quickCountdown(t);
+  assert.equal(game.state.phase, 'countdown');
+  assert.equal(game.state.firstRun, undefined);
+  game.action('secondary', false, 'mouse');
+  assert.equal(game.playInput, undefined);
+  game.action('primary', false, 'keyboard');
+  assert.equal(game.playInput, 'keyboard');
+  game.pointerDown('field-2-primary', 'primary', 'mouse');
+  assert.equal(game.playInput, 'mouse');
+  game.pointerDown('pad-3-primary', 'primary', 'touch');
+  assert.equal(game.playInput, 'touch');
+  assert.equal(game.state.taps, 0);
+});
+
+void test('the jump gesture overrides the gallop gesture until the next attempt', async (t) => {
+  const game = await quickCountdown(t);
   const s = game.state;
   s.phase = 'runup';
   game.pointerDown('pad-1-primary', 'primary', 'touch');

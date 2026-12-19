@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Container } from 'pixi.js';
+import { Breakout } from '../lib/game/renderer/wreck/road-face';
+import { CrashSkin } from '../lib/game/renderer/wreck/crash-skin';
+import { drop } from './support/landing';
 import { initPhysics, type CrashWorld } from '../lib/game/crash';
 import type { WorldId } from '../lib/game/content';
 import { createGame, STEP } from '../lib/game/simulation';
@@ -79,7 +83,7 @@ void test('the giant bow follows both actual bodies and disappears on release or
     assert.equal(bowPose(shot, c.snapshot(), false), undefined);
     assert.deepEqual(bowPose(shot, paired, false), pose);
   } finally {
-    bow.view.destroy();
+    bow.view.destroy({ children: true });
     title.destroy();
     c.dispose();
   }
@@ -190,4 +194,58 @@ void test('four partners can follow only the visible cues at 15 and 60 Hz with 2
         c.dispose();
       }
     }
+});
+
+void test('the spring reaches a distant guest without stretching the heart over the face', async () => {
+  await initPhysics();
+  const { wreck } = drop({ version: 10 });
+  const bow = new PolkaBow();
+  const face = new CrashSkin();
+  const hat = new Container();
+  const layer = new Breakout();
+  try {
+    wreck.action('primary');
+    until(wreck, 0.2);
+    const frame = wreck.snapshot();
+    const guest = frame.bodies.find((b) => b.id === frame.show?.polka?.bodyId);
+    if (!guest || frame.headId === undefined) assert.fail('Missing dancers');
+    guest.x = frame.focusX;
+    guest.y = frame.focusY - 800;
+    const shot = {
+      x: 180,
+      y: 320,
+      w: 375,
+      h: 667,
+      top: 0,
+      bottom: 540,
+      zoom: 1,
+    };
+    const pose = bowPose(shot, frame, true);
+    if (!pose) assert.fail('Missing bow');
+    bow.draw(shot, frame, true);
+    const silk = bow.view.getChildByLabel('polka-silk');
+    const cord = bow.view.getChildByLabel('polka-cord');
+    assert.ok(silk && cord?.visible);
+    assert.equal(cord.width, pose.width);
+    assert.ok(silk.width < 3 * silk.height);
+    assert.equal(bow.view.y, pose.y);
+    const cast = {
+      bodySprites: new Map([[frame.headId, face]]),
+      crashHeadwear: { view: hat },
+    };
+    layer.follow(cast, frame, false, bow.view);
+    assert.deepEqual(layer.renderLayerChildren, [bow.view, face, hat]);
+    layer.follow(cast, frame, true, bow.view);
+    assert.equal(bow.view.parentRenderLayer, null);
+    guest.y = frame.focusY - 140;
+    bow.draw(shot, frame, true);
+    assert.equal(cord.visible, false);
+  } finally {
+    layer.detachAll();
+    layer.destroy();
+    bow.view.destroy({ children: true });
+    face.destroy({ children: true });
+    hat.destroy();
+    wreck.dispose();
+  }
 });

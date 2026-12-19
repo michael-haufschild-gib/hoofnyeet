@@ -102,6 +102,7 @@ test('a completed Grand Tour settles one personal record and the next route reta
   });
   const results = page.getByRole('region', { name: 'Attempt results' });
   await expect(results).toBeVisible();
+  await expect(results.getByLabel('Tour score')).toContainText('+12,600');
   await expect(results.getByLabel('Tour score')).toContainText('211,500');
   await expect(results.getByLabel('Tour score')).toContainText('tour best');
   const key = `v${CONTENT_VERSION}:grand:standard`;

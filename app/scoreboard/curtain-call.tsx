@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { publicityStill, eyewitnessQuote } from './interviews';
 import { Mic } from 'lucide-react';
+import { FriendArt, Sticker } from '../arcade/sticker';
+import type { RunState } from '@/lib/game/run';
+import { relicArt } from '@/lib/game/catalogue/relics';
 import { CREW } from '@/lib/game/catalogue/crew';
 import { PONIES, type PonyId } from '@/lib/game/catalogue/cosmetics';
 import type { WorldId } from '@/lib/game/content';
@@ -67,6 +70,36 @@ const reports: Record<WorldId, readonly string[]> = {
     'I came out at a quarter past.',
     'The rest of me goes off at seven.',
   ],
+  glue: [
+    'I went to see Dad at work.',
+    'He’s on the shelves now.',
+    'Top tube. Next to Uncle Frank.',
+  ],
+  chapel: [
+    'I caught the bouquet.',
+    'It was still holding his hand.',
+    'He’s got a lovely grip.',
+  ],
+  vault: [
+    'We made off with eight pints.',
+    'Nine if you count my saddle.',
+    'For fuck’s sake, don’t wring it out.',
+  ],
+  radio: [
+    'They put a mic up my arse.',
+    'Thought it was a wind instrument.',
+    'I’m number two in Belgium.',
+  ],
+  hatchery: [
+    'I felt it kick.',
+    'The midwife said that was normal.',
+    'The midwife is now two midwives.',
+  ],
+  uranus: [
+    'We found life on Uranus.',
+    'It asked us for some privacy.',
+    'And a copy of yesterday’s paper.',
+  ],
 };
 
 function finishQuote(game: GameState) {
@@ -94,20 +127,26 @@ function quote(game: GameState) {
 /** Tap for a second opinion. Each world has a short interview of its own. */
 export function CurtainCall({
   pony,
+  run,
   game,
   champion,
+  gentle,
   onMic,
 }: {
   pony: PonyId;
+  run: RunState;
   game: GameState;
   champion: boolean;
+  gentle?: boolean;
   onMic: () => void;
 }) {
   const [index, ask] = useState(0);
   const name = PONIES.find((p) => p.id === pony)?.name ?? 'pony';
-  const portrait = publicityStill(game, champion, pony);
+  const portrait = publicityStill(game, champion, pony, run);
   const lines = [...reports[game.world], ...portrait.comments];
-  const answer = index ? lines[index - 1] : quote(game);
+  const answer = index
+    ? lines[index - 1]
+    : (portrait.opening?.answer ?? quote(game));
   return (
     <button
       className="curtain-call"
@@ -135,7 +174,38 @@ export function CurtainCall({
           </span>
         </span>
       </span>
-      <span className="curtain-art">
+      <Portrait game={game} portrait={portrait} gentle={gentle} index={index} />
+    </button>
+  );
+}
+
+interface Still {
+  game: GameState;
+  portrait: ReturnType<typeof publicityStill>;
+  gentle?: boolean;
+}
+
+function Prop({ game, portrait, gentle }: Still) {
+  const { act, friend } = portrait.opening ?? {};
+  if (friend) return <FriendArt id={friend} />;
+  if (act === 'flags') return <Sticker name="flags" />;
+  if (act === 'boot' || act === 'power') {
+    const art =
+      act === 'boot'
+        ? '/arcade/stomp-' + game.world + '.webp'
+        : relicArt(game.ability);
+    return <img width={128} height={128} src={art} alt="" draggable={false} />;
+  }
+  const angel = gentle && (act === 'brain' || act === 'fart');
+  return <i className={'ring-prop ' + (angel ? 'angel' : act)} />;
+}
+
+function Portrait({ portrait, index, ...props }: Still & { index: number }) {
+  const act = index ? undefined : portrait.opening?.act;
+  const pose = index ? (index % 2 ? 'lean' : 'snap') : (act ?? 'pose');
+  return (
+    <span className="curtain-art" data-pose={pose} aria-hidden="true">
+      <span className="interview-portrait">
         <img
           width={512}
           height={512}
@@ -144,6 +214,11 @@ export function CurtainCall({
           draggable={false}
         />
       </span>
-    </button>
+      {act && (
+        <span className="interview-prop">
+          <Prop {...props} portrait={portrait} />
+        </span>
+      )}
+    </span>
   );
 }

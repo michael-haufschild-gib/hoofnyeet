@@ -1,10 +1,16 @@
+import {
+  assignedAction,
+  isBindingCode,
+  keyPair,
+  runwayKeys,
+  type Binding,
+  type Bindings,
+} from './bindings';
 import type { GameSession } from './session-view';
 import type { PointerKey } from './model';
 import type { Action } from '../simulation';
 import { STORAGE_KEY } from '../storage';
 
-type Binding = 'primaryKey' | 'secondaryKey';
-type Bindings = Pick<GameSession['save'], Binding>;
 type Surface = 'field' | 'pad';
 type MouseSession = Pick<GameSession, 'held' | 'pointerUp'> & {
   pointerDown(key: PointerKey, action: Action): void;
@@ -21,25 +27,19 @@ type KeyInput = Pick<
   | 'shiftKey'
 >;
 type KeySession = Pick<GameSession, 'screen' | 'held'> & {
+  preparation?: GameSession['preparation'];
+  keyPair?: GameSession['keyPair'];
   action: (action: Action) => void;
   pause: (paused?: boolean) => void;
   save: Bindings;
-  state: Pick<GameSession['state'], 'paused' | 'phase'>;
+  state: Pick<GameSession['state'], 'paused' | 'phase' | 'launchSpan'>;
 };
-
-/** True for key codes the game can save, display and restore. */
-export function isBindingCode(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^(Space|Arrow(Up|Down|Left|Right)|Key[A-Z])$/.test(value)
-  );
-}
 
 /** A reason to keep listening for a different key, or null for a usable code. */
 export function bindingIssue(save: Bindings, binding: Binding, code: unknown) {
   if (!isBindingCode(code)) return 'unsupported';
-  const other = binding === 'primaryKey' ? 'secondaryKey' : 'primaryKey';
-  return save[other] === code ? 'duplicate' : null;
+  const other = binding === 'primaryKey' ? 'secondary' : 'primary';
+  return assignedAction(save, code) === other ? 'duplicate' : null;
 }
 
 /** Let the browser, IME and other handlers finish their own key sequences. */
@@ -216,17 +216,18 @@ export function bindSession(
   };
 }
 
-// A button can own focus on its label or an icon nested inside it.
+// Run, Jump, Pause and the queued course loader may keep field focus.
+// Native buttons in a guide or menu keep their own keyboard shortcuts.
 const KEYBOARD_OWNERS = [
-  'button',
+  'button:not([data-field-control])',
   'a',
   'input',
   'textarea',
   'select',
   'summary',
-  'dialog',
+  'dialog:not([data-field-control])',
   '[contenteditable]:not([contenteditable="false"])',
-  '[role="dialog"]',
+  '[role="dialog"]:not([data-field-control])',
   '[role="alertdialog"]',
   '[role="button"]',
   '[role="textbox"]',
@@ -247,11 +248,15 @@ function ownsKeyboard(target: EventTarget | null) {
 }
 
 /** Escape always pauses. P pauses only while it is free. */
-function commandFor(save: Bindings, code: string): Action | 'pause' | null {
+function commandFor(
+  save: Bindings,
+  code: string,
+  runway = false,
+): Action | 'pause' | null {
   if (code === 'Escape') return 'pause';
-  if (code === save.primaryKey) return 'primary';
-  if (code === save.secondaryKey) return 'secondary';
-  return code === 'KeyP' ? 'pause' : null;
+  return (
+    assignedAction(save, code, runway) ?? (code === 'KeyP' ? 'pause' : null)
+  );
 }
 
 /** A newly focused pause dialog accepts only a fresh, unassigned shortcut. */
@@ -261,6 +266,9 @@ export function pauseShortcut(save: Bindings, e: KeyInput & { key?: string }) {
 }
 
 function available(c: KeySession, command: Action | 'pause') {
+  const load = c.preparation;
+  if (load)
+    return !load.failed && load.guide !== 'reading' && command === 'primary';
   if (command === 'pause') return c.screen === 'game';
   if (c.state.paused || c.state.phase === 'replay') return false;
   return c.screen === 'game' || (c.screen === 'home' && command === 'primary');
@@ -275,7 +283,11 @@ export function handleKeyDown(
   e: KeyInput & Pick<KeyboardEvent, 'target' | 'preventDefault'>,
 ) {
   if (isReservedKey(e) || ownsKeyboard(e.target)) return;
-  const command = commandFor(c.save, e.code);
+  const command = commandFor(
+    c.save,
+    e.code,
+    !!c.preparation || runwayKeys(c.state),
+  );
   if (!command || !available(c, command)) return;
   e.preventDefault();
   if (e.repeat || c.held.has(e.code)) return;
@@ -283,8 +295,11 @@ export function handleKeyDown(
     c.pause();
     return;
   }
+  c.keyPair = keyPair(e.code) ?? c.keyPair;
   c.held.add(e.code);
-  c.action(command);
+  // A fresh hold belongs to the course being loaded. Keyup can still
+  // release it before GO. Never replay a tap or jump from a loading screen.
+  if (!c.preparation) c.action(command);
 }
 
 /**
