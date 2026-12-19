@@ -1,3 +1,4 @@
+import { jawSize } from '../art/optics';
 import type { CameraFrame } from '../art/framing';
 import {
   controlledBody,
@@ -101,4 +102,43 @@ export function magnify(r: Stage, w: CrashFrame) {
   if (!glass) return;
   const bodies = w.bodies.map((b) => underGlass(b, w, glass));
   return { ...glass, wreck: { ...w, bodies } };
+}
+
+// The whole road follows the ribs. Let only the last inches of the
+// severed tendon foreshorten as the jaw swings towards an edge. Approach
+// the safe line with unit slope, without pinning the face to the border.
+function shoulder(clearance: number, radius: number) {
+  const start = radius * 1.27;
+  if (clearance >= start) return 0;
+  const depth = start - clearance;
+  return (depth * depth) / (depth + start - radius);
+}
+
+/** Keep both the mouth and its controls together through a close-up.
+ * The glass and cutaways see one projected pose, even during a seek. */
+export function frameJaw(r: Stage, w: CrashFrame) {
+  const f = r.framing;
+  if (!f || !w.show?.antics || w.show.stomp?.strike || w.headId === w.focusId)
+    return w;
+  const index = w.bodies.findIndex((b) => b.id === w.headId);
+  const jaw = w.bodies[index];
+  if (!jaw || jaw.part !== 'offended-head') return w;
+  const face = Math.max(
+    jawSize(r.w, (f.ground - f.safeTop) * 1.25),
+    r.zoom * Math.max(jaw.w, jaw.h),
+  );
+  const margin = face * 1.04 + 6;
+  const x = r.world.x + jaw.x * r.zoom;
+  const y = r.world.y + jaw.y * r.zoom;
+  const reach = Math.abs(jaw.x - w.focusX) * r.zoom;
+  const side = shoulder(x, margin) - shoulder(r.w - x, margin);
+  const dx = Math.max(-reach, Math.min(reach, side));
+  const dy = Math.min(
+    shoulder(y - f.safeTop, face * 0.95 + 6),
+    Math.max(0, (w.focusY - jaw.y) * 0.9 * r.zoom),
+  );
+  if (!dx && !dy) return w;
+  const bodies = w.bodies.slice();
+  bodies[index] = { ...jaw, x: jaw.x + dx / r.zoom, y: jaw.y + dy / r.zoom };
+  return { ...w, bodies };
 }

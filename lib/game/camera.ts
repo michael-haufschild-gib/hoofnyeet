@@ -1,4 +1,10 @@
-import { companyShot, opticalHeadroom, soloistLead } from './art/optics';
+import {
+  companyShot,
+  opticalHeadroom,
+  panSubject,
+  rollingLead,
+  soloistLead,
+} from './art/optics';
 import { TRACK, jumpTarget, type GameState } from './simulation';
 import { GROUND_Y } from './art/geometry';
 import { ease } from './effects/motion/easing';
@@ -69,9 +75,14 @@ function nominalZoom(
 }
 
 /** Horizontal lead ahead of the subject, which differs per phase. */
-function subjectLead(s: GameState, crash: boolean, portrait: boolean): number {
+function subjectLead(
+  s: GameState,
+  crash: boolean,
+  portrait: boolean,
+  jaw?: SceneSubjects['jaw'],
+): number {
   if (s.phase === 'runup') return portrait ? 85 : 160;
-  if (crash) return 60;
+  if (crash) return rollingLead(s.wreck, jaw);
   // Portrait needs room behind the pony for the weather companion and fart
   // plume. Reserve it for the whole flight to avoid panning on every tap.
   const rearPerks =
@@ -102,7 +113,7 @@ function desiredShot(
     ),
     x: framed
       ? (span.left + span.right) / 2
-      : subjects.focusX + subjectLead(s, crash, portrait),
+      : subjects.focusX + subjectLead(s, crash, portrait, subjects.jaw),
   };
   if (crash && s.wreck) {
     target.x = soloistLead(s.wreck, target.x, width / target.zoom);
@@ -165,10 +176,12 @@ function smoothShot(
   reduced: boolean,
   limits: {
     available: number;
+    visible: number;
     subjectTop: number;
     width: number;
     radiusX: number;
     focusX: number;
+    jaw?: SceneSubjects['jaw'];
     portrait: boolean;
     tracking: boolean;
     recruiting: boolean;
@@ -183,19 +196,11 @@ function smoothShot(
     limits.available / (GROUND_Y - limits.subjectTop),
     Math.max(1, limits.width - 36) / (limits.radiusX * 2),
   );
-  // Follow travelled distance exactly. Smoothing the entire world x left fast
-  // ponies glued to the right edge on phones, hiding incoming friends.
-  const lastX = previous?.x ?? target.x;
-  const carry = limits.tracking
-    ? limits.focusX - (previous?.followX ?? limits.focusX)
-    : 0;
   const lead = limits.lead ?? (limits.portrait ? 0.035 : 0.093);
   const goalX = limits.recruiting
     ? limits.focusX + (limits.width * lead) / zoom
     : target.x;
-  const panned = previous
-    ? lastX + carry + (goalX - lastX - carry) * blend
-    : goalX;
+  const centre = panSubject(limits, previous, zoom, goalX, blend, dt);
   // Possession and ejection can change the subject in a single tick.
   const margin = Math.max(
     limits.portrait ? 55 : 80,
@@ -204,7 +209,7 @@ function smoothShot(
   const reach = Math.max(0, (limits.width / 2 - margin) / zoom);
   return {
     zoom,
-    x: Math.max(limits.focusX - reach, Math.min(limits.focusX + reach, panned)),
+    x: Math.max(limits.focusX - reach, Math.min(limits.focusX + reach, centre)),
   };
 }
 
@@ -238,15 +243,44 @@ function landingPlane(
   short: boolean,
   bottomInset: number,
   safeTop: number,
+  portrait: boolean,
 ) {
-  const floor = height - Math.max(short ? 46 : 74, bottomInset + 32);
-  return (
-    floor - footClearance(subjects, width, floor - safeTop, s.wreck?.time ?? 0)
-  );
+  // A chin striking the floor overruns the plane at tablet magnification.
+  const overhang = subjects.jaw
+    ? Math.min(
+        54 * nominalZoom(s, true, portrait, width),
+        (height - safeTop) * 0.2,
+      )
+    : 0;
+  const t = s.wreck?.time ?? 0;
+  // Only a tumbling rider needs the extra space. On short screens the
+  // opening line fits under the hooves without lifting the runway.
+  const margin = !s.launched && !s.failed ? 24 : 32;
+  const floor =
+    height - Math.max(short ? 46 : 74, bottomInset + margin, overhang);
+  const feet = footClearance(subjects, width, floor - safeTop, t);
+  // Tip the lens toward the road once, keeping the recoil above the
+  // captions. Do not chase the head up and down on every bounce.
+  const room = height - safeTop - bottomInset;
+  const line = height - bottomInset - room * (portrait ? 0.202 : 0.248);
+  const chin = subjects.jaw ? (floor - line) * ease(t / 0.52) : 0;
+  return floor - Math.max(feet, chin);
 }
 
 function trackWreck(s: GameState, subjects: SceneSubjects, crash: boolean) {
   return !!subjects.scene?.carriage || !!(crash && s.wreck?.show?.bank);
+}
+
+// Leave room for a full swing from first impact. Reading the head's
+// changing altitude here would pump the lens on every punch.
+function swingTop(s: GameState, subjects: SceneSubjects, top: number) {
+  if (!subjects.jaw) return top;
+  if (subjects.jaw === subjects.focusBody && s.landing !== 'dignified')
+    return top;
+  const arc = s.equipment.includes('rubber') ? 252 : 222;
+  // The glass over a tiny possessed prop magnifies the nearby head too.
+  const glass = s.ability === 'ghost' ? subjects.focusY * 1.78 : top;
+  return Math.min(top, glass, subjects.focusY - arc);
 }
 
 /** Keep the landing plane in view. Flight height changes scale, not the horizon. */
@@ -278,6 +312,7 @@ export function frameGame(
     short,
     bottomInset,
     safeTop,
+    portrait,
   );
   const { radiusX, radiusY, hatClearance } = focusRadii(
     subjects.focusBody,
@@ -285,22 +320,21 @@ export function frameGame(
     s.wreck?.headId,
     rig,
   );
+  const clearance = crash ? Math.max(100, radiusY + 30) : headroom;
   const subjectTop = opticalHeadroom(
     crash,
     s.wreck,
-    Math.min(
-      -110,
-      subjects.focusY - (crash ? Math.max(100, radiusY + 30) : headroom),
-    ),
+    Math.min(-110, subjects.focusY - clearance),
   );
   const available = Math.max(45, ground - safeTop);
+  const top = swingTop(s, subjects, subjectTop);
   const target = desiredShot(
     s,
     crash,
     portrait,
     width,
     available,
-    anticipatedTopOf(s, crash, subjects, subjectTop, hatClearance),
+    anticipatedTopOf(s, crash, subjects, top, hatClearance),
     subjects,
     sceneSpan(subjects, radiusX),
     rig,
@@ -309,10 +343,12 @@ export function frameGame(
   const tracking = recruiting || trackWreck(s, subjects, crash);
   const { x, zoom } = smoothShot(previous, target, dt, reduced, {
     available,
-    subjectTop,
+    visible: height - safeTop - bottomInset,
+    subjectTop: top,
     width,
     radiusX,
     focusX: subjects.focusX,
+    jaw: subjects.jaw,
     portrait,
     tracking,
     recruiting,

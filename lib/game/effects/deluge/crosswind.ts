@@ -1,9 +1,113 @@
 import { noise } from '../../catalogue/escalation';
+import {
+  boostPower,
+  lastBoost,
+  type Boost,
+} from '../../catalogue/encores/banking';
+import type { CrashFrame } from '../../catalogue/wreck';
 import type { ArcadeShot } from '../../crew/sightlines';
 import { smoothStep } from '../../weather/clock';
 import { STORM } from '../../acts/deluge';
 import type { Act, Props } from './props';
 
+// Let flecks fly off the side but fade them before the score and pads.
+function clearance(shot: ArcadeShot, x: number, y: number, size: number) {
+  if (x < -size || x > shot.w + size) return 0;
+  const pad = Math.min(y - shot.top, shot.bottom - y);
+  return smoothStep(size * 0.5, size * 1.3, pad);
+}
+
+// A flock leaves the wreck every 96 metres. Road travel carries the beads
+// past the camera. A rebound bends the wake.
+function streaks(
+  p: Props,
+  shot: ArcadeShot,
+  w: CrashFrame,
+  unit: number,
+  count: number,
+  ink: string,
+) {
+  const vx = w.velocityX ?? 0;
+  const rush = smoothStep(380, 1240, Math.abs(vx));
+  if (!rush) return;
+  const side = Math.sign(vx);
+  const road = (side * w.focusX) / 960;
+  const pitch = Math.max(-0.22, Math.min(0.22, (w.velocityY ?? 0) / 2700));
+  const rim = Math.max(shot.loupe ?? 0, unit * 0.104);
+  for (let i = 0; i < count; i++) {
+    const pass = road - 0.082 * i;
+    const lap = Math.floor(pass);
+    const t = pass - lap;
+    const spread = noise(lap, i) - 0.5;
+    const travel = unit * t * (0.63 + 0.13 * spread);
+    const x = shot.x - side * (rim + unit * 0.05 + travel);
+    const y = shot.y + unit * 0.055 + travel * (0.22 + 0.4 * spread - pitch);
+    const fade = smoothStep(0, 0.095, t) * (1 - smoothStep(0.62, 1, t));
+    const size = unit * (0.064 - 0.009 * i);
+    p.stamp(
+      ink,
+      x,
+      y,
+      size,
+      side * (1.35 + pitch - 0.4 * spread),
+      1,
+      rush * fade * 0.72 * clearance(shot, x, y, size),
+    );
+  }
+}
+
+// The paid jet spits one gold molar. Its two trailing beads describe
+// the same parabola with a short delay, even if we seek into the fall.
+function molar(
+  p: Props,
+  shot: ArcadeShot,
+  boost: Boost,
+  age: number,
+  unit: number,
+  ink: string,
+) {
+  const power = boostPower(boost.points);
+  const run = 0.34 + 0.21 * power;
+  const rim = Math.max(shot.loupe ?? 0, unit * 0.104);
+  for (let i = 0; i < 3; i++) {
+    const t = (age - 0.026 * i) / 0.37;
+    if (t <= 0 || t >= 1) continue;
+    const x = shot.x - rim - unit * (0.035 + run * t);
+    const y = shot.y + unit * t * (0.68 * t - 0.56);
+    const size = unit * (0.047 + power * 0.012 - 0.011 * i);
+    const spin = i ? Math.atan2(run, 1.36 * t - 0.56) : t * 8.6;
+    const fade = smoothStep(0, 0.08, t) * (1 - smoothStep(0.73, 1, t));
+    p.stamp(
+      i ? ink : 'tooth',
+      x,
+      y,
+      size,
+      spin,
+      1,
+      fade * clearance(shot, x, y, size),
+    );
+  }
+}
+
+/** Leave the sky to the booked performer. Only travel and a paid
+ * launch can throw anything off the back of the live rig. */
+export function wreckTrail(
+  p: Props,
+  shot: ArcadeShot,
+  w: CrashFrame,
+  density: number,
+  gentle: boolean,
+) {
+  if (shot.cutaway !== undefined || w.show?.stomp || w.settled) return;
+  const unit = Math.min(shot.w, Math.max(190, shot.bottom - shot.top), 480);
+  const ink = gentle ? 'wing-right' : 'droplet';
+  streaks(p, shot, w, unit, 2 + Math.round(2 * density), ink);
+  const boost = w.show?.bank && lastBoost(w.show.bank);
+  if (boost && w.time - boost.at < 0.43)
+    molar(p, shot, boost, w.time - boost.at, unit, ink);
+}
+
+// Archived cuts retain the original six showers, including the loose heads.
 const flotsam = [
   'wedge',
   'bone',

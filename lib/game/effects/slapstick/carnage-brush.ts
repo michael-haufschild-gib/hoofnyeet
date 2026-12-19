@@ -165,14 +165,20 @@ export class CarnageBrush {
     const ay = Math.min(GROUND_Y - 1, y + sag + wave);
     const bx = xx - (xx - x) * 0.2;
     const by = Math.min(GROUND_Y - 1, yy + sag - wave);
+    // Match Pixi's default half-unit curve tolerance in world space.
+    const unit = this.tissue.scale.x;
+    const smoothness = 1 - 0.5 / unit;
     const stroke = (ink: number, size: number, alpha = 1) =>
-      this.tissue.moveTo(x, y).bezierCurveTo(ax, ay, bx, by, xx, yy).stroke({
-        color: ink,
-        width: size,
-        cap: 'round',
-        join: 'round',
-        alpha,
-      });
+      this.tissue
+        .moveTo(x, y)
+        .bezierCurveTo(ax, ay, bx, by, xx, yy, smoothness)
+        .stroke({
+          color: ink,
+          width: size / unit,
+          cap: 'round',
+          join: 'round',
+          alpha,
+        });
     stroke(INK, width + 4);
     stroke(color, width);
     stroke(this.pink, Math.max(1.5, width * 0.25), 0.8);

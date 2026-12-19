@@ -1,5 +1,5 @@
 import { Container, Mesh, type Renderer, type Texture } from 'pixi.js';
-import type { BossCam } from '../../crew/boss-cam';
+import type { BossCam } from '../../crew/boss/cam';
 import type { ArcadeShot } from '../../crew/sightlines';
 import type { GameState } from '../../game-state';
 import { prepareMesh } from '../shaders/prepare-pipelines';
@@ -7,11 +7,21 @@ import { broadcast, orbitBox } from './blocking';
 import { Passengers, Spray } from './costume';
 import { planet, appetite } from './orbit';
 import { invasionAt } from './supper';
+import { gulpCloud } from '../motion/fallout';
+import { smoothStep } from '../../weather/clock';
 
 interface Options {
   reduced: boolean;
   gentle: boolean;
   budget: { density: number };
+}
+
+function appetiser(s: GameState) {
+  const w = s.wreck;
+  if (!w || (s.contentVersion ?? 0) < 10) return 0;
+  const u = gulpCloud(w.time);
+  if (u <= 0 || u >= 1 || !w.carnage?.cues.some((c) => c.airmail)) return 0;
+  return smoothStep(0.02, 0.38, u) * smoothStep(1, 0.81, u);
 }
 
 /**
@@ -68,6 +78,9 @@ export class Invasion {
     const seat = orbitBox(shot, broadcast(boss));
     if (!seat) return this.reset();
     const { gentle, budget } = options;
+    const slurp = p.motion * appetiser(s);
+    p.open = Math.max(slurp, p.open);
+    p.squash -= 0.092 * slurp;
     const size = p.scale * seat.size;
     this.view.visible = true;
     this.view.alpha = p.alpha;

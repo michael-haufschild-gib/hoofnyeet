@@ -1,5 +1,6 @@
 import { Sprite, type Graphics, type Texture } from 'pixi.js';
-import type { MoteMotion } from './motion/impact-motion';
+import { touchesView, type WorldView } from '../art/visibility';
+import { impactMote, type MoteMotion } from './motion/impact-motion';
 import type { GameEvent } from '../simulation';
 
 /** A live debris sprite paired with the closed-form motion that poses it. */
@@ -82,6 +83,32 @@ export function pruneMotes(motes: Mote[], born: number) {
     m.sprite.destroy();
     return false;
   });
+}
+
+/** Keep off-camera debris alive. A cut or a seek can bring it back while
+ * the clock is frozen. Compact expired pieces in place in their draw order. */
+export function poseMotes(motes: Mote[], time: number, view?: WorldView) {
+  let live = 0;
+  for (const m of motes) {
+    const pose = impactMote(m, time);
+    if (!pose && time >= m.born + m.life) {
+      m.sprite.destroy();
+      continue;
+    }
+    motes[live++] = m;
+    // The square sprite's half-diagonal covers every spin angle.
+    m.sprite.visible =
+      !!pose &&
+      (!view || touchesView(view, pose.x, pose.y, pose.size * Math.SQRT1_2));
+    if (!pose || !m.sprite.visible) continue;
+    m.sprite.position.set(pose.x, pose.y);
+    m.sprite.rotation = pose.angle;
+    m.sprite.alpha = pose.alpha;
+    // Set both axes in one transform update, including non-square shards.
+    const { width, height } = m.sprite.texture.orig;
+    m.sprite.scale.set(pose.size / width, pose.size / height);
+  }
+  motes.length = live;
 }
 
 /** Dust drifts upward on a slight rise, grows as it thins, and barely spins. */

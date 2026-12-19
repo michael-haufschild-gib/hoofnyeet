@@ -22,6 +22,7 @@ import type { GameState } from '../../simulation';
 import { SpectatorShow, type Illustration } from '../shows/spectator-show';
 import { EncoreShow } from '../shows/encore-show';
 import { CombustionEffects } from '../combustion';
+import { Spill } from '../viscera/spill';
 import { SprayEffects } from '../spray-effects';
 import { BossShow } from '../shows/boss-show';
 import { clamp, ease } from '../motion/easing';
@@ -41,6 +42,15 @@ interface Lens {
   gentle: boolean;
 }
 
+function scaleTissue(tissue: Graphics, zoom: number, travel?: number) {
+  // Pixi splits each round cap by local radius. Quarter units on wide
+  // shots keep the arc within 0.05 device pixels at 2×. The wagon uses
+  // this layer in world units. clear() resets the context each frame.
+  const unit = travel === undefined && zoom <= 1 ? 4 : 1;
+  tissue.scale.set(unit);
+  tissue.context.scale(1 / unit);
+}
+
 /** Cue kinds that throw fluid, and so run through the spray emitters. */
 const SPRAY_KINDS = ['impact', 'ignite', 'confetti', 'release'];
 
@@ -53,6 +63,7 @@ export class CarnageEffects {
   readonly getaway: Getaway;
   private readonly troupe = new Container({ label: 'travelling-theatre' });
   private combustion = new CombustionEffects();
+  private readonly spill: Spill;
   private spray: SprayEffects;
   private stains = new Graphics({ label: 'persistent-blood-smears' });
   private spectatorInk = new Graphics({ label: 'spectator-sideshow' });
@@ -67,6 +78,7 @@ export class CarnageEffects {
   private bossShow: BossShow;
   private density = 1;
   constructor(textures: Record<string, Texture>) {
+    this.spill = new Spill(textures);
     this.spray = new SprayEffects(textures);
     this.getaway = new Getaway(textures);
     // Culling can move small stains across Pixi’s batching threshold. Keep
@@ -91,10 +103,12 @@ export class CarnageEffects {
     this.behind.addChild(
       this.stains,
       this.spray.ground,
+      this.spill.track.view,
+      this.spill.spray.view,
       this.combustion.view,
       brush.tissue,
     );
-    this.front.addChild(this.spray.air, this.troupe);
+    this.front.addChild(this.spray.air, this.troupe, this.spill.meat.view);
     this.troupe.addChild(
       this.encore.behind,
       brush.actors,
@@ -113,6 +127,7 @@ export class CarnageEffects {
       h: height,
       zoom,
     } = lens;
+    this.spill.draw(s.wreck, lens);
     this.getaway.draw(s, lens, gentle, reduced, density);
     this.beginFrame(gentle, reduced, density);
     const w = s.wreck,
@@ -124,6 +139,7 @@ export class CarnageEffects {
   }
   reset() {
     this.getaway.view.visible = false;
+    this.spill.reset();
     this.encore.reset();
     this.spray.reset();
     this.combustion.reset();
@@ -135,6 +151,7 @@ export class CarnageEffects {
   }
   dispose() {
     this.getaway.dispose();
+    this.spill.dispose();
     this.brush.dispose();
     this.spray.dispose();
     this.combustion.dispose();
@@ -210,15 +227,8 @@ export class CarnageEffects {
     // front of the performers. Previous films keep their original layering.
     const layer = scene?.carriage ? this.behind : this.front;
     if (this.troupe.parent !== layer) layer.addChild(this.troupe);
-    if (scene?.travel !== undefined)
-      bandwagon(
-        brush,
-        w,
-        scene.x,
-        age,
-        scene.travel,
-        scene.runout === undefined,
-      );
+    scaleTissue(brush.tissue, zoom, scene?.travel);
+    bandwagon(brush, w, scene, age);
     if (!offscreen) this.stage(s, w, age, scene);
     this.bosses(frame, w);
     this.anatomy.draw(s);
@@ -232,7 +242,8 @@ export class CarnageEffects {
         brush.left,
         brush.right,
       );
-    if (!brush.reduced && !s.bill) this.lensSplatter(frame, w, width, height);
+    if (!brush.reduced && !s.bill && !w.show?.antics)
+      this.lensSplatter(frame, w, width, height);
     this.sprayCues(frame, w, magnet);
     this.spray.end();
   }
@@ -249,8 +260,8 @@ export class CarnageEffects {
       });
       return;
     }
-    if (s.landing === 'fence' && w.time >= cueAt(4.2, shortCut(w.show)))
-      carnageLaundry(brush, w.aftermath!.anchorX, w.time);
+    if (w.aftermath?.id === 'fence' && w.time >= cueAt(4.2, shortCut(w.show)))
+      carnageLaundry(brush, w.aftermath.anchorX, w.time);
   }
   /** Every recorded boss defeat, each still bound to the body it happened to. */
   private bosses(frame: CarnageFrame, w: CrashFrame) {
@@ -312,7 +323,7 @@ export class CarnageEffects {
     // Moving droplets can remain visible after their emitter leaves the camera.
     // Only source-local effects use the narrow emitter cull.
     if (cue.x < this.brush.left - 230 || cue.x > this.brush.right + 230) return;
-    if (age > 0.2) this.groundStains(cue, age);
+    if (age > 0.2 && !cue.contact) this.groundStains(cue, age);
     if (cue.kind === 'ignite' && age < 0.8) this.igniteFlash(cue, age);
     if (cue.kind === 'confetti' && age < 2) this.confettiBurst(cue, age);
   }

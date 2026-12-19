@@ -1,4 +1,5 @@
 import type { GameState } from '../game-state';
+import { WALL_SHUT } from '../effects/motion/rupture';
 import { smoothStep } from '../weather/clock';
 
 /** Measured live touch zones in canvas pixels. Left and right cover the
@@ -13,6 +14,8 @@ export interface TouchZones {
 export interface ArcadeShot {
   /** Live controls carry the instructions. Replays retain in-picture feedback. */
   live?: boolean;
+  /** Posed face including camera, live stretch and rotation, in canvas pixels. */
+  face?: { left: number; right: number; top: number; bottom: number };
   wager?: { left: number; right: number; top: number; bottom: number };
   w: number;
   h: number;
@@ -27,6 +30,22 @@ export interface ArcadeShot {
   buttons?: TouchZones;
   /** Wall tear in seconds, only when the neighbour is actually drawn. */
   cutaway?: number;
+}
+
+/** Shared perch in screen pixels. The goose stretches upwards on a new
+ * mark while its feet stay put above the incoming passenger. */
+export function judgePerch(w: number, h: number) {
+  const scale = Math.min(1.49, Math.max(0.74, w / 445), h / 347);
+  return { scale, feet: 87 * scale + 7 };
+}
+
+/** Keep the whole expanding ring below the goose. Short landscape shots
+ * have room beside the paddle instead, even at the peak of its bounce. */
+export function boardingSpace({ w, h, top }: ArcadeShot) {
+  const { scale, feet } = judgePerch(w, h);
+  return w > h * 1.42
+    ? { right: w - 133 * scale - 12, top }
+    : { right: w, top: top + feet + 7 * scale + 6 };
 }
 
 /** Keep the pupil clear of the riders on the left. A small phone has an
@@ -80,6 +99,80 @@ function within(low: number, value: number, high: number) {
   return Math.max(low, Math.min(value, high));
 }
 
+// Take the preferred side while the lettering still fits at two thirds.
+function clearance(
+  start: number,
+  end: number,
+  near: number,
+  far: number,
+  span: number,
+  margin = 8,
+  preferEnd = false,
+) {
+  const before = (near - start - margin) / span;
+  const after = (end - far - margin) / span;
+  const first = preferEnd
+    ? after < 0.66 && before > after
+    : before >= 0.66 || before >= after;
+  const fit = within(0, first ? before : after, 1);
+  const reach = margin + (span * fit) / 2;
+  return { first, fit, center: first ? near - reach : far + reach };
+}
+
+function verticalSpace(
+  shot: ArcadeShot,
+  near: number,
+  far: number,
+  height: number,
+) {
+  const { w, h, top, bottom } = shot;
+  // A short upright window has barely a line above a bouncing head.
+  // In flight the same gap stays open underneath, below the passengers.
+  if (w < h && bottom - top < 280)
+    return clearance(top, bottom, near, far, height, 4, !!shot.subjectZoom);
+  return clearance(top + 4, bottom - 4, near, far, height);
+}
+
+/** Keep a single command or receipt clear of both the moving jaw and the
+ * driver. Prefer one side throughout a turn, leaving the judges on the right.
+ * The dimensions include the outline and the largest animation frame. */
+export function besideFace(
+  shot: ArcadeShot,
+  radius: number,
+  width: number,
+  height: number,
+) {
+  const { face, x, y, w, h, top, bottom } = shot;
+  if (!face) return;
+  const side = clearance(
+    6,
+    w - 6,
+    Math.min(x - radius, face.left),
+    Math.max(x + radius, face.right),
+    width,
+  );
+  const sky = verticalSpace(
+    shot,
+    Math.min(y - radius, face.top),
+    Math.max(y + radius, face.bottom),
+    height,
+  );
+  // Avoid switching sides on every short hop in landscape.
+  if (
+    (w >= h && side.first && side.fit >= 0.66) ||
+    (sky.fit < 0.66 && side.fit > sky.fit)
+  ) {
+    const fit = Math.min(side.fit, (bottom - top) / height);
+    const half = (height * fit) / 2;
+    return { x: side.center, y: within(top + half, y, bottom - half), fit };
+  }
+  if (!sky.fit) return;
+  const edge = w >= h ? w - 6 : w * 0.735;
+  const fit = Math.min(sky.fit, (edge - 6) / width);
+  const half = (width * fit) / 2;
+  return { x: within(6 + half, x, edge - half), y: sky.center, fit };
+}
+
 /** The locator, camera and live controls all share this exact point.
  * Reach is centre-to-centre in logical canvas pixels. Follow even when
  * the camera hands off to a detached head or commandeered prop. */
@@ -113,7 +206,8 @@ export function followCue(
   // The tracking camera keeps panning behind the bathroom wall. Let the
   // guest borrow the two handles while the wreck is off screen.
   const age = shot.cutaway ?? 0;
-  const visit = smoothStep(0.13, 0.3, age) * (1 - smoothStep(1, 1.21, age));
+  const visit =
+    smoothStep(0.13, 0.3, age) * (1 - smoothStep(1, WALL_SHUT, age));
   const flank = Math.min(w * 0.5 - padding, 0.33 * h + 0.61 * size + 5);
   return {
     x: Math.round(middle + (w * 0.5 - middle) * visit),

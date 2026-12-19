@@ -2,6 +2,7 @@ import { Container, type Renderer, type Texture } from 'pixi.js';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import { glass, hatch } from './incident';
+import { Windscreen } from '../viscera/windscreen';
 import { Jam } from './jam';
 import { Passenger } from './passenger';
 
@@ -18,15 +19,20 @@ export class Getaway {
   readonly view = new Container({ label: 'getaway', visible: false });
   private readonly left = new Jam();
   private readonly right = new Jam();
+  private readonly sprint = new Container();
+  private readonly splat: Windscreen;
   private readonly runner: Passenger;
   private prepared = false;
 
   constructor(art: Record<string, Texture>) {
     this.runner = new Passenger(art);
-    this.view.addChild(this.left.view, this.right.view, this.runner.view);
+    this.splat = new Windscreen(art);
+    this.sprint.addChild(this.left.view, this.right.view, this.runner.view);
+    this.view.addChild(this.sprint, this.splat.view);
   }
   prepare(renderer: Renderer, force: boolean) {
     if ((this.prepared && !force) || !('gl' in renderer)) return;
+    this.splat.prepare(renderer, force);
     const shader = this.left.view.shader;
     if (shader) renderer.shader.bind(shader, true);
     this.prepared = true;
@@ -40,10 +46,22 @@ export class Getaway {
   ) {
     this.view.visible = false;
     const w = s.wreck;
-    if (!s.bill || !w?.carnage || reduced) return;
-    const incident = glass(w.carnage.cues, w.time);
+    const graded = !!w?.show?.antics;
+    if ((!s.bill && !graded) || !w?.carnage || reduced) return;
+    const incident = glass(w.carnage.cues, w.time, graded);
     if (!incident) return;
     this.view.visible = true;
+    this.splat.view.visible = false;
+    this.sprint.visible = true;
+    // The first big hit lands meat on glass. Give one of the next
+    // hits to an escaping organ, with no second decal behind its feet.
+    const { cue, age } = incident;
+    if (graded && !gentle && Math.floor(cue.at / 2.4) % 2 === 0) {
+      this.sprint.visible = false;
+      this.view.alpha = 1;
+      this.splat.draw(cue, age, frame);
+      return;
+    }
     const pose = hatch(incident, frame);
     const dx = pose.x - (frame.world.x + w.focusX * frame.zoom);
     const dy = pose.y - (frame.world.y + w.focusY * frame.zoom);
@@ -71,6 +89,7 @@ export class Getaway {
       );
   }
   dispose() {
+    this.splat.dispose();
     this.left.dispose();
     this.right.dispose();
     this.view.destroy({ children: true });

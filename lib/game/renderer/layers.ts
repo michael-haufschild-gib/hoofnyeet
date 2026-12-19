@@ -1,3 +1,5 @@
+import { Breakout } from './wreck/road-face';
+import type { CrashSkin } from './wreck/crash-skin';
 import type { GearShow } from '../effects/gear/stage';
 import type { Deluge } from '../effects/deluge/stage';
 import type { CoinJet } from '../effects/shaders/coin-jet';
@@ -15,6 +17,7 @@ import {
 import { type GameState, type Hat } from '../simulation';
 import { type WorldId, type Ability } from '../content';
 import type { ImpactEffects } from '../effects/impact-effects';
+import { recordPerkEvent } from '../effects/motion/perk-motion';
 import type { PerkEffects } from '../effects/perk-effects';
 import type { RoutineShow } from '../effects/shows/routine-show';
 import type { CombinationShow } from '../effects/shows/combination-show';
@@ -56,6 +59,7 @@ type Owned = { dispose(): void };
  */
 export class SceneLayers {
   scene = new Container();
+  breakout = new Breakout();
   background = new Container();
   world = new Container();
   track = new Graphics();
@@ -147,6 +151,8 @@ export abstract class RenderStage extends SceneLayers {
   headwear!: Headwear;
   crashHeadwear!: Headwear;
   backgrounds = new Map<WorldId, Texture>();
+  readonly backdropReaders = new Map<WorldId, number>();
+  readonly dormantVenues = new Set<WorldId>();
   loading = new Map<WorldId, Promise<void>>();
   appCreated = false;
   readonly artwork = new ArenaArtwork();
@@ -161,12 +167,15 @@ export abstract class RenderStage extends SceneLayers {
   riot?: Riot;
   impactEffects!: ImpactEffects;
   perkEffects!: PerkEffects;
+  /** Capturing an effect's origin needs the animated rig. Load that data
+   * with the arena so visiting the title never parses the pose library. */
+  readonly captureEvent = recordPerkEvent;
   carnageEffects!: CarnageEffects;
   routineShow!: RoutineShow;
   combinationShow!: CombinationShow;
   atmosphere!: WorldAtmosphere;
   carnageLoading: Promise<void> | undefined;
-  bodySprites = new Map<number, Sprite>();
+  bodySprites = new Map<number, CrashSkin>();
   particles: Particle[] = [];
   labels: Text[] = [];
   initialized = false;

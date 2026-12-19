@@ -6,6 +6,7 @@ import { modifiers, WORLDS, type WorldId } from '../lib/game/content';
 import {
   act,
   createGame,
+  PHYSICS,
   stepGame,
   TRACK,
   type GameState,
@@ -47,12 +48,14 @@ function play(s: GameState, hz: number, wait: number, reserve = false) {
   let left = 0,
     right = 0;
   let previous = controlPair(s, false);
+  const passes = new Set<number>();
   const opportunities = new Set<number>();
   const wings: number[] = [];
   const rolls: number[] = [];
   for (let i = 0; i < hz * 24 && s.phase === 'flight'; i++) {
     if (i % (hz / 15) === 0) previous = controlPair(s, false);
     const { primary, secondary } = previous;
+    if (s.crew?.fish) passes.add(s.crew.fish.at);
     if (primary.label === 'DIVE') {
       assert.equal(primary.disabled, false);
       assert.equal(primary.hot, true);
@@ -66,7 +69,7 @@ function play(s: GameState, hz: number, wait: number, reserve = false) {
       rolls.push(s.phaseTime);
       right = 0;
     }
-    if (left > hz * wait) {
+    if (left > Math.ceil(hz * wait)) {
       if (primary.label === 'DIVE') wings.push(s.phaseTime);
       act(s, 'primary');
       left = 0;
@@ -75,49 +78,59 @@ function play(s: GameState, hz: number, wait: number, reserve = false) {
   }
   assert.equal(s.phase, 'landing');
   const hits = s.events.filter((e) => e.sound === 'water').length;
-  return { s, opportunities, wings, rolls, hits };
+  return { s, opportunities, passes, wings, rolls, hits };
 }
 
 void test('holding one wing for the fish keeps a full first trio on a 15 Hz phone', () => {
-  const timings = [];
-  for (const seed of [2, 1, 6]) {
-    const { s, wings, rolls, hits } = play(
-      onSpring('farm', seed, [], true),
-      15,
-      0.2,
-      true,
-    );
-    const flap = wings[0],
-      catchRoll = rolls[1];
-    if (flap === undefined || catchRoll === undefined)
-      assert.fail('Missing dive or second roll');
-    timings.push(flap - catchRoll);
-    assert.equal(hits, 1);
-    assert.equal(s.crew?.team[2]?.perfect, true);
-    assert.equal(s.crew?.team[2]?.stampede, true);
-    assert.equal(s.flaps, 0);
+  for (const version of [9, 10]) {
+    const timings = [];
+    for (const seed of [2, 1, 6]) {
+      const source = onSpring('farm', seed, [], true);
+      source.contentVersion = version;
+      const { s, wings, rolls, hits } = play(source, 15, 0.2, true);
+      const flap = wings[0],
+        catchRoll = rolls[1];
+      if (flap === undefined || catchRoll === undefined)
+        assert.fail('Missing dive or second roll');
+      timings.push(flap - catchRoll);
+      assert.equal(hits, 1);
+      assert.equal(s.crew?.team[2]?.perfect, true);
+      assert.equal(s.crew?.team[2]?.stampede, true);
+      assert.equal(s.flaps, 0);
+    }
+    const [early, during, late] = timings;
+    if (version === 10) {
+      // The seat now opens as soon as a bubble appears, 550 ms earlier.
+      assert.ok(early !== undefined && early > 0 && early < 0.2);
+      assert.ok(during !== undefined && during > 0.5 && during < 0.77);
+      assert.ok(late !== undefined && late > 1);
+      continue;
+    }
+    assert.ok(early !== undefined && early < -0.24);
+    assert.ok(during !== undefined && during > 0 && during < 0.34);
+    assert.ok(late !== undefined && late > 0.48);
   }
-  const [early, during, late] = timings;
-  assert.ok(early !== undefined && early < -0.24);
-  assert.ok(during !== undefined && during > 0 && during < 0.34);
-  assert.ok(late !== undefined && late > 0.48);
 });
 
 void test('a visible dive is catchable at both redraw rates in every world, even with beans or fast turns', () => {
   let total = 0;
+  const rates = [15, 60].flatMap((hz) =>
+    [0.2, 0.3].map((wait) => ({ hz, wait })),
+  );
   for (const { id } of WORLDS) {
-    for (const hz of [15, 60]) {
+    for (const { hz, wait } of rates) {
       for (const kit of [
         [],
         ['wings', 'beans', 'tailwind', 'feather'],
         ['acrobat'],
       ]) {
-        const { s, hits, wings, opportunities } = play(
+        const { s, hits, wings, opportunities, passes } = play(
           onSpring(id, 1, kit),
           hz,
-          0.2,
+          wait,
         );
-        const label = [id, hz, kit].join('/');
+        const label = [id, hz, wait, kit].join('/');
+        assert.deepEqual(opportunities, passes, label);
         assert.equal(hits, wings.length, label);
         assert.equal(hits, opportunities.size, label);
         assert.ok(hits >= 1, label);
@@ -127,7 +140,57 @@ void test('a visible dive is catchable at both redraw rates in every world, even
       }
     }
   }
-  assert.ok(total > 36);
+  assert.ok(total > WORLDS.length * rates.length * 3, 'missing repeat passes');
+});
+
+void test('both Uranus fish give a full reaction window after the primary pad changes', () => {
+  for (const hz of [15, 60]) {
+    for (const wait of [0.2, 0.3]) {
+      const kit = ['wings', 'beans', 'tailwind', 'feather'];
+      const { s, hits, wings, opportunities } = play(
+        onSpring('uranus', 1, kit),
+        hz,
+        wait,
+      );
+      const label = [hz, wait].join('/');
+      assert.equal(opportunities.size, 2, label);
+      assert.equal(wings.length, 2, label);
+      assert.equal(hits, 2, label);
+      assert.equal(s.flaps, s.maxFlaps - 2, label);
+      assert.ok(s.crew?.fish?.ride && s.crew.fish.ride.push > 0, label);
+    }
+  }
+});
+
+void test('a wing still recharging when the dive opens cannot summon a split-second fish on v10', () => {
+  for (const version of [7, 8, 9, 10]) {
+    const s = onSpring('farm', 2, []);
+    s.contentVersion = version;
+    for (let i = 0; i < 300; i++) {
+      if (i === 99) act(s, 'secondary');
+      if (i === 172) act(s, 'primary');
+      stepGame(s);
+    }
+    assert.equal(s.crew?.team.length, 1);
+    assert.equal(s.flaps, s.maxFlaps - 1);
+    assert.equal(!!s.crew?.fish, version < 10);
+  }
+});
+
+void test('a low-gravity skim cannot promise a fish that will be out of reach mid-cue', () => {
+  const s = onSpring('moon', 1, ['wings', 'feather']);
+  for (let i = 0; i < 190; i++) {
+    if (i === 99) act(s, 'secondary');
+    stepGame(s);
+  }
+  if (!s.crew?.team.length) assert.fail('Missing first rider');
+  s.crew = { ...s.crew, order: ['moonique', 'flaps'] };
+  // Buttercup peaks just below the stream with the seal's fish due in 1.35 s.
+  s.phaseTime = 1.675;
+  s.y = PHYSICS.jetstreamAltitude + 6;
+  s.vy = -2;
+  for (let i = 0; i < 165; i++) stepGame(s);
+  assert.equal(s.crew.fish, undefined);
 });
 
 void test('early taps and slower thumbs can meet the same fish without a second pair of buttons', () => {

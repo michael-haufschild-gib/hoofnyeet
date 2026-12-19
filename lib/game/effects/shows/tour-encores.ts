@@ -6,15 +6,8 @@ import {
 } from '../motion/encore-motion';
 import { CREAM, INK } from '../slapstick/carnage-brush';
 import type { EncoreKit } from './encore-scenes';
-
-const prizes = ['crown', 'helmet', 'party-cone'] as const;
-
-function winner(k: EncoreKit, p: EncorePose, x: number, y: number) {
-  if (!p.payoff) return;
-  const gift = prizes[p.variant] ?? prizes[0];
-  const t = p.payoff;
-  k.art(gift, x, y - 28 * Math.sin(t * Math.PI), 42, 38, p.side * 0.21, t);
-}
+import { lateEncores } from './late-encores';
+import { encoreHat as winner } from './tour-stunts';
 
 // The waterline sits a little left of the centre of the three-quarter bowl.
 // The plunger lands there, comes back with a head, then flies off on its own.
@@ -254,6 +247,7 @@ const scenes: Record<KitWorld, (kit: EncoreKit, p: EncorePose) => void> = {
   opera,
   gut,
   clock,
+  ...lateEncores,
 };
 
 /** Support the soloist at the original third and fifth recorded beats. */

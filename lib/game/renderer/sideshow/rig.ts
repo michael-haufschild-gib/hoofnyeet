@@ -105,3 +105,20 @@ export class SkyBeat {
     this.stampede = last?.stampede ? reply : 0;
   }
 }
+
+/** A pair of local sprites answers a third catch at full detail only. */
+export function chorus(view: Container, art: SkyArt, key: string) {
+  const left = cameo(art, key, 40),
+    right = cameo(art, key, 40);
+  view.addChild(left, right);
+  return (p: SkyBeat, y: number, tilt: number) => {
+    const size = 44 * p.stampede;
+    left.visible = right.visible = p.full && size > 1;
+    left.setSize(size);
+    right.setSize(size);
+    left.position.set(-65 * p.stampede, y - 15 * p.march);
+    right.position.set(65 * p.stampede, y + 15 * p.march);
+    left.rotation = tilt;
+    right.rotation = -tilt;
+  };
+}

@@ -1,7 +1,7 @@
 import type { Texture } from 'pixi.js';
 import type { WorldId } from '../content';
 
-// Keep three full-density strips or all twelve standard-density strips.
+// Keep three full-density strips or twelve standard-density strips.
 // A 1024 × 360 RGBA strip at 2× takes almost six megabytes.
 const GROUND_PIXELS = 3 * 2048 * 720;
 function pixels(texture: Texture) {

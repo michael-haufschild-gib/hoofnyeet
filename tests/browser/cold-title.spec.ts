@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, expectWholeStage } from './fixtures';
 import { resumePlay, returnHome } from './inputs';
 import { isKitWorld } from '../../lib/game/catalogue/kits';
 import { courseTrack } from '../../lib/game/catalogue/audio-assets';
@@ -22,7 +22,7 @@ test('opening menus stays off the GPU and physics download, even when a challeng
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => {
     if (
-      /(\.wasm\b|\/art\/sprites\.json|\/lib\/game\/(art-metrics\.json|(renderer|crash)\.ts)|\/pixi_js(\.js)?\?)/.test(
+      /(\.wasm\b|\/art\/sprites\.json|\/lib\/game\/(art-metrics\.json|art\/spine\/buttercup\.json|(renderer|crash)\.ts)|\/pixi_js(\.js)?\?)/.test(
         r.url(),
       )
     )
@@ -87,10 +87,10 @@ test('a failed cold sprite manifest can be retried without duplicate scene child
     return {
       ready: c.renderer.ready,
       attempt: c.run?.attempt,
-      children: c.renderer.app.stage.children.length,
     };
   });
-  expect(result).toEqual({ ready: true, attempt: 1, children: 3 });
+  expect(result).toEqual({ ready: true, attempt: 1 });
+  await expectWholeStage(page);
   expect(requests).toBe(2);
   expect(errors).toEqual([]);
 });

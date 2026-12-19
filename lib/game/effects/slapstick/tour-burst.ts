@@ -20,8 +20,91 @@ function keepsake(world: KitWorld, i: number) {
   }
 }
 
-// Use one bounded flight per trophy. The clock's ratchet rests at each
-// hour mark, the opera bells climb a scale and the jelly skips.
+// Each flight occupies the same short confetti slot. The visible arc
+// already has a replay clock. A signed lane keeps the centre of each
+// burst on its impact even with only two objects at low detail.
+type Flight = (
+  u: number,
+  lane: number,
+  start: number,
+  hop: number,
+  index: number,
+) => [x: number, y: number, tilt?: number];
+const paths: Record<KitWorld, Flight> = {
+  reef(u, _, start, hop) {
+    const a = start + 4.8 * u;
+    return [(52 + 45 * u) * Math.sin(a), -87 * u - 52 * hop - 32 * Math.cos(a)];
+  },
+  feast: (u, lane, _start, _hop, index) => [
+    lane * (53 + 78 * u) - 53 * u,
+    -14 - 83 * Math.abs(Math.sin(5.7 * u + 0.63 * index)) * (1 - 0.38 * u),
+  ],
+  jurassic: (u, lane, _, hop) => [
+    lane * (54 + 99 * u),
+    -21 - 127 * hop * (1 - 0.65 * Math.abs(lane)),
+  ],
+  opera(u, lane, _start, _hop, index) {
+    const fraction = (lane + 1) * 0.5;
+    return [
+      -98 * Math.cos((u + 0.56 * fraction) * Math.PI),
+      -36 - 74 * u - 67 * fraction,
+      0.75 * Math.sin(9 * u + index),
+    ];
+  },
+  gut(u, _, start, hop) {
+    const pulse = 46 + 74 * hop;
+    return [
+      Math.cos(start + u * 2) * pulse,
+      -48 - 68 * u + Math.sin(start + u * 2) * 0.38 * pulse,
+    ];
+  },
+  clock(u, _, start) {
+    const tick = u * 6;
+    const wait = Math.floor(tick);
+    const tilt = ((wait + ease((tick - wait) * 2.5)) * Math.PI) / 6;
+    return [
+      (68 + 41 * u) * Math.sin(start + tilt),
+      -77 + 54 * Math.cos(start + tilt),
+      tilt,
+    ];
+  },
+  // The two ends of a stretched glue string snap back to the same spot.
+  glue(u, lane) {
+    const pull = Math.sin(Math.PI * ease(u * 1.14));
+    return [
+      lane * (23 + 132 * pull),
+      -26 - 80 * u - 39 * pull * lane * lane,
+      1.27 * lane * pull,
+    ];
+  },
+  // Throw a bouquet over one shoulder. The ribs are tied in with it.
+  chapel: (u, lane, _, hop) => [
+    67 * lane - 94 * u,
+    -36 - 111 * hop - 31 * lane * hop,
+    -0.48 + 1.66 * u + 0.63 * lane,
+  ],
+  vault(u, lane, start, hop) {
+    const jet = Math.abs(Math.sin(2 * Math.PI * u + start * 0.2)) * hop;
+    return [lane * (40 + 67 * u), -37 - 106 * jet, 0.72 * lane + jet * 1.45];
+  },
+  radio(u, lane, start) {
+    const beat = Math.sin(9 * u + start) * 0.5 + 0.5;
+    return [138 * lane, -23 - 106 * beat, -0.43 * lane + u * turn];
+  },
+  hatchery(u, lane, _start, _hop, i) {
+    const step = (3 * u + i * 0.5) % 1;
+    return [
+      92 * lane + 74 * u - 36,
+      -23 - 64 * Math.sin(Math.PI * step),
+      1.2 * step - 0.7,
+    ];
+  },
+  uranus(u, _, start, hop) {
+    const a = start + 4.2 * u;
+    return [Math.cos(a) * (153 - 81 * u), -56 - 44 * hop + Math.sin(a) * 39, a];
+  },
+};
+
 function toss(
   brush: CarnageBrush,
   cue: CarnageCue,
@@ -35,44 +118,13 @@ function toss(
   const lane = 2 * fraction - 1;
   const start = (turn * index) / count;
   const hop = Math.sin(Math.PI * u);
-  let dx: number, dy: number;
-  let tilt = 0.45 * lane + 4.6 * u;
-  switch (world) {
-    case 'reef': {
-      const angle = start + 4.8 * u;
-      dx = (52 + 45 * u) * Math.sin(angle);
-      dy = -87 * u - 52 * hop - 32 * Math.cos(angle);
-      break;
-    }
-    case 'feast':
-      dx = lane * (53 + 78 * u) - 53 * u;
-      dy =
-        -14 - 83 * Math.abs(Math.sin(5.7 * u + 0.63 * index)) * (1 - 0.38 * u);
-      break;
-    case 'jurassic':
-      dx = lane * (54 + 99 * u);
-      dy = -21 - 127 * hop * (1 - 0.65 * Math.abs(lane));
-      break;
-    case 'opera':
-      dx = -98 * Math.cos((u + 0.56 * fraction) * Math.PI);
-      dy = -36 - 74 * u - 67 * fraction;
-      tilt = 0.75 * Math.sin(9 * u + index);
-      break;
-    case 'gut': {
-      const pulse = 46 + 74 * hop;
-      dx = Math.cos(start + u * 2) * pulse;
-      dy = -48 - 68 * u + Math.sin(start + u * 2) * 0.38 * pulse;
-      break;
-    }
-    case 'clock': {
-      const tick = u * 6;
-      const wait = Math.floor(tick);
-      tilt = ((wait + ease((tick - wait) * 2.5)) * Math.PI) / 6;
-      dx = (68 + 41 * u) * Math.sin(start + tilt);
-      dy = -77 + 54 * Math.cos(start + tilt);
-      break;
-    }
-  }
+  const [dx, dy, tilt = 0.45 * lane + 4.6 * u] = paths[world](
+    u,
+    lane,
+    start,
+    hop,
+    index,
+  );
   const launch = ease(u * 7);
   const size = (index % 2 ? 25 : 35) * (0.45 + 0.55 * launch);
   const x = cue.x + dx * launch;

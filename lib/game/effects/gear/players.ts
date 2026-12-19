@@ -14,6 +14,7 @@ const clean: Record<string, string> = {
   droplet: 'frosty',
   tooth: 'wedge',
   skin: 'wings',
+  bloodyQuill: 'wings',
   eye: 'beachBall',
   sausage: 'wedge',
   heart: 'panicEgg',

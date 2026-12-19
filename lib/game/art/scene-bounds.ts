@@ -15,12 +15,26 @@ export interface SceneSubjects {
   focusX: number;
   focusY: number;
   focusBody?: BodyPose;
+  jaw?: BodyPose;
   afterProp?: BodyPose;
   scene?: CarnageCue;
   showScene: boolean;
   showEncore: boolean;
   blast: ReturnType<typeof nuclearPose>;
   showBlast: boolean;
+}
+
+// A ghost can take over before the neck breaks. Include the real head
+// from touchdown so severance cannot reverse the camera for one frame.
+function rollingFace(s: GameState, w: CrashFrame) {
+  if (
+    s.contentVersion !== 10 ||
+    !w.show?.bank?.untimed ||
+    w.headId === undefined
+  )
+    return;
+  const head = w.bodies.find((b) => b.id === w.headId);
+  return head && head.alpha > 0 ? head : undefined;
 }
 
 /** The landing set, and whether it is close enough to belong in the shot. */
@@ -66,6 +80,7 @@ export function gatherSubjects(
     focusX,
     focusY,
     focusBody: controlledBody(wreck),
+    jaw: rollingFace(s, wreck),
     afterProp: wreck.bodies.find((body) => body.id === wreck.aftermath?.propId),
     ...sceneInShot(wreck, focusX),
     ...blastInShot(wreck, focusX, reduced),

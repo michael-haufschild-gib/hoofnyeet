@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { Filter, Shader, Texture, TextureSource } from 'pixi.js';
 import { GameRenderer } from '../lib/game/renderer';
@@ -41,6 +42,18 @@ function artwork(t: TestContext) {
     return new Response('art');
   });
   return { releases, requests: () => fetched };
+}
+
+// One complete graph. The skating judges clear the filtered gore, but
+// neither the current rider nor the crew's offers should be covered.
+export function assertStage(r: GameRenderer) {
+  const children = r.app.stage.children;
+  assert.equal(children.length, 5);
+  assert.equal(children[0], r.scene);
+  assert.equal(children[1], r.breakout);
+  assert.equal(children[2], r.routineShow.front);
+  assert.equal(children[3], r.playerMarker.parent);
+  assert.equal(children[4], r.cast.overlay);
 }
 
 export function theatre(t: TestContext) {

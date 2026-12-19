@@ -3,10 +3,9 @@ import { Container, Sprite, Texture } from 'pixi.js';
 import { sheets, packed, frameAtlas, releaseAtlases } from './atlas';
 export { releaseAtlases } from './atlas';
 import { Headwear } from '../art/headwear';
-import { preparePrints } from './textures';
+import { keepRecent, preparePrints, retainBackdrop } from './textures';
 import type { PonyId } from '../catalogue/cosmetics';
 import { worldById, type WorldId } from '../content';
-import { SIDESHOW_ART } from '../effects/motion/spectator-motion';
 import { Invasion } from '../effects/invasion/stage';
 import { hatAsset, hatById } from '../catalogue/cosmetics';
 import type { Playbill } from '../acts/casting';
@@ -131,7 +130,7 @@ export function levelArtwork(
 ): Texture[] {
   const backdrop = r.backgrounds.get(id);
   if (!backdrop) throw new Error('Course backdrop unavailable. Try again.');
-  preparePrints(r, id, pony, backdrop);
+  preparePrints(r, id, pony);
   return [...courseCast(r, id, ability, bill, equipment), backdrop];
 }
 
@@ -141,6 +140,7 @@ export function preparePipelines(
   bill?: Playbill,
   id?: WorldId,
   ability = 'spring',
+  launch = false,
 ) {
   r.impactEffects.prepare(r.app.renderer);
   r.carnageEffects.prepare(r.app.renderer);
@@ -154,6 +154,7 @@ export function preparePipelines(
   r.monocle?.prepare(r.app.renderer);
   r.jet?.prepare(r.app.renderer);
   if (!r.reduced) {
+    if (launch) r.impactEffects.prepareLaunch(r.app.renderer);
     r.gearShow?.prepare(r.app.renderer, ability);
     r.riot?.prepare(r.app.renderer);
   }
@@ -201,65 +202,61 @@ export async function loadBackdrop(
   id: WorldId,
   kit?: CourseKit | 'preview',
 ) {
-  // Inspection tools can pose a character on a print without a live course.
-  if (kit === 'preview') {
-    const print = await r.artwork.load(worldById(id).art);
-    if (r.disposed) return;
-    r.backgrounds.set(id, print);
-    r.bgSprites[0].texture = print;
-    return;
+  const release = retainBackdrop(r, id);
+  try {
+    const print = loadPrint(r, id);
+    // Inspection tools can pose a character on a print without a live course.
+    if (kit === 'preview') {
+      const texture = await print;
+      if (!r.disposed) r.bgSprites[0].texture = texture;
+      return;
+    }
+    if (!r.carnageLoading) {
+      r.carnageLoading = loadCarnageArt(r).catch((error) => {
+        r.carnageLoading = undefined;
+        throw error;
+      });
+    }
+    await Promise.all([
+      print,
+      r.carnageLoading,
+      loadStageArt(r, id),
+      kit &&
+        kit.bill?.boot &&
+        loadVenue(r, id, 'opponent', () => retainBackdrop(r, id)),
+      kit && r.loadAbility(kit.ability, kit.bill),
+      kit && loadGuests(r, kit.ability, kit.bill, kit.equipment),
+    ]);
+  } finally {
+    release();
   }
-  if (!r.carnageLoading) {
-    r.carnageLoading = loadCarnageArt(r).catch((error) => {
-      r.carnageLoading = undefined;
-      throw error;
-    });
-  }
-  await Promise.all([
-    r.carnageLoading,
-    loadStageArt(r, id),
-    loadVenue(r, id),
-    kit && r.loadAbility(kit.ability, kit.bill),
-    kit && loadGuests(r, kit.ability, kit.bill, kit.equipment),
-  ]);
+}
+
+// A failed prop can reject the launch before the backdrop finishes. Publish
+// the print independently so even a late arrival enters the eviction order.
+async function loadPrint(r: RenderStage, id: WorldId) {
+  const cached = r.backgrounds.get(id);
+  if (cached) return cached;
+  const texture = await r.artwork.load(worldById(id).art);
+  if (!r.disposed) keepRecent(r, id, texture);
+  return texture;
 }
 
 function loadStageArt(r: RenderStage, id: WorldId) {
-  const props = SIDESHOW_ART[id];
-  const boot = 'stomp-' + id;
-  const loaded =
-    r.backgrounds.has(id) &&
-    r.textures[boot] &&
-    props.every((key) => r.textures[key]);
-  if (r.disposed || loaded) return;
   const pending = r.loading.get(id);
   if (pending) return pending;
-  const request = fetchBackdrop(r, id, boot, props).finally(() =>
-    r.loading.delete(id),
-  );
+  const request = loadVenue(
+    r,
+    id,
+    r.dormantVenues.has(id) ? 'return' : 'opening',
+    () => retainBackdrop(r, id),
+  )
+    .then(() => {
+      if (r.backdropReaders.has(id)) r.dormantVenues.delete(id);
+    })
+    .finally(() => r.loading.delete(id));
   r.loading.set(id, request);
   return request;
-}
-
-async function fetchBackdrop(
-  r: RenderStage,
-  id: WorldId,
-  boot: string,
-  props: readonly string[],
-) {
-  const [texture, shoe, ...illustrations] = await Promise.all([
-    r.artwork.load(worldById(id).art),
-    r.artwork.load(`/arcade/${boot}.webp`),
-    ...props.map(async (key) => ({
-      key,
-      illustration: await r.artwork.load(`/art/carnage/${key}.webp`),
-    })),
-  ]);
-  if (r.disposed) return;
-  r.backgrounds.set(id, texture);
-  r.textures[boot] = shoe;
-  for (const { key, illustration } of illustrations)
-    r.textures[key] = illustration;
 }
 
 /** Load the cloud for equipped and visiting blasts alike. */

@@ -37,6 +37,9 @@ export class Thread {
   private radius = 1.5;
 
   constructor() {
+    // The two 132-vertex strips use only Texture.WHITE. Keep them in the
+    // sprite batch or the first stitch links a standalone program mid-hit.
+    this.outline.geometry.batchMode = this.silk.geometry.batchMode = 'batch';
     this.outline.tint = INK.plum;
     this.silk.tint = INK.lemon;
     this.view.addChild(this.outline, this.silk);

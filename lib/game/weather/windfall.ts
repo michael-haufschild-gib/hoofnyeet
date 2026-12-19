@@ -26,6 +26,11 @@ function turn(radians: number) {
   return Math.atan2(Math.sin(radians), Math.cos(radians));
 }
 
+/** The stolen hat and whiskers briefly keep their target after impact. */
+export function dressesHorse(visible: boolean, returned: number) {
+  return returned >= 0.065 && (visible || returned < 0.26);
+}
+
 /** The first roll can literally take the weather's moustache. A complete
  * confiscation entitles the pony to a second hat, on top of the first. */
 export class Windfall {
@@ -108,9 +113,8 @@ export class Windfall {
       this.fish.visible =
       this.frog.visible =
         false;
-    if (shot.returned >= 0.065) {
-      if (r.pony.visible || shot.returned < 0.26)
-        this.dressHorse(shot, r.framing?.subjectZoom ?? r.zoom, r.reduced);
-    } else if (shot.returned < 0) this.commute(shot, r, missed);
+    if (dressesHorse(r.pony.visible, shot.returned))
+      this.dressHorse(shot, r.framing?.subjectZoom ?? r.zoom, r.reduced);
+    else if (shot.returned < 0) this.commute(shot, r, missed);
   }
 }

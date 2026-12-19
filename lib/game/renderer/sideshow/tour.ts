@@ -1,25 +1,8 @@
 import { Container } from 'pixi.js';
 import { KITS, type KitWorld } from '../../catalogue/kits';
-import { cameo, type SkyAct, type SkyArt, type SkyBeat } from './rig';
+import { lateShows } from './late-shows';
+import { cameo, chorus, type SkyAct, type SkyArt } from './rig';
 import { tourProps } from './tour-props';
-
-// Two extra players answer the third successful catch. All six productions
-// borrow from the current six-cell sheet and keep their own clockless rigs.
-function chorus(view: Container, art: SkyArt, key: string) {
-  const left = cameo(art, key, 40),
-    right = cameo(art, key, 40);
-  view.addChild(left, right);
-  return (p: SkyBeat, y: number, tilt: number) => {
-    const size = 44 * p.stampede;
-    left.visible = right.visible = p.full && size > 1;
-    left.setSize(size);
-    right.setSize(size);
-    left.position.set(-65 * p.stampede, y - 15 * p.march);
-    right.position.set(65 * p.stampede, y + 15 * p.march);
-    left.rotation = tilt;
-    right.rotation = -tilt;
-  };
-}
 
 // The cup pumps over the mouth of the bowl. A blocked flush yields a
 // stopper. A clean one crowns the furious little fish behind it.
@@ -285,7 +268,7 @@ function clock(art: SkyArt): SkyAct {
   };
 }
 
-/** Six airborne gags cast from the current course's atlas. */
+/** Airborne gags cast from the current course's atlas. */
 export const tourActs: Record<KitWorld, (art: SkyArt) => SkyAct> = {
   reef,
   feast,
@@ -293,4 +276,5 @@ export const tourActs: Record<KitWorld, (art: SkyArt) => SkyAct> = {
   opera,
   gut,
   clock,
+  ...lateShows,
 };

@@ -1,8 +1,11 @@
+import { bossPortrait } from '../crew/boss/portrait';
+import { dressJaw } from './wreck/road-face';
 import { runOver } from '../effects/riot/treads';
 import { vibrato } from '../effects/riot/singers';
 import { brakeAt } from '../catalogue/encores/banking';
 import { crashFace } from '../equipment/expressions';
-import { Sprite, Texture } from 'pixi.js';
+import { Texture } from 'pixi.js';
+import { CrashSkin } from './wreck/crash-skin';
 import { touchesView } from '../art/visibility';
 import { synergies } from '../content';
 import {
@@ -40,7 +43,8 @@ const BODY_ALIASES: Record<string, string> = {
 function buried(s: GameState, wreck: CrashFrame) {
   return (
     (s.contentVersion ?? 0) >= 9 &&
-    wreck.time > brakeAt(wreck.show?.bank) + 0.81
+    (wreck.time > brakeAt(wreck.show?.bank) + 0.81 ||
+      !!wreck.show?.stomp?.strike)
   );
 }
 
@@ -50,6 +54,9 @@ export function paintMarker(r: RenderStage, s: GameState, crash: boolean) {
   if (!(marker instanceof FocusMarker)) return;
   if (!crash || !s.wreck || buried(s, s.wreck)) return marker.hide();
   const body = controlledBody(s.wreck);
+  // Eject and a detonating hijack can put the jaw itself in charge.
+  // The moving mesh already inks it, even as it buckles.
+  if (body && inkZoom(r, looseHead(s, s.wreck, body))) return marker.hide();
   marker.draw(r, s.wreck, body, body ? bodyArt(r, body.part) : '');
 }
 
@@ -67,26 +74,27 @@ function bodyArt(r: RenderStage, part: string) {
 function placeBody(r: RenderStage, b: BodyPose, depth: number, face?: string) {
   let sprite = r.bodySprites.get(b.id);
   if (!sprite) {
-    sprite = new Sprite({ anchor: 0.5 });
+    sprite = new CrashSkin();
     r.actors.addChild(sprite);
     r.bodySprites.set(b.id, sprite);
   }
   // A tumbling plank can extend half its diagonal in either direction.
   // Keep head sockets live since the hat is a separate, overhanging actor.
   const radius = Math.sqrt(b.w * b.w + b.h * b.h) / 2;
-  sprite.visible = supportsHat(b.part) || touchesView(r, b.x, b.y, radius);
+  sprite.alpha = b.alpha;
+  sprite.visible =
+    b.alpha > 0 && (supportsHat(b.part) || touchesView(r, b.x, b.y, radius));
   if (!sprite.visible) return;
   const key = face ?? bodyArt(r, b.part);
-  sprite.texture =
+  const art =
     r.ponyTexture(key) ??
     r.textures[BODY_ALIASES[key] ?? 'cube'] ??
     Texture.EMPTY;
   sprite.zIndex = depth;
   sprite.position.set(b.x, b.y);
   sprite.rotation = b.angle;
-  sprite.setSize(face ? Math.max(b.w, b.h) : b.w, b.h);
-  sprite.tint = b.tint;
-  sprite.alpha = b.alpha;
+  sprite.fit(art, face ? Math.max(b.w, b.h) : b.w, b.h);
+  sprite.tint = b.boss && face ? 0xffffff : b.tint;
   return sprite;
 }
 
@@ -110,12 +118,26 @@ function depth(
   return index + 1;
 }
 
-function faceOf(b: BodyPose, wreck: CrashFrame, face?: string) {
+function faceOf(b: BodyPose, wreck: CrashFrame, face?: string, rival?: string) {
+  if (b.boss) return rival;
   return b.id === wreck.headId && supportsHat(b.part) ? face : undefined;
 }
+
+// The loose head can fly back over the wreck even after the final brake.
+// Keep its assigned socket above debris without uncovering a transformed prop.
+function looseHead(s: GameState, wreck: CrashFrame, body: BodyPose) {
+  return (
+    body.id === wreck.headId &&
+    body.part === 'offended-head' &&
+    body.alpha > 0 &&
+    (s.contentVersion ?? 0) >= 10 &&
+    wreck.show?.bank?.untimed
+  );
+}
+
 function feature(r: RenderStage, s: GameState, wreck: CrashFrame) {
   if ((s.contentVersion ?? 0) < 9) return;
-  const mood = crashFace(wreck, r.gentle);
+  const mood = crashFace(wreck, r.gentle, s.contentVersion);
   return mood && r.textures[mood] ? mood : undefined;
 }
 
@@ -128,21 +150,61 @@ export function paintBodies(r: RenderStage, s: GameState, crash: boolean) {
     retireBodies(r, wreck);
 }
 
+function sing(
+  sprite: CrashSkin,
+  reduced: boolean,
+  wreck: CrashFrame,
+  b: BodyPose,
+) {
+  if (!reduced && b.part === 'banshee') sprite.scale.y *= vibrato(wreck, b);
+}
+
+function inkZoom(r: RenderStage, loose?: boolean) {
+  return loose && r.appCreated && 'gl' in r.app.renderer ? r.zoom : 0;
+}
+
+function bossArt(r: RenderStage, s: GameState, wreck: CrashFrame) {
+  if (!s.boss || !s.bill?.boot) return;
+  const key = bossPortrait(s.world, wreck, r.gentle, s.contentVersion);
+  return key && r.textures[key] ? key : undefined;
+}
+
 function paintCast(r: RenderStage, s: GameState, wreck: CrashFrame) {
   const focus = buried(s, wreck) ? undefined : controlledBody(wreck);
   const face = feature(r, s, wreck);
+  const rival = bossArt(r, s, wreck);
   let index = 0;
   for (const b of wreck.bodies) {
+    const loose = looseHead(s, wreck, b);
+    const order = depth(b, focus, wreck, index++);
     const sprite = placeBody(
       r,
       b,
-      depth(b, focus, wreck, index++),
-      faceOf(b, wreck, face),
+      loose ? wreck.bodies.length * 2 + 3 : order,
+      faceOf(b, wreck, face, rival),
     );
-    if (sprite && !r.reduced && b.part === 'banshee')
-      sprite.scale.y *= vibrato(wreck, b);
+    if (!sprite) continue;
+    if (loose) dressJaw(r, wreck, sprite);
+    sing(sprite, r.reduced, wreck, b);
+    sprite.bend(wreck, b, r.reduced, inkZoom(r, loose));
   }
+  paintStains(r, wreck);
   if (!r.reduced) runOver(r.bodySprites, wreck);
+}
+
+// Read each wet contact once, newest first. The live prop owns the
+// paint's transform, so even a rewind can pick up mid-tumble.
+function paintStains(r: RenderStage, w: CrashFrame) {
+  const ink = r.textures.clot;
+  const cues = w.carnage?.cues;
+  if (r.gentle || !ink || !cues) return;
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (!cue || w.time - cue.at >= 4) break;
+    const stain = cue.contact?.stain;
+    if (!stain || cue.propId === undefined || w.time < cue.at) continue;
+    r.bodySprites.get(cue.propId)?.smear(stain, w.time - cue.at, ink);
+  }
 }
 
 // Place new arrivals first. A size mismatch then means at least one old body
@@ -185,8 +247,8 @@ export function paintCrashHat(
   if (
     !head ||
     !supportsHat(head.part) ||
-    !sprite ||
-    (s.wreck && buried(s, s.wreck))
+    !sprite?.visible ||
+    (s.wreck && buried(s, s.wreck) && !looseHead(s, s.wreck, head))
   ) {
     socket.visible = false;
     return;
@@ -253,15 +315,7 @@ export function updateEffects(r: RenderStage, s: GameState, time: number) {
     r,
   );
   r.impactEffects.update(time, s, r.reduced, r.world, r.gentle, r);
-  r.routineShow.update(
-    s,
-    time,
-    r.reduced,
-    r.budget.density,
-    r.w / r.zoom,
-    r.gentle,
-    r.cameraX,
-  );
+  r.routineShow.update(s, time, r);
   r.combinationShow.update(s, time, r.gentle, r.reduced, r.budget.density);
   r.carnageEffects.update(s, r);
 }

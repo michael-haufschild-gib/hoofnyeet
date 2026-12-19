@@ -2,7 +2,7 @@ import { Filter } from 'pixi.js';
 import { PONIES, type PonyId } from '../../catalogue/cosmetics';
 
 /** Baked once per character part. Preserve ink, eyes, helmet and painted shading. */
-export function ponyPalette(id: PonyId) {
+export function ponyPalette(id: PonyId, faces = false) {
   const palette = PONIES.find((p) => p.id === id)!;
   return Filter.from({
     gl: {
@@ -26,12 +26,20 @@ export function ponyPalette(id: PonyId) {
       uniform sampler2D uTexture;
       uniform vec3 uMane;
       uniform vec3 uCoat;
+      uniform float uFaces;
       void main() {
         vec4 source = texture(uTexture, vTextureCoord);
         vec3 c = source.rgb / max(source.a, 0.0001);
         float warm = smoothstep(0.03, 0.14, c.r - c.g);
         float hair = warm * smoothstep(0.015, 0.075, c.g - c.b) * (1.0 - smoothstep(0.65, 0.88, c.g)) * smoothstep(0.18, 0.35, c.r);
         float fur = smoothstep(0.48, 0.78, c.g) * smoothstep(0.18, 0.42, c.b) * smoothstep(-0.02, 0.07, c.r - c.b);
+        if (uFaces > 0.5) {
+          // Keep the neutral teeth and eye whites. The soft peach of the
+          // muzzle takes a coat tint with only a hint of the mane colour.
+          float pigment = smoothstep(0.1, 0.21, c.r - c.b);
+          fur *= pigment;
+          hair *= pigment * (1.0 - 0.8 * smoothstep(0.18, 0.4, c.b));
+        }
         float light = dot(c, vec3(0.3, 0.59, 0.11));
         vec3 hairColor = mix(uMane * 0.32, uMane, smoothstep(0.15, 0.7, light));
         hairColor = mix(hairColor, vec3(1.0), smoothstep(0.7, 0.95, light) * 0.6);
@@ -48,6 +56,7 @@ export function ponyPalette(id: PonyId) {
       palette: {
         uMane: { value: [...palette.mane], type: 'vec3<f32>' },
         uCoat: { value: [...palette.coat], type: 'vec3<f32>' },
+        uFaces: { value: Number(faces), type: 'f32' },
       },
     },
   });

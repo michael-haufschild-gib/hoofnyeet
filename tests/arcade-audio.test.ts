@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { boostSpan } from '../lib/game/catalogue/encores/banking';
 import { HorseAudio } from '../lib/game/audio';
+import { decodeSample } from '../lib/game/audio/graph';
 import {
   renderArcade,
   ARCADE_SAMPLE_RATE,
@@ -280,4 +281,42 @@ void test('missing sample tones share ten effect slots and yield to a crew call'
   assert.equal(detached, 1);
   audio.reset();
   assert.equal(detached, tones);
+});
+
+void test('a rupture can reclaim a spent punch tail but cannot cut a fresh hit or replace a sustained sound', async () => {
+  const { audio, context, starts } = stage();
+  const short = context.createBuffer(1, 22050, 22050);
+  const long = context.createBuffer(1, 22050, 22050);
+  for (const buffer of [short, long]) Object.assign(buffer, { duration: 1 });
+  short.getChannelData().fill(0.36, 0, 3308);
+  long.getChannelData().fill(0.36);
+  Object.assign(context, {
+    currentTime: 0,
+    decodeAudioData(data: ArrayBuffer) {
+      return Promise.resolve(data.byteLength === 1 ? short : long);
+    },
+  });
+  if (!audio.context) assert.fail('Missing audio context');
+  const quick = await decodeSample(audio.context, new ArrayBuffer(1));
+  const ringing = await decodeSample(audio.context, new ArrayBuffer(2));
+  Object.assign(audio, {
+    buffers: new Map([
+      ['donkey-punch', quick],
+      ['boing', ringing],
+      ['gut-bomb', ringing],
+    ]),
+  });
+  for (let i = 0; i < 9; i++) audio.event(cue('boing'));
+  audio.event(cue('donkey-punch'));
+  Object.assign(context, { currentTime: 0.12 });
+  audio.event(cue('gut-bomb'));
+  assert.equal(starts.length, 10);
+  Object.assign(context, { currentTime: 0.28 });
+  audio.event(cue('gut-bomb'));
+  assert.equal(starts.length, 11);
+  audio.event(cue('gut-bomb'));
+  assert.equal(starts.length, 11);
+  audio.reset();
+  audio.event(cue('donkey-punch'));
+  assert.equal(starts.length, 12);
 });

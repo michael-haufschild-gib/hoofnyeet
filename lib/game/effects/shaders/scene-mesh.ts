@@ -6,7 +6,8 @@ import { MeshGeometry, type Texture } from 'pixi.js';
  * It forwards `aUV` as `vUV` and the combined world and node tint as `vColor`,
  * leaving a fragment stage only to paint inside a unit square.
  */
-export const SCENE_MESH_VERTEX = `
+function project(position: string) {
+  return `
 in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
@@ -17,12 +18,20 @@ uniform mat3 uTransformMatrix;
 uniform vec4 uWorldColorAlpha;
 uniform vec4 uColor;
 void main() {
-  vec3 p = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(aPosition, 1.0);
+  vec3 p = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(${position}, 1.0);
   gl_Position = vec4(p.xy, 0.0, 1.0);
   vUV = aUV;
   vColor = uWorldColorAlpha * uColor;
 }
 `;
+}
+
+/** Vertex shader for a local mesh on the gameplay stage. */
+export const SCENE_MESH_VERTEX = project('aPosition');
+
+/** A duplicated row around the art can print a fringe beyond its edge.
+ * Extrude on the GPU so hats and cameras still fit the underlying actor. */
+export const BLEED_VERTEX = project('aPosition + (aUV - clamp(aUV,0.,1.))');
 
 /**
  * A one-by-one quad with its corner at (`left`, `top`) in local units and UVs
@@ -51,12 +60,11 @@ export function unitMeshQuad(left: number, top: number) {
 }
 
 /** Normalized coordinates of a single painting in a shared atlas. */
-export function atlasBox(portrait: Texture) {
+export function atlasBox(portrait: Texture, uv = new Float32Array(4)) {
   const { frame, source } = portrait;
-  return new Float32Array([
-    frame.x / source.width,
-    frame.y / source.height,
-    frame.width / source.width,
-    frame.height / source.height,
-  ]);
+  uv[0] = frame.x / source.width;
+  uv[1] = frame.y / source.height;
+  uv[2] = frame.width / source.width;
+  uv[3] = frame.height / source.height;
+  return uv;
 }

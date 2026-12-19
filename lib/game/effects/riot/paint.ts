@@ -28,6 +28,7 @@ import {
 import { tailoring, finery, lamplight, sparks } from './shows/matinee';
 import { donation, rupture, dentistry } from './shows/clinic';
 import { takeoff, rackets, downpour, inflation } from './shows/house-calls';
+import * as curtain from './shows/curtain';
 import * as dining from './shows/dining';
 import * as aviary from './shows/aviary';
 import * as docket from './shows/docket';
@@ -278,6 +279,7 @@ const fire: Action = (d) => {
 
 /** One artist per recorded cue. No actor position survives a seek. */
 export const ACTIONS: Record<Trick, Action> = {
+  ...curtain,
   geyser,
   treads,
   mangle,

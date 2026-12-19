@@ -1,5 +1,8 @@
 import { smoothStep } from '../../weather/clock';
 
+/** Seconds from detonation until the torn scene admits the cast again. */
+export const WALL_SHUT = 1.21;
+
 interface Screen {
   w: number;
   h: number;

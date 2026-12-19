@@ -121,3 +121,99 @@ test('one saucer sheet feeds the planet, returns all three passengers and clears
   expect(kits.slice(common)).toEqual(['/arcade/kit-saucer.webp']);
   expect(errors).toEqual([]);
 });
+
+test('Saturn sucks the mushroom cloud out of the first bite and leaves the helmet duck', async ({
+  page,
+}) => {
+  const errors = await openFrozenScene(page);
+  const frames = await page.evaluate(async () => {
+    const r = window.__hoof.renderer;
+    const physics = '/lib/game/crash.ts',
+      landing = '/tests/support/landing.ts';
+    const { initPhysics }: typeof import('../../lib/game/crash') = await import(
+      physics
+    );
+    const { drop }: typeof import('../support/landing') = await import(landing);
+    await initPhysics();
+    const { state, wreck } = drop({
+      version: 10,
+      finale: 'invasion',
+      seed: 1833620780,
+    });
+    try {
+      await r.prepareLevel(
+        'farm',
+        'buttercup',
+        undefined,
+        'spring',
+        undefined,
+        state.bill,
+      );
+      const layer = r.cast.invasion?.view;
+      const { nuclear } = r.impactEffects;
+      const cloud = nuclear.view.getChildByLabel('nuclear-mushroom-cloud');
+      if (!cloud || !layer) throw Error('Missing supper');
+      const draw = (s: GameState) => {
+        r.reset();
+        r.draw(s, 0, 900);
+        const rect = cloud.getBounds();
+        return {
+          visible: nuclear.view.visible && cloud.visible,
+          height: rect.height,
+          width: rect.width,
+          planet: layer.visible,
+          duck: nuclear.foreground.visible,
+        };
+      };
+      const frame = (at: number): GameState => {
+        while (wreck.elapsed + 1e-5 < at) wreck.step(1 / 120);
+        wreck.drain();
+        return {
+          ...state,
+          phaseTime: at,
+          time: at,
+          sceneTime: at,
+          wreck: wreck.snapshot(),
+        };
+      };
+      const full = draw(frame(7.98));
+      const half = frame(8.46);
+      const sip = draw(half);
+      const image = r.canvas.toDataURL();
+      const pose = frame(8.97);
+      const first = draw(pose);
+      const old = draw({ ...pose, contentVersion: 9 });
+      r.reduced = true;
+      const still = draw(pose);
+      r.reduced = false;
+      draw(half);
+      return {
+        full,
+        sip,
+        first,
+        old,
+        still,
+        same: image === r.canvas.toDataURL(),
+      };
+    } finally {
+      wreck.dispose();
+    }
+  });
+  expect(frames.full.visible).toBe(true);
+  expect(frames.sip.planet).toBe(true);
+  expect(frames.sip.visible).toBe(true);
+  expect(frames.sip.width).toBeLessThan(frames.full.width * 0.78);
+  expect(frames.first).toMatchObject({
+    visible: false,
+    planet: true,
+    duck: true,
+  });
+  expect(frames.still).toMatchObject({
+    visible: false,
+    planet: true,
+    duck: true,
+  });
+  expect(frames.old.visible).toBe(true);
+  expect(frames.same).toBe(true);
+  expect(errors).toEqual([]);
+});

@@ -27,13 +27,27 @@ function secondHit(cues: readonly CarnageCue[], now: number) {
   return first;
 }
 
+// A scripted breakup used to claim the lens even on the slightest
+// graze. Live play reserves it for an actual high-energy blow. Look back
+// no further than one close-up, including after the early theatre.
+function severe(cues: readonly CarnageCue[], now: number) {
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (!cue || now - cue.at >= cut) break;
+    if (cue.contact?.glass && cue.at <= now) return { cue, age: now - cue.at };
+  }
+  return undefined;
+}
+
 /** A foreground stain owns both edges until its passenger leaves. Pick a
  * maximum of two close-ups from the strongest early collisions. The clock
  * and contact history alone choose the actor, including on a backward cut. */
 export function glass(
   cues: readonly CarnageCue[],
   now: number,
+  graded = false,
 ): Incident | undefined {
+  if (graded) return severe(cues, now);
   if (now < 0 || now >= 8.6) return;
   const last = secondHit(cues, now);
   if (last && now - last.at < cut) return { cue: last, age: now - last.at };

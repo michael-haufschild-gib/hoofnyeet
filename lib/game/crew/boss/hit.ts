@@ -1,12 +1,12 @@
 import { Graphics } from 'pixi.js';
-import { KITS } from '../catalogue/kits';
-import { bossContactTarget } from '../catalogue/crowd-goals';
-import type { CrashFrame } from '../catalogue/wreck';
-import { worldById, type WorldId } from '../content';
-import { BOSS_CHEER_LIFE, bossEase } from '../effects/motion/boss-motion';
-import { bossSeat } from './boss-seat';
-import { INK } from './ink';
-import type { ArcadeShot } from './sightlines';
+import { KITS } from '../../catalogue/kits';
+import { bossQuota } from './portrait';
+import type { CrashFrame } from '../../catalogue/wreck';
+import type { WorldId } from '../../content';
+import { BOSS_CHEER_LIFE, bossEase } from '../../effects/motion/boss-motion';
+import { bossSeat, inSight } from './seat';
+import { INK } from '../ink';
+import type { ArcadeShot } from '../sightlines';
 
 const cameo: Record<WorldId, string> = {
   farm: 'offended-head',
@@ -15,12 +15,18 @@ const cameo: Record<WorldId, string> = {
   office: 'copier',
   moon: 'brain',
   afterlife: 'swimring',
-  reef: KITS.reef.guest,
+  reef: KITS.reef.bonus,
   feast: KITS.feast.bonus,
   jurassic: KITS.jurassic.guest,
   opera: KITS.opera.stage,
   gut: KITS.gut.bonus,
   clock: KITS.clock.guest,
+  glue: KITS.glue.guest,
+  chapel: KITS.chapel.guest,
+  vault: KITS.vault.guest,
+  radio: KITS.radio.bonus,
+  hatchery: KITS.hatchery.guest,
+  uranus: KITS.uranus.guest,
 };
 
 /** A small TV can show only the boss and the last actor in the joke. */
@@ -45,12 +51,6 @@ function lastGuest(wreck: CrashFrame, id: number, at: number) {
   return call.friend;
 }
 
-function inSight(shot: ArcadeShot, x: number, y: number) {
-  if (x < 0 || x > shot.w || y < shot.top || y > shot.bottom) return false;
-  const bar = shot.wager;
-  return !bar || x < bar.left || x > bar.right || y < bar.top || y > bar.bottom;
-}
-
 /** Only the quota crossing owns the check. More collisions can earn points
  * without restarting the animation or taking over the next action prompt. */
 export function recentHit(
@@ -66,7 +66,7 @@ export function recentHit(
     wreck.time - contact.at >= BOSS_CHEER_LIFE
   )
     return;
-  const goal = bossContactTarget(worldById(world).act, contentVersion);
+  const goal = bossQuota(world, contentVersion);
   const won = contact.hits >= goal;
   const at = won ? winningHit(wreck, contact.id) : contact.at;
   if (at === undefined) return;

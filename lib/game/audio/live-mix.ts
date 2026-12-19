@@ -1,4 +1,5 @@
 import type { GameEvent, GameState } from '../game-state';
+import { HOOFBEAT } from '../catalogue/encores/runway';
 import type { Playbill } from '../acts/casting';
 import {
   courseTrack,
@@ -66,12 +67,16 @@ export class LiveMix {
 }
 
 /** Export what the recording contains, independent of the live mute switches. */
-export function recordedSet(events: GameEvent[], s: GameState): SoundSet {
+export function recordedSet(
+  events: GameEvent[],
+  s: GameState,
+  gentle = false,
+): SoundSet {
   const tracks: AudioId[] = s.phase === 'title' ? ['main'] : [];
   tracks.push(courseTrack(s.world, s.boss));
   // A weather replay can open just after a tap, while hoof beats continue.
   if (s.phase === 'runup') tracks.push('gallop');
-  tracks.push(...events.flatMap(eventAudio));
+  tracks.push(...events.flatMap((event) => eventAudio(event, gentle)));
   return {
     world: s.world,
     files: tracks,
@@ -79,8 +84,6 @@ export function recordedSet(events: GameEvent[], s: GameState): SoundSet {
     music: true,
   };
 }
-
-const STRIDE = 34;
 
 /** Keep gallop cadence in step with the live or replay clock. */
 export class Hoofbeats {
@@ -90,14 +93,15 @@ export class Hoofbeats {
   // Each recorded footfall spans 34 world units, independent of the
   // playback rate. A skipped picture gets only the latest step.
   due(s: GameState, now: number) {
+    if (s.firstRun) return false;
     if (s.sceneTime !== undefined) {
-      const stride = Math.ceil(s.x / STRIDE);
+      const stride = Math.ceil(s.x / HOOFBEAT);
       if (stride === this.recordedStride) return false;
       this.recordedStride = stride;
       return true;
     }
     if (now <= this.hoof) return false;
-    this.hoof = now + STRIDE / s.speed;
+    this.hoof = now + HOOFBEAT / s.speed;
     return true;
   }
 }

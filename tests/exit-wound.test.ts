@@ -70,3 +70,20 @@ void test('different passengers hit the lens, grow legs and scamper off, clear o
     'tooth',
   ]);
 });
+
+void test('a sideways skid and the scripted breakup cannot claim the glass before a genuine rupture', () => {
+  const smash = thump(0.05, 41);
+  smash.contact = { grade: 1, nx: 0, ny: 1, slide: 36, speed: 0.34 };
+  const early = [smash, thump(0.14, 8)];
+  assert.equal(glass(early, 0.19, true), undefined);
+  const hit = thump(1.24, 12),
+    end = thump(13, 34);
+  hit.contact = { grade: 3, nx: 0, ny: 1, slide: 3, speed: 29, glass: true };
+  end.contact = hit.contact;
+  const cues = [...early, hit, thump(2.6, 15), end];
+  assert.equal(glass(cues, 1.37, true)?.cue, hit);
+  assert.equal(glass(cues, 2.79, true)?.cue, hit);
+  assert.equal(glass(cues, 6, true), undefined);
+  assert.equal(glass(cues, 13.31, true)?.cue, end);
+  assert.equal(glass(cues, 1.37, true)?.cue, hit);
+});

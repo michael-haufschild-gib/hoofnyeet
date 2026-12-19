@@ -103,3 +103,34 @@ export class StarPop {
     }
   }
 }
+
+const ribbons = [INK.rose, 0xff974a, INK.lemon, INK.lime, INK.blue, 0xd189ff];
+
+/** Solid bands of articulated paint behind a whole stampede. */
+export function colorStreak() {
+  const art = new Graphics();
+  for (const [i, color] of ribbons.entries()) {
+    const y = i * 9 - 27;
+    art
+      .moveTo(0, y)
+      .bezierCurveTo(-155, y - 48, -230, y + 64, -560, y + 10)
+      .lineTo(-560, y + 22)
+      .bezierCurveTo(-230, y + 74, -155, y - 39, 0, y + 9)
+      .fill(color);
+  }
+  return art;
+}
+
+/** Rounded invitation with an ink outline on every sky. */
+export function bubbleRing() {
+  return new Graphics()
+    .circle(0, 0, 51)
+    .fill({ color: 0xffffff, alpha: 0.23 })
+    .stroke({ color: INK.plum, width: 10 })
+    .circle(0, 0, 51)
+    .stroke({ color: 0xffffff, width: 5 })
+    .arc(0, 0, 43, 3.6, 4.42)
+    .stroke({ color: 0xffffff, width: 4, cap: 'round' })
+    .circle(10, -42, 2)
+    .fill(0xffffff);
+}

@@ -15,7 +15,7 @@ function sky() {
 
 const tour = Object.keys(KITS) as WorldId[];
 
-void test('all twelve skies have distinct shader slots and keep the original six in replay order', (t) => {
+void test('eighteen skies keep their replay slots and compile one program per circuit', (t) => {
   const atmosphere = sky();
   t.after(() => atmosphere.dispose());
   const first = atmosphere.view.shader!;
@@ -34,8 +34,33 @@ void test('all twelve skies have distinct shader slots and keep the original six
       assert.equal(u.uField[2], 12.25 / 64, id);
       assert.equal(u.uField[3], 0.5, id);
     }
+    assert.equal(stages.size, Math.floor(slot / 6) + 1, id);
   }
-  assert.equal(stages.size, 2);
+  assert.equal(stages.size, 3);
+});
+
+void test('the third tour registers its moving landmarks against the live print, even after a seek', (t) => {
+  const atmosphere = sky();
+  t.after(() => atmosphere.dispose());
+  const view = atmosphere.view;
+  const start = { x: -280, y: -42, width: 990, height: 660 };
+  const away = { ...start, x: -490, y: -27 };
+  const frame = (print: typeof start) => {
+    atmosphere.update('radio', 2.5, 320, 410, 0, false, 1, print);
+    const u = view.shader!.resources.weather.uniforms;
+    return u.uPrint;
+  };
+  const marks = frame(start);
+  assert.ok(marks instanceof Float32Array);
+  assert.deepEqual(Array.from(marks), [-280, -42, 990, 660]);
+  assert.equal(frame(away), marks);
+  assert.deepEqual(Array.from(marks), [-490, -27, 990, 660]);
+  atmosphere.update('reef', 7, 320, 410, 0, false, 1);
+  assert.equal(view.shader!.resources.weather.uniforms.uPrint, undefined);
+  assert.equal(frame(start), marks);
+  assert.deepEqual(Array.from(marks), [-280, -42, 990, 660]);
+  atmosphere.update('glue', 2.5, 667, 228, 0, false, 1);
+  assert.deepEqual(Array.from(marks), [0, 0, 667, 228]);
 });
 
 void test('reduced tour weather holds still through camera travel and never revives the low battery layer', (t) => {
@@ -61,7 +86,7 @@ void test('reduced tour weather holds still through camera travel and never revi
   }
 });
 
-void test('one small static WebGL1 batch serves the second circuit and both sets of buffers are reclaimed', () => {
+void test('one small static WebGL1 batch serves both touring casts and both sets of buffers are reclaimed', () => {
   const atmosphere = sky();
   const mesh = atmosphere.view;
   const old = mesh.geometry;
@@ -83,18 +108,24 @@ void test('one small static WebGL1 batch serves the second circuit and both sets
     const size =
       batch.positions.byteLength + batch.uvs.byteLength + indices.byteLength;
     assert.ok(size < 4096, 'Tour sky allocated ' + size + ' bytes');
-    const u = mesh.shader!.resources.weather.uniforms;
-    const field = u.uField;
-    assert.ok(field instanceof Float32Array);
-    assert.equal(u.uDetail, 0.55, 'Mediump-only devices should cap the flock');
+    const fields = new Set();
     const positions = batch.positions.slice();
     const uvs = batch.uvs.slice();
     for (const id of tour) {
       atmosphere.update(id, 6, 390, 695, 9000, false, 1);
       assert.equal(mesh.geometry, batch);
-      assert.equal(u.uField, field);
+      const u = mesh.shader!.resources.weather.uniforms;
+      const field = u.uField;
+      assert.ok(field instanceof Float32Array);
+      fields.add(field);
+      assert.equal(
+        u.uDetail,
+        0.55,
+        'Mediump-only devices should cap the flock',
+      );
       assert.equal(field[2], 6 / 64);
       atmosphere.update(id, 70, 390, 695, 9000, false, 1);
+      assert.equal(u.uField, field);
       assert.equal(field[2], 6 / 64);
       atmosphere.update('afterlife', 2, 360, 508, 7100, false, 1);
       assert.equal(
@@ -104,6 +135,7 @@ void test('one small static WebGL1 batch serves the second circuit and both sets
       );
       assert.equal(mesh.geometry, old);
     }
+    assert.equal(fields.size, 2);
     assert.deepEqual(batch.positions, positions);
     assert.deepEqual(batch.uvs, uvs);
     assert.deepEqual(old.indexBuffer.data, new Uint16Array([0, 1, 2, 0, 2, 3]));
@@ -138,19 +170,25 @@ void test('course preparation warms only its own circuit and leaves the playing 
   atmosphere.prepare(renderer, 'clock');
   assert.equal(calls, 2);
   assert.equal(view.shader, first);
+  atmosphere.prepare(renderer, 'radio');
+  assert.equal(calls, 3);
+  assert.equal(view.shader, first);
   assert.equal(
     JSON.stringify(view.shader!.resources.weather.uniforms),
     original,
   );
   const start = draw('clock', 9.5);
+  const third = draw('glue', 9.5);
   for (const { id } of WORLDS) draw(id, 13);
   assert.equal(draw('clock', 9.5), start);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   atmosphere.restoreGraphics();
   assert.equal(draw('clock', 9.5), start);
-  assert.equal(calls, 3);
-  assert.equal(draw('moon', 1.5), original);
   assert.equal(calls, 4);
+  assert.equal(draw('moon', 1.5), original);
+  assert.equal(calls, 5);
+  assert.equal(draw('glue', 9.5), third);
+  assert.equal(calls, 6);
 });
 
 void test('warming a new sky never touches the current picture and a failed display submission can retry', (t) => {
@@ -191,11 +229,14 @@ void test('warming a new sky never touches the current picture and a failed disp
   );
   assert.equal(atmosphere.primeDisplay(renderer, 'reef'), true);
   assert.equal(atmosphere.primeDisplay(renderer, 'clock'), false);
+  assert.equal(atmosphere.primeDisplay(renderer, 'uranus'), true);
+  assert.equal(atmosphere.primeDisplay(renderer, 'vault'), false);
   assert.equal(active.shader, original);
   atmosphere.restoreGraphics();
   assert.equal(atmosphere.primeDisplay(renderer, 'opera'), true);
-  assert.equal(flushes, 2);
-  assert.equal(seen.length, 3);
+  assert.equal(atmosphere.primeDisplay(renderer, 'radio'), true);
+  assert.equal(flushes, 4);
+  assert.equal(seen.length, 5);
   assert.ok(seen.every((probe) => probe.destroyed));
 });
 

@@ -10,6 +10,8 @@ import {
 test('each world keeps its original reactions and adds a recorded, grounded spectator disaster', async ({
   page,
 }, info) => {
+  // Keep the original five seconds per world for ten poses and six stills.
+  test.setTimeout(courses.length * 5000);
   const errors: string[] = [],
     artRequests: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

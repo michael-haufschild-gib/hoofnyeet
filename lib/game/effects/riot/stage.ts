@@ -5,6 +5,7 @@ import type { CrashFrame } from '../../catalogue/wreck';
 import { smoothStep } from '../../weather/clock';
 import { Airshow } from '../viscera/airshow';
 import { Players } from '../gear/players';
+import { cheapShots } from './cheap-shots';
 import { toothFairy } from './tooth';
 import { ACTIONS } from './paint';
 import { Lights } from './lights';
@@ -69,20 +70,25 @@ export class Riot {
       front: this.front,
     });
   }
-  draw(r: Frame, w?: CrashFrame | null) {
+  draw(r: Frame, w?: CrashFrame | null, hole = false) {
+    if (hole && !w?.show?.antics) return this.reset();
     const cues = w?.sketches;
-    if (!w || (!cues?.length && !w.show?.link)) return this.reset();
+    if (!w || (!cues?.length && !w.show?.link && !w.show?.antics))
+      return this.reset();
     const density = r.budget.density;
     this.wings.visible = true;
     this.apron.visible = true;
     this.back.begin(density, r.gentle, 55);
     this.front.begin(density, r.gentle);
     this.lights.reset(r.reduced || density < 0.49 ? 0 : density < 0.79 ? 1 : 4);
-    toothFairy(this.front, w, r.zoom, r.reduced);
-    // The singers and breakdancers get first call on their articulated limbs.
-    if (cues) for (const cue of cues) this.perform(r, w, cue);
+    cheapShots(this.front, w, r.zoom, r.reduced);
+    if (!hole) this.company(r, w);
     this.back.end();
     this.front.end();
+  }
+  private company(r: Frame, w: CrashFrame) {
+    toothFairy(this.front, w, r.zoom, r.reduced);
+    if (w.sketches) for (const cue of w.sketches) this.perform(r, w, cue);
   }
   reset() {
     this.wings.visible = false;

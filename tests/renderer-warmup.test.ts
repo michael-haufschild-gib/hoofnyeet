@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { Container, Mesh } from 'pixi.js';
+import { Container, Mesh, Text, type GenerateTextureOptions } from 'pixi.js';
 import type { Playbill } from '../lib/game/acts/casting';
-import { theatre } from './renderer-theatre';
+import { assertStage, theatre } from './renderer-theatre';
 
 function course(t: TestContext) {
   const stage = theatre(t);
@@ -57,7 +57,7 @@ void test('a cold course submits its first display pipelines while the sheets ar
     destroyed: true,
     untended: 0,
   });
-  assert.equal(r.app.stage.children.length, 3);
+  assertStage(r);
   assert.equal(r.ready, true);
 });
 
@@ -306,4 +306,55 @@ void test('only a scene preview asks for the fallback print before a course is p
   assert.equal(r.bgSprites[0].texture, print);
   assert.equal(r.textures.heart, undefined);
   assert.equal(r.textures['stomp-farm'], undefined);
+});
+
+void test('the first bounce reuses its hidden print after an interrupted warmup', async (t) => {
+  const { r, session, restore } = course(t);
+  await session.prepareRenderer();
+  const renderer = r.app.renderer;
+  const print = renderer.generateTexture.bind(renderer);
+  const stamps: Text[] = [];
+  const probes: Container[] = [];
+  t.mock.method(
+    renderer,
+    'generateTexture',
+    (options: GenerateTextureOptions) => {
+      const word = options.target?.children[0];
+      if (word instanceof Text && word.text === 'SPROING!') {
+        assert.equal(word.visible, true);
+        stamps.push(word);
+        probes.push(options.target);
+        if (stamps.length === 1) throw new Error('Interrupted print');
+      }
+      return print(options);
+    },
+  );
+  const signal = session.preparing?.signal;
+  const load = () =>
+    r.prepareLevel('farm', 'buttercup', undefined, 'spring', signal);
+  await r.prepareLevel('farm', 'buttercup');
+  r.reduced = true;
+  await load();
+  assert.equal(stamps.length, 0);
+  r.reduced = false;
+  await assert.rejects(load(), /Interrupted print/);
+  const [word] = stamps;
+  if (!word) assert.fail('No prepared caption');
+  assert.equal(word.visible, false);
+  assert.equal(word.text, '');
+  assert.equal(word.parent?.parent, r.impactEffects.container);
+  await load();
+  await load();
+  assert.equal(stamps[1], word);
+  assert.ok(probes.every((probe) => probe.destroyed));
+  assert.equal(word.visible, false);
+  r.event({ kind: 'bounce', x: 55, y: 615 });
+  assert.equal(word.visible, true);
+  assert.equal(word.text, 'SPROING!');
+  r.reset();
+  r.event({ kind: 'land', x: 57, y: 611 });
+  assert.equal(word.text, 'OH, HAY NO.');
+  restore();
+  assert.equal(word.text, 'OH, HAY NO.');
+  assert.equal(stamps.length, 2);
 });

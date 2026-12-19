@@ -1,5 +1,5 @@
 import { courseTrack, type AudioId } from '../catalogue/audio-assets';
-import { sceneRate } from '../data/motion-clock';
+import { musicRate, musicTime } from '../data/motion-clock';
 import type { GameState } from '../game-state';
 import type { WorldId } from '../content';
 import { Arrangement, titlePluck } from './arrangement';
@@ -99,7 +99,7 @@ function playingAt(timing: Timing, now: number) {
 // the scene clock across both speed changes, even outside replay.
 function recordingTime(s: GameState, album?: Arrangement) {
   const fallback = album && !album.score && (s.contentVersion ?? 0) >= 9;
-  return s.sceneTime ?? (fallback ? s.time : undefined);
+  return musicTime(s) ?? s.sceneTime ?? (fallback ? s.time : undefined);
 }
 
 const MAX_DRIFT = 0.078;
@@ -157,7 +157,7 @@ export class Soundtrack {
   tick(s: GameState) {
     const album = this.album?.world === s.world ? this.album : undefined;
     const score = album?.score;
-    const rate = sceneRate(s) * this.rate;
+    const rate = musicRate(s) * this.rate;
     const cue = score && scoreCue(s, rate);
     if (this.playingResults(s, rate, cue ? score : undefined)) return;
     if (score && cue) {

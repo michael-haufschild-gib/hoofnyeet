@@ -10,6 +10,7 @@ import { CREW } from '../catalogue/crew';
 import { stitchCue } from '../catalogue/encores/surgery';
 import type { CrashFrame } from '../catalogue/wreck';
 import { INK, inkTitle, sticker, StarPop } from './ink';
+import { besideFace } from './sightlines';
 import type { ArcadeShot } from './staging';
 import { danceAward, danceCue, PolkaBow } from './polka';
 
@@ -68,7 +69,7 @@ export class Encore {
   readonly timing = inkTitle('BOUNCE!', 27);
   private readonly award = inkTitle('', 36);
   private readonly ring = aimingRing();
-  private readonly bow = new PolkaBow();
+  readonly bow = new PolkaBow();
   private readonly pulse = new Graphics()
     .circle(0, 0, 60)
     .stroke({ color: 0xffffff, width: 2.5, alpha: 0.7 });
@@ -132,17 +133,20 @@ export class Encore {
   }
 
   private cue(shot: ArcadeShot, radius: number, label: string, color: number) {
-    this.timing.text = label;
-    this.timing.tint = color;
-    sticker(
-      this.timing,
-      shot,
-      shot.x,
-      shot.y,
-      radius + 6,
-      Math.min(1.22, shot.w / 440 + 0.15),
-    );
-    this.avoidRing(this.timing, shot, radius);
+    const t = this.timing;
+    t.text = label;
+    t.tint = color;
+    const scale = Math.min(1.22, shot.w / 440 + 0.15);
+    t.scale.set(scale);
+    const place = besideFace(shot, radius, t.width + 6, t.height);
+    if (place) {
+      t.scale.set(scale * place.fit);
+      t.position.set(place.x, place.y);
+      t.visible = true;
+      return;
+    }
+    sticker(t, shot, shot.x, shot.y, radius + 6, scale);
+    this.avoidRing(t, shot, radius);
   }
 
   private stompCue(shot: ArcadeShot, radius: number, wreck: CrashFrame) {

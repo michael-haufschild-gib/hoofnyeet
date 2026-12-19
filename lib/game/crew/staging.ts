@@ -2,7 +2,12 @@ import { KITS, type KitCargo } from '../catalogue/kits';
 import type cargo from '../art/cargo-frames.json';
 import type { GameState } from '../game-state';
 import { elapsed, smoothStep } from '../weather/clock';
-import { type ArcadeShot, witnessCeiling, witnessLane } from './sightlines';
+import {
+  type ArcadeShot,
+  boardingSpace,
+  witnessCeiling,
+  witnessLane,
+} from './sightlines';
 export type { ArcadeShot } from './sightlines';
 import { placeCloud } from '../weather/framing';
 import { GATE, rollWindow, type CrewId } from '../catalogue/crew';
@@ -15,22 +20,35 @@ function bounded(n: number, min: number, max: number) {
 
 // The bubble is timed in seconds. Ease it out near the right edge when
 // the spring-loaded eyes take up most of the approach. Always arrive on zero.
-function approach(view: ArcadeShot, u: number, size: number) {
+function approach(view: ArcadeShot, u: number, size: number, untimed: boolean) {
   const { x, y, w, h, top, bottom, subjectZoom } = view;
+  const room = untimed ? boardingSpace(view) : undefined;
   const reach = Math.pow(u, 0.68);
-  if (!subjectZoom)
+  const up = subjectZoom ? h > w : y - top > bottom - y;
+  if (!subjectZoom && !room)
     return {
       ride: (w - x - size * 0.6) * reach,
-      up: y - top > bottom - y,
+      up,
       radius: size / 2,
     };
-  const radius = size * (0.62 + 0.34 * u) + 2;
-  const span = Math.max(0, w - x - radius);
+  const radius = size * (0.62 + 0.34 * u) + (room ? 6 : 2);
+  const span = Math.max(0, (room?.right ?? w) - x - radius);
+  if (room) {
+    // When even the extended muzzle and ring cannot fit side by side,
+    // carry the remaining separation below the horse until the final dive.
+    const clearance = 144 * (subjectZoom ?? view.zoom) + radius;
+    const shoulder = Math.min(span, clearance);
+    const drop = Math.sqrt(clearance * clearance - shoulder * shoulder);
+    const ceiling = Math.max(room.top + radius, y + drop);
+    const entry = smoothStep(0, 0.2, u);
+    const ride = (span - shoulder) * reach + shoulder * entry;
+    return { ride, up: false, radius, entry, ceiling };
+  }
   const tight = Math.min(1, Math.min(w * 0.55, h * 0.62) / Math.max(1, span));
   const sweep = 1 - Math.pow(1 - u, 4.6);
   return {
     ride: span * (reach + tight * (sweep - reach)),
-    up: h > w,
+    up,
     radius,
   };
 }
@@ -42,12 +60,15 @@ export function flightTarget(
   until: number,
   flipTime: number,
   reduced: boolean,
+  untimed = false,
 ) {
   const { w, h, x, y, zoom, top, bottom } = view;
   const u = bounded(until / GATE.warning, 0, 1);
   const size =
     bounded(Math.min(118 * zoom, w * 0.19, h * 0.23), 48, 115) * (1 - 0.22 * u);
-  const { ride, up, radius } = approach(view, u, size);
+  const path = approach(view, u, size, untimed);
+  const { ride, up, radius, entry = 1, ceiling } = path;
+  const visible = until <= GATE.warning;
   const late = bounded(-until / GATE.grace, 0, 1);
   const drift = reduced ? 0 : Math.sin(time * 5) * u * 9;
   const overhead = !!view.subjectZoom && up;
@@ -55,15 +76,20 @@ export function flightTarget(
   const bow = bend * Math.sin(u * Math.PI);
   const targetY = y + drift + (up ? -bow : bow);
   const headroom = overhead ? size * 1.15 + 12 : radius;
+  const guestY =
+    ceiling === undefined
+      ? bounded(
+          targetY,
+          Math.min(top + headroom, y),
+          Math.max(bottom - radius, y),
+        )
+      : y + (Math.min(bottom - radius, Math.max(ceiling, targetY)) - y) * entry;
   return {
-    visible: until <= GATE.warning,
-    open: rollWindow(until, flipTime),
+    visible,
+    boarding: entry < 1,
+    open: untimed ? visible : rollWindow(until, flipTime),
     x: x + ride - Math.min(x * 0.35, 80) * late,
-    y: bounded(
-      targetY,
-      Math.min(top + headroom, y),
-      Math.max(bottom - radius, y),
-    ),
+    y: guestY,
     angle: reduced ? 0 : Math.sin(time * 5) * 0.15 - 0.06,
     size,
     alpha: bounded((GATE.warning - until) * 6, 0, 1) * (1 - late * 0.8),
@@ -91,6 +117,12 @@ const acts: Record<CrewId, Act> = {
   vibrato: { cargo: KITS.opera.cargo, direction: 1, spring: 1.05 },
   friar: { cargo: KITS.gut.cargo, direction: -1, spring: 1.26 },
   snooze: { cargo: KITS.clock.cargo, direction: 1, spring: 0.61 },
+  gecko: { cargo: KITS.glue.cargo, direction: -1, spring: 0.8 },
+  bear: { cargo: KITS.chapel.cargo, direction: 1, spring: 0.51 },
+  leech: { cargo: KITS.vault.cargo, direction: -1, spring: 1.16 },
+  macaw: { cargo: KITS.radio.cargo, direction: 1, spring: 1.25 },
+  sock: { cargo: KITS.hatchery.cargo, direction: -1, spring: 0.92 },
+  tissue: { cargo: KITS.uranus.cargo, direction: 1, spring: 1.46 },
 };
 
 const luggage = new Set<string>(Object.values(acts).map((act) => act.cargo));
@@ -355,6 +387,7 @@ export function bootPose(
   const height = since === undefined ? drop + unit * 0.1 : retreat;
   return {
     offset: reduced || height === 0 ? 0 : -height,
+    unit,
     width: size * (1 + deform),
     height: size * (1 - deform),
     angle: reduced ? 0 : 0.33 * (1 - progress) - 0.3 * spring,

@@ -6,7 +6,7 @@ import {
   type FlightCrew,
   type SkyFish,
 } from '../catalogue/crew';
-import { PHYSICS, type GameState } from '../game-state';
+import { PHYSICS, STEP, type GameState } from '../game-state';
 
 // The school overtakes from beneath the parade.
 // Heights here are measured at the sole, like the delivery rings.
@@ -16,6 +16,12 @@ const REACH = 40;
 const SPEED = 360;
 const OPEN = 0.7;
 
+// A 410 ms offer leaves a full 300 ms response even when both the
+// first lit frame and the press are rounded up to 15 Hz ticks.
+function closingGap(s: GameState) {
+  return (s.contentVersion ?? 0) >= 10 ? 0.29 : 0.31;
+}
+
 /** The duck and hen haul their fish ahead, the pig and cow have trouble
  * keeping up. The seal and goose arrive with theirs. */
 function delay(friend: CrewId) {
@@ -24,12 +30,27 @@ function delay(friend: CrewId) {
   return 0.225;
 }
 
-// Forecast the fall through a quarter second of reaction time. Let a late
-// entry ride the same school only if there's still time to see a cue.
+// Bound the drop from the apex through the last lit frame and one
+// redraw. Counting the full descent from rest is conservative even if
+// she's already falling. The extra STEP matches the gravity-first tick.
+function withinReach(s: GameState, until: number) {
+  const gravity = PHYSICS.gravity * s.mod.gravity;
+  const latest = until - closingGap(s) + 1 / 15;
+  const speed = Math.max(0, s.vy + gravity * latest);
+  const drop = 0.5 * speed * (speed / gravity + STEP);
+  return s.y + drop <= PHYSICS.jetstreamAltitude + REACH;
+}
+
+// Keep the original speed limit. On current flights the wing also has
+// to recharge before the first lit frame, with room for the whole cue.
 function canMeet(s: GameState, until: number) {
   const start = Math.max(s.flapCooldown, until - OPEN);
   const descent = s.vy + PHYSICS.gravity * s.mod.gravity * (start + 0.25);
-  return until - start >= 0.56 && descent <= 54;
+  if ((s.contentVersion ?? 0) < 10)
+    return until - start >= 0.56 && descent <= 54;
+  return (
+    until - s.flapCooldown >= OPEN && descent <= 54 && withinReach(s, until)
+  );
 }
 
 // On heavy courses, the last swimmer can arrive after the rider has
@@ -56,6 +77,10 @@ function overtake(s: GameState, crew: FlightCrew) {
 /** A wing can push down into the current only near its surface. The
  * remaining lift continues to decay. No horn or spare input adds energy. */
 function charged(s: GameState) {
+  // Once the school commits, keep the whole stroke available within
+  // contact range. A second fall-speed cutoff used to cancel a lit pad.
+  if ((s.contentVersion ?? 0) >= 10)
+    return s.flaps > 0 && s.y <= PHYSICS.jetstreamAltitude + REACH;
   return s.flaps > 0 && s.y <= PHYSICS.jetstreamAltitude + 17 && s.vy <= 59;
 }
 
@@ -67,7 +92,7 @@ export function diveCue(s: GameState) {
   if (fish.dive !== undefined)
     return s.phaseTime - fish.dive < SKIP ? 'riding' : undefined;
   const gap = fish.at - s.phaseTime;
-  if (gap < 0.31 || !charged(s)) return;
+  if (gap < closingGap(s) || !charged(s)) return;
   return gap <= OPEN && s.flapCooldown <= 0 ? 'now' : 'soon';
 }
 

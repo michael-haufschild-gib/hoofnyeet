@@ -10,10 +10,10 @@ import {
 import { CHARTS } from '../lib/game/audio/charts';
 import { scoreCue } from '../lib/game/audio/conductor';
 import {
-  EFFECT_AUDIO,
   MUSIC_AUDIO,
   courseTrack,
   eventAudio,
+  levelAudio,
 } from '../lib/game/catalogue/audio-assets';
 import { KITS, type KitWorld } from '../lib/game/catalogue/kits';
 import { WORLDS, worldById } from '../lib/game/content';
@@ -28,6 +28,7 @@ void test('local hosts sing and deploy with unique, pitched calls, each bank und
     0,
   );
   const waves = new Set<string>();
+  const chirps = new Map<string, Float32Array>();
   assert.equal(ARCADE_AUDIO.length, 20);
   for (const world of tours) {
     let bytes = common;
@@ -51,6 +52,24 @@ void test('local hosts sing and deploy with unique, pitched calls, each bank und
       const rms = Math.sqrt(energy / pcm.length);
       assert.ok(peak > 0.12 && peak < 0.67);
       assert.ok(rms > 0.04 && rms < 0.18);
+      if (prefix === 'join-') {
+        // All introductions share two chimes. Compare only the sung syllable.
+        const syllable = pcm.subarray(
+          Math.round(0.034 * ARCADE_SAMPLE_RATE),
+          Math.round(0.123 * ARCADE_SAMPLE_RATE),
+        );
+        for (const [prior, other] of chirps) {
+          const energy = syllable.reduce(
+            (sum, x, i) => sum + (x - (other[i] ?? 0)) ** 2,
+            0,
+          );
+          assert.ok(
+            Math.sqrt(energy / syllable.length) > 0.04,
+            prior + ' / ' + sound,
+          );
+        }
+        chirps.set(sound, syllable);
+      }
       waves.add(createHash('sha256').update(pcm).digest('hex'));
     }
     assert.ok(bytes < 768 * 1024);
@@ -63,7 +82,8 @@ void test('the host bank follows a full course change, releases old voices and s
   const cache = new Map<string, AudioBuffer>();
   Object.assign(audio, { buffers: cache });
   try {
-    for (const world of ['reef', 'clock', 'farm'] as const) {
+    for (const world of [...tours, 'farm'] as const) {
+      audio.reset();
       const progress: number[] = [];
       tracks.length = 0;
       await audio.prepareLevel(world, false, (n) => progress.push(n));
@@ -72,10 +92,11 @@ void test('the host bank follows a full course change, releases old voices and s
         progress,
         [...progress].sort((a, b) => a - b),
       );
-      assert.deepEqual(
-        tracks,
-        world === 'farm' ? [...EFFECT_AUDIO, 'farm'] : [...EFFECT_AUDIO],
+      const expected = levelAudio(world, false).filter(
+        (key) =>
+          world === 'farm' || !MUSIC_AUDIO.some((track) => track === key),
       );
+      assert.deepEqual(tracks, expected);
       for (const [id, kit] of Object.entries(KITS)) {
         for (const sound of ['join-' + kit.guest, 'go-' + kit.guest])
           assert.equal(cache.has(sound), id === world, sound);

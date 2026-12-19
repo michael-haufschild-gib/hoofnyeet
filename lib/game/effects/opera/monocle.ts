@@ -1,7 +1,7 @@
 import { Mesh, Shader, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 import { proceduralProgram } from '../shaders/procedural-program';
-import { magnify } from '../../renderer/magnifier';
+import { frameJaw, magnify } from '../../renderer/magnifier';
 import type { GameState } from '../../game-state';
 
 // Bevel normals around the rim catch two strips of warm stage light.
@@ -96,7 +96,8 @@ export class Monocle {
     mesh.visible = false;
     if (!crash || !s.wreck || !r.framing || !mesh.shader) return s;
     const p = magnify(r, s.wreck);
-    if (!p) return s;
+    const posed = frameJaw(r, p?.wreck ?? s.wreck);
+    if (!p) return posed === s.wreck ? s : { ...s, wreck: posed };
     const { radius, alpha, wreck: w } = p;
     const hit = w.show?.lastTap;
     const u = mesh.shader.resources.glass.uniforms;
@@ -109,7 +110,7 @@ export class Monocle {
     mesh.alpha = alpha;
     mesh.position.set(w.focusX, w.focusY);
     mesh.scale.set((2.19 * radius) / r.zoom);
-    return { ...s, wreck: w };
+    return { ...s, wreck: posed };
   }
 
   dispose() {

@@ -1,7 +1,11 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { WorldId } from '../content';
+import type { BootClue } from '../acts/casting';
+import { openHatch } from './culprit';
 import type { CrashFrame } from '../catalogue/wreck';
 import { STOMP_WINDUP, type LastStomp } from '../catalogue/crash-show';
+import { Players } from '../effects/gear/players';
+import { shoePaste } from '../effects/viscera/spill';
 import { bootPose, type ArcadeShot } from './staging';
 import { INK, inkTitle, StarPop, sticker } from './ink';
 
@@ -18,6 +22,12 @@ const soundWords: Record<WorldId, string> = {
   opera: 'BRAVA!',
   gut: 'GLORP!',
   clock: 'DONG!',
+  glue: 'SCHLOP!',
+  chapel: 'I DO!',
+  vault: 'KACHING!',
+  radio: 'BWAARP!',
+  hatchery: 'CRACK!',
+  uranus: 'PFFFRRT!',
 };
 
 function strikeValue(wreck: CrashFrame, points: number) {
@@ -69,17 +79,23 @@ export class BigFinish {
   private readonly streak = speedLines();
   private readonly cloud = dust();
   private readonly shadow = new Graphics().ellipse(0, 0, 42, 9).fill(INK.plum);
+  private readonly wet: Players;
+  private readonly hatch: Players;
   private readonly pop = new StarPop();
   private readonly art: Record<string, Texture>;
 
   constructor(art: Record<string, Texture>) {
     this.art = art;
+    this.wet = new Players(art);
+    this.hatch = new Players(art);
     this.boot.anchor.set(0.5, 31 / 32);
     this.view.addChild(
       this.shadow,
       this.streak,
       this.cloud,
       this.boot,
+      this.wet.view,
+      this.hatch.view,
       this.pop.view,
       this.award,
     );
@@ -95,7 +111,7 @@ export class BigFinish {
     density: number,
   ) {
     const { x, y, w, h } = shot;
-    if (!reduced) {
+    if (!reduced && !this.wet.view.visible) {
       this.pop.draw(shot, since, 0.74, true, density);
       const puff = Math.min(1, since * 2.7);
       const size = Math.min(w / 172, h / 93, 2.9);
@@ -125,13 +141,15 @@ export class BigFinish {
     );
   }
 
-  /** One cached texture for the current course. No extra pass, even for a replay. */
+  /** The local boot and any booked pilot share the normal sprite pass. */
   draw(
     shot: ArcadeShot,
     world: WorldId,
     wreck: CrashFrame | null,
     reduced: boolean,
     density: number,
+    gentle = false,
+    clue?: BootClue,
   ) {
     this.view.visible = false;
     const receipt = wreck?.show?.stomp;
@@ -157,16 +175,42 @@ export class BigFinish {
       since === undefined,
       !reduced && density > 0.4,
     );
-    if (strike && since !== undefined)
-      this.strike(
-        frame,
-        since,
-        world,
-        strike.energy,
-        strikeValue(wreck, strike.points),
-        reduced,
-        density,
-      );
+    this.wet.view.visible = false;
+    this.hatch.view.visible = false;
+    if (!strike || since === undefined) return;
+    this.squash(wreck, frame, pose, since, density, reduced, gentle);
+    if (clue) {
+      this.hatch.begin(density, gentle);
+      openHatch(this.hatch, frame, pose.unit, clue, since, reduced);
+      this.hatch.end();
+      this.hatch.view.visible = true;
+      return;
+    }
+    this.strike(
+      frame,
+      since,
+      world,
+      strike.energy,
+      strikeValue(wreck, strike.points),
+      reduced,
+      density,
+    );
+  }
+
+  private squash(
+    w: CrashFrame,
+    frame: ArcadeShot,
+    pose: ReturnType<typeof bootPose>,
+    age: number,
+    density: number,
+    reduced: boolean,
+    gentle: boolean,
+  ) {
+    if (reduced || gentle) return;
+    const stamp = w.carnage?.cues.find((c) => c.contact?.boot);
+    if (!stamp || stamp.at !== w.show?.stomp?.strike?.at) return;
+    this.wet.view.visible = true;
+    shoePaste(this.wet, stamp, frame, pose, age, density);
   }
 
   private drop(

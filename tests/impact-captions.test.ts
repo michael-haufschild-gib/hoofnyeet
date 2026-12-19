@@ -1,96 +1,15 @@
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  Application,
-  CanvasTextMetrics,
-  Container,
-  DOMAdapter,
-  Sprite,
-  Text,
-  Texture,
-  TextureSource,
-  type TextStyle,
-} from 'pixi.js';
-import { ImpactEffects } from '../lib/game/effects/impact-effects';
+import { Sprite, Texture } from 'pixi.js';
 import { PerkEffects } from '../lib/game/effects/perk-effects';
+import { SpringMark } from '../lib/game/effects/gallop/grade';
 import { recordPerkEvent } from '../lib/game/effects/motion/perk-motion';
-import { createGame, type GameEvent } from '../lib/game/simulation';
 import { crashLineup } from '../lib/game/catalogue/crash-show';
 import { boardingOrder } from '../lib/game/catalogue/crew';
-
-function visibleWords(root: Container, out: Text[] = []) {
-  for (const child of root.children) {
-    if (!child.visible) continue;
-    if (child instanceof Text) out.push(child);
-    else visibleWords(child, out);
-  }
-  return out;
-}
-
-function rehearsal(t: TestContext) {
-  // Only the font and GPU are simulated. Measure final rotated Pixi bounds
-  // after projecting the actual world and the impact's own transform.
-  t.mock.method(DOMAdapter.get(), 'createCanvas', () => ({
-    width: 1,
-    height: 1,
-    getContext: () => null,
-    dispatchEvent: () => true,
-  }));
-  t.mock.method(
-    CanvasTextMetrics,
-    'measureText',
-    (text: string, style: TextStyle) => ({
-      width: text.length * style.fontSize * 0.62 + 9,
-      height: style.fontSize * 1.2 + 9,
-    }),
-  );
-  const app = new Application();
-  const generateTexture = () =>
-    new Texture({ source: new TextureSource({ width: 16, height: 16 }) });
-  Object.assign(app, { renderer: { generateTexture } });
-  const fx = new ImpactEffects(app, {});
-  const world = app.stage;
-  world.addChild(fx.backdrop, fx.container);
-  const shot = {
-    world,
-    w: 390,
-    h: 728,
-    hudInset: 136,
-    captionInset: 34,
-    framing: { safeTop: 144, subjectZoom: 1 },
-    playerMarker: new Container({ visible: false }),
-    pony: new Container(),
-  };
-  const game = createGame();
-  game.phase = 'flight';
-  shot.pony.position.set(158, 530);
-  function hit(
-    kind: GameEvent['kind'],
-    at: number,
-    sound?: string,
-    x = 55,
-    y = 615,
-  ) {
-    fx.event({ kind, sound, sceneTime: at, x, y }, false, false);
-  }
-  const words = () => visibleWords(fx.container);
-  function draw(time: number, reduced = false) {
-    fx.update(time, game, reduced, world, false, shot);
-    return words();
-  }
-  function rays() {
-    return fx.backdrop.children.filter((n) => n instanceof Sprite && n.visible)
-      .length;
-  }
-  t.after(() => {
-    fx.dispose();
-    world.destroy({ children: true });
-  });
-  return { world, fx, game, shot, hit, words, draw, rays };
-}
+import { impactStage, visibleWords } from './support/impact-stage';
 
 void test('a bean boost can speak at the edge but yields to launch and crew scores', (t) => {
-  const { world, game, shot } = rehearsal(t);
+  const { world, game, shot } = impactStage(t);
   const perk = new PerkEffects(Texture.WHITE);
   const pack = new Sprite();
   world.addChild(perk.front, pack);
@@ -136,7 +55,7 @@ void test('a bean boost can speak at the edge but yields to launch and crew scor
 });
 
 void test('an immediate breakup and two body contacts cannot stamp over the landing', (t) => {
-  const { hit, draw, rays } = rehearsal(t);
+  const { hit, draw, rays } = impactStage(t);
   hit('land', 0);
   const first = draw(0.05).map((n) => n.text);
   assert.equal(first.length, 1);
@@ -156,7 +75,7 @@ void test('an immediate breakup and two body contacts cannot stamp over the land
 });
 
 void test('explosion wins the same tick without stacking filters or captions', (t) => {
-  const { hit, draw, words, rays, fx } = rehearsal(t);
+  const { hit, draw, words, rays, fx } = impactStage(t);
   hit('land', 0);
   hit('crunch', 0, 'explosion', 105);
   assert.deepEqual(
@@ -177,7 +96,7 @@ void test('explosion wins the same tick without stacking filters or captions', (
 });
 
 void test('a scored rebound leaves lettering to its receipt and keeps the impact', (t) => {
-  const { hit, game, draw, rays } = rehearsal(t);
+  const { hit, game, draw, rays } = impactStage(t);
   game.phase = 'landing';
   game.wreck = {
     time: 2.5,
@@ -206,7 +125,7 @@ void test('a scored rebound leaves lettering to its receipt and keeps the impact
 });
 
 void test('the tally, landing tab and timing ring keep clear air in a tight wreck', (t) => {
-  const { hit, game, shot, draw, world } = rehearsal(t);
+  const { hit, game, shot, draw, world } = impactStage(t);
   Object.assign(shot, { w: 667, h: 310, hudInset: 65, captionInset: 26 });
   shot.framing.safeTop = 65;
   const tab = shot.playerMarker;
@@ -251,7 +170,7 @@ void test('the tally, landing tab and timing ring keep clear air in a tight wrec
 });
 
 void test('first launch clears the rider, HUD and phone edges through camera changes', (t) => {
-  const { hit, shot, draw, world } = rehearsal(t);
+  const { hit, shot, draw, world } = impactStage(t);
   hit('bounce', 0, undefined, 1000, -90);
   for (const [w, h, zoom, x, y, px, py, scale, top] of [
     [390, 728, 0.57, 42, 611, 158, 530, 1, 120],
@@ -284,7 +203,7 @@ void test('first launch clears the rider, HUD and phone edges through camera cha
 });
 
 void test('the spring word stays behind the pony from contact to the first airborne tick', (t) => {
-  const { hit, draw, shot, world } = rehearsal(t);
+  const { hit, draw, shot, world } = impactStage(t);
   Object.assign(shot, { w: 1280, h: 630, hudInset: 90, captionInset: 28 });
   shot.pony.position.set(640, 418);
   hit('bounce', 0, undefined, 640, 475);
@@ -301,8 +220,52 @@ void test('the spring word stays behind the pony from contact to the first airbo
   assert.equal(draw(0.25).length, 0);
 });
 
+void test('the spring keeps a single punchline only while it clears the close-up', (t) => {
+  const { hit, draw, game, shot, world, rays } = impactStage(t);
+  const mark = new SpringMark();
+  t.after(() => mark.view.destroy({ children: true }));
+  const stage = Object.assign(shot, {
+    w: 320,
+    h: 353,
+    hudInset: 80,
+    captionInset: 0,
+    cast: {},
+    reduced: false,
+    zoom: 0.51,
+  });
+  world.scale.set(stage.zoom);
+  world.position.set(-540, 264);
+  stage.pony.position.set(1335, -140);
+  stage.framing.subjectZoom = 0.94;
+  game.contentVersion = 10;
+  game.phase = 'compression';
+  game.phaseTime = 0.2;
+  mark.draw(stage, game);
+  assert.equal(mark.view.visible, true);
+
+  // The 320 × 450 field puts the jaw at y=113 after takeoff.
+  game.phase = 'flight';
+  game.phaseTime = 0.267;
+  hit('bounce', 0, undefined, 1120, -46);
+  mark.draw(stage, game);
+  assert.equal(mark.view.visible, false);
+
+  stage.h = 720;
+  world.y += 360;
+  mark.draw(stage, game);
+  assert.equal(mark.view.visible, true);
+  assert.equal(draw(0.267).length, 0);
+  assert.equal(rays(), 1);
+  game.phaseTime = 0.52;
+  mark.draw(stage, game);
+  assert.equal(mark.view.visible, false);
+  assert.equal(draw(0.52).length, 0);
+  game.contentVersion = 9;
+  assert.equal(draw(0.52).length, 1);
+});
+
 void test('closing the portrait launch lane cannot flick a word across the screen', (t) => {
-  const { hit, draw, shot, world } = rehearsal(t);
+  const { hit, draw, shot, world } = impactStage(t);
   // Two poses six ticks apart as the rider noses into the close-up.
   hit('bounce', 0, undefined, 1125, -46);
   const dots = [];
@@ -326,7 +289,7 @@ void test('closing the portrait launch lane cannot flick a word across the scree
 });
 
 void test('an ordinary contact cannot leak out of the tail of a crew entrance', (t) => {
-  const { hit, draw, game } = rehearsal(t);
+  const { hit, draw, game } = impactStage(t);
   const show = crashLineup(boardingOrder('moon', 8));
   show.lastCall = { at: 1.1, friend: 'moonique', stampede: true, bodyId: 31 };
   game.phase = 'landing';

@@ -3,6 +3,7 @@ import { synergies } from '../content';
 import { GROUND_Y } from '../art/geometry';
 import { flightLens } from '../art/framing';
 import { elapsed } from '../weather/clock';
+import { dressesHorse } from '../weather/windfall';
 import { poseHorse } from './pony-rig';
 import type { GameState } from '../simulation';
 import type { RenderStage } from './layers';
@@ -22,6 +23,9 @@ export function poseSubject(
   title: boolean,
   ponyX: number,
 ): RigBounds | undefined {
+  // A wreck has its own head and costume. Only the airborne bowler and
+  // whiskers can still need the old rig's hinge angles on a replay seek.
+  if (crash && !dressesHorse(false, elapsed(time, s.weather?.reversal))) return;
   poseHorse(r, title ? { ...s, x: ponyX, y: 0 } : s, time);
   if (crash) return undefined;
   // Read the posed artwork, including wing tips and hat rims. Converting
@@ -106,6 +110,24 @@ export function frameShot(
   }
 }
 
+// The landscape is a single print. Sweep across it once, saving space
+// for a long skid. On a short run the nearer fields fall away first.
+// Never read the camera shake or chase an airborne body back up the road.
+function country(travel: number, spare: number, r: RenderStage) {
+  if (r.reduced) return 0;
+  const centre = travel - 10000;
+  const far = (0.47 * centre) / Math.hypot(13400, centre);
+  const near = 0.083 * Math.exp(-Math.max(0, travel) / 2200);
+  return Math.min(spare, r.w * 2.2) * (far - near);
+}
+
+function mileage(s: GameState, r: RenderStage, live: boolean) {
+  if (!live) return s.wreck ? s.impactX : r.cameraX;
+  if (r.reduced) return 0;
+  if (!s.wreck) return s.x;
+  return s.impactX + 10 * Math.max(0, s.distance - s.flightDistance);
+}
+
 /**
  * Places the world illustration and the weather layer behind everything, then
  * returns the screen row, in pixels, where the ground meets the backdrop.
@@ -129,16 +151,15 @@ export function paintBackdrop(
   p.texture = r.backgrounds.get(s.world) ?? p.texture;
   p.width = bw;
   p.height = bh;
-  // Once we land, let the foreground race past a fixed distant horizon.
-  // Feeding each burst through sinusoidal parallax made the hills lurch.
-  const horizonX = s.wreck ? s.impactX : r.cameraX;
-  p.position.set(
-    -(bw - r.w) / 2 -
-      Math.sin(horizonX / 4200 + (title && !r.reduced ? time * 0.025 : 0)) *
-        (bw - r.w) *
-        0.28,
-    Math.min(0, groundY - bh * horizon),
-  );
+  const live = (s.contentVersion ?? 0) >= 10 && !title;
+  const horizonX = mileage(s, r, live);
+  const spare = bw - r.w;
+  const drift = live
+    ? country(horizonX, spare, r)
+    : Math.sin(horizonX / 4200 + (title && !r.reduced ? time * 0.025 : 0)) *
+      spare *
+      0.28;
+  p.position.set(-spare / 2 - drift, Math.min(0, groundY - bh * horizon));
   r.scenery?.draw(s, stormStrength);
   // Keep animated light behind every course object and the entire HUD.
   if (r.atmosphere.view.parent !== r.background)
@@ -151,6 +172,7 @@ export function paintBackdrop(
     horizonX,
     r.reduced,
     r.budget.density,
+    p,
   );
   return groundY;
 }

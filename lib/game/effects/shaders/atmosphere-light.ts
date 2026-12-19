@@ -1,11 +1,12 @@
 import { STAVE } from './atmosphere-motion';
 
 /**
- * Local inks for the second circuit. The vertex shader cuts each region to
+ * Local inks for the touring casts. The vertex shader cuts each region to
  * size. Coordinates here run from -1 to 1. All colours are premultiplied
  * before the mesh is blended over the painted background.
  */
-export const ATMOSPHERE_LIGHT = `
+export function atmosphereLight(inks: string, stave = '') {
+  return `
 in vec2 vUV;
 in vec4 vColor;
 in vec4 vCard;
@@ -14,7 +15,7 @@ out vec4 finalColor;
 uniform mediump float uWorld;
 uniform float uAspect;
 
-${STAVE}
+${stave}
 
 vec4 paint(vec3 rgb,float a){
   return vec4(rgb*a,a);
@@ -33,6 +34,17 @@ float glint(vec2 p){
   return max(tip,contour(q.x+q.y-.345));
 }
 
+${inks}
+void main(){
+  float fade=1.-smoothstep(.89,1.,vHeight);
+  finalColor=tourLight(vUV)*vColor*fade;
+}
+`;
+}
+
+/** Premultiplied local light for Reef, Feast, Jurassic, Opera, Gut and Clock. */
+export const ATMOSPHERE_LIGHT = atmosphereLight(
+  `
 // The brightest places in the water are the folds where waves meet.
 // Independent bends break up the square grid without multiple noise taps.
 vec4 caustic(vec2 p,float beat){
@@ -230,8 +242,6 @@ vec4 tourLight(vec2 p){
   return wheel(p);
 }
 
-void main(){
-  float fade=1.-smoothstep(.89,1.,vHeight);
-  finalColor=tourLight(vUV)*vColor*fade;
-}
-`;
+`,
+  STAVE,
+);

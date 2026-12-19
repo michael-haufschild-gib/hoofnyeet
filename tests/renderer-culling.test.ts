@@ -344,6 +344,12 @@ void test('counter-scaled signs and a jump caption are culled by painted reach r
       height: { get: () => 20 * label.scale.y },
     });
   }
+  const [sign] = r.labels;
+  if (!sign) assert.fail('Missing first course sign');
+  s.launched = false;
+  r.captionInset = 35;
+  layoutLabels(r, s, false, 435);
+  assert.ok(435 + (sign.y + sign.height / 2) * r.zoom < r.h - r.captionInset);
   r.world.x = -(TRACK.trampoline + 1000) * r.zoom - 27;
   layoutLabels(r, s, false, 435);
   assert.equal(r.labels.filter((p) => p.visible).length, 1);

@@ -178,3 +178,38 @@ void test('retiring distant scenery keeps all decoded prints, the current course
   assert.ok(!sent.includes(reef.source));
   assert.equal(r.backgrounds.get('moon'), moon);
 });
+
+void test('a challenge puts only its real opponent behind the tear, retiring the damage strip with the venue', async (t) => {
+  const { r, stop, dormant, sent } = await tour(t);
+  const last: Playbill = {
+    ...solar,
+    boot: { mode: 'tour', campaign: 'classic', stage: 8, clue: 'pilot' },
+  };
+  const key = 'grudge-moon-0';
+  await stop('moon', cinema);
+  assert.equal(r.textures[key], undefined);
+  assert.equal(r.textures.bossCrown, undefined);
+  await stop('moon', last, 'dynamite');
+  assert.equal(r.textures['lodger-0'], undefined);
+  const boss = picture(r.textures[key]);
+  const wings = picture(r.textures.bossWing);
+  assert.equal(wings.source, picture(r.textures.bossKO).source);
+  assert.equal(sent.filter((src) => src === wings.source).length, 1);
+  assert.ok(sent.includes(boss.source));
+  assert.equal(picture(r.textures['grudge-moon-2']).source, boss.source);
+  assert.equal(r.textures['grudge-farm-0'], undefined);
+  dormant();
+  await stop('moon', solar, 'dynamite');
+  assert.ok(!sent.includes(boss.source));
+  assert.ok(!sent.includes(wings.source));
+  assert.ok(sent.includes(picture(r.textures['lodger-0']).source));
+  for (const id of ['reef', 'glue', 'vault', 'gut', 'farm'] as const)
+    await stop(id, solar);
+  assert.equal(boss.source.resource, null);
+  await stop('moon', solar);
+  assert.equal(boss.source.resource, null);
+  await stop('moon', last);
+  const restored = picture(r.textures[key]);
+  assert.equal(restored.source.resource?.width, 2048);
+  assert.equal(restored, boss);
+});

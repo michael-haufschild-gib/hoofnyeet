@@ -4,17 +4,109 @@ import { INK, inkTitle } from '../../crew/ink';
 import { TRACK, type GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 
+const screams = {
+  leap: [
+    ['KISS MY', 'ASS!'],
+    ['MOUTH', 'TO MOUTH!'],
+    ['OPEN', 'WIDE!'],
+    ['GET', 'FLOSSED!'],
+    ['TEETH', 'FIRST!'],
+  ],
+  mixed: [
+    ['MOLAR', 'FUCKER!'],
+    ['DENTAL', 'FRAUD!'],
+    ['KICK IN', 'THE GUMS!'],
+    ['BITE THE', 'BOOT!'],
+    ['ROOT', 'CANAL!'],
+  ],
+  bucks: [
+    ['BUCK', 'ME!'],
+    ['ASS', 'BLAST!'],
+    ['HOT', 'SHOE!'],
+    ['FULL', 'DONKEY!'],
+    ['KICK', 'TEETH!'],
+  ],
+  bites: [
+    ['BITE', 'ME!'],
+    ['JAW', 'BREAKER!'],
+    ['TOOTH', 'FAIRY!'],
+    ['SWALLOW', 'THIS!'],
+    ['I TASTE', 'BLOOD!'],
+  ],
+} as const;
+
+function punchline(s: GameState) {
+  const v = s.vault;
+  const lines = !v
+    ? screams.leap
+    : v.bucks && v.bites
+      ? screams.mixed
+      : v.bucks
+        ? screams.bucks
+        : screams.bites;
+  // Stage seeds advance by 719. Adding one round would give the same
+  // line all tour. Advancing by two also varies retries of a single stage.
+  return lines[(s.seed + 2 * s.round) % lines.length] ?? lines[0];
+}
+
 interface View {
   w: number;
   h: number;
   zoom: number;
   world: { x: number; y: number };
   hudInset: number;
+  pony: { x: number; y: number };
+  framing: { subjectZoom?: number } | null;
   reduced: boolean;
 }
 
-/** A single launch receipt. Fixed-size lettering, no cursor to watch after
- * takeoff. Put it over the jaws where the crossing physically took place. */
+function stampScale(r: Pick<View, 'w' | 'h'>) {
+  return Math.min(1.2, r.w / 515, r.h / 405);
+}
+
+/** On tall stages the punchline travels up with Buttercup. On wide
+ * stages it sits behind her on the spring, then the blast takes its place. */
+export function carriesPunchline(
+  r: Pick<View, 'w' | 'h' | 'hudInset'>,
+  s: GameState,
+) {
+  if ((s.contentVersion ?? 0) < 10 || r.w >= r.h) return false;
+  // The first close-up and its cue can rise into the upper two fifths.
+  // Keep the same speaker for the whole beat, including during the fade.
+  const sky = r.h * 0.38 - r.hudInset;
+  return sky >= 139 * stampScale(r) + 8;
+}
+
+function placeStamp(
+  view: Container,
+  r: View,
+  s: GameState,
+  age: number,
+  scale: number,
+) {
+  let x = r.world.x + TRACK.trampoline * r.zoom;
+  let y = r.world.y - 209 * r.zoom - (r.reduced ? 0 : age * 64);
+  let edge = 114 * scale;
+  if ((s.contentVersion ?? 0) >= 10) {
+    const reach = 106 * (r.framing?.subjectZoom ?? r.zoom);
+    edge = 128 * scale;
+    if (r.w < r.h) {
+      // Leave one line for the next control, even before its entrance.
+      const roof = r.world.y + r.pony.y * r.zoom - reach;
+      y = Math.min(y, roof - 92 * scale - 58);
+    } else {
+      const left = r.world.x + r.pony.x * r.zoom - reach;
+      x = Math.min(x, left - 145 * scale);
+      y = Math.max(y, r.hudInset + 90 * scale);
+    }
+  }
+  view.position.set(
+    Math.min(r.w - edge, Math.max(edge, x)),
+    Math.max(r.hudInset + 49 * scale, y),
+  );
+}
+
+/** One launch receipt, no timing cursor to watch after takeoff. */
 export class SpringMark {
   readonly view = new Container({ label: 'spring-mark', visible: false });
   private readonly score = inkTitle('', 39);
@@ -33,6 +125,15 @@ export class SpringMark {
   }
 
   private headline(s: GameState) {
+    if ((s.contentVersion ?? 0) >= 10) {
+      const [name, word] = punchline(s);
+      this.name.text = name;
+      this.score.text = word;
+      this.name.tint = INK.cream;
+      this.score.tint = INK.lemon;
+      this.burst.tint = 0xffffff;
+      return;
+    }
     const gold = s.quality >= GOLD_QUALITY;
     this.name.text = gold
       ? 'BULLSEYE!'
@@ -51,6 +152,8 @@ export class SpringMark {
     if (!launching && s.phase !== 'flight') return;
     const age = s.phaseTime + (launching ? 0 : TRACK.compressionTime);
     if (age > 0.96) return;
+    if (!launching && (s.contentVersion ?? 0) >= 10 && !carriesPunchline(r, s))
+      return;
 
     this.headline(s);
     this.view.alpha = 1 - smoothStep(0.65, 0.96, age);
@@ -58,15 +161,9 @@ export class SpringMark {
       ? 1
       : smoothStep(0, 0.085, age) *
         (1 + 0.17 * (1 - smoothStep(0.08, 0.21, age)));
-    const scale = Math.min(1.2, r.w / 515, r.h / 405);
-    const edge = 114 * scale;
-    const x = r.world.x + TRACK.trampoline * r.zoom;
-    const y = r.world.y - 209 * r.zoom - (r.reduced ? 0 : age * 64);
+    const scale = stampScale(r);
     this.view.scale.set(scale * pop);
-    this.view.position.set(
-      Math.min(r.w - edge, Math.max(edge, x)),
-      Math.max(r.hudInset + 49 * scale, y),
-    );
+    placeStamp(this.view, r, s, age, scale);
     this.view.rotation = -0.1;
     this.view.visible = true;
   }

@@ -90,6 +90,7 @@ export class XrayLeg extends Container {
   private readonly upper: Bone;
   private readonly lower: Bone;
   private readonly rim: Sprite;
+  private readonly ink: Sprite;
   private readonly cap: Sprite;
 
   constructor(art: Record<string, Texture>, key: LegKey) {
@@ -104,7 +105,7 @@ export class XrayLeg extends Container {
     const far = key.endsWith('1');
     this.upper.tint = this.lower.tint = far ? 0x5bcde9 : 0xd5ffff;
     this.cap.tint = this.upper.tint;
-    const ink = new Sprite(art.straightLeg);
+    const ink = (this.ink = new Sprite(art.straightLeg));
     this.rim = new Sprite(art.straightLeg);
     ink.anchor.set(0.5, LEG_SIZE.anchorY);
     this.rim.anchor.copyFrom(ink.anchor);
@@ -119,6 +120,11 @@ export class XrayLeg extends Container {
   draw(leg: Sprite | undefined, beat: number, detail: boolean) {
     this.shade.visible = this.visible = !!leg;
     if (!leg) return;
+    if (this.rim.texture !== leg.texture) {
+      this.rim.texture = this.ink.texture = leg.texture;
+      this.rim.setSize(34, 60);
+      this.ink.setSize(27, 58);
+    }
     this.position.copyFrom(leg.position);
     this.rotation = leg.rotation;
     this.scale.set(leg.width / LEG_SIZE.width, leg.height / LEG_SIZE.height);

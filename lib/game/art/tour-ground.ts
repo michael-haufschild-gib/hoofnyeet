@@ -186,6 +186,164 @@ const clock: Painter = (g) => {
   }
 };
 
+// The belt was marked with hazard stripes until somebody opened the vat.
+const glue: Painter = (g, rng) => {
+  stripes(
+    g,
+    [0, 62, 0x254055],
+    [3, 35, 0x25938c],
+    [8, 22, 0x4fbaaa],
+    [33, 5, 0xf0d9a6],
+    [40, 17, 0x424157],
+    [57, 2, 0xee873a],
+  );
+  for (let x = 32; x < 1024; x += 64) {
+    g.poly([x - 28, 56, x - 15, 40, x, 40, x - 13, 56]).fill(0xffc242);
+    g.poly([x + 4, 56, x + 17, 40, x + 30, 40, x + 17, 56]).fill(0xffc242);
+    const h = 10 + rng() * 18;
+    g.roundRect(x - 7, 33, 18, h + 2, 8).fill(0x925d4e);
+    g.roundRect(x - 8, 31, 16, h, 8).fill(0xfff3cb);
+    g.ellipse(x, 35, 25, 5).fill(0xfff3cb);
+    g.ellipse(x - 9, 33, 11, 2).fill(0xffffff);
+    g.ellipse(x - 3, 20, 10 + rng() * 14, 2).fill(0x7cdbc0);
+  }
+};
+
+// A piped icing hem on the funeral aisle.
+const chapel: Painter = (g) => {
+  stripes(
+    g,
+    [0, 62, 0x43244f],
+    [3, 35, 0xc04772],
+    [7, 24, 0xe9768c],
+    [31, 4, 0xffcb71],
+    [37, 20, 0x995797],
+    [40, 4, 0xffb8b3],
+  );
+  for (let x = 32; x < 1024; x += 64) {
+    g.poly([x - 19, 19, x, 11, x + 19, 19, x, 27]).fill(0xf38d99);
+    g.moveTo(x - 30, 38)
+      .quadraticCurveTo(x, 70, x + 30, 38)
+      .fill(0xffdae0)
+      .stroke({ color: 0x76375b, width: 3 });
+    g.moveTo(x - 24, 38)
+      .quadraticCurveTo(x, 56, x + 24, 38)
+      .fill(0xfff9e6);
+    g.circle(x, 46, 6).fill(0x8b295b);
+    g.circle(x, 45, 4).fill(0xfa4264);
+    g.circle(x - 1, 43, 1.5).fill(0xffefbe);
+  }
+};
+
+// A blood supply line with a pulse picked out in hot enamel.
+const vault: Painter = (g) => {
+  stripes(
+    g,
+    [0, 62, 0x142f3d],
+    [3, 29, 0x49abaa],
+    [8, 20, 0x67c6b2],
+    [32, 4, 0xffc564],
+    [39, 18, 0x942447],
+    [41, 12, 0xdd364c],
+  );
+  for (let x = 64; x < 1024; x += 128) {
+    g.rect(x - 54, 3, 3, 29).fill(0x377e81);
+    g.rect(x - 51, 4, 3, 27).fill(0x95e6c4);
+    g.circle(x - 42, 22, 3)
+      .circle(x + 42, 22, 3)
+      .fill(0x448f93);
+    g.moveTo(x - 40, 47)
+      .lineTo(x - 17, 47)
+      .lineTo(x - 9, 41)
+      .lineTo(x, 54)
+      .lineTo(x + 8, 43)
+      .lineTo(x + 13, 47)
+      .lineTo(x + 40, 47)
+      .stroke({ color: 0xffb680, width: 3 });
+    g.roundRect(x + 46, 34, 13, 25, 3).fill(0xb06339);
+    g.rect(x + 48, 36, 8, 15).fill(0xffb533);
+    g.rect(x + 48, 38, 8, 4).fill(0xffef9a);
+  }
+};
+
+const radio: Painter = (g) => {
+  stripes(
+    g,
+    [0, 62, 0x382451],
+    [4, 32, 0x9857b0],
+    [8, 24, 0xc578b8],
+    [32, 3, 0xffb575],
+    [39, 18, 0x282248],
+    [58, 2, 0xed5d79],
+  );
+  for (let x = 8; x < 1024; x += 16) {
+    const crest = 0.5 + Math.cos((x * Math.PI) / 64) * 0.5;
+    const h = 5 + Math.round(11 * crest);
+    g.rect(x - 5, 56 - h, 10, h).fill(h > 13 ? 0xff655a : 0xf5ac47);
+    g.rect(x - 5, 56 - h, 10, 3).fill(0xffe681);
+  }
+  for (let x = 64; x < 1024; x += 128) {
+    g.poly([x - 50, 32, x - 23, 8, x + 15, 8, x - 14, 32]).fill(0xd288b3);
+    g.poly([x, 32, x + 29, 8, x + 42, 8, x + 13, 32]).fill(0xdf91b7);
+  }
+};
+
+// The whole track is a boot, down to the eyelets in the welt.
+const hatchery: Painter = (g) => {
+  stripes(
+    g,
+    [0, 62, 0x581e36],
+    [3, 29, 0xc7522d],
+    [8, 21, 0xed823b],
+    [32, 4, 0xffbb52],
+    [39, 17, 0x83233d],
+    [57, 2, 0xf79436],
+  );
+  for (let x = 32; x < 1024; x += 64) {
+    g.rect(x - 18, 24, 36, 3).fill(0xffaa53);
+    for (const dx of [-17, 17]) {
+      g.circle(x + dx, 46, 8).fill(0xe58a32);
+      g.circle(x + dx, 46, 5).fill(0x732b31);
+    }
+    g.moveTo(x - 17, 46)
+      .lineTo(x + 6, 56)
+      .moveTo(x + 17, 46)
+      .lineTo(x - 6, 56)
+      .stroke({ color: 0xffda86, width: 4 });
+  }
+};
+
+const uranus: Painter = (g, rng) => {
+  stripes(
+    g,
+    [0, 62, 0x332857],
+    [3, 29, 0x5d6bc5],
+    [9, 19, 0x7f8ddf],
+    [30, 4, 0xaefffb],
+    [37, 19, 0x514898],
+    [57, 2, 0xac7cd9],
+  );
+  for (let x = 64; x < 1024; x += 128) {
+    const y = 15 + rng() * 9;
+    g.poly([x - 60, y, x + 12, y - 3, x + 46, y, x - 30, y + 2]).fill(0x9fbaf8);
+    g.ellipse(x, 47, 33, 6).stroke({ color: 0xffaecc, width: 3 });
+    g.circle(x - 5, 46, 10)
+      .circle(x + 5, 46, 10)
+      .fill(0x362650);
+    g.circle(x - 6, 44, 8)
+      .circle(x + 6, 44, 8)
+      .fill(0xb991e8);
+    g.moveTo(x, 39)
+      .quadraticCurveTo(x - 3, 44, x, 48)
+      .stroke({ color: 0x6b417f, width: 2 });
+    g.ellipse(x - 7, 40, 3, 1.5).fill(0xf4bbfc);
+    g.moveTo(x - 32, 49)
+      .quadraticCurveTo(x, 57, x + 32, 49)
+      .stroke({ color: 0xffdcaf, width: 3 });
+    g.star(x + 49, 44, 4, 6 + rng() * 4, 3).fill(0x93f2f5);
+  }
+};
+
 /** A low-contrast border behind the hooves, face-on detail at the near edge. */
 export const kitLanes: Record<KitWorld, Painter> = {
   reef,
@@ -194,79 +352,12 @@ export const kitLanes: Record<KitWorld, Painter> = {
   opera,
   gut,
   clock,
+  glue,
+  chapel,
+  vault,
+  radio,
+  hatchery,
+  uranus,
 };
 
-// Keep the first row in view on crops that reveal only a sliver of the field.
-function scatter(
-  draw: (g: Graphics, x: number, y: number, rng: () => number) => void,
-): Painter {
-  return (g, rng) => {
-    for (let i = 0; i < 32; i++) {
-      const x = (i % 8) * 128 + 42 + rng() * 44;
-      const y = 86 + Math.floor(i / 8) * 75 + rng() * 17;
-      draw(g, x, y, rng);
-    }
-  };
-}
-
-/** Starfish, sauce, tar, sheet music, villi and stardust under their tracks. */
-export const kitVerges: Record<KitWorld, Painter> = {
-  reef: scatter((g, x, y, rng) => {
-    g.star(x, y + 3, 5, 16, 8, rng() * 1.8).fill(0x11777f);
-    g.star(x, y, 5, 14, 7, 0.33).fill(0xf88c73);
-    g.circle(x - 3, y - 2, 2)
-      .circle(x + 3, y - 2, 2)
-      .fill(0x994654);
-    g.circle(x + 21, y + 5, 4)
-      .circle(x + 26, y - 2, 2)
-      .fill(0x7eefd4);
-  }),
-  feast: scatter((g, x, y, rng) => {
-    g.ellipse(x, y + 2, 25, 11).fill(0x6c3238);
-    g.ellipse(x, y, 24, 10).fill(0xe29a65);
-    g.ellipse(x, y, 19, 6).fill(0xffddac);
-    const dx = x + rng() * 13;
-    g.ellipse(dx, y, 10, 5)
-      .circle(dx + 11, y + 4, 4)
-      .circle(dx + 17, y + 8, 2)
-      .fill(0xd33f4f);
-    g.ellipse(dx - 3, y - 2, 4, 1.5).fill(0xff8c7d);
-  }),
-  jurassic: scatter((g, x, y, rng) => {
-    const w = 14 + rng() * 15;
-    g.ellipse(x, y, w + 3, 12).fill(0xaeae50);
-    g.ellipse(x, y, w, 9).fill(0x493341);
-    g.circle(x + 4, y - 7, 7)
-      .circle(x - 10, y - 3, 5)
-      .fill(0x513a53);
-    g.circle(x + 2, y - 9, 2)
-      .circle(x - 11, y - 5, 1.5)
-      .fill(0xb2898c);
-  }),
-  opera: scatter((g, x, y, rng) => {
-    const z = y - 4 - rng() * 6;
-    g.moveTo(x, y + 5)
-      .lineTo(x, y - 11)
-      .lineTo(x + 15, z - 10)
-      .lineTo(x + 15, z + 6)
-      .stroke({ color: 0xb14c61, width: 4 });
-    g.ellipse(x - 4, y + 5, 7, 5)
-      .ellipse(x + 11, z + 6, 7, 5)
-      .fill(0xe6805c);
-    g.star(x + 23, y + 10, 4, 6, 2).fill(0xffbf69);
-  }),
-  gut: scatter((g, x, y, rng) => {
-    const h = 8 + rng() * 17;
-    g.ellipse(x, y + 6, 28, 10).fill(0x943058);
-    g.roundRect(x - 21, y, 42, 10, 5).fill(0xe56578);
-    g.roundRect(x - 10, y + 5 - h, 19, h, 9).fill(0xe56578);
-    g.ellipse(x - 3, y + 13 - h, 3, 5).fill(0xffb19b);
-    g.circle(x + 18, y - 5, 4).fill(0xacc732);
-  }),
-  clock: scatter((g, x, y, rng) => {
-    g.circle(x, y, 15).fill(0x59497f);
-    g.circle(x - 4, y - 3, 11).fill(0xe7ac78);
-    g.circle(x + 2, y - 6, 9).fill(0x59497f);
-    g.star(x + 20, y - 5, 4, 6 + rng() * 6, 3).fill(0xffdd8b);
-  }),
-};
+export { kitVerges } from './tour-verges';

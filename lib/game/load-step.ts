@@ -44,6 +44,20 @@ export async function loadStep<T>(
   }
 }
 
+/** Give input a turn between loading tasks even when a hidden tab
+ * has stopped receiving animation frames. */
+export function nextTask() {
+  return new Promise<void>((resume) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      port2.close();
+      resume();
+    };
+    port2.postMessage(null);
+  });
+}
+
 /** Native HUD images also provide texture pixels on phones without ImageBitmap. */
 export async function decodedImage(
   path: string,

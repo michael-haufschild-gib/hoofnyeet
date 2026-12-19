@@ -1,6 +1,8 @@
 import { Container, Mesh, MeshGeometry, Shader, type Renderer } from 'pixi.js';
-import { ATMOSPHERE_LIGHT } from './atmosphere-light';
-import { WEATHER_VERTEX } from './atmosphere-motion';
+import { ATMOSPHERE_LIGHT, atmosphereLight } from './atmosphere-light';
+import { WEATHER_VERTEX, weatherVertex } from './atmosphere-motion';
+import { VENUE_INKS } from './venue-light';
+import { VENUE_CARDS } from './venue-motion';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
 import { proceduralProgram } from './procedural-program';
 import type { WorldId } from '../../content';
@@ -19,6 +21,12 @@ const SKY: Record<WorldId, number> = {
   opera: 9,
   gut: 10,
   clock: 11,
+  glue: 12,
+  chapel: 13,
+  vault: 14,
+  radio: 15,
+  hatchery: 16,
+  uranus: 17,
 };
 
 // Slot nebulaStarfallVeil and spotlightSweep techniques, adapted to a single
@@ -150,20 +158,31 @@ function atmosphereBatch() {
 }
 
 // Some WebGL1 drivers evaluate both sides of a uniform branch. Keep the
-// original fullscreen shader intact and use a separate program for the small
-// moving pieces. Only the selected circuit is prepared before a course.
-function weatherProgram(tour: boolean) {
-  const gl = tour
-    ? proceduralProgram(WEATHER_VERTEX, ATMOSPHERE_LIGHT)
-    : proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, WEATHER_HASH);
-  const field = tour ? new Float32Array([1, 1, 0, 0]) : null;
+// original fullscreen shader intact. Assemble and link the new cast only
+// on its first course, out of the earlier tours' fragment programs.
+function source(slot: number) {
+  if (slot >= SKY.glue)
+    return proceduralProgram(
+      weatherVertex(VENUE_CARDS),
+      atmosphereLight(VENUE_INKS),
+    );
+  if (slot >= SKY.reef)
+    return proceduralProgram(WEATHER_VERTEX, ATMOSPHERE_LIGHT);
+  return proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, WEATHER_HASH);
+}
+
+function weatherProgram(slot: number, geometry: MeshGeometry) {
+  const gl = source(slot);
+  const field = slot >= SKY.reef ? new Float32Array([1, 1, 0, 0]) : null;
+  const print = slot >= SKY.glue ? new Float32Array([0, 0, 1, 1]) : null;
   const shader = Shader.from({
     gl,
     resources: {
       weather: {
-        uWorld: { value: tour ? SKY.reef : SKY.farm, type: 'f32' },
+        uWorld: { value: slot, type: 'f32' },
         uAspect: { value: 1, type: 'f32' },
         uDetail: { value: 1, type: 'f32' },
+        ...(print ? { uPrint: { value: print, type: 'vec4<f32>' } } : {}),
         ...(field
           ? { uField: { value: field, type: 'vec4<f32>' } }
           : {
@@ -174,25 +193,49 @@ function weatherProgram(tour: boolean) {
     },
   });
   return {
-    geometry: tour ? atmosphereBatch() : unitMeshQuad(0, 0),
+    geometry,
     shader,
     field,
+    print,
     detail: gl.preferredFragmentPrecision === 'highp' ? 1 : 0.55,
     prepared: false,
+    displayed: false,
   };
+}
+
+interface Backdrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+// Use the very same crop as the painted backdrop. A separately rendered
+// sky defaults to the full print. Never keep the previous course's pan.
+function positionPrint(
+  print: Float32Array,
+  width: number,
+  height: number,
+  backdrop?: Backdrop,
+) {
+  print[0] = backdrop?.x ?? 0;
+  print[1] = backdrop?.y ?? 0;
+  print[2] = backdrop?.width ?? width;
+  print[3] = backdrop?.height ?? height;
 }
 
 /**
  * A single background mesh placed behind all actors. The original six skies
- * use their existing quad. The second circuit shares a small static batch
- * and its own shader. Both take the recorded clock and CSS pixel dimensions.
+ * use their existing quad. Later casts share the same small static batch,
+ * with one program per circuit. All take the recorded clock and CSS pixels.
  * The lowest density skips the draw entirely.
  */
 export class WorldAtmosphere {
-  private readonly first = weatherProgram(false);
+  private readonly first = weatherProgram(SKY.farm, unitMeshQuad(0, 0));
+  private batch?: MeshGeometry;
   private second?: ReturnType<typeof weatherProgram>;
+  private third?: ReturnType<typeof weatherProgram>;
   private active = this.first;
-  private displayed = false;
   readonly view = new Mesh({
     label: 'world-atmosphere',
     geometry: this.first.geometry,
@@ -200,9 +243,12 @@ export class WorldAtmosphere {
   });
 
   private sky(world: WorldId) {
-    return SKY[world] < SKY.reef
-      ? this.first
-      : (this.second ??= weatherProgram(true));
+    const slot = SKY[world];
+    if (slot < SKY.reef) return this.first;
+    const batch = (this.batch ??= atmosphereBatch());
+    if (slot < SKY.glue)
+      return (this.second ??= weatherProgram(SKY.reef, batch));
+    return (this.third ??= weatherProgram(SKY.glue, batch));
   }
 
   update(
@@ -213,6 +259,7 @@ export class WorldAtmosphere {
     cameraX: number,
     reduced: boolean,
     density: number,
+    backdrop?: Backdrop,
   ) {
     const height = Math.max(1, ground);
     this.view.scale.set(width, height);
@@ -229,6 +276,7 @@ export class WorldAtmosphere {
     const u = sky.shader.resources.weather.uniforms;
     u.uWorld = SKY[world];
     u.uAspect = width / height;
+    if (sky.print) positionPrint(sky.print, width, height, backdrop);
     const clock = reduced ? 0 : time;
     if (sky.field) {
       // Keep the single-pixel offsets stable even on long recordings.
@@ -249,9 +297,9 @@ export class WorldAtmosphere {
    * Some drivers compile separate code for the canvas and render textures.
    * Keep the probe entirely outside the screen and never clear the frame. */
   primeDisplay(renderer: Renderer, world: WorldId) {
-    if (this.displayed || SKY[world] < SKY.reef || !('gl' in renderer))
-      return false;
+    if (SKY[world] < SKY.reef || !('gl' in renderer)) return false;
     const sky = this.sky(world);
+    if (sky.displayed) return false;
     const container = new Container();
     try {
       const probe = new Mesh({ geometry: sky.geometry, shader: sky.shader });
@@ -260,7 +308,7 @@ export class WorldAtmosphere {
       container.addChild(probe);
       renderer.render({ container, clear: false });
       renderer.gl.flush();
-      this.displayed = true;
+      sky.displayed = true;
       return true;
     } finally {
       container.destroy({ children: true });
@@ -286,15 +334,18 @@ export class WorldAtmosphere {
     }
   }
   restoreGraphics() {
-    this.displayed = false;
-    this.first.prepared = false;
-    if (this.second) this.second.prepared = false;
+    for (const sky of [this.first, this.second, this.third]) {
+      if (!sky) continue;
+      sky.prepared = false;
+      sky.displayed = false;
+    }
   }
   dispose() {
     this.view.destroy();
-    for (const sky of [this.first, this.second]) {
+    for (const sky of [this.first, this.second, this.third]) {
       sky?.shader.destroy();
-      sky?.geometry.destroy(true);
     }
+    this.first.geometry.destroy(true);
+    this.batch?.destroy(true);
   }
 }

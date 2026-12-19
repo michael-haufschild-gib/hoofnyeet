@@ -5,13 +5,14 @@ import sharp from 'sharp';
 import { KITS } from '../lib/game/catalogue/kits';
 import { guestSheets } from '../lib/game/renderer/atlas';
 
-void test('the six guest rails loop behind the gallop without borrowing neighbouring rows', async () => {
+void test('all twelve guest rails loop behind the gallop without borrowing neighbouring rows', async () => {
   const packed = await readFile('public/arcade/tour-rails.webp');
   const atlas = sharp(packed);
   const { width, height } = await atlas.metadata();
   const frames = guestSheets['tour-rails'];
   assert.ok(packed.length < 48 * 1024);
   const courses = Object.keys(KITS);
+  assert.equal(courses.length, 12);
   assert.deepEqual([width, height], [1024, 64 * courses.length]);
   const profiles = new Set<string>();
   for (const [index, world] of courses.entries()) {
@@ -23,14 +24,20 @@ void test('the six guest rails loop behind the gallop without borrowing neighbou
       width: 1024,
       height: 64,
     });
-    const row = await atlas
-      .clone()
-      .extract(frame)
-      .extractChannel(3)
-      .raw()
-      .toBuffer();
+    const pixels = await atlas.clone().extract(frame).raw().toBuffer();
+    const row = pixels.filter((_, index) => index % 4 === 3);
     const profile: number[] = [];
     for (let y = 0; y < frame.height; y++) {
+      // Lossless WebP can change the RGB of fully transparent texels.
+      if (index >= 6 && row[y * frame.width]) {
+        const start: number = y * frame.width * 4;
+        const end: number = start + (frame.width - 1) * 4;
+        assert.deepEqual(
+          pixels.subarray(start, start + 4),
+          pixels.subarray(end, end + 4),
+          world + ' color seam at ' + y,
+        );
+      }
       const strip = row.subarray(frame.width * y, frame.width * (y + 1));
       const gap = Math.abs((strip.at(0) ?? -1) - (strip.at(-1) ?? -1));
       assert.ok(gap <= 1, world + ' seam at ' + y);

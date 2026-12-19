@@ -98,6 +98,8 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       },
     );
     await r.prepareHat('disco');
+    r.atmosphere.prepare(r.app.renderer, 'reef');
+    r.atmosphere.prepare(r.app.renderer, 'glue');
     const path = '/lib/game/simulation.ts';
     const { createGame } = await import(path);
     const state = Object.assign(createGame(), {
@@ -152,6 +154,8 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
     const programs = window.__mediumFragments;
     const missing = [
       ['uWorld'],
+      ['uWorld', 'vCard', 'caustic'],
+      ['uWorld', 'vCard', 'vinyl'],
       ['uMark', 'tongue'],
       ['uStock', 'uLamp', 'uPicture'],
       ['uArc', 'uDetail'],

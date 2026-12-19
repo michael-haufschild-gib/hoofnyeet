@@ -20,6 +20,12 @@ const supporters: Record<WorldId, readonly [string, string, string]> = {
   opera: [KITS.opera.guest, 'clerkFan', 'goose'],
   gut: [KITS.gut.guest, 'gummyFan', 'ghost'],
   clock: [KITS.clock.guest, 'mouseFan', 'officeGoose'],
+  glue: [KITS.glue.guest, 'cowFan', 'sealFan'],
+  chapel: [KITS.chapel.guest, 'ghost', 'skeleton'],
+  vault: [KITS.vault.guest, 'clerkFan', 'officeGoose'],
+  radio: [KITS.radio.guest, 'sealFan', 'gummyFan'],
+  hatchery: [KITS.hatchery.guest, 'sheep', 'mouseFan'],
+  uranus: [KITS.uranus.guest, 'ufo', 'ghost'],
 };
 const depth = 0.78;
 const span = 1024;

@@ -127,7 +127,7 @@ export function ballPose(p: TablePose) {
     return { ...pos, size, angle: motion * side * spin, splat: false };
   }
   const t = time - serve.start;
-  if (t < 0) {
+  if (t < 0 && serve.feed > 0) {
     const u = 1 + t / serve.feed;
     return {
       ...drop(u, side),

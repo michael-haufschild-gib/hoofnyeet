@@ -1,3 +1,6 @@
+import { WORLDS } from '../content';
+import { portraits } from '../crew/boss/portrait';
+import { GEESE } from '../acts/jury';
 import { COMPANY, DRESS_REHEARSAL } from '../catalogue/encores/company';
 import { Texture, Rectangle } from 'pixi.js';
 import { KITS, type KitWorld } from '../catalogue/kits';
@@ -51,6 +54,9 @@ function previewFrames(): Frames {
   return frames;
 }
 
+/** The default sheet and each recolour share this physical cell layout. */
+export const faceFrames = costume(EXPRESSIONS, 192);
+
 /** Common course sheets indexed by their public short name. */
 export const sheets: Record<string, Frames> = {
   crew,
@@ -59,8 +65,31 @@ export const sheets: Record<string, Frames> = {
   weather,
   gnashers,
   bandwagon,
-  faces: costume(EXPRESSIONS, 192),
+  faces: faceFrames,
   understudies: previewFrames(),
+  'kit-pulp': costume(
+    ['bloodCrown', 'clot', 'skidmark', 'angrySteak', 'splinter', 'bloodshot'],
+    192,
+  ),
+  'kit-dental': costume(
+    ['upperBite', 'muleBoot', 'madMolar', 'lowerBite', 'muleJet', 'holyMolar'],
+    160,
+  ),
+  'kit-jury': costume(
+    [...GEESE.map((j) => j.face), ...GEESE.map((j) => j.delight)],
+    128,
+  ),
+  'kit-heckle': costume(
+    [
+      'snotRocket',
+      'duckHorn',
+      'knuckleSandwich',
+      'littleShit',
+      'hoofsAngel',
+      'brainRunner',
+    ],
+    160,
+  ),
   broadside: costume(
     ['panicWool', 'grand', 'pancake', 'piglet', 'heartPilot', 'eyeball'],
     224,
@@ -103,7 +132,7 @@ export function frameAtlas(
   }
 }
 
-/** One optional costume sheet per guest, with six square cells per sheet. */
+/** One optional costume sheet per guest, in rows of three square cells. */
 function costume(keys: readonly string[], size = 256): Frames {
   return Object.fromEntries(
     keys.map((k, i) => [
@@ -130,7 +159,17 @@ const venues = {
   'kit-opera': venue('opera'),
   'kit-gut': venue('gut'),
   'kit-clock': venue('clock'),
+  'kit-glue': venue('glue'),
+  'kit-chapel': venue('chapel'),
+  'kit-vault': venue('vault'),
+  'kit-radio': venue('radio'),
+  'kit-hatchery': venue('hatchery'),
+  'kit-uranus': venue('uranus'),
 } satisfies Record<`kit-${KitWorld}`, Frames>;
+
+const challengers: Record<`grudge-${string}`, Frames> = Object.fromEntries(
+  WORLDS.map(({ id }) => ['grudge-' + id, costume(portraits(id), 224)]),
+);
 
 const rails: Frames = Object.fromEntries(
   courses.map(([key], i) => [
@@ -140,46 +179,64 @@ const rails: Frames = Object.fromEntries(
 );
 
 /** Not in the first-download list. Each of these ensembles has its own call. */
-export const guestSheets = {
-  ...venues,
-  'tour-rails': rails,
-  'kit-solar': costume(
-    ['skillet', 'omelette', 'fryup', 'rooster', 'frankfurter', 'ketchup'],
-    224,
-  ),
-  'kit-bubbles': costume(
-    ['whale', 'deflated', 'dentures', 'chef', 'sudsy', 'plug'],
-    224,
-  ),
-  'kit-cinema': costume(
-    ['lantern', 'reel', 'auteur', 'rotten', 'slate', 'tomato'],
-    192,
-  ),
-  'kit-billiards': costume([
-    'gob',
-    'chomp',
-    'tongue',
-    'peeper',
-    'molar',
-    'ticker',
-  ]),
-  'kit-rally': costume(
-    ['pottyJudge', 'pottyQueen', 'pottySnob', 'throne', 'knickers', 'briefs'],
-    192,
-  ),
-  'kit-saucer': costume(
-    ['pilot', 'bloomers', 'saturn', 'vacant', 'slug', 'beef'],
-    192,
-  ),
-  'kit-surgery': costume([
-    'surgeon',
-    'pincers',
-    'snip',
-    'bobbin',
-    'needle',
-    'frank',
-  ]),
-};
+export const guestSheets = Object.assign(
+  {
+    ...venues,
+    'tour-rails': rails,
+    'kit-last-rites': costume(
+      ['bossCrown', 'bossHalo', 'bossKO', 'bossWing', 'bossDown', 'bossJet'],
+      160,
+    ),
+    'kit-revenge': costume(
+      [
+        'bloodyQuill',
+        'clawSwitch',
+        'yolkEye',
+        'henPeek',
+        'henPilot',
+        'henSalute',
+      ],
+      192,
+    ),
+    'kit-solar': costume(
+      ['skillet', 'omelette', 'fryup', 'rooster', 'frankfurter', 'ketchup'],
+      224,
+    ),
+    'kit-bubbles': costume(
+      ['whale', 'deflated', 'dentures', 'chef', 'sudsy', 'plug'],
+      224,
+    ),
+    'kit-cinema': costume(
+      ['lantern', 'reel', 'auteur', 'rotten', 'slate', 'tomato'],
+      192,
+    ),
+    'kit-billiards': costume([
+      'gob',
+      'chomp',
+      'tongue',
+      'peeper',
+      'molar',
+      'ticker',
+    ]),
+    'kit-rally': costume(
+      ['pottyJudge', 'pottyQueen', 'pottySnob', 'throne', 'knickers', 'briefs'],
+      192,
+    ),
+    'kit-saucer': costume(
+      ['pilot', 'bloomers', 'saturn', 'vacant', 'slug', 'beef'],
+      192,
+    ),
+    'kit-surgery': costume([
+      'surgeon',
+      'pincers',
+      'snip',
+      'bobbin',
+      'needle',
+      'frank',
+    ]),
+  },
+  challengers,
+);
 
 /** Drop frame subscriptions without destroying the shared underlying sources. */
 export function releaseAtlases(textures: Record<string, Texture>) {

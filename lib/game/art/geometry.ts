@@ -2,12 +2,25 @@ import measurements from '../art-metrics.json';
 
 /** World coordinates: y=0 is both the visible contact line and the collider surface. */
 export const GROUND_Y = 0;
-export { PONY_BODY_Y } from './pose';
+/**
+ * World y of the pony's body origin while airborne, above the GROUND_Y contact
+ * line. Grounded poses solve for hoof contact instead of using it.
+ */
+export const PONY_BODY_Y = -57;
+
 /**
  * Leg sprite size in world units. `anchorY` is the fraction down the sprite
  * that pivots at the hip, so most of the leg hangs below the joint.
  */
 export const LEG_SIZE = { width: 23, height: 58, anchorY: 0.1 };
+/** Trimmed knee painting. Both legs keep the same hip and pivot fraction. */
+export const BENT_LEG = { ...LEG_SIZE, height: 53 };
+
+/** Height to the heel in the leg's own coordinates, after changing skins. */
+export function heel({ height }: { height: number }) {
+  return height * (0.985 - LEG_SIZE.anchorY);
+}
+
 /**
  * Hip joints in body-local world units, in the order a pose supplies its leg
  * angles; `key` names the sprite each joint drives.
@@ -80,14 +93,22 @@ export function artFoot(
 
 // Local painted outline, measured once in leg coordinates. A rotated hoof
 // can land on its toe, heel or edge, so keep the complete outline.
-const shoe = measurements.straightLeg.hull.map(([u, v]) => {
-  if (u === undefined || v === undefined)
-    throw new Error('Missing hoof outline coordinate');
-  return {
-    x: (u - 0.5) * LEG_SIZE.width,
-    y: (v - LEG_SIZE.anchorY) * LEG_SIZE.height,
-  };
-});
+function pads(part: 'straightLeg' | 'bentLeg', height: number) {
+  return measurements[part].hull.map(([u, v]) => {
+    if (u === undefined || v === undefined)
+      throw new Error('Missing hoof outline coordinate');
+    return {
+      x: (u - 0.5) * LEG_SIZE.width,
+      y: (v - LEG_SIZE.anchorY) * height,
+    };
+  });
+}
+const shoe = pads('straightLeg', LEG_SIZE.height);
+const flexed = pads('bentLeg', BENT_LEG.height);
+
+function outline(folded: number, index: number) {
+  return folded & (1 << index) ? flexed : shoe;
+}
 
 /**
  * Distance below the torso to the lowest painted sole. The four leg angles
@@ -100,6 +121,7 @@ export function hoofSupport(
   yScale: number,
   bodyAngle: number,
   contact?: { soleX: number },
+  folded = 0,
 ) {
   const sin = Math.sin(bodyAngle),
     cos = Math.cos(bodyAngle);
@@ -107,11 +129,12 @@ export function hoofSupport(
     soleX = 0,
     index = 0;
   for (const hip of LEG_HIPS) {
+    const print = outline(folded, index);
     const angle = angles[index++];
     if (angle === undefined) continue;
     const s = Math.sin(angle),
       c = Math.cos(angle);
-    for (const tip of shoe) {
+    for (const tip of print) {
       const x = (hip.x + c * tip.x - s * tip.y) * xScale;
       const y = (hip.y + s * tip.x + c * tip.y) * yScale;
       const height = sin * x + cos * y;

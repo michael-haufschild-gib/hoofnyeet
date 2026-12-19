@@ -56,10 +56,15 @@ interface Dress {
   reduced: boolean;
 }
 
+type Skull = Pick<
+  Sprite,
+  'position' | 'rotation' | 'anchor' | 'width' | 'height' | 'alpha' | 'visible'
+>;
+
 /** Anchors one hat on the head, in the head sprite's own local space. */
 function seatHat(
   p: Sprite,
-  head: Sprite,
+  head: Skull,
   fit: HeadFit,
   mount: NonNullable<HatDefinition['mount']>,
 ) {
@@ -76,7 +81,7 @@ function seatHat(
 // The party synergy keeps its cap when another hat is equipped. Perch a
 // smaller cap on that hat, rather than burying it inside the crown/visor.
 /** Shrinks the celebration cap and lifts it clear of the equipped hat. */
-function perchPartyCap(p: Sprite, head: Sprite, hat: Hat) {
+function perchPartyCap(p: Sprite, head: Skull, hat: Hat) {
   p.width = head.width * 0.3;
   p.y -= head.height * (hat === 'crown' ? 0.35 : 0.22);
 }
@@ -92,7 +97,7 @@ function breatheExtra(p: Sprite, hat: Hat, time: number) {
 function placeHat(
   item: HatSlot,
   texture: Texture | undefined,
-  head: Sprite,
+  head: Skull,
   fit: HeadFit,
   dress: Dress,
 ) {
@@ -153,7 +158,7 @@ export class Headwear {
 
   fit(
     hat: Hat,
-    head: Sprite,
+    head: Skull,
     part: HeadArt = 'head',
     celebration = false,
     time = 0,

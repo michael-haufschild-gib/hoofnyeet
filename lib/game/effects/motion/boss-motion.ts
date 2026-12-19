@@ -51,6 +51,12 @@ export const BOSS_SOCKETS = {
   opera: { x: 0.596, y: 0.271 },
   gut: { x: 0.582, y: 0.545 },
   clock: { x: 0.593, y: 0.419 },
+  glue: { x: 0.734, y: 0.709 },
+  chapel: { x: 0.297, y: 0.463 },
+  vault: { x: 0.369, y: 0.51 },
+  radio: { x: 0.273, y: 0.779 },
+  hatchery: { x: 0.441, y: 0.344 },
+  uranus: { x: 0.201, y: 0.163 },
 } as const;
 /**
  * Smoothstep of `n` clamped to 0..1 — the one curve every boss beat eases on,

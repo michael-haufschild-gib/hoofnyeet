@@ -1,12 +1,11 @@
+import { loudest } from '../../acts/jury';
 import { ease } from './easing';
 import { routineJudges, type Routine } from '../../routine';
 
 /** One delayed reaction to the actual verdict, sampled without advancing state. */
 export function juryReaction(routine: Routine, age: number) {
   const scores = routineJudges(routine);
-  // Drama wins ties: the most enthusiastic judge gets eaten by their own praise.
-  let judge = 1;
-  for (const i of [0, 2]) if (scores[i] > scores[judge]) judge = i;
+  const judge = routine.jury?.hungry ?? loudest(scores);
   const wake = ease((age - 2.4) / 0.32);
   const lick = ease((age - 2.72) / 0.32);
   const swallow = ease((age - 3.08) / 0.48);

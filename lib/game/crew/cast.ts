@@ -1,5 +1,5 @@
 import { SpringMark } from '../effects/gallop/grade';
-import { Container, type Texture } from 'pixi.js';
+import { Bounds, Container, type Texture } from 'pixi.js';
 import type { Eyewitness } from '../effects/eyewitness/stage';
 import type { XraySubject } from '../effects/radiology';
 import type { GameState } from '../simulation';
@@ -8,12 +8,14 @@ import type { OperaTheatre } from '../effects/opera/stage';
 import type { OperatingTheatre } from '../effects/surgery/stage';
 import { PinballStage } from '../effects/pinball/stage';
 import type { ArcadeShot, TouchZones } from './sightlines';
-import { BossCam, bossScreen } from './boss-cam';
+import { BossCam, bossScreen } from './boss/cam';
 import { Encore } from './encore';
 import { BigFinish } from './stomp';
+import { clueAt } from './culprit';
 import { Parade } from './parade';
 
 interface Theater extends XraySubject {
+  bodySprites: ReadonlyMap<number, Container>;
   w: number;
   h: number;
   hudInset: number;
@@ -29,11 +31,20 @@ function castCeiling(r: Theater, buttons?: TouchZones) {
   return Math.max(edge, Math.min(buttons.bottom + 3, r.h * 0.51));
 }
 
+// The shot's driver can be the rib cage or a stolen prop. Only the posed
+// sprite knows how far the head has swung after the camera and impact strain.
+function faceBounds(r: Theater, s: GameState, box: Bounds) {
+  if ((s.contentVersion ?? 0) < 10 || s.phase === 'runup') return;
+  const id = s.wreck?.headId;
+  if (s.wreck && (!s.wreck.show?.bank?.untimed || id === undefined)) return;
+  const head = id === undefined ? r.ponyParts.head : r.bodySprites.get(id);
+  return head?.visible ? head.getBounds(false, box) : undefined;
+}
+
 function stageShot(
   r: Theater,
   s: GameState,
   active: TouchZones | undefined,
-  cutaway?: number,
 ): ArcadeShot {
   const { world, zoom } = r;
   const buttons = s.wreck ? active : undefined;
@@ -41,7 +52,6 @@ function stageShot(
     w: r.w,
     h: r.h,
     top: castCeiling(r, buttons),
-    cutaway,
     buttons,
     bottom: r.h - r.captionInset - 8,
     x: world.x + (s.wreck?.focusX ?? r.pony.x) * zoom,
@@ -69,6 +79,7 @@ export class ArcadeCast {
   readonly parade: Parade;
   private readonly table: PinballStage;
   private readonly launch = new SpringMark();
+  private readonly portrait = new Bounds();
   constructor(art: Record<string, Texture>) {
     this.table = new PinballStage(art);
     this.parade = new Parade(art);
@@ -86,21 +97,26 @@ export class ArcadeCast {
     this.reset();
   }
 
-  /** The wake lives inside the world, in front of props but behind the pony. */
-  draw(r: Theater, s: GameState, cutaway?: number) {
+  /** The pose and live command are known before painting the impact
+   * lettering. The wall cutaway is available only after the effects pass. */
+  measure(r: Theater, s: GameState) {
     this.invasion?.firstPaint(s.bill);
     this.gauge?.(s);
     const ready = !!(s.crew || s.wreck?.show || s.wreck?.bossHit);
     if (!ready) this.reset();
     this.launch.draw(r, s);
-    if (!ready && !(this.follow && s.phase === 'runup')) return;
-    const shot = stageShot(r, s, this.buttons, cutaway);
+    if (!ready && !(this.follow && s.phase === 'runup')) return null;
+    const shot = stageShot(r, s, this.buttons);
+    shot.face = faceBounds(r, s, this.portrait);
     this.lastShot = shot;
     this.follow?.(shot, s);
-    if (ready) this.perform(r, s, shot);
+    return ready ? shot : null;
   }
 
-  private perform(r: Theater, s: GameState, shot: ArcadeShot) {
+  /** The wake lives inside the world, in front of props but behind the pony. */
+  draw(r: Theater, s: GameState, cutaway?: number, shot = this.measure(r, s)) {
+    if (!shot) return;
+    shot.cutaway = cutaway;
     const { world, zoom, budget, reduced } = r;
     const wake = this.parade.wake;
     wake.position.set(-world.x / zoom, -world.y / zoom);
@@ -114,7 +130,15 @@ export class ArcadeCast {
     this.opera?.draw(shot, s.wreck, world.y, reduced, budget.density);
     const edge = this.pinball(shot, s, r);
     this.encore.draw(shot, s.wreck, reduced, budget.density, edge);
-    this.finish.draw(shot, s.world, s.wreck, reduced, budget.density);
+    this.finish.draw(
+      shot,
+      s.world,
+      s.wreck,
+      reduced,
+      budget.density,
+      r.gentle,
+      clueAt(s),
+    );
     if (s.wreck && s.boss)
       this.boss.draw(
         shot,

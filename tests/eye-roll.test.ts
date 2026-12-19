@@ -76,10 +76,15 @@ void test('a centred third roll makes the witness blink at the crossing, not the
   assert.equal(s.crew, undefined);
 });
 
-void test('a glancing roll or complete miss earns a blink. A short flight never gets judged', async () => {
+void test('a visible rider is a winning shot. Earlier rules need a centred roll, short flights get no judgement', async () => {
   await initPhysics();
-  for (const start of [4.26, Infinity]) {
-    const { s } = flight(start);
+  assert.equal(flight(4.26).s.crew?.witness?.verdict?.won, true);
+  for (const [start, version] of [
+    [4.26, 9],
+    [Infinity, 9],
+    [Infinity, 10],
+  ] as const) {
+    const { s } = flight(start, 18, 3, version);
     assert.equal(s.crew?.witness?.verdict?.won, false);
     assert.equal(
       s.events.some((e) => e.sound === 'foley-cork'),
@@ -92,12 +97,29 @@ void test('a glancing roll or complete miss earns a blink. A short flight never 
       crash.dispose();
     }
   }
-  const short = flight(Infinity, 72, 0);
+  const short = flight(Infinity, 72, 0, 9);
   assert.equal(short.s.crew?.witness, undefined);
   assert.equal(
     short.s.events.some((e) => e.sound === 'foley-shutter'),
     false,
   );
+});
+
+void test('a landing in the middle of a photo call still settles the last crossing', () => {
+  const { s, poses } = flight(Infinity, 72, 0);
+  const witness = s.crew?.witness;
+  assert.equal(poses.at(-1)?.crew?.witness?.verdict, undefined);
+  assert.equal(witness?.verdict?.won, false);
+  assert.equal(s.crew?.gate, 3);
+  assert.equal(s.crew?.last?.points, 0);
+  assert.equal(s.events.filter((e) => e.sound === 'foley-shutter').length, 1);
+  assert.equal(s.events.filter((e) => e.sound === 'foley-cork').length, 0);
+  const last = poses.at(-1)?.phaseTime;
+  if (last === undefined) assert.fail('No last airborne frame');
+  const saved = flight(last, 72, 0);
+  assert.equal(saved.s.crew?.witness?.verdict?.won, true);
+  assert.equal(saved.s.crew?.team.length, 1);
+  assert.equal(saved.s.crew?.gate, 3);
 });
 
 void test('a won eye rolls on a real spring and the third accepted kick frees it once, without free havoc', async () => {

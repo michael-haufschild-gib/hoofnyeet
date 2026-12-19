@@ -1,9 +1,12 @@
+import { noise } from '../catalogue/escalation';
 import { arcadeRate, isArcadeAudio } from './arcade';
 import { isFoleyAudio, foleyRate } from './foley';
 import type { GameEvent } from '../game-state';
 import { prepareCues, type GeneratedId } from './generated';
 import {
   MUSIC_AUDIO,
+  LOCAL_EFFECTS,
+  contactSound,
   eventAudio,
   type AudioId,
 } from '../catalogue/audio-assets';
@@ -52,6 +55,8 @@ export async function preloadSounds(ids: AudioId[], work: Work) {
     );
 }
 
+const local = [...MUSIC_AUDIO, ...LOCAL_EFFECTS];
+
 /** New courses score every phase locally. Reserve one step of the loader for
  * the long recording only if score allocation fails. Include an in-flight
  * fallback from a superseded course in the initial cancellation list. */
@@ -60,7 +65,7 @@ export function soundPlan(world: WorldId, files: AudioId[], band?: Soundtrack) {
     ? MUSIC_AUDIO.find((id) => id !== 'main' && files.includes(id))
     : undefined;
   const now = standby ? files.filter((id) => id !== standby) : files;
-  const discard = MUSIC_AUDIO.filter((id) => !now.includes(id));
+  const discard = local.filter((id) => !now.includes(id));
   async function prepare(work: Work) {
     const weight = standby ? now.length / (now.length + 1) : 1;
     await Promise.all([
@@ -131,6 +136,21 @@ export function warmComedy(
     ...crossover.filter((id) => !course?.includes(id)).map(load),
   ]);
 }
+
+// The log limits cue loudness to 0.9. Recorded contact power still
+// distinguishes a heavy whack from a rupture. A little seeded detuning
+// keeps successive strikes distinct and playback repeatable.
+function contactMix(e: GameEvent, sound: AudioId, volume: number) {
+  if (e.kind !== 'crunch' || !contactSound(sound)) return;
+  const raw = e.carnage?.power ?? volume;
+  const power = Number.isFinite(raw) ? Math.min(2.5, Math.max(0, raw)) : volume;
+  const detune = e.carnage ? noise(e.carnage.seed, 0) - 0.5 : 0;
+  return {
+    volume: Math.min(volume, 0.48 + 0.18 * power),
+    rate: 1.19 - 0.14 * power + 0.08 * detune,
+  };
+}
+
 /** Plays whatever sounds the event carries, at its own mix level. */
 export function playEventSounds(
   e: GameEvent,
@@ -151,5 +171,9 @@ export function playEventSounds(
     play(e.sound, volume, arcadeRate(e.sound, e.value, e.kind === 'crunch'));
     return;
   }
-  for (const sound of eventAudio(e)) play(sound, eventVolume(e));
+  const volume = eventVolume(e);
+  for (const sound of eventAudio(e)) {
+    const hit = contactMix(e, sound, volume);
+    play(sound, hit?.volume ?? volume, hit?.rate);
+  }
 }

@@ -4,6 +4,7 @@ import {
   ExtensionType,
   extensions,
   isWebGLSupported,
+  nextPow2,
   type PrepareSystem,
   type Renderer,
   Texture,
@@ -32,6 +33,7 @@ class CourseSamplers {
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
     renderer.renderTarget.onRenderTargetChange.add(this);
+    renderer.on('resize', this.trimFilters);
     // Pixi 8.16 clears a hash slot *before* emitting unload. Its GL texture
     // handler then sees an empty slot, skipping deleteTexture and leaving
     // four subscriptions on the image. Run the same idle check first on
@@ -64,7 +66,34 @@ class CourseSamplers {
     if (release) this.borrowed.set(source, release);
   }
 
+  // Pixi's filter pool keeps power-of-two targets forever, even after
+  // rotating the phone or reducing the drawing buffer. A 1024 × 2048 lens
+  // costs 8 MiB. Keep the small probes and any size still useful here.
+  private trimFilters = () => {
+    const { gl, canvas, uid } = this.renderer;
+    if (gl.isContextLost()) return;
+    const width = Math.max(512, nextPow2(canvas.width));
+    const height = Math.max(512, nextPow2(canvas.height));
+    for (const [source, release] of this.borrowed) {
+      if (source.pixelWidth <= width && source.pixelHeight <= height) continue;
+      // An idle pool entry can still have another renderer's framebuffer.
+      if (
+        !source._gpuData[uid] ||
+        Object.values(source._gpuData).filter(Boolean).length !== 1
+      )
+        continue;
+      // Unloading the texture alone leaves a framebuffer attached to its
+      // obsolete pixels. Run Pixi's own detach callback once, then release
+      // the GL texture. The pooled handle can bind fresh storage on return.
+      this.borrowed.delete(source);
+      source.off('destroy', release, source, true);
+      release(source);
+      source.unload();
+    }
+  };
+
   destroy() {
+    this.renderer.off('resize', this.trimFilters);
     this.renderer.renderTarget.onRenderTargetChange.remove(this);
     // The live stage can still be using the same pool. Release only our
     // callbacks. Pixi destroys our framebuffers and targets separately.
@@ -149,6 +178,11 @@ export class TextureUploads {
    * Pending or already evicted textures have no resident claim to release. */
   retire({ source }: Texture) {
     if (this.resident.has(source) && !this.pending.has(source)) source.unload();
+  }
+
+  /** The deferred queue still needs the pixels until its last batch finishes. */
+  uploading({ source }: Texture) {
+    return this.pending.has(source);
   }
 
   /** Share pending uploads with a simultaneous hat preview or course retry. */

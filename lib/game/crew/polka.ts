@@ -1,4 +1,4 @@
-import { Graphics, type Text } from 'pixi.js';
+import { Container, Graphics, type Text } from 'pixi.js';
 import type { CrashShow } from '../catalogue/crash-show';
 import type { CrashFrame } from '../catalogue/wreck';
 import { polkaCue, polkaPoints } from '../catalogue/encores/polka';
@@ -7,7 +7,7 @@ import { bowPose, type ArcadeShot } from './staging';
 
 /** One reusable spotted silk bow, centered on the knot between the dancers. */
 function polkaBow() {
-  const bow = new Graphics({ label: 'polka-dot-bow' });
+  const bow = new Graphics({ label: 'polka-silk' });
   for (const side of [-1, 1]) {
     bow
       .moveTo(0, -5)
@@ -42,7 +42,15 @@ function polkaBow() {
 
 /** A single heart-shaped bow stretches across the spring, under the cue. */
 export class PolkaBow {
-  readonly view = polkaBow();
+  readonly view = new Container({ label: 'polka-dot-bow' });
+  private readonly cord = this.view.addChild(
+    new Graphics({ label: 'polka-cord' })
+      .rect(-50, -5, 100, 10)
+      .fill(INK.plum)
+      .rect(-50, -2.5, 100, 5)
+      .fill(INK.rose),
+  );
+  private readonly silk = this.view.addChild(polkaBow());
 
   /** The recorded pair fixes both ends, even after a replay scrub. */
   draw(shot: ArcadeShot, wreck: CrashFrame, reduced: boolean) {
@@ -52,7 +60,15 @@ export class PolkaBow {
     if (!pose) return;
     bow.position.set(pose.x, pose.y);
     bow.rotation = pose.angle;
-    bow.scale.set(pose.width / 100, pose.height / 60);
+    // A close-up can pull the pair apart. Stretch only the cord once
+    // the spotted silk reaches its limit, keeping the heart in the middle.
+    const width = wreck.show?.antics
+      ? Math.min(pose.width, pose.height * 2.4)
+      : pose.width;
+    this.cord.visible = width < pose.width;
+    if (this.cord.visible)
+      this.cord.scale.set(pose.width / 100, pose.height / 60);
+    this.silk.scale.set(width / 100, pose.height / 60);
     bow.alpha = pose.alpha;
   }
 }

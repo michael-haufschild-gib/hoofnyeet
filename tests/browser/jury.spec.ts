@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { openFrozenScene } from './scene-fixture';
 import type { Container } from 'pixi.js';
 import { writeProof } from './proof';
 
@@ -141,4 +142,123 @@ test('hungry score paddles preserve the verdict, swallow only their own judge an
       `output/playwright/polish-20260910/jury-${info.project.name}-${shot.name}.png`,
       Buffer.from(shot.data.split(',')[1], 'base64'),
     );
+});
+
+test('Buttercup gets the impact before all three named verdicts clear her face', async ({
+  page,
+}) => {
+  const errors = await openFrozenScene(page);
+  const frames = await page.evaluate(async () => {
+    const r = window.__hoof.renderer;
+    const crash = '/lib/game/crash.ts';
+    const sample = '/tests/support/landing.ts';
+    const routine = '/lib/game/routine.ts';
+    const jury = '/lib/game/acts/jury.ts';
+    const { initPhysics }: typeof import('../../lib/game/crash') = await import(
+      crash
+    );
+    const { drop }: typeof import('../support/landing') = await import(sample);
+    const { newRoutine }: typeof import('../../lib/game/routine') =
+      await import(routine);
+    const { scoreJury }: typeof import('../../lib/game/acts/jury') =
+      await import(jury);
+    await initPhysics();
+    const { wreck, state: s } = drop({ version: 10, speed: 810, quality: 1 });
+    s.routine = { ...newRoutine(), completed: 3, settled: true, verdictAt: 0 };
+    const views = [];
+    try {
+      await r.prepareLevel(s.world, 'buttercup');
+      for (const at of [0.2, 0.72, 2.1, 2.94, 3.35, 3.87]) {
+        while (wreck.elapsed < at) {
+          if (wreck.elapsed === 0) wreck.action('primary');
+          wreck.step(1 / 120);
+        }
+        s.wreck = wreck.snapshot();
+        s.time = s.phaseTime = s.sceneTime = wreck.elapsed;
+        scoreJury(s);
+        for (const [w, h, hud, caption] of [
+          [320, 353, 80, 33],
+          [320, 471, 80, 33],
+          [568, 255, 80, 24],
+          [667, 310, 80, 24],
+        ] as const) {
+          r.resize(w, h, caption);
+          r.hudInset = hud;
+          r.reduced = w === 568;
+          r.reset();
+          r.draw(s, 0, s.time);
+          const head =
+            s.wreck.headId === undefined
+              ? undefined
+              : r.bodySprites.get(s.wreck.headId);
+          if (!head) throw Error('Missing Buttercup');
+          const face = head.getBounds();
+          const front = r.routineShow.front;
+          const badges = front.children
+            .filter((v) => v.visible && front.visible)
+            .map((v) => {
+              const label = v.getChildByLabel('juror-taste', true) as
+                | import('pixi.js').Text
+                | null;
+              const grade = v.getChildByLabel('juror-grade', true);
+              const mouth = v.getChildByLabel('juror-mouth', true);
+              const box = v.getBounds();
+              return {
+                taste: label?.visible ? label.text : '',
+                gap: box.left - face.right,
+                fit: Math.min(
+                  box.top - hud,
+                  w - box.right,
+                  h - caption - box.bottom,
+                ),
+                size: grade?.getBounds().height ?? 0,
+                readable:
+                  !!grade &&
+                  !!mouth &&
+                  (!mouth.visible ||
+                    mouth.getBounds().top >= grade.getBounds().bottom),
+              };
+            });
+          views.push({ w, h, at, badges });
+        }
+      }
+      // A mark during the fade belongs to the panel. The same seat can
+      // still cheer a new tap after the panel leaves.
+      const panel = r.routineShow;
+      const result = s.routine.jury;
+      if (!result?.cameo) throw Error('Missing live marks');
+      result.at = [4.54, 4.54, 4.54];
+      panel.update(s, 4.86, r);
+      const stale = panel.front.visible;
+      result.at = [4.81, 4.81, 4.81];
+      panel.update(s, 4.86, r);
+      return { views, stale, fresh: panel.front.visible };
+    } finally {
+      wreck.dispose();
+    }
+  });
+  expect(frames.stale).toBe(false);
+  expect(frames.fresh).toBe(true);
+  for (const frame of frames.views) {
+    const detail = JSON.stringify(frame);
+    const scores = frame.badges;
+    if (frame.at < 1) expect.soft(scores, detail).toHaveLength(0);
+    else {
+      expect
+        .soft(
+          scores.map((s) => s.taste),
+          detail,
+        )
+        .toEqual(['SPIN', 'FILTH', 'WRECK']);
+      expect
+        .soft(
+          scores.every(
+            (s) => s.gap > 0 && s.fit >= 0 && s.size >= 16 && s.readable,
+          ),
+          detail,
+        )
+        .toBe(true);
+    }
+  }
+  expect(errors).toEqual([]);
 });

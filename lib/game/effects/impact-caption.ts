@@ -1,8 +1,17 @@
-import { Sprite, Texture, type Container, type Text } from 'pixi.js';
+import {
+  Container,
+  Rectangle,
+  Sprite,
+  Texture,
+  type Renderer,
+  type Text,
+} from 'pixi.js';
 import { nextRebound, stompReady } from '../catalogue/crash-show';
+import type { ArcadeShot } from '../crew/sightlines';
 import { inkTitle, INK } from '../crew/ink';
 import type { GameEvent, GameState } from '../simulation';
 import { comicBurst } from './comic-burst';
+import { carriesPunchline } from './gallop/grade';
 import { BURST_LABELS } from './impact-debris';
 import { eventSceneTime } from './motion/impact-motion';
 import { propulsionPuff } from './motion/perk-motion';
@@ -11,6 +20,7 @@ const launchLife = 0.7;
 
 /** Pixel bounds of the live shot or export, including the already posed locator. */
 export interface ImpactShot {
+  cast?: { lastShot?: ArcadeShot };
   world: Container;
   w: number;
   h: number;
@@ -86,6 +96,24 @@ function lettering(label: Text, shot: ImpactShot, big: boolean, p: number) {
   };
 }
 
+// Keep the prompt on the same side of the horse. A comic word can rise
+// over it or fall below, but must still clear the face and the HUD.
+function clearCommand(
+  shot: ImpactShot,
+  x: number,
+  y: number,
+  top: number,
+  padX: number,
+  padY: number,
+) {
+  const word = shot.cast?.lastShot?.wager;
+  if (!word || x + padX <= word.left || x - padX >= word.right) return y;
+  const above = word.top - padY;
+  const below = word.bottom + padY;
+  if (y <= above || y >= below) return y;
+  return above >= top ? above : below;
+}
+
 /** Place one impact or propulsion word at a projected contact, preserving
  * its own scene-clock progress through pauses, seeks and camera cuts. */
 function placeImpactWord(
@@ -105,7 +133,7 @@ function placeImpactWord(
   const { padX, padY } = lettering(label, shot, big, p);
   const { side, left, right, roof } = clearance(shot, s, origin);
   const top = (shot.framing?.safeTop ?? shot.hudInset) + padY;
-  const bottom = shot.h - shot.captionInset - padY;
+  let bottom = shot.h - shot.captionInset - padY;
   let x = Math.max(padX, Math.min(shot.w - padX, origin));
   let y = Math.max(
     top,
@@ -114,7 +142,11 @@ function placeImpactWord(
   if (side < 0 && left >= 2 * padX) x = Math.min(x, left - padX);
   else if (side > 0 && right <= shot.w - 2 * padX)
     x = Math.max(x, right + padX);
-  else y = Math.min(y, roof - padY);
+  else {
+    bottom = Math.min(bottom, roof - padY);
+    y = Math.min(y, bottom);
+  }
+  y = clearCommand(shot, x, y, top, padX, padY);
   if (y < top || y > bottom || 2 * padX > shot.w) return false;
   label.position.set((x - world.x) / zoom, (y - world.y) / zoom);
   label.alpha = Math.min(1, (1 - p) * 4) * Math.min(1, edge);
@@ -154,11 +186,38 @@ export class ImpactBurst {
   private life = launchLife;
   private big = false;
   private scored = false;
+  private launch = false;
 
   constructor() {
     this.sprite.filters = [this.filter];
     this.label.tint = INK.cream;
     this.reset();
+  }
+
+  /** The bounce caption is known before takeoff. Print the actual label on a
+   * tiny target while the course loads. Only the temporary parent becomes a
+   * render group, so the restored label still batches with the other sprites. */
+  prepareLaunch(renderer: Renderer) {
+    const { label } = this;
+    const layer = label.parent;
+    if (!layer || label.text || !BURST_LABELS.bounce) return;
+    const slot = layer.getChildIndex(label);
+    const probe = new Container();
+    try {
+      probe.addChild(label);
+      label.visible = true;
+      label.text = BURST_LABELS.bounce;
+      renderer
+        .generateTexture({ target: probe, frame: new Rectangle(0, 0, 1, 1) })
+        .destroy(true);
+    } catch (error) {
+      label.text = '';
+      throw error;
+    } finally {
+      label.visible = false;
+      layer.addChildAt(label, slot);
+      probe.destroy();
+    }
   }
 
   cut(time: number) {
@@ -179,6 +238,7 @@ export class ImpactBurst {
     this.until = born + this.life;
     this.big = big;
     this.scored = sound === 'bounce' && e.kind === 'crunch';
+    this.launch = e.kind === 'bounce';
     this.sprite.position.set(e.x, e.y - 20);
     this.sprite.visible = true;
     this.label.visible = !this.scored;
@@ -208,6 +268,7 @@ export class ImpactBurst {
       !!shot &&
       !this.scored &&
       !occupied(s, this.age) &&
+      !(this.launch && shot.cast && carriesPunchline(shot, s)) &&
       placeImpactWord(this.label, shot, s, this.sprite, p, this.big);
   }
 }

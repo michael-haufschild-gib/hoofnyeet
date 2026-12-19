@@ -1,4 +1,11 @@
-import type { ArcadeShot } from './sightlines';
+import type { ArcadeShot } from '../sightlines';
+
+/** True when the target's centre is visible outside the old timing bar. */
+export function inSight(shot: ArcadeShot, x: number, y: number) {
+  if (x < 0 || x > shot.w || y < shot.top || y > shot.bottom) return false;
+  const bar = shot.wager;
+  return !bar || x < bar.left || x > bar.right || y < bar.top || y > bar.bottom;
+}
 
 /** Keep a live hit readable outside the controls. Each side of the measured
  * timing bar offers one rectangle. Prefer full size, then the nearest seat

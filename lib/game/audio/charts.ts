@@ -1,6 +1,7 @@
 import { GATE } from '../catalogue/crew';
 import type { WorldId } from '../content';
 import type { Instrument } from './instruments';
+import { venueCharts } from './venue-charts';
 
 /**
  * Four beats per bar. Eight cells describe the tune with a scale degree
@@ -14,11 +15,11 @@ export interface Chart {
   lead: Instrument;
   chords: Instrument;
   reply: Instrument;
-  echo: [beats: number, amount: number];
+  echo: readonly [beats: number, amount: number];
   bass: string;
   kicks: string;
   strums: string;
-  bars: readonly [root: number, line: string][];
+  bars: readonly (readonly [root: number, line: string])[];
 }
 
 const major = [0, 2, 4, 5, 7, 9, 11];
@@ -296,6 +297,7 @@ export const CHARTS: Record<WorldId, Chart> = {
       [1, '858.531.'],
     ],
   },
+  ...venueCharts,
 };
 
 /** Position of an eighth note in seconds. Swing moves only offbeats. */

@@ -7,6 +7,7 @@ import {
   untilGate,
   onCentre,
   type FlightCrew,
+  type Recruitment,
 } from '../catalogue/crew';
 import { spiralEntry } from '../routine';
 import { smitten } from '../equipment/air';
@@ -47,15 +48,35 @@ export function pickupTime(s: GameState) {
   return until <= GATE.warning && stillAloft(s, until) ? until : Infinity;
 }
 
-/** Only new launched runs judge the first spin in each visible ring. */
+/** Introduced with the original guest judgement in v8. */
 export function deliberate(s: GameState) {
   return s.reactive && s.launched && (s.contentVersion ?? 0) >= 8;
 }
 
-/** Rolls between guests remain free stunts. Once the bubble is visible,
- * the first press is the attempt, even if the next flip finishes in time. */
+/** Any air trick on the current course can reserve the approaching seat. */
+export function openBoarding(s: GameState) {
+  return s.reactive && s.launched && (s.contentVersion ?? 0) >= 10;
+}
+
+/** The pad and animation read the same offer without exposing the old dial. */
+export function rollOffer(s: GameState, until: number) {
+  if (openBoarding(s))
+    return Number.isFinite(until) && s.crew?.reserved !== s.crew?.gate;
+  if (s.flipActive) return false;
+  return rollWindow(until, PHYSICS.flipTime * s.mod.flip);
+}
+
+/** Pin the current guest until the crossing. On archived v8/9 attempts,
+ * starting before green still spends that particular opportunity. */
 export function commitRoll(s: GameState) {
   if (!s.crew || !deliberate(s)) return;
+  if (openBoarding(s)) {
+    const { gate, reserved, starred } = s.crew;
+    const bonus = Number.isFinite(pickupTime(s)) ? gate : starred;
+    if (reserved !== gate || bonus !== starred)
+      s.crew = { ...s.crew, reserved: gate, starred: bonus };
+    return;
+  }
   const until = pickupTime(s);
   if (
     !Number.isFinite(until) ||
@@ -65,10 +86,16 @@ export function commitRoll(s: GameState) {
   s.crew = { ...s.crew, early: { gate: s.crew.gate, at: s.phaseTime } };
 }
 
+/** A second tap makes the horse tuck tighter until this rotation closes. */
+export function rollRate(s: GameState) {
+  return s.airAct?.queued ? 1.38 : 1;
+}
+
 /** Recruitment sees the spin before advanceFlip runs on the crossing tick. */
 function crossingProgress(s: GameState, until: number) {
   const duration = PHYSICS.flipTime * s.mod.flip;
-  return s.flipProgress + (beforeCrossing(until) * STEP) / duration;
+  const rate = rollRate(s);
+  return s.flipProgress + (beforeCrossing(until) * STEP * rate) / duration;
 }
 
 /** Invert the discrete gate judge. The last green tick may be the
@@ -86,11 +113,13 @@ export function rollZones(duration: number) {
 
 /** Is a roll starting on this tick (or one already spinning) on target? */
 export function centreShot(s: GameState, until: number) {
+  if (openBoarding(s)) return s.crew?.starred === s.crew?.gate && !!s.crew;
   return onCentre(crossingProgress(s, until));
 }
 
-/** A roll can finish just before a guest. Never promise that seat or duet. */
+/** A reserved passenger can join even if the rotation has just finished. */
 export function carriesGuest(s: GameState, until: number) {
+  if (s.crew && s.crew.reserved === s.crew.gate) return true;
   return s.flipActive && crossingProgress(s, until) < 1;
 }
 
@@ -163,26 +192,41 @@ function eyeRoll(s: GameState, crew: FlightCrew) {
 }
 
 /** Check a crossing at fixed physics rate, independent of frame drops. */
-export function checkRecruitment(s: GameState) {
+export function checkRecruitment(s: GameState, touchdown = false) {
   if (!s.crew) return;
   const before = photographer(s, s.crew);
-  const crew = passGate(before, s.phaseTime, s.flipActive, s.flipProgress);
+  const crew = passGate(
+    before,
+    s.phaseTime,
+    s.flipActive,
+    s.flipProgress,
+    touchdown && openBoarding(s),
+  );
   s.crew = crew;
   if (before === crew || !crew.last) return;
   s.crew = eyeRoll(s, crew);
-  const { points, friend, stampede } = crew.last;
+  announceGuest(s, before.streak, crew.last, crew.streak);
+}
+
+function announceGuest(
+  s: GameState,
+  previous: number,
+  guest: Recruitment,
+  streak: number,
+) {
+  const { points, friend, stampede } = guest;
   const origin = { kind: 'crew' as const, x: s.x, y: s.y - 60 };
   if (!points) {
-    if (before.streak >= 2) s.events.push({ ...origin, sound: 'fumble' });
+    if (previous >= 2) s.events.push({ ...origin, sound: 'fumble' });
     return;
   }
   smitten(s);
-  if (crew.last.perfect && deliberate(s)) s.vx += 60;
+  if (guest.perfect && deliberate(s)) s.vx += 60;
   creditFlair(s, points);
   s.events.push({
     ...origin,
     sound: `join-${friend}`,
-    value: Math.min(6, crew.streak),
+    value: Math.min(6, streak),
   });
   if (stampede) s.events.push({ ...origin, sound: 'stampede' });
   const call = stampede ? 'STAMPEDE!' : CREW[friend].name.toUpperCase() + '!';

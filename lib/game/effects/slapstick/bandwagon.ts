@@ -1,3 +1,4 @@
+import type { landingStage } from '../../catalogue/encores/procession';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { ease } from '../motion/easing';
 import { INK, type CarnageBrush } from './carnage-brush';
@@ -53,16 +54,16 @@ function wheels(
 export function bandwagon(
   brush: CarnageBrush,
   w: CrashFrame,
-  x: number,
+  scene: ReturnType<typeof landingStage>,
   age: number,
-  distance: number,
-  tethered = true,
 ) {
+  if (scene?.travel === undefined) return;
+  const { x, travel: distance } = scene;
   const spring = brush.reduced ? 1 : ease(age * 3);
   const g = brush.tissue;
   const pin = x + Math.sign(w.focusX - x) * 78;
   const tension = Math.min(1, Math.abs(w.focusX - x) / 242);
-  if (tethered)
+  if (scene.runout === undefined)
     brush.ribbon(pin, 0, w.focusX, w.focusY, age, 4, GOLD, 73 - tension * 68);
   g.ellipse(x, 53 * spring, 301 * spring, 7).fill({
     color: 0x501443,

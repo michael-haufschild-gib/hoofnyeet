@@ -1,61 +1,12 @@
-import type { Graphics } from 'pixi.js';
-import { artFoot } from '../../art/geometry';
 import { KITS, type KitWorld } from '../../catalogue/kits';
+import { CREAM, INK } from '../slapstick/carnage-brush';
+import { lateGuests } from './late-guests';
 import {
-  SIDESHOW_PUNCHLINE,
-  type spectatorPose,
-} from '../motion/spectator-motion';
-import { CREAM, INK, type CarnageBrush } from '../slapstick/carnage-brush';
-
-type Pose = NonNullable<ReturnType<typeof spectatorPose>>;
-
-/** The landing layer owns all sprites, ink and palette swaps. */
-export interface SpectatorKit {
-  g: Graphics;
-  art: CarnageBrush['art'];
-  cord: (x: number, y: number, xx: number, yy: number, bulge?: number) => void;
-  bits: (
-    x: number,
-    y: number,
-    time: number,
-    count?: number,
-    spread?: number,
-  ) => void;
-  flash: (x: number, y: number, power: number) => void;
-}
-
-// The art pool normally preserves aspect. These actors deliberately squash
-// and stretch. Settle the *painted* sole after mirroring, tilting and squashing.
-function plant(
-  k: SpectatorKit,
-  key: string,
-  x: number,
-  w: number,
-  h: number,
-  tilt: number,
-  lift: number,
-  direction = 1,
-) {
-  const actor = k.art(key, x, 0, w, h, tilt);
-  if (!actor) return;
-  actor.setSize(w, h);
-  actor.scale.x *= direction;
-  actor.y = -artFoot(key, w, h, tilt * direction) - lift;
-}
-
-function spit(k: SpectatorKit, p: Pose, x: number, y: number) {
-  k.bits(x, y, p.age - SIDESHOW_PUNCHLINE - 0.06, 6, 62);
-  if (p.punch < 0.04) return;
-  const roll = Math.sin(p.punch * Math.PI);
-  k.art(
-    p.variant ? 'eye' : 'heart',
-    x + 42 * p.side * p.punch,
-    y - 28 * roll,
-    25,
-    29,
-    p.punch * 5,
-  );
-}
+  plantGuest as plant,
+  spit,
+  type GuestBeat as Pose,
+  type SpectatorKit,
+} from './tour-stunts';
 
 // The stopper misses the drain and corks the fish. An iridescent pearl
 // ends up in the exact spot where the swollen puffer had been standing.
@@ -308,6 +259,7 @@ const scenes: Record<KitWorld, (k: SpectatorKit, p: Pose) => void> = {
   opera,
   gut,
   clock,
+  ...lateGuests,
 };
 
 /** The sampled pose is disposable. On reduced motion hold one tableau per

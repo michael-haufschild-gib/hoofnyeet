@@ -11,6 +11,9 @@ uniform float uScale;
 uniform float uMint;
 uniform sampler2D uVisitor;
 uniform vec4 uGuest;
+// U origin, U span, impact recoil, horizontal placement.
+uniform vec4 uCell;
+uniform vec4 uPaper;
 
 float fray(vec2 p) {
   vec2 q = floor(p);
@@ -22,7 +25,7 @@ float fray(vec2 p) {
 
 // Behind the canvas is the next flat. This room and the torn screen
 // use the same texture pass. No screenshot, ping-pong buffer or CPU copy.
-vec3 nextDoor(vec2 p,float t, float edge) {
+vec3 tiles(vec2 p,float t,float beam){
   vec2 tile=p*8.;
   vec2 centre=fract(tile)-.5;
   float bevel=1.-smoothstep(.465,.503,max(abs(centre.x),abs(centre.y)));
@@ -31,17 +34,35 @@ vec3 nextDoor(vec2 p,float t, float edge) {
   vec3 sea=mix(vec3(.11,.73,.74),vec3(.63,.32,.74),uGuest.w);
   vec3 wall=mix(vec3(.24,.059,.183),sea,bevel);
   wall+=vec3(.34,.22,.13)*grout*(.52+.47*ceramic-.42*centre.y);
-  float beam=length(p);
   float rays=0.;
   if(uScale>.5 && beam>.21)rays=smoothstep(.93,.98,sin(atan(p.y,p.x+.0001)*21.+t*2.3));
-  wall=mix(wall,vec3(1.,.89,.41),rays*.47*smoothstep(.21,.69,beam));
+  return mix(wall,vec3(1.,.89,.41),rays*.47*smoothstep(.21,.69,beam));
+}
+
+// On a challenge the target is pasted directly behind the wall.
+// Tear off the tiles to reveal the opponent in a prizefight poster.
+vec3 poster(vec2 spoke,float t){
+  vec3 paper=mix(vec3(1.,.83,.4),uPaper.rgb,min(1.,length(spoke)*2.1));
+  float ray=sin(atan(spoke.y,spoke.x+.0001)*17.-t*4.);
+  return mix(paper,vec3(1.,.96,.79),.45*smoothstep(-.08,.08,ray)+.26*abs(uCell.z));
+}
+vec3 nextDoor(vec2 p,float t,float edge) {
+  bool duel=uCell.y<.5;
+  float beam=length(p);
+  vec2 centre=duel ? vec2(uCell.w,uPaper.w) : vec2(0.);
+  vec3 wall=duel ? poster(p-centre,t) : tiles(p,t,beam);
   float shade=1.-smoothstep(0.,.20,edge);
   wall*=.7+.42*(1.-smoothstep(.2,.9,beam))-.54*shade;
   // The person behind the wallpaper gets exactly one startled bounce.
-  vec2 delta=p-vec2(0.,uGuest.y);
+  vec2 delta=p-centre-vec2(0.,uGuest.y);
+  if(duel) {
+    delta*=vec2(1.-.17*uCell.z,1.+.24*uCell.z);
+  }
   vec2 q=mat2(1.,uGuest.z,-uGuest.z,1.)*delta/uGuest.x+.5;
-  vec4 visitor=texture(uVisitor,clamp(q,vec2(.003),vec2(.997)));
-  vec2 floorShadow=(p-vec2(.0,.271))*vec2(3.35,28.);
+  vec2 cell=clamp(q,vec2(.003),vec2(.997));
+  cell.x=cell.x*uCell.y+uCell.x;
+  vec4 visitor=texture(uVisitor,cell);
+  vec2 floorShadow=(p-centre-vec2(0.,.271))*vec2(3.35,28.);
   wall*=1.-.4*(1.-smoothstep(.28,1.,length(floorShadow)));
   return wall*(1.-visitor.a)+visitor.rgb;
 }

@@ -111,6 +111,54 @@ export const SURFACE: Record<WorldId, Surface> = {
     hop: 6,
     lean: 0.28,
   },
+  glue: {
+    fleck: nozzle,
+    cargo: KITS.glue.cargo,
+    dust: 0xfff3cf,
+    spark: 0xff8737,
+    hop: 4,
+    lean: 0.4,
+  },
+  chapel: {
+    fleck: splitHeart,
+    cargo: KITS.chapel.cargo,
+    dust: 0xffc1d8,
+    spark: 0xfe4872,
+    hop: 7,
+    lean: 0.19,
+  },
+  vault: {
+    fleck: corpuscle,
+    cargo: KITS.vault.cargo,
+    dust: 0xf6898d,
+    spark: 0xfbb336,
+    hop: 11,
+    lean: 0.36,
+  },
+  radio: {
+    fleck: vinyl,
+    cargo: KITS.radio.cargo,
+    dust: 0xffafdf,
+    spark: 0xffd632,
+    hop: 13,
+    lean: 0.425,
+  },
+  hatchery: {
+    fleck: shell,
+    cargo: KITS.hatchery.cargo,
+    dust: 0xffd272,
+    spark: 0xfb6937,
+    hop: 9,
+    lean: 0.39,
+  },
+  uranus: {
+    fleck: meteor,
+    cargo: KITS.uranus.cargo,
+    dust: 0xb6dcff,
+    spark: 0xc8ff64,
+    hop: 14,
+    lean: 0.42,
+  },
 };
 
 const edge = { color: INK.plum, width: 1.85, miterLimit: 1.4 };
@@ -249,4 +297,57 @@ function ooze(g: Graphics) {
 function cog(g: Graphics) {
   g.star(0, 0, 8, 11, 7).fill(0xffb946).stroke(edge);
   g.circle(0, 0, 3).fill(INK.plum);
+}
+
+function nozzle(g: Graphics) {
+  g.poly([-9, 7, -9, 1, -5, 1, -2, -9, 2, -9, 5, 1, 9, 1, 9, 7])
+    .fill(0xff702b)
+    .stroke(edge);
+  g.rect(-5, 2, 4, 4).fill(0xffcd49);
+  g.circle(-1, -9, 3).fill(INK.cream);
+}
+
+function splitHeart(g: Graphics) {
+  g.moveTo(0, 10)
+    .bezierCurveTo(-22, -4, -7, -14, 0, -6)
+    .bezierCurveTo(7, -14, 22, -4, 0, 10)
+    .closePath()
+    .fill(0xff4164)
+    .stroke(edge);
+  g.moveTo(0, -6).lineTo(-2, 0).lineTo(2, -1).lineTo(0, 6).stroke(edge);
+  g.ellipse(-6, -5, 2, 1.5).fill(INK.cream);
+}
+
+function corpuscle(g: Graphics) {
+  g.ellipse(0, 0, 11, 8).fill(0xff3c40).stroke(edge);
+  g.ellipse(1, 0, 6, 4).fill(0x9f193d);
+  g.ellipse(-4, -4, 3, 1.6).fill(0xffbd82);
+}
+
+function vinyl(g: Graphics) {
+  g.circle(0, 0, 10).fill(0x392647).stroke(edge);
+  g.poly([-7, -5, -3, -8, 7, 5, 3, 8]).fill(0xbeb6e5);
+  g.circle(0, 0, 5).fill(0xff419c);
+  g.circle(0, 0, 1.5).fill(INK.cream);
+}
+
+function shell(g: Graphics) {
+  g.moveTo(-10, -4)
+    .lineTo(-6, 0)
+    .lineTo(-2, -7)
+    .lineTo(3, -2)
+    .lineTo(9, -6)
+    .quadraticCurveTo(8, 9, -2, 9)
+    .quadraticCurveTo(-10, 8, -10, -4)
+    .fill(0xffe8b2)
+    .stroke(edge);
+  g.ellipse(-4, 3, 3, 2).circle(4, 0, 1.5).fill(0xe67732);
+}
+
+function meteor(g: Graphics) {
+  g.poly([-11, 7, -8, -5, -3, -3, -2, -11, 6, -4, 10, 4, 4, 8])
+    .fill(0x965135)
+    .stroke(edge);
+  g.circle(-4, 1, 3).circle(3, 4, 3).fill(INK.lemon);
+  g.circle(0, -5, 2).fill(0xd88a45);
 }

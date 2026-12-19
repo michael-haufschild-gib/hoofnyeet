@@ -3,6 +3,23 @@ import assert from 'node:assert/strict';
 import { frameGame, type CameraFrame } from '../lib/game/camera';
 import { createGame } from '../lib/game/simulation';
 
+void test('clearing a runway caption leaves the road steady at launch', () => {
+  const s = createGame();
+  for (const [w, h, strip] of [
+    [568, 255, 21],
+    [320, 471, 35],
+  ] as const) {
+    s.phase = 'compression';
+    s.launched = false;
+    const walk = frameGame(s, w, h, null, 0, false, strip);
+    s.phase = 'flight';
+    s.launched = true;
+    const jump = frameGame(s, w, h, walk, 1 / 60);
+    assert.equal(walk.ground, jump.ground);
+    assert.ok(walk.ground <= h - strip - 24);
+  }
+});
+
 void test('the horse and landing plane stay visible throughout ascent, flaps, descent and resizing', () => {
   for (const [width, height] of [
     [1200, 530],

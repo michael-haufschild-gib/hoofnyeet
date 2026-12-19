@@ -73,6 +73,8 @@ function bassLine(out: Float32Array, bar: Bar, cell: number, at: number) {
 
 function rhythm(out: Float32Array, bar: Bar, cell: number) {
   const { chart, world } = bar;
+  // The pirate station drops out for a beat. The crowd can fill the gap.
+  if (world === 'radio' && bar.index === 3 && cell >= 6) return;
   const at = bar.start + stepTime(chart, cell);
   if (chart.kicks[cell] === 'x') hit(out, 'kick', at, cell ? 0.88 : 1.17);
   if (cell % 4 === 2)
@@ -165,6 +167,56 @@ function ornament(
       break;
     case 'clock':
       chime(out, at, off, root, i);
+      break;
+    default:
+      venueAccent(out, bar, i, at, off, root);
+  }
+}
+
+function elastic(out: Float32Array, off: number, root: number, i: number) {
+  // A stretched string snaps back between the long pulls.
+  if (i % 2)
+    note(out, 'jawHarp', off, 0.13, root + 12, 0.38, i === 1 ? 12 : -7);
+}
+
+function march(out: Float32Array, at: number, root: number, i: number) {
+  // Paired boots on one and three. A flam answers on the backbeat.
+  if (i % 2) hit(out, 'snare', at + 0.031, 0.35);
+  else note(out, 'brass', at + 0.047, 0.145, root, 0.45, -9);
+}
+
+function venueAccent(
+  out: Float32Array,
+  bar: Bar,
+  i: number,
+  at: number,
+  off: number,
+  root: number,
+) {
+  switch (bar.world) {
+    case 'glue':
+      elastic(out, off, root, i);
+      break;
+    case 'chapel':
+      if (i % 2 === 0) note(out, 'organ', at, beat * 1.84, root + 12, 0.17);
+      break;
+    case 'vault':
+      // Tumblers click in the holes left by the muted horn.
+      hit(out, 'block', at, 0.22);
+      if (i === 2) hit(out, 'tick', at + 0.072, 0.57);
+      break;
+    case 'radio':
+      // Scratch the ident on the opening, the dropout and the turnaround.
+      if (i === 2 && bar.index % 3 === 0) {
+        note(out, 'talkbox', off, 0.084, root + 24, 0.32, 12);
+        note(out, 'talkbox', off + 0.086, 0.08, root + 36, 0.31, -12);
+      }
+      break;
+    case 'hatchery':
+      march(out, at, root, i);
+      break;
+    case 'uranus':
+      note(out, 'orbit', off, 0.16, bassPitch(bar, 1 + i * 2) + 24, 0.23);
       break;
   }
 }

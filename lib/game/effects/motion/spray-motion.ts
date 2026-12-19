@@ -33,13 +33,26 @@ function sampleKey(index: number, salt: number) {
   return index * 7 + salt;
 }
 
+// The manifold points *into* the surface. Direct hits fan the other
+// way. A moving scrape combs the drops along the tangent in a low arc.
+function heading(cue: CarnageCue, sample: number) {
+  const hit = cue.contact;
+  if (!hit) return -Math.PI * sample;
+  const normal = Math.atan2(-hit.ny, -hit.nx);
+  if (hit.grade === 1 && Math.abs(hit.slide) > 5) {
+    return normal + Math.sign(hit.slide) * (0.88 + 0.59 * sample);
+  }
+  const drift = Math.max(-1, Math.min(1, hit.slide / 27));
+  return normal + (sample - 0.5) * 2.39 + drift * 0.32;
+}
+
 /** Original seeded fan, now with velocity and an exact floor intersection. */
 export function sprayLaunch(cue: CarnageCue, index: number, salt = 0) {
   const first = sampleKey(index, salt);
   const n = (k: number) => noise(cue.seed, first + k);
-  const angle = -Math.PI * n(0);
+  const angle = heading(cue, n(0));
   const speed = (80 + n(1) * 260) * sprayPower(cue);
-  const radius = 2.5 + n(3) * 6;
+  const radius = (2.5 + n(3) * 6) * (cue.contact?.grade === 1 ? 0.59 : 1);
   const floor = GROUND_Y - radius;
   const y = Math.min(cue.y, floor);
   const vx = Math.cos(angle) * speed,
@@ -60,7 +73,10 @@ export function sprayLaunch(cue: CarnageCue, index: number, salt = 0) {
   };
 }
 
-type Fan = Pick<CarnageCue, 'x' | 'y' | 'power' | 'world' | 'seed'> & {
+type Fan = Pick<
+  CarnageCue,
+  'x' | 'y' | 'power' | 'world' | 'seed' | 'contact'
+> & {
   arcs: Map<number, ReturnType<typeof sprayLaunch>>;
   used: boolean;
 };
@@ -82,9 +98,19 @@ function trajectory(
     fan.y !== y ||
     fan.power !== power ||
     fan.world !== world ||
+    fan.contact !== cue.contact ||
     fan.seed !== seed
   ) {
-    fan = { x, y, power, world, seed, arcs: new Map(), used: true };
+    fan = {
+      x,
+      y,
+      power,
+      world,
+      seed,
+      contact: cue.contact,
+      arcs: new Map(),
+      used: true,
+    };
     fans.set(cue, fan);
   } else fan.used = true;
   const key = sampleKey(index, salt);
@@ -213,7 +239,11 @@ export function sprayPose(
   };
 }
 
-/** Keep every existing eye/bone; gold teeth are a separate extra fan. */
-export function sprayMaterial(index: number): 'bone' | 'eye' | 'droplet' {
+/** A skid only shaves skin. Teeth, bones and eyeballs take a direct blow. */
+export function sprayMaterial(
+  index: number,
+  cue?: CarnageCue,
+): 'bone' | 'eye' | 'droplet' {
+  if (cue?.contact?.grade === 1) return 'droplet';
   return index % 11 === 0 ? 'bone' : index % 7 === 0 ? 'eye' : 'droplet';
 }

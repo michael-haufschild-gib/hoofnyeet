@@ -89,7 +89,7 @@ export function paintTerrain(r: RenderStage, s: GameState, left: number) {
 
 /**
  * Counter-scales the course signs so they stay readable at any zoom, and lifts
- * the distance markers clear of the caption bar.
+ * them clear of the runway story and crash commentary.
  *
  * Only distance markers survive the launch; the instructional signs belong to
  * the run-up and are hidden once the pony is airborne.
@@ -103,12 +103,11 @@ export function layoutLabels(
   const markerScale = Math.min(1.25 / r.zoom, Math.max(1, 0.55 / r.zoom));
   for (const label of r.labels) {
     const distanceMarker = /^\d/.test(label.text);
-    label.scale.set(distanceMarker ? markerScale : 1);
-    if (distanceMarker)
-      label.y = Math.min(
-        45,
-        (r.h - r.captionInset - groundY - 10) / r.zoom - label.height / 2,
-      );
+    label.scale.set(markerScale);
+    label.y = Math.min(
+      distanceMarker ? 45 : 65,
+      (r.h - r.captionInset - groundY - 10) / r.zoom - label.height / 2,
+    );
     label.visible =
       !title &&
       (distanceMarker || !s.launched) &&

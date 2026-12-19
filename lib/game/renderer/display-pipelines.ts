@@ -7,6 +7,7 @@ import {
   type Shader,
   Texture,
 } from 'pixi.js';
+import { FaceInk } from './wreck/face-ink';
 import type { Playbill } from '../acts/casting';
 import { weatherCast } from '../weather/stage';
 import { Soprano } from '../effects/opera/face';
@@ -94,6 +95,7 @@ export function prepareDisplay(renderer: Renderer, bill?: Playbill) {
     }
     if (cast.saucer) actor(new Plasma().view);
     actor(new Jam().view);
+    actor(new FaceInk(Texture.WHITE).view);
     if (cast.inspector) actor(new Inspector(textures).view);
     if (cast.witness) actor(portraitMesh(Texture.WHITE));
     scenery = StageScenery.sample(container, Texture.WHITE);

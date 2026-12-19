@@ -29,6 +29,11 @@ void test('each world has a playable eight-bar chart and a distinct swing and ho
   const swing = new Set<number>();
   for (const { id } of WORLDS) {
     const chart = CHARTS[id];
+    const phrases = new Set(chart.bars.map(([, line]) => line));
+    assert.ok(phrases.size >= 6, id + ' repeats the same phrase');
+    assert.match(chart.kicks, /^x[x.]{7}$/, id);
+    assert.match(chart.strums, /^[x.]{8}$/, id);
+    assert.match(chart.bass, /^[1-9A-C.]{8}$/, id);
     hooks.add(chart.bars.map((bar) => bar[1]).join(''));
     swing.add(chart.swing);
     assert.equal(chart.bars.length, 8, id);
@@ -123,7 +128,7 @@ void test('streaks and mayhem recruit the chorus while a missed catch drops the 
   assert.ok(loud.crowd > quiet.crowd);
 });
 
-void test('all twelve arrangements loop cleanly at phone-friendly levels in a bounded mono bank', () => {
+void test('each arrangement keeps its attacks audible and loops cleanly in a bounded mono bank', () => {
   const signatures = new Set<string>();
   for (const { id } of WORLDS) {
     const parts = allocateScore((n) => new Float32Array(n));
@@ -151,7 +156,8 @@ void test('all twelve arrangements loop cleanly at phone-friendly levels in a bo
       assert.ok(rms > 0.025 && rms < 0.105, id + ' rms ' + rms);
       assert.ok(peak > 0.08 && peak <= 0.46, id + ' peak ' + peak);
     }
-    for (let bar = 0; bar < 8; bar++) {
+    const chart = CHARTS[id];
+    for (const [bar, [, line]] of chart.bars.entries()) {
       const start = Math.round(bar * GATE.gap * MUSIC_HZ);
       const kick = parts.band.subarray(
         start,
@@ -161,6 +167,19 @@ void test('all twelve arrangements loop cleanly at phone-friendly levels in a bo
         kick.some((sample) => Math.abs(sample) > 0.09),
         id,
       );
+      // Measure after the initial envelope, before even a swung offbeat ends.
+      for (let cell = 0; cell < line.length; cell++) {
+        const key = line[cell];
+        if (key === '.' || key === '-') continue;
+        const at = start + Math.round(stepTime(chart, cell) * MUSIC_HZ);
+        const onset = parts.hook.subarray(
+          at + 0.015 * MUSIC_HZ,
+          at + 0.095 * MUSIC_HZ,
+        );
+        const energy = onset.reduce((sum, x) => sum + x * x, 0);
+        const rms = Math.sqrt(energy / onset.length);
+        assert.ok(rms > 0.025, `${id} bar ${bar + 1} cell ${cell + 1}`);
+      }
     }
     assert.ok(parts.failure.some((sample) => Math.abs(sample) > 0.08));
     assert.ok(parts.failure.length / MUSIC_HZ <= 2.2);

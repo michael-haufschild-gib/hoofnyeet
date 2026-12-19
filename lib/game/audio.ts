@@ -1,4 +1,4 @@
-import { soundPriority, type AudioId } from './catalogue/audio-assets';
+import { contactSound, type AudioId } from './catalogue/audio-assets';
 import {
   isGenerated,
   generate,
@@ -61,6 +61,7 @@ async function soundFile(
  */
 export class HorseAudio {
   context: AudioContext | null = null;
+  gentle = false;
   private musicEnabled = true;
   private effectsEnabled = true;
   private output: GainNode | null = null;
@@ -72,7 +73,7 @@ export class HorseAudio {
   private limited = false;
   private buffers = new Map<string, AudioBuffer>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
-  private voices: graph.Voices = new Map();
+  private voices = new graph.Voices();
   private beats = new Hoofbeats();
   private disposed = false;
   private paused = false;
@@ -185,10 +186,12 @@ export class HorseAudio {
     const c = this.context;
     const bus = this.activeEffects();
     if (!c || !bus) return;
-    const buffer = this.effectBuffer(c, id);
+    // Substitute just the recording. The original contact keeps its
+    // weight and place in a crowded mix.
+    const key = this.gentle ? (contactSound(id)?.gentle ?? id) : id;
+    const buffer = this.effectBuffer(c, key);
     if (!buffer) return;
-    const priority = soundPriority(id);
-    graph.playBuffer(c, bus, this.voices, buffer, priority, volume, rate);
+    graph.playBuffer(c, bus, this.voices, buffer, id, volume, rate);
   }
   note(freq: number, duration: number, volume = 0.06) {
     const c = this.context;
@@ -236,7 +239,7 @@ export class HorseAudio {
   }
   async prepare(events: GameEvent[], s: GameState) {
     this.live = undefined;
-    return this.prepareSet(recordedSet(events, s));
+    return this.prepareSet(recordedSet(events, s, this.gentle));
   }
 
   async prepareLevel(

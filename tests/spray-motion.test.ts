@@ -103,3 +103,23 @@ void test('seeking and moving a magnet resample the pose, including after an edi
     assert.deepEqual(sample(0.1), sprayPose(source, 8, 0.1));
   }
 });
+
+void test('contact normals fling the wet fan away from a wall, skid droplets follow the moving hide', () => {
+  const load = { grade: 3 as const, nx: 1, ny: 0, speed: 28, slide: 4 };
+  const hit = { ...cue, contact: load };
+  const skid = { ...load, nx: 0, ny: 1, grade: 1 as const, speed: 3 };
+  for (let i = 0; i < 32; i++) {
+    const inward = sprayLaunch(hit, i);
+    assert.ok(inward.vx < -3, 'do not spray through a wall');
+    for (const slide of [23, -25]) {
+      const arc = sprayLaunch({ ...cue, contact: { ...skid, slide } }, i);
+      assert.equal(
+        sprayMaterial(i, { ...cue, contact: { ...skid, slide } }),
+        'droplet',
+      );
+      assert.ok(arc.vx * slide > 0);
+      assert.ok(arc.vy < 0 && Math.abs(arc.vy) < Math.abs(arc.vx));
+      assert.ok(arc.radius < inward.radius);
+    }
+  }
+});

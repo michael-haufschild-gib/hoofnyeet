@@ -146,9 +146,15 @@ export class ImpactLens {
   event(e: GameEvent, fallback: number) {
     const sound = e.sound ?? e.kind;
     if (
-      !['bounce', 'land', 'explosion', 'piano', 'metalcrash', 'baler'].includes(
-        sound,
-      )
+      ![
+        'bounce',
+        'land',
+        'explosion',
+        'piano',
+        'metalcrash',
+        'baler',
+        'gut-bomb',
+      ].includes(sound)
     )
       return;
     const born = eventSceneTime(e, fallback);
@@ -160,7 +166,8 @@ export class ImpactLens {
       )
     )
       return;
-    const big = sound === 'explosion' || sound === 'bounce';
+    const big =
+      sound === 'explosion' || sound === 'bounce' || sound === 'gut-bomb';
     this.waves.push({
       born,
       x: e.x,

@@ -94,6 +94,36 @@ function olderWebKit() {
   };
 }
 
+test('older engines launch a returning player with an unlocked coat', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(olderWebKit);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'hoof-and-yeet:v2',
+      JSON.stringify({
+        version: 2,
+        rounds: 3,
+        pony: 'bubblegum',
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Pause game' })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const c = window.__hoof;
+        return c.ready && c.state.phase === 'runup' && c.renderer.ponyId;
+      }),
+    )
+    .toBe('bubblegum');
+  expect(errors).toEqual([]);
+});
+
 test('older engines can open menus, launch, climb aboard, hit the ground and replay using a single MVP binary', async ({
   page,
 }, info) => {
@@ -127,11 +157,17 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
   expect(resources[0]).toContain('rapier-mvp');
   await play.click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
-  for (let tap = 0; tap < 8; tap++) await page.keyboard.press('Space');
+  for (let tap = 0; tap < 8; tap++) await page.keyboard.press('d');
   await page.waitForFunction(() => window.__hoof.snapshot().jump.ready);
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('a');
   await page.locator('.action-pad.secondary.hot').click();
-  await expect(page.getByLabel('Crash crew')).toContainText('1');
+  await page.waitForFunction(() => window.__hoof.state.crew?.team.length === 1);
+  const crew = page.getByRole('group', { name: 'Crash crew' });
+  await expect(crew).toHaveCount(0);
+  await label('Pause game').click();
+  await expect(crew).toContainText('Crew 1');
+  await label('RESUME').click();
+  await expect(crew).toHaveCount(0);
   await page.waitForFunction(() => window.__hoof.state.phase === 'landing');
   // New runs send a rider on a successful bounce, including on MVP engines.
   await page.locator('.action-pad.primary.hot[aria-label="BOUNCE"]').click();
@@ -145,6 +181,7 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
       crew: frame?.crew?.team.length,
       called: frame?.wreck?.show?.calls,
       fuel: frame?.wreck?.show?.bank?.paid,
+      havoc: frame?.havoc,
       landed: !!frame?.wreck?.show?.stomp?.strike,
       rounds: c.save.rounds,
       music: c.save.music,
@@ -165,7 +202,9 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
   await label('Replay').click();
   await label('Pause replay').click();
   await page.getByRole('slider', { name: 'Replay timeline' }).press('End');
-  await expect(page.getByLabel('Havoc score')).toBeVisible();
+  const havoc = page.getByLabel('Havoc score');
+  await expect(havoc).toBeVisible();
+  await expect(havoc).toHaveText(result.havoc?.toLocaleString() + ' havoc');
   await page.screenshot({
     path: 'output/playwright/legacy-' + info.project.name + '.png',
   });

@@ -5,7 +5,7 @@ import { GameRenderer } from '../lib/game/renderer';
 import { worldById } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';
 import { paintBackdrop } from '../lib/game/renderer/camera-stage';
-import { theatre } from './renderer-theatre';
+import { assertStage, theatre } from './renderer-theatre';
 
 void test('retrying after the final weather shader fails keeps one context and one cast without leaking previous textures', async (t) => {
   const { session, files, r, init, destroy, generated, fail } = theatre(t);
@@ -24,8 +24,8 @@ void test('retrying after the final weather shader fails keeps one context and o
   assert.equal(next, r);
   assert.equal(next.pony.parent, next.actors);
   assert.equal(next.actors.parent, next.world);
+  assertStage(next);
   const result = {
-    layers: next.app.stage.children.length,
     rings: next.ringSprites.length,
     hazards: next.courseProps.length,
     oldGPU: stale.filter((texture) => !texture.destroyed).length,
@@ -35,7 +35,6 @@ void test('retrying after the final weather shader fails keeps one context and o
   assert.equal(destroy.mock.callCount(), 0);
   next.dispose();
   assert.deepEqual(result, {
-    layers: 3,
     rings: 3,
     hazards: 12,
     oldGPU: 0,
@@ -69,10 +68,9 @@ void test('an abandoned assembly after multiple failures drops generated texture
 void test('simultaneous direct loads share the scene assembly as well as native WebGL initialisation', async (t) => {
   const { r, init, files } = theatre(t);
   await Promise.all([r.load(), r.load()]);
-  const children = r.app.stage.children.length;
+  assertStage(r);
   r.dispose();
   assert.equal(init.mock.callCount(), 1);
-  assert.equal(children, 3);
   assert.equal(files.requests(), 1);
 });
 
@@ -91,7 +89,7 @@ void test('context loss during generated texture creation cannot mark a blank sc
   restore();
   fail('');
   await r.load();
-  assert.equal(r.app.stage.children.length, 3);
+  assertStage(r);
   assert.equal(stale.filter((art) => !art.destroyed).length, 0);
   r.dispose();
 });
@@ -174,7 +172,7 @@ void test('weather shader warmup failure leaves the cast intact and a restored c
   assert.deepEqual(stage(), picture);
   assert.equal(inspector.shader, shader);
   assert.equal(shader?.resources.uPortraits, r.textures.barometer?.source);
-  assert.equal(r.app.stage.children.length, 3);
+  assertStage(r);
   r.dispose();
 });
 
@@ -231,7 +229,7 @@ void test('retry mounts the world after a partially attached stage without reque
   await r.load();
   assert.equal(r.world.parent, r.scene);
   assert.equal(r.actors.parent, r.world);
-  assert.equal(r.app.stage.children.length, 3);
+  assertStage(r);
   assert.equal(init.mock.callCount(), 1);
   r.dispose();
 });

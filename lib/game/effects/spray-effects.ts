@@ -182,6 +182,7 @@ export class SprayEffects {
     if (gap > 0 && gap > sprayReach(cue, age, magnet)) return;
     const count = Math.ceil((this.reduced ? 7 : 23) * this.density * cue.power);
     for (let i = 0; i < count; i++) this.piece(cue, i, age, magnet);
+    if (cue.contact?.grade === 1) return;
     // Actual gold-filled teeth, in addition to every original eye and bone.
     const teeth = Math.ceil((this.reduced ? 1 : 3) * this.density * cue.power);
     for (let i = 0; i < teeth; i++) this.goldTooth(cue, i, age, magnet);
@@ -195,15 +196,9 @@ export class SprayEffects {
     age: number,
     magnet?: SprayTarget,
   ) {
-    const material = sprayMaterial(index);
-    const p = sprayPose(
-      cue,
-      index,
-      age,
-      0,
-      material === 'bone' ? magnet : undefined,
-      this.fans,
-    );
+    const material = sprayMaterial(index, cue);
+    const pull = material === 'bone' ? magnet : undefined;
+    const p = sprayPose(cue, index, age, 0, pull, this.fans);
     if (!p) return;
     if (material === 'droplet') this.dropletPiece(cue, index, p);
     else if (!p.landed) this.solidPiece(material, p, magnet);

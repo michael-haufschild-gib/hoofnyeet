@@ -6,12 +6,12 @@ float stave(float x,float beat){
 `;
 
 /**
- * The first circuit passes through the usual unit rectangle. The second
- * uses one batch of small rectangles. Each carries an ordinal and a seed in
- * its two unused texture coordinates. Place them in CSS pixels in the vertex
- * stage so a wingbeat costs four evaluations, even on a very large display.
+ * Both touring casts use one batch of small rectangles. Their UVs carry
+ * an ordinal and a seed. Place them in CSS pixels in the vertex stage so
+ * a wingbeat costs four evaluations, even on a very large display.
  */
-export const WEATHER_VERTEX = `
+export function weatherVertex(cards: string, stave = '') {
+  return `
 in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
@@ -28,7 +28,7 @@ uniform mediump float uDetail;
 uniform vec4 uField;
 
 const float turn=6.2831853;
-${STAVE}
+${stave}
 
 // Offset a local square in screen space. vCard.z carries an articulation
 // or light phase. vCard.w is the feather of a contour in local units.
@@ -43,6 +43,37 @@ float across(float x,float speed){
   return fract(x+speed*uField.z-.036*uField.w)*1.38-.19;
 }
 
+${cards}
+vec2 tour(){
+  float i=aUV.x;
+  if(uDetail<.75){
+    if(i>16.5 || i==2.)return vec2(-1.);
+    if(i>2.5 && mod(i-3.,4.)>1.5)return vec2(-1.);
+  }
+  float beat=turn*uField.z;
+  float unit=min(uField.x,uField.y);
+  // On very short skies the scoreboard takes up almost the top third.
+  // Keep the beams and their cues together below it. Rising bubbles and
+  // cells keep their original paths so they still wrap offscreen.
+  float compact=1.-smoothstep(210.,360.,uField.y);
+  return cards(i,beat,unit,compact);
+}
+
+void main(){
+  vUV=2.*aPosition-1.;
+  vColor=uWorldColorAlpha*uColor;
+  vCard=vec4(aUV,0.,0.);
+  vec2 p=tour();
+  vHeight=p.y;
+  vec3 screen=uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(p,1.);
+  gl_Position=vec4(screen.xy,0.,1.);
+}
+`;
+}
+
+/** Card motion for the second circuit, from Royal Flush Reef to Cuckoo Doomsday. */
+export const WEATHER_VERTEX = weatherVertex(
+  `
 // Draw only where the light can reach. Inset the corners before place()
 // to trim transparent margins without moving the surviving pixels or
 // changing their feather. The six widths follow the masks in beams().
@@ -185,18 +216,7 @@ vec2 motes(float j,float beat,float unit){
   return place(centre,vec2(size),angle,.52+.48*glow,glow);
 }
 
-vec2 tour(){
-  float i=aUV.x;
-  if(uDetail<.75){
-    if(i>16.5 || i==2.)return vec2(-1.);
-    if(i>2.5 && mod(i-3.,4.)>1.5)return vec2(-1.);
-  }
-  float beat=turn*uField.z;
-  float unit=min(uField.x,uField.y);
-  // On very short skies the scoreboard takes up almost the top third.
-  // Keep the beams and their cues together below it. Rising bubbles and
-  // cells keep their original paths so they still wrap offscreen.
-  float compact=1.-smoothstep(210.,360.,uField.y);
+vec2 cards(float i,float beat,float unit,float compact){
   float inset=.119*compact;
   if(i<2.5)return lights(i,beat,unit)+vec2(0.,inset);
   if(i<16.5){
@@ -208,13 +228,6 @@ vec2 tour(){
   return motes(i-17.,beat,unit);
 }
 
-void main(){
-  vUV=2.*aPosition-1.;
-  vColor=uWorldColorAlpha*uColor;
-  vCard=vec4(aUV,0.,0.);
-  vec2 p=tour();
-  vHeight=p.y;
-  vec3 screen=uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(p,1.);
-  gl_Position=vec4(screen.xy,0.,1.);
-}
-`;
+`,
+  STAVE,
+);

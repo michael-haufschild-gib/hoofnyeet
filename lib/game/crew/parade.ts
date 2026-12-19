@@ -12,45 +12,24 @@ import { targetQueen } from './rally';
 import { Tribunal } from './tribunal';
 import { Skipper } from './skipper';
 import { PHYSICS, type GameState } from '../simulation';
-import { INK, StarPop, inkTitle, sticker } from './ink';
+import {
+  INK,
+  StarPop,
+  inkTitle,
+  sticker,
+  colorStreak,
+  bubbleRing,
+} from './ink';
 import {
   centreShot,
   deliberate,
+  openBoarding,
   carriesGuest,
   duetCue,
   hornDelay,
   pickupTime,
 } from './flight';
 import { flightTarget, formation, wingPose, type ArcadeShot } from './staging';
-
-const ribbons = [INK.rose, 0xff974a, INK.lemon, INK.lime, INK.blue, 0xd189ff];
-
-function colorStreak() {
-  const art = new Graphics();
-  for (const [i, color] of ribbons.entries()) {
-    const y = i * 9 - 27;
-    art
-      .moveTo(0, y)
-      .bezierCurveTo(-155, y - 48, -230, y + 64, -560, y + 10)
-      .lineTo(-560, y + 22)
-      .bezierCurveTo(-230, y + 74, -155, y - 39, 0, y + 9)
-      .fill(color);
-  }
-  return art;
-}
-
-function bubbleRing() {
-  return new Graphics()
-    .circle(0, 0, 51)
-    .fill({ color: 0xffffff, alpha: 0.23 })
-    .stroke({ color: INK.plum, width: 10 })
-    .circle(0, 0, 51)
-    .stroke({ color: 0xffffff, width: 5 })
-    .arc(0, 0, 43, 3.6, 4.42)
-    .stroke({ color: 0xffffff, width: 4, cap: 'round' })
-    .circle(10, -42, 2)
-    .fill(0xffffff);
-}
 
 function pickupName(receipt: Recruitment) {
   if (receipt.stampede) return 'STAMPEDE!';
@@ -74,6 +53,7 @@ export class Parade {
   readonly front = new ActLayer({ label: 'incoming-friend' });
   readonly bubble = new Container();
   readonly dial = new RollDial();
+  action?: 'primary' | 'secondary';
   readonly cue = inkTitle('ROLL!', 28);
   private readonly riders = Array.from({ length: 6 }, (_, index) => ({
     index,
@@ -118,7 +98,8 @@ export class Parade {
 
   private targetLabel(s: GameState, until: number, open: boolean) {
     if (!open) return 'GET READY';
-    if (!s.flipActive) return this.invitation(s, until);
+    if (!s.flipActive && !carriesGuest(s, until))
+      return this.invitation(s, until);
     if (!carriesGuest(s, until)) return '';
     // A premature HONK would throw towards a different judge.
     if (targetQueen(s)) return 'GOT IT!';
@@ -150,6 +131,21 @@ export class Parade {
     return cueColor;
   }
 
+  private touchAction(s: GameState, until: number) {
+    if (targetQueen(s)) return 'secondary';
+    return duetCue(s, until, hornDelay(s)) === 'now' ? 'primary' : 'secondary';
+  }
+
+  // Both layers use screen pixels. Dive behind the rig for contact without
+  // moving the tappable centre or hiding the guest during its approach.
+  private board(behind: boolean) {
+    if (behind) {
+      if (this.bubble.parent !== this.wake) this.wake.addChild(this.bubble);
+    } else if (this.bubble.parent !== this.front) {
+      this.front.addChildAt(this.bubble, this.front.getChildIndex(this.cue));
+    }
+  }
+
   private target(
     shot: ArcadeShot,
     s: GameState,
@@ -157,23 +153,28 @@ export class Parade {
     reduced: boolean,
   ) {
     const until = pickupTime(s);
+    const open = openBoarding(s);
     const t = flightTarget(
       this.tribunal?.approach(shot) ?? shot,
       s.phaseTime,
       until,
       PHYSICS.flipTime * s.mod.flip,
       reduced,
+      open,
     );
     this.bubble.visible = t.visible;
-    this.dial.visible = t.visible && deliberate(s) && !s.flipActive;
+    this.dial.visible = t.visible && !open && deliberate(s) && !s.flipActive;
+    this.action = open && t.visible ? this.touchAction(s, until) : undefined;
     this.circle.visible = !this.dial.visible;
     if (this.dial.visible) this.dial.draw(until, PHYSICS.flipTime * s.mod.flip);
     this.cue.visible = false;
-    if (!t.visible) return;
+    if (!t.visible) return false;
+    this.board(t.boarding);
     const onTarget = t.open && centreShot(s, until);
     const color = this.poseGuest(t, crew, onTarget, reduced);
     if (!shot.live)
       this.targetWords(shot, s, t, crew.gate, until, color, reduced);
+    return t.boarding;
   }
 
   private targetWords(
@@ -224,8 +225,6 @@ export class Parade {
     density: number,
   ) {
     const time = s.phaseTime;
-    this.wake.visible = crew.team.length > 0 || !!this.tribunal?.view.visible;
-    if (!this.wake.visible) return;
     this.ribbon.visible = crew.streak >= 3;
     if (this.ribbon.visible) {
       this.ribbon.position.set(shot.x, shot.y);
@@ -350,9 +349,13 @@ export class Parade {
       this.front.addChildAt(this.tribunal.sling, 0);
     }
     this.tribunal?.draw(shot, s, reduced, density);
-    this.queue(shot, s, crew, reduced, density);
+    // Seeking to first contact exposes the wake again. Clear any passengers
+    // left from the previous frame even if nobody has boarded yet.
+    const diving = this.target(shot, s, crew, reduced);
+    this.wake.visible =
+      diving || crew.team.length > 0 || !!this.tribunal?.view.visible;
+    if (this.wake.visible) this.queue(shot, s, crew, reduced, density);
     this.skipper.draw(shot, s, reduced, density, this.art.herring);
-    this.target(shot, s, crew, reduced);
     this.catch(shot, s, crew, reduced, density);
     this.horn(shot, s.phaseTime - crew.honkAt, reduced);
     this.tribunal?.clear(shot, this.reward);
@@ -370,6 +373,7 @@ export class Parade {
 
   /** No per-flight history is kept between views. */
   reset() {
+    this.action = undefined;
     this.wake.park();
     this.front.park();
   }

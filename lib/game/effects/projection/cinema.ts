@@ -14,6 +14,14 @@ function drawing(art: Record<string, Texture>, key: string) {
 
 type Strip = NonNullable<ReturnType<typeof splice>>;
 
+// Only a slipped reel needs a live cutout. The flying rig can be
+// magnified independently of the background as it reaches the ceiling.
+function aperture(r: Picture, s: GameState, strip: Strip) {
+  if (strip.slip <= 0 || (s.contentVersion ?? 0) < 10) return 0;
+  const zoom = r.framing?.subjectZoom ?? r.world.scale.x;
+  return (113 * zoom) / Math.min(r.w, r.h);
+}
+
 function lens(r: Picture, p: Strip, clock: number) {
   const tall = r.h > r.w * 1.09;
   const span = Math.min(tall ? r.w * 0.56 : r.w * 0.243, r.h * 0.358);
@@ -99,7 +107,7 @@ export class Cinema {
       (x + size * 0.4) / r.w,
       (y + size * 0.036) / r.h,
       0.26 + strip.cover,
-      0,
+      aperture(r, s, strip),
     ]);
     controls.uPicture.set([headX / r.w, headY / r.h, strip.punch, strip.slip]);
     controls.uDetail = r.budget.density;

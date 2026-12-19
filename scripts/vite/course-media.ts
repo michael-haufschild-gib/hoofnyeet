@@ -20,7 +20,7 @@ export function courseMedia(): Record<string, string> {
     .filter(
       (file) =>
         company.has(file) ||
-        /^(?:(?:kit|lodger)-.+|tour-rails|understudies|broadside|faces)\.webp$/.test(
+        /^(?:(?:kit|grudge|lodger)-.+|tour-rails|understudies|broadside|faces)\.webp$/.test(
           file,
         ),
     )

@@ -131,3 +131,57 @@ for (const declined of [true, false]) {
     assert.equal(context.starts.length, voices * 3);
   });
 }
+
+for (const rate of [1, 2]) {
+  void test(`changing horse speed does not pitch or restart the band at ${rate}×`, async (t) => {
+    const { audio, context, s } = await flightBand(t);
+    const film = { filmTime: 4, musicStart: 4 };
+    Object.assign(s, film, { reactive: true });
+    audio.seekMusic(rate);
+    for (let i = 0; i < 180; i++) {
+      context.currentTime = i / 60;
+      const wall = 4 + (i / 60) * rate;
+      const scene = 6 + ((i * i) / 3000) * rate;
+      s.phaseTime = scene - 6;
+      s.y = -160 * Math.sin(i / 45);
+      if (rate === 2) Object.assign(s, { time: wall, sceneTime: scene });
+      else Object.assign(s, { time: scene, filmTime: wall });
+      audio.tick(s);
+    }
+    assert.equal(context.starts.length, 3);
+    assert.equal(context.starts[0]?.playbackRate.value, rate);
+    s.phase = 'landing';
+    s.phaseTime = 0;
+    Object.assign(s, { musicStart: 4 + (179 / 60) * rate });
+    audio.tick(s);
+    assert.equal(context.starts.length, 6);
+    assert.equal(
+      context.starts[3]?.playbackRate.value,
+      (GATE.gap / RHYTHM.gap) * rate,
+    );
+  });
+}
+
+void test('the low-memory recording follows real play time across slowdown and impact', async (t) => {
+  const { audio, context } = await studio();
+  t.after(() => audio.dispose());
+  context.declined = true;
+  const s = createGame();
+  Object.assign(s, {
+    reactive: true,
+    phase: 'flight',
+    filmTime: 3.25,
+    time: 6.5,
+  });
+  await audio.prepare([], s);
+  for (let i = 0; i < 31; i++) {
+    if (i === 16) s.phase = 'landing';
+    context.currentTime = i / 10;
+    Object.assign(s, { filmTime: 3.25 + i / 10, time: 6.5 + i * 0.19 });
+    audio.tick(s);
+    await Promise.resolve();
+  }
+  assert.equal(context.starts.length, 1);
+  assert.equal(context.starts[0]?.offset, 3.25);
+  assert.equal(context.starts[0]?.playbackRate.value, 1);
+});

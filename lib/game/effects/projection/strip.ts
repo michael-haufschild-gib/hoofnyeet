@@ -126,7 +126,20 @@ void main(){
  }else if(slip>.0){
    // A missed cue lets the strip jump its sprockets. We see the next
    // exposure upside down before the picture runs out.
-   q.y+=slip;
+   float roll=slip;
+   if(uLamp.w>0.){
+     // Jam the film on the pony, letting its sides buckle and flip.
+     // Hold the mirror column too or the next frame clones her upside down.
+     float dx=min(abs(uv.x-centre.x),abs(1.-uv.x-centre.x))*span.x;
+     float edge=max(.05,min(centre.x,1.-centre.x)*span.x-.05);
+     float fold=min(uLamp.w*1.85,edge);
+     roll*=smoothstep(min(uLamp.w*1.19,fold*.84),fold,dx);
+     // Burn the live performer through the stuck print.
+     float radius2=uLamp.w*uLamp.w;
+     float matte=1.-smoothstep(radius2,radius2*2.25,dot(v,v));
+     torn=matte*smoothstep(.0,.012,slip);
+   }
+   q.y+=roll;
    if(q.y>1.){q.y=2.-q.y;q.x=1.-q.x;}
  }
  vec3 print=positive(q,span,t,travel);

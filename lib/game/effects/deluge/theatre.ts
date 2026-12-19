@@ -207,7 +207,8 @@ function brawl(p: Props, a: Act) {
   const { x, y, t, size: s, since, side: d, age } = a;
   const wind = 1 - smoothStep(0.47, 0.87, age);
   const punch = wind * wind * s * 2.9 - smoothStep(0.05, 0.87, t) * s * 2.6;
-  const target = since < 0 ? 'ufo' : 'offended-head';
+  const passenger = a.live ? 'brainRunner' : 'offended-head';
+  const target = since < 0 ? 'ufo' : passenger;
   p.stamp(
     target,
     x - s * d * t * 2.21,
@@ -287,8 +288,11 @@ function pastry(p: Props, a: Act) {
   const exit = Math.pow(t, 3);
   const wheel = (1 - k) * a.w * 0.68 + exit * s;
   p.stamp('donut', x + d * wheel, y, s * 1.29, rot);
+  // The pig goes through the ring and comes out wearing it, wings and all.
+  const inFlight = a.live ? 'piglet' : 'surprisedHead';
+  const dressed = a.live ? 'porkchop' : 'piglet';
   p.stamp(
-    since < 0 ? 'surprisedHead' : 'piglet',
+    since < 0 ? inFlight : dressed,
     x - d * wheel,
     y - s * (1 - k),
     s * 0.61,

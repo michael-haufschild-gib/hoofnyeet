@@ -237,14 +237,13 @@ function takeoff(
   const cue = TAKEOFF.includes(s.phase) ? jumpTarget(s) : undefined;
   const green = s.phase === 'runup' && !!cue?.ready;
   const accent = green ? 0x81ff5a : 0xffd54f;
-  if (cue && laneVisible(view, cue)) {
-    drawTakeoffLane(g, cue, accent);
-    if (s.phase === 'runup') {
-      drawJumpArrow(g, cue, accent, time, reduced, green);
-      goldMark(g, cue, s);
-    }
-  }
-  return { accent, distance: (cue?.start ?? TRACK.trampoline) - s.x };
+  const marker = { accent, distance: (cue?.start ?? TRACK.trampoline) - s.x };
+  if (!cue || !laneVisible(view, cue)) return marker;
+  drawTakeoffLane(g, cue, accent);
+  if (s.phase !== 'runup') return marker;
+  drawJumpArrow(g, cue, accent, time, reduced, green);
+  if (!cue.guided) goldMark(g, cue, s);
+  return marker;
 }
 
 /** Paint the cues and frame, and hand the live surface to the mouth rig. */

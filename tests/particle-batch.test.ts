@@ -161,3 +161,45 @@ void test('offscreen smears skip tessellation but retain a stain crossing the vi
   assert.ok(full.minX < 2870 && full.maxX > 3120);
   assert.equal(paint(2610).width, 0);
 });
+
+void test('wide shots preserve ribbon bounds and leave the moving wagon in world units', async (t) => {
+  const { r, session } = theatre(t);
+  t.after(() => r.dispose());
+  await session.prepareRenderer();
+  const s = createGame();
+  const fx = r.carnageEffects;
+  const tissue = fx.behind.getChildByLabel('elastic-anatomy');
+  if (!tissue) assert.fail('Missing ribbon layer');
+  const paint = (zoom: number, wagon = false) => {
+    const cues: CarnageCue[] = wagon
+      ? [{ ...cue, kind: 'landing', x: 100, stage: 0, carriage: 1 }]
+      : [];
+    s.wreck = {
+      ...pile(),
+      time: 1,
+      carnage: { cues, attachments: [{ from: 0, to: 12, elastic: true }] },
+    };
+    fx.update(s, {
+      w: 320,
+      h: 510,
+      zoom,
+      cameraX: 100,
+      world: { x: 160 - 100 * zoom, y: 400 },
+      gentle: false,
+      reduced: false,
+      budget: { density: 1 },
+    });
+    const box = tissue.getBounds();
+    return [box.minX, box.minY, box.maxX, box.maxY];
+  };
+  const close = paint(1.1);
+  assert.equal(tissue.scale.x, 1);
+  assert.deepEqual(paint(0.75), close);
+  assert.equal(tissue.scale.x, 4);
+  assert.deepEqual(paint(0.75), close);
+  paint(0.75, true);
+  assert.equal(tissue.scale.x, 1);
+  assert.ok(tissue.getBounds().width >= 600);
+  assert.deepEqual(paint(0.75), close);
+  assert.deepEqual(paint(1.1), close);
+});

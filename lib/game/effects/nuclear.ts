@@ -11,6 +11,7 @@ import {
 import type { CarnageCue } from '../catalogue/escalation';
 import type { ImpactShot } from './impact-caption';
 import { nuclearPose, skyline } from './motion/nuclear-motion';
+import { serveFallout } from './motion/fallout';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './shaders/scene-mesh';
 import { proceduralProgram } from './shaders/procedural-program';
 
@@ -71,19 +72,7 @@ function drawShock(
   }
 }
 
-/**
- * The lone survivor in the foreground, offset from the blast origin so it
- * reads against the cloud. `pose.duckY` and `pose.helmetY` are world rows the
- * caller has already positioned against; the helmet only lands after 4.1 s.
- * Sets the layer's alpha to `pose.duck` (0..1) as it fades in and out.
- */
-function drawDuck(g: Graphics, pose: NuclearPose) {
-  const x = 120,
-    y = pose.duckY - pose.y;
-  g.ellipse(x, -pose.y + 2, 28, 7).fill({
-    color: 0x312831,
-    alpha: 0.23,
-  });
+function outlineDuck(g: Graphics, x: number, y: number) {
   g.ellipse(x, y, 26, 19).fill(0xffd649).stroke({ color: 0x452b32, width: 3 });
   g.circle(x + 16, y - 21, 15)
     .fill(0xffdf55)
@@ -96,9 +85,34 @@ function drawDuck(g: Graphics, pose: NuclearPose) {
   g.poly([x - 23, y - 4, x - 32, y - 14, x - 27, y + 8])
     .fill(0xffd649)
     .stroke({ color: 0x452b32, width: 2 });
+}
+
+/**
+ * The lone survivor in the foreground, offset from the blast origin so it
+ * reads against the cloud. `pose.duckY` and `pose.helmetY` are world rows the
+ * caller has already positioned against; the helmet only lands after 4.1 s.
+ * Sets the layer's alpha to `pose.duck` (0..1) as it fades in and out.
+ */
+function drawDuck(g: Graphics, pose: NuclearPose, quack?: Texture) {
+  const x = 120,
+    y = pose.duckY - pose.y;
+  g.ellipse(x, -pose.y + 2, 28, 7).fill({
+    color: 0x312831,
+    alpha: 0.23,
+  });
+  if (quack) {
+    g.setFillStyle({ alpha: 1, color: 0xffffff }).texture(
+      quack,
+      0xffffff,
+      x - 40,
+      y - 58,
+      80,
+      80,
+    );
+  } else outlineDuck(g, x, y);
   // The sole survivor gets the helmet, two beats after the blast.
-  if (pose.age > 4.1) {
-    const helmetY = pose.helmetY - pose.y;
+  if (pose.duckAge > 4.1) {
+    const helmetY = pose.helmetY - pose.y - (quack ? 10 : 0);
     g.ellipse(x + 15, helmetY, 20, 11)
       .fill(0x417d8a)
       .stroke({ color: 0x452b32, width: 3 });
@@ -134,6 +148,7 @@ export class NuclearEffects {
   private rows = 10;
   private disposed = false;
   private prepared = false;
+  private posted?: NuclearPose;
 
   constructor(private art: Record<string, Texture>) {
     const vertices = new Float32Array(this.columns * this.rows * 2),
@@ -213,9 +228,11 @@ export class NuclearEffects {
     gentle: boolean,
     density: number,
     shot?: ImpactShot,
+    live = false,
   ) {
     const cue = latestBlast(cues, time);
-    const pose = cue && nuclearPose(cue, time, reduced);
+    const pose = cue && nuclearPose(cue, time, reduced, live);
+    this.posted = pose?.delivered ? pose : undefined;
     this.view.visible = !!pose;
     this.rings.clear();
     this.foreground.clear();
@@ -223,6 +240,15 @@ export class NuclearEffects {
     if (!pose || !cue) return;
     this.place(pose, cue, shot, reduced);
     this.view.alpha = pose.alpha;
+    this.heat(pose, density, gentle);
+    const texture = this.art['nuclear-cloud'];
+    this.cloud.visible = !!texture;
+    if (texture) this.billow(texture, pose, cue, gentle, reduced);
+    if (pose.shock > 0.001) drawShock(this.rings, pose, gentle, density);
+    if (pose.duck > 0) this.survivor(pose);
+    return { age: pose.age, x: cue.x, y: cue.y };
+  }
+  private heat(pose: NuclearPose, density: number, gentle: boolean) {
     this.glow.visible = pose.glow > 0.01 && density >= 0.55;
     this.glow.position.set(0, -130);
     this.glow.scale.set(1300, 1100);
@@ -230,12 +256,26 @@ export class NuclearEffects {
     const u = this.glow.shader!.resources.nuclear.uniforms;
     u.uAge = pose.age;
     u.uGentle = gentle ? 1 : 0;
-    const texture = this.art['nuclear-cloud'];
-    this.cloud.visible = !!texture;
-    if (texture) this.billow(texture, pose, cue, gentle, reduced);
-    if (pose.shock > 0.001) drawShock(this.rings, pose, gentle, density);
-    if (pose.duck > 0) drawDuck(this.foreground, pose);
-    return { age: pose.age, x: cue.x, y: cue.y };
+  }
+  private survivor(pose: NuclearPose) {
+    drawDuck(
+      this.foreground,
+      pose,
+      pose.delivered ? this.art.quack : undefined,
+    );
+  }
+  // Resolve the mouth only after the live shot seats the planet.
+  supper(frame: ImpactShot, planet?: Container) {
+    if (!this.posted) return;
+    serveFallout(
+      frame,
+      this.view,
+      this.foreground,
+      this.cloud,
+      this.columns,
+      this.posted,
+      planet?.visible ? planet : undefined,
+    );
   }
   private place(
     pose: NuclearPose,
@@ -280,6 +320,7 @@ export class NuclearEffects {
       }
   }
   reset() {
+    this.posted = undefined;
     this.view.visible = false;
     this.foreground.visible = false;
     this.rings.clear();

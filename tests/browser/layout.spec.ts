@@ -7,12 +7,6 @@ import {
 } from './fixtures';
 import type { Container, Text, WebGLRenderer } from 'pixi.js';
 import type { WorldId } from '../../lib/game/content';
-import type { GameController } from '../../lib/game/controller';
-declare global {
-  interface Window {
-    __hoof: GameController;
-  }
-}
 
 async function visibleAction(page: Page, selector: string) {
   const bounds = await page.locator(selector).evaluate((el) => {
@@ -25,8 +19,6 @@ async function visibleAction(page: Page, selector: string) {
     return {
       top: r.top,
       bottom: r.bottom,
-      left: r.left,
-      right: r.right,
       arenaTop: arena.top,
       arenaBottom: arena.bottom,
       owned: !!owner && el.contains(owner),
@@ -164,6 +156,12 @@ test('menus keep primary actions visible and flight keeps the whole landing plan
         );
         return {
           ground,
+          covered: [r.w * 0.96, r.w - 1].every((x) =>
+            r.terrain.children.some(
+              (tile) =>
+                tile.visible && tile.getBounds().containsPoint(x, ground + 30),
+            ),
+          ),
           height: r.h,
           top: r.framing!.subjectTop,
           safeTop: r.framing!.safeTop,
@@ -173,11 +171,13 @@ test('menus keep primary actions visible and flight keeps the whole landing plan
       expect(frame.ground).toBeLessThan(frame.height - 35);
       expect(frame.ground).toBeGreaterThan(frame.height * 0.65);
       expect(frame.top).toBeGreaterThanOrEqual(frame.safeTop - 0.1);
+      expect(frame.covered, `${width}×${height} at ${altitude}`).toBe(true);
       expect(frame.pixel[3]).toBe(255);
+      // Both gold road highlights and green grass have blue as their weakest channel.
       expect(
         frame.pixel[2],
         'far-right ground must not expose the blue sky',
-      ).toBeLessThan(150);
+      ).toBeLessThan(Math.min(frame.pixel[0]!, frame.pixel[1]!));
       if (altitude === 500)
         await page.screenshot({
           path: `output/playwright/fit-${info.project.name}-${width}-${height}-flight.png`,

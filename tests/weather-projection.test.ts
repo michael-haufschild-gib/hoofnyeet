@@ -25,9 +25,11 @@ function attempt(
   stride: number,
   jump = true,
   opening?: NonNullable<GameState['bill']>['opening'],
+  version?: number,
 ) {
   const state = createGame();
   startGame(state);
+  if (version !== undefined) state.contentVersion = version;
   state.reactive = true;
   if (opening) state.bill = { opening, apex: 'rally', finale: 'billiards' };
   const frames: GameState[] = [];
@@ -92,7 +94,7 @@ function hearing(player: Playhead) {
 }
 
 void test('a packed gallop plays ignition, jump and tenor in sync with the archived launch', async () => {
-  const c = attempt(18);
+  const c = attempt(18, true, undefined, 9);
   await initPhysics();
   const crash = new CrashWorld(c.state);
   try {
@@ -152,6 +154,20 @@ void test('a packed gallop plays ignition, jump and tenor in sync with the archi
   player.seek(jump.time - view.start);
   assert.equal(player.sample.phase, 'approach');
   assert.equal(player.sample.vy, PHYSICS.jump);
+});
+
+void test('guided takeoff keeps the actual ballistic launch vector through the first playback tick', () => {
+  const source = attempt(18);
+  const at = source.frames.find((s) => s.phase === 'approach');
+  if (!at) assert.fail('No launch');
+  assert.notEqual(at.vy, PHYSICS.jump);
+  const film = buildRecording(source);
+  const view = createTimeline(film.frames, film.events);
+  const player = new Playhead(view);
+  player.seek(at.time - view.start);
+  assert.equal(player.sample.phase, 'approach');
+  assert.equal(player.sample.vy, at.vy);
+  assert.equal(player.sample.vx, at.vx);
 });
 
 void test('a cool jump opens on the input and seeking before the flash restores the original dry sky', () => {

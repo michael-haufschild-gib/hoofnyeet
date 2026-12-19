@@ -1,4 +1,4 @@
-import { Container, type Texture, type Renderer } from 'pixi.js';
+import { Container, type Sprite, type Texture, type Renderer } from 'pixi.js';
 import {
   pinAt,
   GUT_PINS,
@@ -10,8 +10,12 @@ import { prepareMesh } from '../shaders/prepare-pipelines';
 import { Players } from '../gear/players';
 import { pull, softTube } from './ribbon';
 
+import { launchProps } from '../gallop/dentistry';
+import { heckleInFlight } from './hecklers';
+
 interface Stand {
-  pony: { x: number; y: number };
+  pony: Container;
+  ponyParts: Record<string, Sprite>;
   budget: { density: number };
   framing: { safeTop: number; ground: number; subjectZoom?: number } | null;
   world: { x: number; y: number };
@@ -142,6 +146,12 @@ function onBoard(
   }
 }
 
+function launching(s: GameState) {
+  if (!s.vault) return false;
+  if (s.phase === 'flight') return s.phaseTime < 0.58;
+  return s.phase === 'approach' || s.phase === 'compression';
+}
+
 /** Pose the two ends of a deforming sausage in the same coordinate system
  * as the physical lead. Never include it in the camera's pony bounds. */
 export class Airshow {
@@ -158,28 +168,35 @@ export class Airshow {
   }
 
   draw(r: Stand, s: GameState) {
-    const cable = s.crew?.entrails;
-    if (r.gentle || !cable || s.phase !== 'flight') {
+    const cable = r.gentle ? undefined : s.crew?.entrails;
+    const vault = launching(s);
+    if (!vault && ((!cable && !s.airAct) || s.phase !== 'flight')) {
       this.view.visible = false;
       return;
     }
     this.view.visible = true;
     this.view.position.set(r.pony.x, r.pony.y);
+    const zoom =
+      s.phase !== 'flight'
+        ? r.zoom
+        : Math.max(r.zoom, Math.min(1.71, r.framing?.subjectZoom ?? r.zoom));
+    this.view.scale.set(zoom / r.zoom);
+    this.passengers.begin(r.budget.density, r.gentle);
+    this.rope.visible = !!cable;
+    if (cable) this.unravel(r, s, cable, zoom);
+    if (vault) launchProps(this.passengers, r, s, zoom);
+    heckleInFlight(this.passengers, r, s, zoom);
+    this.passengers.end();
+  }
+  private unravel(r: Stand, s: GameState, cable: Entrails, zoom: number) {
     const kick = r.reduced
       ? 0
       : Math.max(0, 1 - (s.phaseTime - cable.twitch) * 3.3);
     const age = r.reduced ? 0.17 : s.phaseTime - cable.at;
-    const zoom = Math.max(
-      r.zoom,
-      Math.min(1.71, r.framing?.subjectZoom ?? r.zoom),
-    );
-    this.view.scale.set(zoom / r.zoom);
     project(this.print, r, cable, zoom);
     pleat(this.print, age, kick);
     pull(this.rope, this.print, age, zoom, kick);
-    this.passengers.begin(r.budget.density, false);
     onBoard(this.passengers, s, cable, this.print, kick, r.reduced);
-    this.passengers.end();
   }
   prepare(renderer: Renderer) {
     if (this.primed || !('gl' in renderer)) return;

@@ -137,7 +137,8 @@ test('six legacy boss finales render at v7 contact thresholds and repeated crash
     const c = window.__hoof;
     c.setExporting(true);
     const images: { id: string; url: string }[] = [],
-      sizes: number[] = [];
+      sizes: number[] = [],
+      fixed: number[] = [];
     const count = (node: { children: unknown[] }): number =>
       1 +
       node.children.reduce<number>(
@@ -205,17 +206,21 @@ test('six legacy boss finales render at v7 contact thresholds and repeated crash
       c.renderer.reset();
       const clean = sim.createGame();
       c.renderer.draw(clean, 0, 0);
-      sizes.push(count(c.renderer.app.stage));
+      const total = count(c.renderer.app.stage);
+      sizes.push(total);
+      fixed.push(total - count(c.renderer.sideshow));
     }
-    return { images, sizes };
+    return { images, sizes, fixed };
   });
   for (const image of report.images)
     await info.attach(image.id, {
       body: Buffer.from(image.url.split(',')[1], 'base64'),
       contentType: 'image/png',
     });
-  expect(new Set(report.sizes.slice(6)).size).toBe(1);
-  // Independent decorative pools are fixed; repeated incidents may not grow them.
-  expect(report.sizes.at(-1)).toBeLessThan(1024);
+  // Each world keeps a differently sized standby act. After warmup, the
+  // other pools must stay fixed and each full scene must repeat exactly.
+  expect(new Set(report.fixed.slice(6)).size).toBe(1);
+  expect(report.sizes.slice(12)).toEqual(report.sizes.slice(6, 12));
+  expect(Math.max(...report.sizes)).toBeLessThan(1024);
   expect(errors).toEqual([]);
 });

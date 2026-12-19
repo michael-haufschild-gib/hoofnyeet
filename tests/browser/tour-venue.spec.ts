@@ -1,3 +1,4 @@
+import type { WorldId } from '../../lib/game/content';
 import { KITS, type KitWorld } from '../../lib/game/catalogue/kits';
 import { expect, openArena, test } from './fixtures';
 
@@ -94,5 +95,128 @@ test('new stages share one rail sheet and upload only the booked cast before pla
       rail: [index * 64, 1024, 64],
     });
   }
+  expect(errors).toEqual([]);
+});
+
+test('long tours close native venue images and return every actor pixel without reloading local files', async ({
+  page,
+}) => {
+  const urls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('.webp')) urls.push(path);
+  });
+  const errors = await openArena(page);
+  const report = await page.evaluate(async () => {
+    const c = window.__hoof;
+    c.setExporting(true);
+    const r = c.renderer;
+    const native = r.app.renderer;
+    if (!('gl' in native)) throw new Error('Expected WebGL');
+    const contentPath = '/lib/game/content.ts';
+    const simPath = '/lib/game/simulation.ts';
+    const { WORLDS }: typeof import('../../lib/game/content') = await import(
+      contentPath
+    );
+    const { createGame }: typeof import('../../lib/game/simulation') =
+      await import(simPath);
+    const state = Object.assign(createGame(), {
+      phase: 'flight' as const,
+      launched: true,
+      x: 2300,
+      y: -180,
+      time: 3,
+      sceneTime: 3,
+    });
+    const stop = async (id: WorldId) => {
+      r.reset();
+      await r.prepareLevel(id, 'pistachio');
+      state.world = id;
+      r.draw(state, 0, 3);
+    };
+    function picture(key: string) {
+      const image = r.textures[key];
+      if (!image) throw new Error('Missing actor ' + key);
+      return image;
+    }
+    await stop('candy');
+    await stop('reef');
+    const keys = [
+      'stomp-candy',
+      'organ-cart',
+      'stomp-reef',
+      'lobster',
+      'siren',
+    ];
+    const first = keys.map((key) => {
+      const texture = picture(key);
+      const pixels: ImageBitmap | HTMLImageElement = texture.source.resource;
+      const handle = native.texture.getGlSource(texture.source).texture;
+      return {
+        key,
+        texture,
+        original: native.extract.pixels(texture),
+        pixels,
+        handle,
+      };
+    });
+    const rail = picture('reefRail').source;
+    for (const { id } of WORLDS)
+      if (id !== 'candy' && id !== 'reef') await stop(id);
+    const released = first.every(
+      ({ texture, pixels, handle }) =>
+        !native.gl.isTexture(handle) &&
+        !texture.source._gpuData[native.uid] &&
+        !texture.source.resource &&
+        ('close' in pixels ? !pixels.width : !pixels.hasAttribute('src')),
+    );
+    const shared = rail === picture('clockRail').source && !!rail.resource;
+    const boots = WORLDS.map(({ id }) => picture('stomp-' + id).source);
+    const decoded = boots.filter((source) => source.resource).length;
+    const uploaded = boots.filter(
+      (source) => source._gpuData[native.uid],
+    ).length;
+    // Direct seeks can arrive before prepareLevel has decoded the sleeping cast.
+    state.world = 'reef';
+    r.draw(state, 0, 3);
+    await stop('reef');
+    await stop('candy');
+    const exact = first.map(({ key, texture, original }) => {
+      const active = picture(key);
+      if (active !== texture || !active.source._gpuData[native.uid])
+        return false;
+      const copy = native.extract.pixels(active);
+      return (
+        copy.width === original.width &&
+        copy.height === original.height &&
+        original.pixels.every((value, i) => copy.pixels[i] === value)
+      );
+    });
+    return {
+      released,
+      shared,
+      decoded,
+      uploaded,
+      exact,
+      queue: native.prepare.getQueue().length,
+      error: native.gl.getError(),
+    };
+  });
+  expect(report.released).toBe(true);
+  expect(report.shared).toBe(true);
+  expect(report.decoded).toBeLessThanOrEqual(4);
+  expect(report.uploaded).toBeLessThanOrEqual(3);
+  expect(report.exact).toEqual([true, true, true, true, true]);
+  expect(report.queue).toBe(0);
+  expect(report.error).toBe(0);
+  for (const path of [
+    '/arcade/stomp-reef.webp',
+    '/arcade/kit-reef.webp',
+    '/art/carnage/organ-cart.webp',
+  ])
+    expect(
+      urls.filter((url) => url === path),
+      path,
+    ).toHaveLength(1);
   expect(errors).toEqual([]);
 });

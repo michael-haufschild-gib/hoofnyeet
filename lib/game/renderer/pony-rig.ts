@@ -2,7 +2,15 @@ import { flightFace } from '../equipment/expressions';
 import { synergies } from '../content';
 import { ponyPose } from '../art/pose';
 import { ROCKET_ART, rocketRigPose } from '../art/rocket-rig';
-import { PONY_BODY_Y, LEG_HIPS, LEG_SIZE, hoofSupport } from '../art/geometry';
+import { neck, rump } from '../art/spine/timelines';
+import {
+  PONY_BODY_Y,
+  LEG_HIPS,
+  LEG_SIZE,
+  BENT_LEG,
+  hoofSupport,
+  heel,
+} from '../art/geometry';
 import type { GameState } from '../simulation';
 import type { RenderStage } from './layers';
 
@@ -30,14 +38,26 @@ function part(
   w: number,
   h: number,
   rotation = 0,
+  art = key,
 ) {
   const p = r.ponyParts[key];
-  if (key !== 'head')
-    p.texture = r.ponyTexture(key.includes('Leg') ? 'straightLeg' : key);
+  if (key !== 'head') p.texture = r.ponyTexture(art);
   p.position.set(x, y);
   p.width = w;
   p.height = h;
   p.rotation = rotation;
+}
+
+// The offset is measured from the bone to the centre of the painting.
+// Translate that centre around the joint without changing any sprite anchors.
+function hinge(joint: typeof neck, pose: Pose, turn: number) {
+  const angle = pose.hinged ? turn : 0;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return {
+    x: joint.x + c * joint.dx - s * joint.dy,
+    y: joint.y + s * joint.dx + c * joint.dy,
+  };
 }
 
 /**
@@ -49,6 +69,7 @@ function part(
  */
 function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
   const grounded = GROUNDED_PHASES.includes(s.phase);
+  const folded = r.textures.bentLeg ? pose.folded : 0;
   const bodyY = grounded
     ? -hoofSupport(
         pose.legs,
@@ -56,30 +77,50 @@ function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
         pose.yScale,
         s.rotation + pose.bodyAngle,
         r.impactEffects?.gallop,
+        folded,
       )
     : PONY_BODY_Y + pose.bob;
   r.pony.position.set(s.x, s.y + bodyY);
   r.pony.rotation = s.rotation + pose.bodyAngle;
   r.pony.scale.set(pose.xScale, pose.yScale);
-  part(r, 'tail', -63, -1, 43, 65, pose.tailAngle);
+  const tail = hinge(rump, pose, pose.tailAngle);
+  part(r, 'tail', tail.x, tail.y, 43, 65, pose.tailAngle);
   part(r, 'torso', 0, 0, 108, 75);
   for (let i = 0; i < LEG_HIPS.length; i++) {
     const hip = LEG_HIPS[i];
+    const bent = folded & (1 << i);
     part(
       r,
       hip.key,
       hip.x,
       hip.y,
       LEG_SIZE.width,
-      LEG_SIZE.height,
+      bent ? BENT_LEG.height : LEG_SIZE.height,
       pose.legs[i],
+      bent ? 'bentLeg' : 'straightLeg',
     );
   }
+  return poseFace(r, s, pose, air);
+}
+
+function poseFace(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
   const headArt = air ? 'surprisedHead' : 'head';
   const mood = flightFace(s);
   const face = mood && r.textures[mood] ? mood : undefined;
   r.ponyParts.head.texture = r.ponyTexture(face ?? headArt);
-  part(r, 'head', 47, -27 + pose.headY, face ? 86 : 71, 87, pose.headAngle);
+  const live = face && (s.contentVersion ?? 0) >= 10;
+  const width = face ? 86 : 71;
+  const cheeks = face === 'puffFace' ? 104 : 96;
+  const head = hinge(neck, pose, pose.headAngle);
+  part(
+    r,
+    'head',
+    head.x + pose.headX,
+    head.y + pose.headY,
+    live ? cheeks : width,
+    live ? 96 : 87,
+    pose.headAngle,
+  );
   return headArt;
 }
 
@@ -151,7 +192,8 @@ function poseGear(
     (air ? -0.75 : -1.65) - pose.wingAngle * 0.8,
   );
   const hoof = r.ponyParts.frontLeg2;
-  const sole = LEG_SIZE.height * (0.985 - LEG_SIZE.anchorY);
+  if (!hoof) throw Error('Unbuilt front leg');
+  const sole = heel(hoof);
   gear(
     'magnetic-horseshoe',
     has('magnet'),
@@ -169,7 +211,7 @@ function poseGear(
     -10,
     180,
     200,
-    time * 0.4,
+    r.reduced ? 0 : time * 0.4,
   );
 }
 
@@ -185,7 +227,6 @@ function poseAppearance(
     : combos.includes('meteor')
       ? 0xffa472
       : 0xffffff;
-  r.ponyParts.head.alpha = combos.includes('haunted') ? 0.72 : 1;
   r.headwear.fit(
     r.outfit.hat,
     r.ponyParts.head,
@@ -235,7 +276,7 @@ function poseAura(r: RenderStage, combos: string[], time: number) {
  */
 export function poseHorse(r: RenderStage, s: GameState, time: number) {
   const air = AIR_PHASES.includes(s.phase);
-  const pose = ponyPose(s, time);
+  const pose = ponyPose(s, time, r.reduced);
   const headArt = poseBody(r, s, pose, air);
   const combos = synergies(s.equipment).map((c) => c.id);
   poseGear(r, s, pose, combos, air, time);

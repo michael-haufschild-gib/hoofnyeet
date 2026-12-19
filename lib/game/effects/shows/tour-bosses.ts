@@ -11,11 +11,11 @@ import {
 import { CREAM, INK } from '../slapstick/carnage-brush';
 import type { BossKit, Pose } from './boss-scenes';
 
-type Scene = (k: BossKit, cue: CarnageCue, b: BodyPose, p: Pose) => void;
+import { reversals, type BossAct } from './reversals';
 
 // Swap the shell and the heart between two pincers. The pearl is a loose
 // eyeball, and the King's new crown turns out to have excellent suction.
-const reef: Scene = (k, _cue, b, p) => {
+const reef: BossAct = (k, _cue, b, p) => {
   const { socket: left, reverse: r, punch: end } = p;
   const kit = KITS.reef;
   const right = bossSocket(b, 0.777, 0.293);
@@ -79,7 +79,7 @@ function pudding(k: BossKit, cue: CarnageCue, b: BodyPose, p: Pose, i: number) {
 
 // Dessert service runs backwards. At the last gulp the jelly refuses to
 // go in, and the waiter starts pushing the whole gravy boat out.
-const feast: Scene = (k, cue, b, p) => {
+const feast: BossAct = (k, cue, b, p) => {
   const { socket: s, reverse: r, punch: end } = p;
   const kit = KITS.feast;
   const swallow = 1 - 0.68 * r;
@@ -119,7 +119,7 @@ function sneeze(k: BossKit, cue: CarnageCue, b: BodyPose, p: Pose, i: number) {
 
 // A plugged snout fires a three-part sneeze. Once released the hatchling
 // and debris keep the original launch point as the big boar charges on.
-const jurassic: Scene = (k, cue, b, p) => {
+const jurassic: BossAct = (k, cue, b, p) => {
   const { socket: s, reverse: r, punch: end } = p;
   const kit = KITS.jurassic;
   const sniff = k.reduced ? 0 : Math.sin(p.age * 15) * 4;
@@ -165,7 +165,7 @@ function note(k: BossKit, p: Pose, i: number) {
 
 // A handbell becomes a microphone. The notes escape, the conductor gets
 // the chandelier, and both masks share the last high note.
-const opera: Scene = (k, _cue, b, p) => {
+const opera: BossAct = (k, _cue, b, p) => {
   const { socket: s, reverse: r, punch: end } = p;
   const kit = KITS.opera;
   for (let i = 0; i < 3; i++) note(k, p, i);
@@ -206,7 +206,7 @@ function congregation(k: BossKit, b: BodyPose, p: Pose) {
 }
 
 // Antacid blows a halo of germs. The last bubble ordains an onion instead.
-const gut: Scene = (k, _cue, b, p) => {
+const gut: BossAct = (k, _cue, b, p) => {
   const { socket: s, reverse: r, punch: end } = p;
   const kit = KITS.gut;
   const size = 61 - 42 * r;
@@ -230,7 +230,7 @@ const gut: Scene = (k, _cue, b, p) => {
 
 // A tooth catches in the escapement. The last tick winds up the clock
 // backwards and an owl in a nightcap comes out of the bell.
-const clock: Scene = (k, _cue, b, p) => {
+const clock: BossAct = (k, _cue, b, p) => {
   const { socket: s, reverse: r, punch: end } = p;
   const kit = KITS.clock;
   const t = k.reduced ? 0 : Math.min(5, p.age) * 2;
@@ -264,13 +264,14 @@ const clock: Scene = (k, _cue, b, p) => {
   }
 };
 
-const scenes: Record<KitWorld, Scene> = {
+const scenes: Record<KitWorld, BossAct> = {
   reef,
   feast,
   jurassic,
   opera,
   gut,
   clock,
+  ...reversals,
 };
 
 /** The rig follows its live attachment. Thrown debris departs once from

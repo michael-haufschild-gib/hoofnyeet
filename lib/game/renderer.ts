@@ -22,9 +22,12 @@ import {
 import {
   ponyPortraits,
   ponyTexture,
+  releasePalettes,
+  retainBackdrop,
   terrainTexture,
 } from './renderer/textures';
 import { composeFrame } from './renderer/frame';
+import { paintBodies } from './renderer/wreck-layer';
 import { prepareCourseLabels } from './renderer/course-layer';
 
 /**
@@ -227,41 +230,67 @@ export class GameRenderer extends RenderStage {
   ) {
     const context = this.uploads;
     if (this.disposed || cancelled?.aborted) return;
-    // A launch signal means the course loader is covering the canvas.
-    const freshSky =
-      !!cancelled &&
-      this.budget.density >= 0.55 &&
-      this.createGraphics(
-        () => this.atmosphere.primeDisplay(this.app.renderer, id),
+    const release = retainBackdrop(this, id);
+    try {
+      // A launch signal means the course loader is covering the canvas.
+      const freshSky =
+        !!cancelled &&
+        this.budget.density >= 0.55 &&
+        this.createGraphics(
+          () => this.atmosphere.primeDisplay(this.app.renderer, id),
+          context,
+        );
+      await Promise.all([
+        this.loadWorld(id, { ability, bill, equipment }),
+        this.prepareHat(this.hat),
+      ]);
+      if (this.disposed || cancelled?.aborted) return;
+      this.checkGraphics(context);
+      progress(0.65);
+      const artwork = this.createGraphics(
+        () => levelArtwork(this, id, pony, ability, bill, equipment),
         context,
       );
-    await Promise.all([
-      this.loadWorld(id, { ability, bill, equipment }),
-      this.prepareHat(this.hat),
-    ]);
-    if (this.disposed || cancelled?.aborted) return;
-    this.checkGraphics(context);
-    progress(0.65);
-    const artwork = this.createGraphics(
-      () => levelArtwork(this, id, pony, ability, bill, equipment),
-      context,
-    );
-    prepareCourseLabels(this);
-    progress(0.8);
-    // Prepare performs deferred GPU uploads in small batches.
-    // Do not send existing Text nodes through Pixi 8.16 Prepare: its text hook
-    // recreates their batch data. Course labels are already rendered on the
-    // title with resident fonts and are reused unchanged across worlds.
-    await context.warm(this.app.renderer.prepare, artwork);
-    if (cancelled?.aborted || this.disposed) return;
-    this.createGraphics(
-      () => preparePipelines(this, bill, id, ability),
-      context,
-    );
-    await context.settle(this.app.renderer, cancelled, freshSky);
-    if (cancelled?.aborted || this.disposed) return;
-    this.checkGraphics(context);
-    progress(1);
+      prepareCourseLabels(this);
+      progress(0.8);
+      // Prepare performs deferred GPU uploads in small batches.
+      // Do not send existing Text nodes through Pixi 8.16 Prepare: its text hook
+      // recreates their batch data. Course labels are already rendered on the
+      // title with resident fonts and are reused unchanged across worlds.
+      await context.warm(this.app.renderer.prepare, artwork);
+      if (cancelled?.aborted || this.disposed) return;
+      this.createGraphics(
+        () => preparePipelines(this, bill, id, ability, !!cancelled),
+        context,
+      );
+      await context.settle(this.app.renderer, cancelled, freshSky);
+      if (cancelled?.aborted || this.disposed) return;
+      this.checkGraphics(context);
+      progress(1);
+    } finally {
+      release();
+    }
+  }
+
+  /** Dress the first physics sample on the still empty stage. This runs the
+   * skin, tissue and spray code without presenting a frame, moving the camera
+   * or touching an existing picture. Discard the skins and clear the pools. */
+  prepareLanding(s: GameState) {
+    if (
+      !this.ready ||
+      this.disposed ||
+      !this.carnageEffects ||
+      this.lastTime !== null ||
+      this.bodySprites.size
+    )
+      return;
+    try {
+      paintBodies(this, s, true);
+      this.carnageEffects.update(s, this);
+    } finally {
+      paintBodies(this, s, false);
+      this.carnageEffects.reset();
+    }
   }
 
   /** Cached ground strip for a world, generated on first use. */
@@ -327,8 +356,7 @@ export class GameRenderer extends RenderStage {
       label.unload();
     // GPU-generated textures have no image source to upload after context loss.
     this.terrainTextures.reset();
-    for (const texture of this.paletteTextures.values()) texture.destroy(true);
-    this.paletteTextures.clear();
+    releasePalettes(this);
     this.uploads.dispose();
     this.uploads = new TextureUploads();
     this.streamCompany(false);
@@ -402,6 +430,9 @@ export class GameRenderer extends RenderStage {
       this.lastWorld = s.world;
       void this.loadWorld(s.world).catch(() => {});
     }
+    // A direct seek can beat the asynchronous return of a distant cast.
+    // Its rig retains the original frames, whose pixels are still decoding.
+    if (this.dormantVenues.has(s.world)) return;
     composeFrame(this, s, dt, time);
     this.lastTime = time;
     const proof = this.weather?.firstPaint(this.scene);
@@ -421,8 +452,7 @@ export class GameRenderer extends RenderStage {
       this.appCreated = false;
       this.releaseScene();
       this.terrainTextures.dispose();
-      for (const texture of this.paletteTextures.values())
-        texture.destroy(true);
+      releasePalettes(this);
       this.app.destroy(false, { children: true });
       releaseAtlases(this.textures);
     }

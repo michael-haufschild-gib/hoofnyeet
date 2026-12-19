@@ -276,10 +276,21 @@ test('a full tour sheds old GPU scenery and restores the same ground without a s
       state.world = id;
       r.draw(state, 0, 3);
     }
+    function readPrint(image: ImageBitmap | HTMLImageElement) {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Missing sky readback context');
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    }
     await visit('moon');
     const first = r.terrainTextures.get('moon');
     const sky = r.backgrounds.get('moon');
     if (!first || !sky) throw new Error('Missing Moon drawing');
+    const original: ImageBitmap | HTMLImageElement = sky.source.resource;
+    const image = readPrint(original);
     const expected = native.extract.pixels(first);
     for (const { id } of courses) if (id !== 'moon') await visit(id);
     const held = [...r.terrainTextures.values()].reduce(
@@ -288,6 +299,12 @@ test('a full tour sheds old GPU scenery and restores the same ground without a s
       0,
     );
     const evicted = !sky.source._gpuData[native.uid];
+    const decoded = r.backgrounds.size;
+    const released =
+      !sky.source.resource &&
+      ('close' in original
+        ? original.width === 0
+        : !original.hasAttribute('src'));
     // A sustained frame-rate drop must not blur the original print.
     for (let i = 0; i < 160; i++) r.observeFrame(1 / 30, true);
     await r.prepareLevel('moon', 'pistachio');
@@ -297,12 +314,18 @@ test('a full tour sheds old GPU scenery and restores the same ground without a s
     const uploaded =
       r.backgrounds.get('moon') === sky &&
       Boolean(sky.source._gpuData[native.uid]);
+    const printed = readPrint(sky.source.resource);
     r.restoreGraphics();
     const restored = native.extract.pixels(r.terrainTexture('moon'));
     return {
       file: worldById('moon').art,
       held,
       evicted,
+      decoded,
+      released,
+      exactSky:
+        image.length === printed.length &&
+        image.every((p, i) => printed[i] === p),
       returned: uploaded,
       restored:
         restored.width === expected.width &&
@@ -317,6 +340,9 @@ test('a full tour sheds old GPU scenery and restores the same ground without a s
   });
   expect(report.held).toBeLessThanOrEqual(3 * 2048 * 720);
   expect(report.evicted).toBe(true);
+  expect(report.decoded).toBeLessThanOrEqual(4);
+  expect(report.released).toBe(true);
+  expect(report.exactSky).toBe(true);
   expect(report.returned).toBe(true);
   expect(report.restored).toBe(true);
   expect(report.exact).toBe(true);

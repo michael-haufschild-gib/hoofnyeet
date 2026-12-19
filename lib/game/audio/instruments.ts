@@ -19,6 +19,12 @@ type Patch = [
 
 /** Instruments that can take a pitched line in the score. */
 export type Instrument =
+  | 'jawHarp'
+  | 'carillon'
+  | 'mutedTrumpet'
+  | 'talkbox'
+  | 'fife'
+  | 'theremin'
   | 'steelpan'
   | 'harpsichord'
   | 'bassoon'
@@ -37,6 +43,20 @@ export type Instrument =
 
 // Harmonic balance, envelope, initial pitch bend, vibrato, detuned companion.
 const patches: Record<Instrument, Patch> = {
+  jawHarp: [[0.36, 1, 0.42, 0.75, 0.28, 0.49], 1, 91, 0.08, 0.43, 0.021, 2.94],
+  carillon: [[1, 0.28, 0.61, 0.09, 0.14], 2, 247, 0.16, 0.011, 0, 2.776],
+  mutedTrumpet: [
+    [0.27, 0.62, 1, 0.47, 0.45],
+    15,
+    121,
+    0.39,
+    -0.21,
+    0.019,
+    1.99,
+  ],
+  talkbox: [[0.6, 0.17, 0.92, 0.71, 0.08, 0.34], 6, 84, 0.48, 0.17, 0.016, 1.5],
+  fife: [[1, 0.06, 0.24, 0.1, 0.08], 12, 108, 0.51, 0.067, 0.009, 3.014],
+  theremin: [[1, 0.075, 0.025], 25, 258, 0.85, -0.4, 0.029, 1.996],
   steelpan: [[1, 0.45, 0.08, 0.32], 1, 108, 0.045, 0.058, 0.003, 2.65],
   harpsichord: [[0.79, 0.74, 0.56, 0.27, 0.33], 1, 86, 0.12, 0.019, 0, 2.02],
   bassoon: [[0.54, 1, 0.81, 0.04, 0.32], 15, 197, 0.48, -0.132, 0.01, 0.995],

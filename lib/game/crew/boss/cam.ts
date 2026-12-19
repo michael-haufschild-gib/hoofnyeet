@@ -1,11 +1,13 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { BodyPose, CrashFrame } from '../crash/frame';
-import { isCrewCargo, type ArcadeShot } from './staging';
-import { INK, inkTitle } from './ink';
-import type { WorldId } from '../content';
-import { bossEase } from '../effects/motion/boss-motion';
-import { bossSeat } from './boss-seat';
-import { BossStamp, recentHit, winner, type BossHit } from './boss-hit';
+import type { BodyPose, CrashFrame } from '../../crash/frame';
+import { isCrewCargo, type ArcadeShot } from '../staging';
+import { INK, inkTitle } from '../ink';
+import type { WorldId } from '../../content';
+import { bossEase } from '../../effects/motion/boss-motion';
+import { bossPortrait, bossQuota } from './portrait';
+import { LastRites } from './last-rites';
+import { bossSeat } from './seat';
+import { BossStamp, recentHit, winner, type BossHit } from './hit';
 
 /** Reserve the full, tilted case before a call. A moving TV must never
  * push a live pinball onto a different line during a long bank shot. */
@@ -60,10 +62,12 @@ function incoming(wreck: CrashFrame) {
 export class BossCam {
   readonly view = new Container({ label: 'boss-cam' });
   readonly stamp = new BossStamp();
+  readonly sendoff = new LastRites();
   private readonly counter = inkTitle('BOSS CAM', 19);
   private readonly lens = new Container();
   private readonly casework: Graphics;
   private readonly subject = new Sprite({ anchor: 0.5 });
+  private current?: Texture;
   private readonly props = Array.from(
     { length: 8 },
     () => new Sprite({ anchor: 0.5 }),
@@ -96,10 +100,11 @@ export class BossCam {
   private stylize(sprite: Sprite, b: BodyPose, boss: BodyPose) {
     const scale = 0.29;
     sprite.visible = true;
-    sprite.texture = this.art[b.part] ?? Texture.EMPTY;
+    sprite.texture =
+      (b === boss && this.current) || this.art[b.part] || Texture.EMPTY;
     sprite.position.set((b.x - boss.x) * scale, (b.y - boss.y) * scale + 28);
     sprite.setSize(b.w * scale, b.h * scale);
-    sprite.tint = b.tint;
+    sprite.tint = b === boss && this.current ? 0xffffff : b.tint;
     sprite.rotation = b.angle;
     sprite.alpha = b.alpha;
   }
@@ -238,14 +243,37 @@ export class BossCam {
     this.view.alpha = this.stamp.alpha;
   }
 
-  /** Both layers disappear on a non-boss frame, including a backward seek. */
+  /** All layers disappear on a non-boss frame, including a backward seek. */
   reset() {
-    this.view.visible = this.stamp.visible = false;
+    this.sendoff.visible = this.view.visible = this.stamp.visible = false;
     this.view.alpha = 1;
     if (!this.counter.visible) {
       this.counter.visible = true;
       this.casework.scale.y = 1;
     }
+  }
+
+  // A booked knockout replaces the check and broadcast together. The
+  // contact stays in the recording after the target and debris retire.
+  private curtain(
+    shot: ArcadeShot,
+    wreck: CrashFrame,
+    world: WorldId,
+    reduced: boolean,
+    version?: number,
+  ) {
+    const crown = this.art.bossCrown;
+    if (!this.current || !crown) return false;
+    const hit = wreck.bossHit;
+    const quota = bossQuota(world, version);
+    if (hit && hit.hits === quota) {
+      this.sendoff.fly(shot, wreck, hit.at, this.current, this.art, reduced);
+      return true;
+    }
+    // The tear already shows the wounded opponent at full size.
+    if (shot.cutaway !== undefined) return true;
+    this.sendoff.crown(shot, wreck, crown, reduced, quota);
+    return this.sendoff.visible;
   }
 
   /** Display each recorded hit. An old film only has the delivery window. */
@@ -258,9 +286,15 @@ export class BossCam {
     contentVersion?: number,
   ) {
     this.reset();
+    const key = world && bossPortrait(world, wreck, gentle, contentVersion);
+    this.current = key ? this.art[key] : undefined;
+    if (world && this.curtain(shot, wreck, world, reduced, contentVersion))
+      return;
     if (world && wreck.bossHit) {
       const hit = recentHit(shot, wreck, world, contentVersion);
-      if (hit) return this.showHit(shot, hit, world, reduced, gentle);
+      if (hit) {
+        return this.showHit(shot, hit, world, reduced, gentle);
+      }
     }
     this.delivery(shot, wreck, reduced);
   }

@@ -5,9 +5,11 @@ import { Container, Graphics, type Text } from 'pixi.js';
 import { artGeometry } from '../art/geometry';
 import type { BodyPose, CrashFrame } from '../catalogue/wreck';
 import { scoreTag, reboundRadius } from '../crew/encore';
+import { strain } from './wreck/strain';
 import { INK } from '../crew/ink';
 
 interface MarkerShot {
+  reduced?: boolean;
   w: number;
   h: number;
   zoom: number;
@@ -223,8 +225,7 @@ export class FocusMarker extends Container {
     body: BodyPose | undefined,
     art: string,
   ) {
-    if (body) this.outline.fit(body, art, r.zoom, wreck.bodies.length + 1);
-    else this.outline.visible = false;
+    this.trace(wreck, body, art, r);
     const tag = this.tag(r, wreck);
     this.visible = this.plate.visible = this.words.visible = !!tag;
     if (!tag) return;
@@ -242,6 +243,25 @@ export class FocusMarker extends Container {
     else this.positionTab(x, y, gap, show || body?.part === 'torso', show);
     if (show)
       r.cast.encore.reserveTab(this.plate.x, halfWidth * this.unit, above);
+  }
+
+  private trace(
+    w: CrashFrame,
+    body: BodyPose | undefined,
+    art: string,
+    r: MarkerShot,
+  ) {
+    // The loose ribs need a locator. The intact animal already has a
+    // unique silhouette, and a flat yellow plate betrays its collapse.
+    if (!body || (w.show?.antics && body.part === 'torso')) {
+      this.outline.visible = false;
+      return;
+    }
+    this.outline.fit(body, art, r.zoom, w.bodies.length + 1);
+    const pose = !r.reduced && strain(w, body);
+    if (!pose) return;
+    this.outline.position.set(body.x + pose.dx, body.y + pose.dy);
+    this.outline.alpha *= Math.max(0, 1 - Math.abs(pose.k) * 4.8);
   }
 
   private withSignals(r: MarkerShot, x: number, y: number, gap: number) {

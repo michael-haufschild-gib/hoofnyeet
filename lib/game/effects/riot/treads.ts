@@ -1,4 +1,4 @@
-import type { Sprite } from 'pixi.js';
+import type { Container, Texture } from 'pixi.js';
 import { smoothStep } from '../../weather/clock';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { type Action, socket } from './scene';
@@ -48,9 +48,11 @@ export const mangle: Action = (d) => {
   }
 };
 
+type Patient = Container & { texture: Texture };
+
 /** Apply a local squash on top of this frame's normal pose. Keeping the
  * wheel and its victim by ID makes a seek between the axles reversible. */
-export function runOver(sprites: ReadonlyMap<number, Sprite>, w: CrashFrame) {
+export function runOver(sprites: ReadonlyMap<number, Patient>, w: CrashFrame) {
   if (!w.sketches) return;
   for (const c of w.sketches) {
     if (
@@ -62,24 +64,28 @@ export function runOver(sprites: ReadonlyMap<number, Sprite>, w: CrashFrame) {
       continue;
     const t = (w.time - c.at) / c.duration;
     if (t < 0 || t >= 1) continue;
-    squash(sprites, c.sockets, w.bodies.length, t);
+    squash(sprites, c.sockets, w, t);
   }
 }
 
 function squash(
-  sprites: ReadonlyMap<number, Sprite>,
+  sprites: ReadonlyMap<number, Patient>,
   ids: readonly number[],
-  count: number,
+  w: CrashFrame,
   t: number,
 ) {
   const [victim, truck] = ids;
   const body = victim === undefined ? undefined : sprites.get(victim);
   const engine = truck === undefined ? undefined : sprites.get(truck);
-  if (engine) engine.zIndex = count * 2 + 4;
+  if (engine) engine.zIndex = w.bodies.length * 2 + 4;
   if (!body) return;
   const press = smoothStep(0, 0.11, t) * (1 - smoothStep(0.42, 0.86, t));
   body.rotation *= 1 - press;
-  body.scale.x *= 1 + press * 0.91;
+  // A second coat of tyre tread on a buckled rig must still fit on a phone.
+  const wide = w.show?.antics ? 0.62 : 0.91;
+  body.scale.x *= 1 + press * wide;
   body.scale.y *= 1 - press * 0.77;
-  body.y += Math.min(36, body.texture.height * body.scale.y * 1.12) * press;
+  const flatten = w.show?.antics && victim === w.headId ? 8 : 36;
+  body.y +=
+    Math.min(flatten, body.texture.height * body.scale.y * 1.12) * press;
 }

@@ -16,6 +16,7 @@ export class GoldRush {
   private readonly coins: Sprite[] = [];
   private readonly fairy = new Container();
   private readonly wings: Sprite[] = [];
+  private readonly witness = new Sprite({ anchor: 0.5 });
   private readonly crown = new Sprite({ anchor: 0.5 });
   private readonly art: Record<string, Texture>;
 
@@ -36,6 +37,7 @@ export class GoldRush {
       this.coins.push(baby);
     }
     this.view.addChild(this.fairy);
+    this.view.addChild(this.witness);
     this.feather();
     const monarch = new Sprite({ texture: tooth, anchor: 0.5, tint: 0xffd641 });
     monarch.setSize(62, 69);
@@ -68,10 +70,27 @@ export class GoldRush {
     this.fairy.position.set(-49 - t * 268, -102 - 303 * t + 177 * t * t);
     this.fairy.scale.set(a * (1 + 0.12 * Math.sin(t * 12)));
     this.fairy.rotation = -0.29 + 0.23 * Math.cos(t * 10);
+    this.launch(s, t);
     this.crown.y = -38 - 33 * Math.max(0, Math.sin(t * 10));
     for (const [i, wing] of this.wings.entries())
       wing.rotation = (i === 1 ? -1 : 1) * (0.16 + 0.57 * Math.sin(33 * t));
     this.fountain(t);
+  }
+
+  private launch(s: GameState, t: number) {
+    const v = s.vault;
+    const happy = v ? v.bites >= v.bucks : (s.seed + 2 * s.round) % 3 === 1;
+    const art = this.art[happy ? 'holyMolar' : 'madMolar'];
+    const live =
+      (s.contentVersion ?? 0) >= 10 && !!(v || (s.seed + 2 * s.round) % 3);
+    this.fairy.visible = !live || !art;
+    this.witness.visible = !this.fairy.visible;
+    if (!this.witness.visible || !art) return;
+    const size = 93 + 15 * Math.sin(t * 15);
+    this.witness.texture = art;
+    this.witness.setSize(size);
+    this.witness.position.set(-73 - t * 160, -85 - t * 433 + t * t * 202);
+    this.witness.rotation = happy ? Math.sin(t * 16) * 0.23 : -t * 3.77;
   }
 
   private fountain(t: number) {

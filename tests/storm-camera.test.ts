@@ -244,3 +244,94 @@ void test('a clear sky still frames every new act at readable size on the same c
     assert.ok(r.framing && r.framing.subjectTop >= screen.hudInset - 0.01);
   }
 });
+
+void test('coasting into the wind on a short screen still has lift and an unmistakable dive', (t) => {
+  const { r, draw } = stage(t);
+  Object.assign(r, screens[0]);
+  const s = launch();
+  delete s.weather;
+  s.bill = { opening: 'cinema', apex: 'rally', finale: 'surgery' };
+  s.x = 6500;
+  const place = (at: number, height: number, vy: number) => {
+    s.time = 4 + at;
+    s.phaseTime = at;
+    s.y = -height;
+    s.vy = vy;
+    draw(s, 1 / 60);
+    assert.equal(s.y, -height);
+    assert.ok(Math.abs(r.pony.y - s.y) < 92);
+    assert.ok((r.framing?.subjectTop ?? 0) >= r.hudInset - 0.01);
+    return r.world.y + r.pony.y * r.zoom;
+  };
+  const positions: number[] = [];
+  for (let i = 0; i < 360; i++) positions.push(place(2.6 + i / 60, 320, -270));
+  const span = Math.max(...positions) - Math.min(...positions);
+  assert.ok(span >= 13 && span < 29, 'coast ' + span);
+  const steps = positions
+    .slice(1)
+    .map((y, i) => Math.abs(y - (positions[i] ?? y)));
+  assert.ok(Math.max(...steps) < 2, 'sudden vertical cut');
+  const dive = [320, 290, 245, 200, 156, 118, 82, 60, 35, 15, 5].map(
+    (height, i) => place(8.6 + i / 6, height, Math.sqrt((320 - height) * 220)),
+  );
+  const [high, , , mid, , low] = dive;
+  if (high === undefined || mid === undefined || low === undefined)
+    assert.fail('Missing descent');
+  assert.ok(mid - high > 11 && low - high > 19, 'dive ' + dive);
+  for (const [i, y] of dive.entries())
+    assert.ok(y >= (dive[i - 1] ?? y) - 1, 'reverse ' + dive);
+  assert.ok(Math.abs(r.pony.y - s.y - PONY_BODY_Y) < 1);
+});
+
+void test('a flap still tosses the whole rider at the ceiling, with no free lift in the simulation', (t) => {
+  const { r, draw } = stage(t);
+  const s = launch();
+  s.x = 8000;
+  s.y = -320;
+  s.vy = -250;
+  for (const screen of screens) {
+    Object.assign(r, screen);
+    let stroke = 0;
+    for (let i = 0; i < 12; i++) {
+      s.phaseTime = 3.2 + i * 0.16;
+      s.time = 4 + s.phaseTime;
+      s.flapCooldown = s.flapPose = 0;
+      r.initialized = false;
+      draw(s, 0);
+      const before = r.pony.y;
+      s.flapCooldown = 0.21;
+      s.flapPose = 0.26;
+      r.initialized = false;
+      draw(s, 0);
+      stroke = Math.max(stroke, (before - r.pony.y) * r.zoom);
+    }
+    assert.ok(stroke > 9, screen.w + ' flap ' + stroke);
+    assert.equal(s.y, -320);
+    assert.equal(s.vy, -250);
+  }
+});
+
+void test('a wing spent on the way down never snaps Buttercup towards the floor', (t) => {
+  const { r, draw } = stage(t);
+  Object.assign(r, screens[1]);
+  let toss = 0;
+  for (let i = 0; i < 20; i++) {
+    const s = launch(['wings']);
+    Object.assign(s, {
+      x: 4900,
+      y: -320,
+      vy: 4,
+      phaseTime: 4 + i * 0.1,
+      time: 8 + i * 0.1,
+    });
+    r.initialized = false;
+    draw(s, 0);
+    const before = r.pony.y;
+    act(s, 'primary');
+    draw(s, 0);
+    toss = Math.max(toss, (r.pony.y - before) * r.zoom);
+    assert.ok(s.vy < 0);
+  }
+  assert.ok(toss < 1, 'snapped down ' + toss);
+  assert.ok(r.pony.scale.x * r.zoom * 108 >= 0.24 * r.w, 'readable upper lane');
+});

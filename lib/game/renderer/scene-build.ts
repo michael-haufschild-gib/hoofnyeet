@@ -94,11 +94,22 @@ function buildEffects(r: RenderStage) {
   const combinationShow = new CombinationShow(r.textures);
   const atmosphere = r.own(new WorldAtmosphere());
   r.world.addChildAt(routineShow.behind, r.world.getChildIndex(r.actors));
-  r.fx.addChild(routineShow.front);
+  // Don't bury the verdict under a foreground kidney or a blood spray.
+  // Controls and the active rider marker still take precedence.
+  r.app.stage.addChildAt(
+    routineShow.front,
+    r.app.stage.getChildIndex(r.cast.overlay),
+  );
+  r.app.stage.addChildAt(
+    r.breakout,
+    r.app.stage.getChildIndex(routineShow.front),
+  );
   r.world.addChildAt(carnageEffects.behind, r.world.getChildIndex(r.actors));
   r.fx.addChild(carnageEffects.front);
   r.fx.addChild(combinationShow.view);
   r.scene.addChild(carnageEffects.screen, carnageEffects.getaway.view);
+  // Let the real head, hat and paddles interrupt the funeral.
+  r.scene.addChild(r.cast.boss.sendoff);
   r.world.addChildAt(perkEffects.behind, r.world.getChildIndex(r.actors));
   r.world.addChildAt(impactEffects.backdrop, r.world.getChildIndex(r.actors));
   r.fx.addChild(impactEffects.container);
@@ -168,13 +179,13 @@ export function assembleScene(r: RenderStage) {
 /**
  * Assembles the pony rig and the marker that names it during a wreck.
  *
- * Legs share one straight-leg texture; the far pair is tinted darker so the
+ * Legs start straight and swap paintings at the knee. Tint the far pair so the
  * near pair reads in front of the body.
  */
 export function buildActors(r: RenderStage, perks = r.perkEffects) {
   for (const key of PONY_PART_ORDER) {
     const part = key.includes('Leg') ? 'straightLeg' : key;
-    const sprite = new Sprite(r.textures[part]);
+    const sprite = new Sprite({ texture: r.textures[part], label: key });
     sprite.anchor.set(0.5, key.includes('Leg') ? LEG_SIZE.anchorY : 0.5);
     if (key.endsWith('Leg1')) sprite.tint = 0xc6bca5;
     r.pony.addChild(sprite);
@@ -216,7 +227,10 @@ export function buildDecor(r: RenderStage) {
 
 /** Inserts one accessory at the depth its silhouette needs within the rig. */
 function addGear(r: RenderStage, key: string, sprite: Sprite) {
-  if (key === 'wing-right' && r.ponyParts.torso)
+  // The ghosts orbit behind the entire horse. Their painted rim swings
+  // straight through the eyes if it shares the foreground accessory layer.
+  if (key === 'ghost-portal-ring') r.pony.addChildAt(sprite, 0);
+  else if (key === 'wing-right' && r.ponyParts.torso)
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.torso));
   else if (key === 'wing-left' && r.ponyParts.head)
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.head));

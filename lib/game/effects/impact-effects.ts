@@ -13,7 +13,7 @@ import { ImpactLens } from './impact-lens';
 import { portalVortex } from './shaders/portal-vortex';
 import { GallopEffects } from './gallop/gallop';
 import { NuclearEffects } from './nuclear';
-import { eventSceneTime, impactMote } from './motion/impact-motion';
+import { eventSceneTime } from './motion/impact-motion';
 import {
   BIG_SOUNDS,
   debrisKind,
@@ -21,6 +21,7 @@ import {
   drawAbilityRings,
   drawSingularity,
   IMPACT_SOUNDS,
+  poseMotes,
   pruneMotes,
   sparkleCue,
   spawnMote,
@@ -29,6 +30,7 @@ import {
 } from './impact-debris';
 import { hashSeed, random } from '../content';
 import type { GameEvent, GameState } from '../simulation';
+const KICK = [0, 1.2, 4.4, 10] as const;
 type Wreck = NonNullable<GameState['wreck']>;
 // Short burst/shard and sparkle-tail curves adapted from Slot's pixi-runtime
 // particle presets. One manually advanced clock, no ticker or asynchronous replay.
@@ -131,6 +133,10 @@ export class ImpactEffects {
     this.prepare(app.renderer, true);
   }
 
+  prepareLaunch(renderer: Renderer) {
+    this.bursts[0].prepareLaunch(renderer);
+  }
+
   prepare(renderer: Renderer, force = false) {
     // The cloud may arrive on a later course when dynamite is first equipped.
     this.nuclear.prepare(renderer, force);
@@ -159,9 +165,10 @@ export class ImpactEffects {
     this.motes.push(mote);
   }
 
-  /** Records an identified cue and reports whether it is new. Unidentified
-   * cues are always new: they are already keyed by position and time. */
-  private remember(e: GameEvent) {
+  /** The motion or wet impact owns a foley beat. All other identified
+   * events can trigger at most one effect, including during a replay. */
+  private takeCue(e: GameEvent) {
+    if (e.foley) return false;
     if (!e.id) return true;
     if (this.seen.has(e.id)) return false;
     this.seen.add(e.id);
@@ -221,25 +228,23 @@ export class ImpactEffects {
   }
 
   event(e: GameEvent, reduced: boolean, gentle: boolean) {
-    if (!this.remember(e)) return;
+    if (!this.takeCue(e)) return;
     const born = eventSceneTime(e, this.elapsed);
     const sound = e.sound ?? e.kind;
     if (sound === 'tap' || sound === 'jump') {
       this.gallop.kick(e.x, born);
       return;
     }
+    this.lens.event(e, this.elapsed);
+    const grade = e.carnage?.contact?.grade;
+    if (grade) return this.jolt(born, KICK[grade]);
     // Capacity is evaluated at the contact tick, including when several ticks
     // arrive between renders. Slow rendering must not discard different debris.
     this.motes = pruneMotes(this.motes, born);
     const rng = random(hashSeed(e.id ?? `${sound}:${e.x}:${born}`));
-    this.lens.event(e, this.elapsed);
     if (sparkleCue(e, sound)) this.glideSparkles(e, sound, rng, reduced, born);
     if (!IMPACT_SOUNDS.includes(sound)) return;
-    this.shakePower = Math.max(
-      this.shakeAt(born),
-      sound === 'explosion' ? 14 : 6,
-    );
-    this.shakeBorn = born;
+    this.jolt(born, sound === 'explosion' ? 14 : 6);
     const big = BIG_SOUNDS.includes(sound);
     this.impactMotes(e, rng, reduced, born, big, gentle);
     if (reduced) return;
@@ -250,6 +255,10 @@ export class ImpactEffects {
       big,
       born,
     );
+  }
+  private jolt(born: number, power: number) {
+    this.shakePower = Math.max(this.shakeAt(born), power);
+    this.shakeBorn = born;
   }
   shakeAt(time: number) {
     if (time < this.shakeBorn) return 0;
@@ -272,8 +281,9 @@ export class ImpactEffects {
       gentle,
       this.density,
       shot,
+      (s.contentVersion ?? 0) >= 10,
     );
-    this.breach.draw(shot, s.bill, blast, reduced, gentle, this.density);
+    this.breach.draw(shot, s, blast, reduced, gentle, this.density);
     // One framebuffer per frame even when the volley starts on a collision.
     this.lens.update(
       time,
@@ -284,7 +294,10 @@ export class ImpactEffects {
     );
     this.updateFlightTrail(time, s, reduced);
     for (const burst of this.bursts) burst.draw(time, s, reduced, shot);
-    this.updateMotes(time);
+    if (this.motes.length) {
+      const view = shot && { w: shot.w, h: shot.h, world, zoom: world.scale.x };
+      poseMotes(this.motes, time, view);
+    }
     this.waves.clear();
     const wreck = s.wreck;
     this.portal.visible = false;
@@ -314,22 +327,6 @@ export class ImpactEffects {
     }
   }
 
-  /** Re-poses every live mote from its closed-form motion and retires the
-   * ones whose life has run out, so a rewound clock keeps its debris. */
-  private updateMotes(time: number) {
-    for (const m of this.motes) {
-      const pose = impactMote(m, time);
-      m.sprite.visible = !!pose;
-      if (pose) {
-        m.sprite.position.set(pose.x, pose.y);
-        m.sprite.rotation = pose.angle;
-        m.sprite.alpha = pose.alpha;
-        m.sprite.width = m.sprite.height = pose.size;
-      } else if (time >= m.born + m.life) m.sprite.destroy();
-    }
-    this.motes = this.motes.filter((m) => !m.sprite.destroyed);
-  }
-
   /** Paints the 1.3 s of feedback that follows a spent ability: the vortex
    * for the two that displace the pony, and the shock waves for all of them. */
   private updateAbility(s: GameState, wreck: Wreck, reduced: boolean) {
@@ -340,7 +337,8 @@ export class ImpactEffects {
       this.showPortal(x, y, age, s.ability, reduced);
     if (age < 1.3 && !reduced) {
       if (s.ability === 'blackhole') drawSingularity(this.waves, x, y, age);
-      else drawAbilityRings(this.waves, s.ability, x, y, age);
+      else if (!wreck.show?.antics)
+        drawAbilityRings(this.waves, s.ability, x, y, age);
     }
   }
 

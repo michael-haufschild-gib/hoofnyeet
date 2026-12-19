@@ -1,9 +1,10 @@
 import { brakeAt } from '../catalogue/encores/banking';
 import { shortCut, sceneTime } from '../catalogue/encores/pace';
-import type { CrashFrame } from '../catalogue/wreck';
+import type { BodyPose, CrashFrame } from '../catalogue/wreck';
 import { THEATRE } from '../catalogue/encores/surgery';
 import { cabinet } from '../catalogue/encores/pinball';
 import { smoothStep } from '../weather/clock';
+import type { CameraFrame } from './framing';
 
 /** Widen once, as the brakes set, then leave the last pile still for
  * the shoe. A pancake beneath the pile no longer determines the zoom. */
@@ -38,7 +39,7 @@ export function opticalHeadroom(
   top: number,
 ) {
   if (!crash || w?.show?.polka === undefined) return top;
-  return Math.min(top, w.focusY * 1.65);
+  return Math.min(top, w.focusY * (w.show.antics ? 1.88 : 1.65));
 }
 
 /** Share the left lane and marker clearance with the current headliner. */
@@ -64,4 +65,67 @@ export function stageSpace(w: CrashFrame) {
 export function soloistLead(w: CrashFrame | null, x: number, span: number) {
   if (!w) return x;
   return x + (w.focusX - x - span * 0.246) * stageSpace(w);
+}
+
+function within(x: number, centre: number, reach: number) {
+  return Math.max(centre - reach, Math.min(centre + reach, x));
+}
+
+/** Minimum painted face size in screen pixels, even under a wide lens. */
+export function jawSize(width: number, available: number) {
+  return Math.max(52, Math.min(168, available * 0.32, width * 0.278));
+}
+
+/** Settle between the ribs and swinging jaw as the neck comes apart.
+ * The ambulance flattens the ribs to the left, the iron to the right. */
+export function rollingLead(w: CrashFrame | null, jaw?: BodyPose) {
+  if (!w || !jaw || jaw.id === w.focusId) return 60;
+  const press = w.sketches?.find(
+    (cue) =>
+      (cue.effect === 'treads' || cue.effect === 'pleats') &&
+      cue.sockets[0] === w.focusId &&
+      w.time >= cue.at &&
+      w.time - cue.at < 0.13,
+  );
+  if (press) return press.effect === 'treads' ? -60 : 60;
+  return 60 * (1 - smoothStep(0, 0.5, w.time));
+}
+
+/** Follow travel exactly before easing the framing offset. Smoothing the
+ * entire world would pin fast ponies to the right edge on narrow screens. */
+export function panSubject(
+  frame: {
+    jaw?: BodyPose;
+    focusX: number;
+    width: number;
+    visible: number;
+    tracking: boolean;
+  },
+  previous: CameraFrame | null,
+  zoom: number,
+  goal: number,
+  blend: number,
+  dt: number,
+) {
+  const { jaw, focusX: driver, width, visible } = frame;
+  const last = previous?.x ?? goal;
+  const carry = frame.tracking ? driver - (previous?.followX ?? driver) : 0;
+  const carried = last + carry;
+  if (!jaw) return carried + (goal - last - carry) * blend;
+  // Include the screen-sized close-up, diagonal stretch and camera shake.
+  const face = Math.max(jawSize(width, visible), jaw.w * zoom, jaw.h * zoom);
+  const reach = Math.max(0, width * 0.5 - face * 0.76 - 15) / zoom;
+  // Keep the left act clear and start easing before the jaw hits an edge.
+  const lane = Math.max(
+    driver - reach * 0.58,
+    Math.min(driver + reach * 0.7, goal),
+  );
+  const aim = within(lane, jaw.x, Math.max(0, reach - 52));
+  const x = carried + (aim - carried) * blend;
+  // A stage entrance cannot reverse the road. Release the speed limit as
+  // motion dies so the lens can still settle over the shoe's strike mark.
+  const travel = Math.abs(carry);
+  const lock = smoothStep(0, Math.max(0.001, 40 * dt), travel * zoom);
+  const held = within(x, carried, travel * 0.75);
+  return x + (held - x) * lock;
 }

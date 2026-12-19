@@ -306,3 +306,27 @@ void test('stunt props borrow the prepared delivery art, rewind without history 
     rig.close();
   }
 });
+
+void test('rewinding a stampede to first contact leaves only the arriving passenger behind the pony', (t) => {
+  const { parade, close } = paradeRig(Object.keys(guests), 256);
+  t.after(close);
+  const { bubble, wake, front } = parade;
+  const draw = (count: number, time: number, contentVersion = 10) => {
+    const s = {
+      ...riders(count, time),
+      launched: true,
+      reactive: true,
+      contentVersion,
+    };
+    parade.draw({ ...phone, live: true }, s, false, 1);
+    return wake.children.filter((p) => p.visible && p !== bubble).length;
+  };
+  assert.ok(draw(3, 4.51) >= 3);
+  parade.reset();
+  assert.equal(draw(0, 1.21), 0);
+  assert.equal(wake.visible, true);
+  assert.equal(bubble.parent, wake);
+  draw(0, 1.21, 9);
+  assert.equal(bubble.parent, front);
+  assert.equal(wake.visible, false);
+});

@@ -19,6 +19,7 @@ const soft: Record<string, string> = {
   droplet: 'donut',
   eyeball: 'beachBall',
   piglet: 'porkchop',
+  brainRunner: 'panicEgg',
   splatter: 'soap',
   heartPilot: 'beachBall',
 };
@@ -28,8 +29,26 @@ const substitutes: Record<string, string> = {
   pancake: 'sheep',
   heartPilot: 'heart',
   eyeball: 'eyeball-right',
+  brainRunner: 'brain',
   piglet: 'porkchop',
 };
+
+// Put the supporting act in a wing. At the encore, leave room for the
+// giant on the opposite side to open its mouth without eating the cast.
+function wing(shot: ArcadeShot, tall: boolean, late: boolean) {
+  const width = tall ? (late ? 0.248 : 0.338) : 0.214;
+  return Math.min(
+    306,
+    shot.w * width,
+    (shot.bottom - shot.top) * (late ? 0.4 : 0.53),
+  );
+}
+
+function level(tall: boolean, late: boolean, live: boolean) {
+  if (!tall) return 0.51;
+  if (!late) return 0.25;
+  return live ? 0.39 : 0.58;
+}
 
 /** Staging coordinates for one sight gag, fixed to the moving lens. */
 export function accident(
@@ -38,16 +57,19 @@ export function accident(
   i: number,
   age: number,
   late: boolean,
+  live = false,
 ) {
   const { w, h, top, bottom } = shot;
   const height = bottom - top;
   const tall = h > w;
   const right = late || (!tall && noise(seed, i + 93) > 0.54);
-  const size = Math.min(350, w * (tall ? 0.42 : 0.24), height * 0.63);
+  const size = live
+    ? wing(shot, tall, late)
+    : Math.min(350, w * (tall ? 0.42 : 0.24), height * 0.63);
   const x = right ? w - size * 0.73 : size * 0.73;
   const y =
     top +
-    height * (tall ? (late ? 0.58 : 0.25) : 0.51) +
+    height * level(tall, late, live) +
     (0.5 - noise(seed, i + 199)) * size * 0.36;
   const since = age - STORM.hit;
   const t = Math.max(since, 0);
@@ -62,6 +84,7 @@ export function accident(
     y,
     size,
     t,
+    live,
     since,
     age,
     approach,
@@ -82,6 +105,7 @@ export class Props {
   private stain = new Jam();
   private used = 0;
   private shot?: ArcadeShot;
+  private face?: ArcadeShot['face'];
   private mint = false;
   private density = 1;
   private readonly art: Record<string, Texture>;
@@ -89,7 +113,8 @@ export class Props {
     this.art = art;
     this.view.addChild(this.stain.view);
   }
-  begin(shot: ArcadeShot, mint: boolean, density: number) {
+  begin(shot: ArcadeShot, mint: boolean, density: number, live: boolean) {
+    this.face = live ? shot.face : undefined;
     this.shot = shot;
     this.density = density;
     this.mint = mint;
@@ -142,7 +167,13 @@ export class Props {
     if (!s) return 1;
     const range = Math.max(s.loupe ?? 0, Math.min(s.h, s.w) * 0.094);
     const d = Math.hypot(x - s.x, y - s.y) - size * 0.36;
-    return 0.23 + 0.77 * smoothStep(range * 0.5, range * 1.24, d);
+    const driver = 0.23 + 0.77 * smoothStep(range * 0.5, range * 1.24, d);
+    const head = this.face;
+    if (!head) return driver;
+    const dx = Math.max(0, head.left - x, x - head.right);
+    const dy = Math.max(0, head.top - y, y - head.bottom);
+    const margin = smoothStep(size * 0.12, size * 0.57, Math.hypot(dx, dy));
+    return Math.min(driver, 0.15 + 0.85 * margin);
   }
   jam(a: Act, power = 1) {
     if (a.since < 0) return;

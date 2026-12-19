@@ -11,14 +11,14 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
   const report = await page.evaluate(async (ids) => {
     const c = window.__hoof;
     const r = c.renderer;
-    await r.prepareLevel('reef', 'buttercup');
+    await r.prepareLevel('radio', 'buttercup');
     r.reset();
     r.draw(
       {
         ...c.state,
         phase: 'flight',
         launched: true,
-        world: 'reef',
+        world: 'radio',
         x: 2300,
         y: -140,
       },
@@ -26,6 +26,11 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
       3,
     );
     const sky = r.atmosphere;
+    const print = r.bgSprites[0];
+    const plate = sky.view.shader?.resources.weather.uniforms.uPrint;
+    const registered = [print.x, print.y, print.width, print.height].every(
+      (n, i) => Math.abs(n - plate?.[i]) < 0.005,
+    );
     const layer = r.background;
     const stage = r.scene;
     const behind =
@@ -40,8 +45,19 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
       .filter((c) => c !== sky.view)
       .map((child) => ({ child, visible: child.visible }));
     for (const { child } of masks) child.visible = false;
-    const read = (id: WorldId, t: number, reduced = false, density = 1) => {
-      sky.update(id, t, frame.width, ground, 1700 + 34 * t, reduced, density);
+    const read = (
+      id: WorldId,
+      t: number,
+      reduced = false,
+      density = 1,
+      x = 0,
+    ) => {
+      sky.update(id, t, frame.width, ground, 1700 + 34 * t, reduced, density, {
+        x,
+        y: 0,
+        width: frame.width,
+        height: ground,
+      });
       // Preserve the root scale and sample the real alpha over a clear surface.
       const { pixels } = native.extract.pixels({
         target: layer,
@@ -62,6 +78,17 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
         const later = read(id, 6.25);
         const reduced = read(id, 4, true);
         const held = read(id, 74, true);
+        // Move only the print. Marks on its landmarks follow it pixel for
+        // pixel, even though the airborne flock and the clock are frozen.
+        const pan = 27;
+        const shifted = read(id, 4, true, 1, pan);
+        const follows = held.filter(
+          (v, i) =>
+            i % frame.width < frame.width - pan &&
+            Math.abs(v - (shifted[i] ?? 0)) > 12 &&
+            Math.abs(v - (shifted[i + pan] ?? 0)) < 3 &&
+            v > 12,
+        ).length;
         // With both motion and detail reduced, keep visible figures between
         // the top panel and the ground. Broad shafts alone are too dim.
         const quiet = read(id, 4, true, 0.55);
@@ -72,6 +99,7 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
         const first = sum(a);
         rows.push({
           id,
+          follows,
           distinct: poses.every((other) => !same(a, other)),
           solid: a.filter((v) => v > 20).length,
           changed: a.filter((v, i) => Math.abs(v - (later[i] ?? 0)) > 4).length,
@@ -85,14 +113,22 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
         });
         poses.push(a);
       }
-      return { behind, rows };
+      return { registered, behind, rows };
     } finally {
       for (const { child, visible } of masks) child.visible = visible;
     }
   }, worlds);
   expect(report.behind).toBe(true);
+  expect(report.registered).toBe(true);
   expect(report.rows).toHaveLength(worlds.length);
   for (const row of report.rows) {
+    if (
+      ['glue', 'chapel', 'vault', 'radio', 'hatchery', 'uranus'].includes(
+        row.id,
+      )
+    )
+      expect(row.follows, row.id).toBeGreaterThan(15);
+    else expect(row.follows, row.id).toBe(0);
     expect(row.distinct, row.id).toBe(true);
     expect(row.solid, row.id).toBeGreaterThan(180);
     expect(row.changed, row.id).toBeGreaterThan(180);

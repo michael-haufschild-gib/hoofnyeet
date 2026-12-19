@@ -1,16 +1,12 @@
-import { TRACK, trampolineDip, type GameState } from '../simulation';
+import { vaultPulse } from '../acts/vault';
+import { TRACK, trampolineDip, type GameState } from '../game-state';
 import type { Trick } from '../routine';
-
-/**
- * World y of the pony's body origin while airborne, above the GROUND_Y contact
- * line. Grounded poses solve for hoof contact instead of using it.
- */
-export const PONY_BODY_Y = -57;
+import { gaitTrack } from './spine/gait';
 
 /**
  * Rig transform for one frame. `xScale`/`yScale` are multipliers around 1,
  * `bob` and `headY` are pixels, every angle is radians, and `legs` holds the
- * four leg angles in front-left, front-right, rear-left, rear-right order.
+ * four leg angles in rear-far, rear-near, front-far, front-near order.
  */
 export interface PonyPose {
   xScale: number;
@@ -18,7 +14,11 @@ export interface PonyPose {
   bob: number;
   bodyAngle: number;
   headAngle: number;
+  headX: number;
   headY: number;
+  hinged: boolean;
+  /** One bit per hip, set for its bent attachment. */
+  folded: number;
   legs: number[];
   tailAngle: number;
   wingAngle: number;
@@ -29,6 +29,7 @@ export interface PonyPose {
  * `stride` the signed fore/aft swing; the flags name the pose family.
  */
 interface Gait {
+  step: ReturnType<typeof gaitTrack>;
   running: boolean;
   idle: boolean;
   air: boolean;
@@ -65,10 +66,15 @@ interface Flourish {
  * Reads the gait clock. The run cycle is driven by distance rather than
  * wall time, so a paused or replayed run reproduces the same footfalls.
  */
-function gaitOf(s: GameState, time: number): Gait {
+function gaitOf(s: GameState, time: number, reduced: boolean): Gait {
+  const step =
+    (s.contentVersion ?? 0) >= 10 && !reduced ? gaitTrack(s, time) : undefined;
   const running = s.phase === 'runup';
-  const phase = running ? s.x / 35 : time * 2.4;
+  // Paw the same patch of dirt while the driver finds the controls.
+  const paw = s.firstRun ? Math.sin(time * 4.5) * 0.86 : 0;
+  const phase = running ? s.x / 35 + paw : time * 2.4;
   return {
+    step,
     running,
     idle: s.phase === 'title' || s.phase === 'countdown',
     air: s.phase === 'flight' || s.phase === 'approach',
@@ -117,6 +123,25 @@ function flourishOf(s: GameState): Flourish {
   };
 }
 
+// A raspberry rattles the jaw. Winding kicks both rear feet out
+// independently of whether the equipped stunt actually rotates the torso.
+function shudder(s: GameState) {
+  const input = s.airAct;
+  if (!input || s.phase !== 'flight') return 0;
+  const d = s.phaseTime - input.wingAt;
+  if (d < 0 || d > 0.48 || input.wing === 'flap') return 0;
+  const t = d / 0.48;
+  const shake = input.wing === 'spit' ? Math.cos(t * 29) : -0.93;
+  return (1 - t) * (0.26 * shake - 0.24) * Math.min(1, 0.45 + t * 6);
+}
+
+/** Tighten the body now and leave room for the firing limbs in the X-ray. */
+export function windUp(s: GameState) {
+  return s.phase === 'flight' && s.airAct?.turn === 'wind'
+    ? Math.max(0, 1 - (s.phaseTime - s.airAct.turnAt) / 0.39) ** 2
+    : 0;
+}
+
 /** Neutral leg angles for the pose family, before any impulse is added. */
 function legBase(gait: Gait): number[] {
   const { air, idle, stride, phase } = gait;
@@ -131,15 +156,21 @@ function legBase(gait: Gait): number[] {
 }
 
 /**
- * Adds every modifier to one leg. Front legs (index below 2) and rear legs
+ * Adds every modifier to one leg. Rear legs (index below 2) and front legs
  * counter-swing, and the odd/even split gives the corkscrew its diagonal.
  */
-function legAngle(base: number, i: number, im: Impulse, f: Flourish): number {
+function legAngle(
+  base: number,
+  i: number,
+  im: Impulse,
+  f: Flourish,
+  keyed: boolean,
+): number {
+  const spread = f.spread * f.flourish * 1.8;
+  const arc = keyed ? -spread : im.flap * 0.85 - im.tuck * 1.2 + spread;
   return (
     base +
-    (i < 2 ? -1 : 1) * im.flap * 0.85 +
-    (i < 2 ? 1 : -1) * im.tuck * 1.2 +
-    (i < 2 ? -1 : 1) * f.spread * f.flourish * 1.8 +
+    (i < 2 ? -1 : 1) * arc +
     (i % 2 ? 1 : -1) * f.corkscrew * 0.7 +
     (i === 3 ? 1.8 : i === 0 ? -1.1 : 0) * f.layback +
     (i < 2 ? -1.1 : 0.6) * f.spiral
@@ -155,6 +186,7 @@ function bobOf(gait: Gait, time: number, compression: number): number {
 
 /** Torso tilt, clamped in the air so a steep dive still reads as a pony. */
 function bodyAngleOf(s: GameState, gait: Gait): number {
+  if (gait.step && s.phase !== 'flight') return gait.step.body;
   if (gait.running) return gait.stride * 0.025;
   if (gait.air && !s.flipActive) {
     return Math.max(-0.22, Math.min(0.3, s.vy / 2500));
@@ -169,6 +201,10 @@ function headAngleOf(
   im: Impulse,
   f: Flourish,
 ): number {
+  if (gait.step)
+    return (
+      gait.step.head - im.beanKick * 0.22 - f.layback * 0.7 + f.spiral * 0.32
+    );
   if (gait.idle) return Math.sin(time * 1.8) * 0.035;
   if (gait.running) return -gait.stride * 0.08;
   return (
@@ -188,6 +224,10 @@ function tailAngleOf(
   im: Impulse,
   f: Flourish,
 ): number {
+  if (gait.step)
+    return (
+      gait.step.tail - im.beanKick * 0.85 + f.layback * 0.7 - f.corkscrew * 0.5
+    );
   const swish = gait.running
     ? Math.sin(gait.phase - 0.6) * 0.2
     : Math.sin(time * 4) * 0.12;
@@ -202,15 +242,30 @@ function tailAngleOf(
   );
 }
 
+function kick(angle: number, i: number, boot: number, bite: number) {
+  if (i > 1) return angle - bite * (i === 2 ? 1.47 : 1.88);
+  const reach = i === 1 ? 1.86 : 1.21;
+  return angle + boot * (reach - angle);
+}
+
 /**
  * The rig transform for `time` seconds of scene clock. Every field is a pure
  * function of simulation state, so pause and replay reproduce a frame exactly
  * without any additional timer.
  */
-export function ponyPose(s: GameState, time: number): PonyPose {
-  const gait = gaitOf(s, time);
+export function ponyPose(
+  s: GameState,
+  time: number,
+  reduced = false,
+): PonyPose {
+  const gait = gaitOf(s, time, reduced);
+  const { step } = gait;
   const im = impulsesOf(s);
   const f = flourishOf(s);
+  const jolt = shudder(s);
+  const wind = windUp(s);
+  const boot = vaultPulse(s, true),
+    bite = vaultPulse(s, false);
   return {
     xScale:
       1 +
@@ -220,7 +275,11 @@ export function ponyPose(s: GameState, time: number): PonyPose {
       im.tuck * 0.08 +
       im.beanKick * 0.09 +
       f.spread * f.flourish * 0.11 +
-      f.layback * 0.09,
+      f.layback * 0.09 +
+      jolt * 0.28 +
+      wind * 0.18 +
+      boot * 0.12 -
+      bite * 0.07,
     yScale:
       1 -
       im.compression * 0.25 +
@@ -228,13 +287,35 @@ export function ponyPose(s: GameState, time: number): PonyPose {
       im.flap * 0.06 -
       im.tuck * 0.09 -
       im.beanKick * 0.07 -
-      f.spread * f.flourish * 0.05,
+      f.spread * f.flourish * 0.05 -
+      jolt * 0.26 -
+      wind * 0.14 -
+      boot * 0.09 +
+      bite * 0.11,
     bob: bobOf(gait, time, im.compression),
-    bodyAngle: bodyAngleOf(s, gait),
-    headAngle: headAngleOf(gait, time, im, f),
-    headY: im.compression * 8 - im.launch * 6 + im.flap * 7,
-    legs: legBase(gait).map((a, i) => legAngle(a, i, im, f)),
-    tailAngle: tailAngleOf(gait, time, im, f),
+    bodyAngle: bodyAngleOf(s, gait) + boot * 0.14 - bite * 0.09,
+    hinged: !!step,
+    folded: (step?.folded ?? 0) & (boot ? 12 : 15) & (bite ? 3 : 15),
+    headAngle:
+      headAngleOf(gait, time, im, f) +
+      jolt +
+      wind * 0.39 -
+      bite * 0.4 +
+      boot * 0.18,
+    headX: step?.x ?? 0,
+    headY:
+      (step?.y ?? im.compression * 8 - im.launch * 6 + im.flap * 7) +
+      jolt * 13 -
+      bite * 6,
+    legs: (step?.legs ?? legBase(gait)).map((a, i) =>
+      kick(
+        legAngle(a, i, im, f, !!step) + (i < 2 ? -1 : 1) * wind * 1.2,
+        i,
+        boot,
+        bite,
+      ),
+    ),
+    tailAngle: tailAngleOf(gait, time, im, f) - wind * 0.71 + boot * 1.56,
     wingAngle: im.flap * 0.9 + Math.sin(time * 6) * 0.08,
   };
 }

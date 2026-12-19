@@ -1,3 +1,5 @@
+import { windUp } from './pose';
+import { rideCurrent } from './updraft';
 import { GROUND_Y, PONY_BODY_Y } from './geometry';
 import type { GameState } from '../game-state';
 import { smoothStep } from '../weather/clock';
@@ -60,14 +62,15 @@ function clearance(s: GameState, rig: RigBounds, lift: number, age: number) {
     smoothStep(0.14, 0.35, s.phaseTime) *
     (1 - smoothStep(0.395, 0.57, s.phaseTime));
   const crest = Math.max(flecks, Math.min(25, 54 * swing) * eyes);
+  const recoil = 18 * cover * windUp(s);
   return {
     up: Math.max(
       Math.min(crop, up) + rim,
-      (95 + crest + 61 * eyes * rising) * lift,
+      (95 + crest + recoil + 61 * eyes * rising) * lift,
     ),
     down: Math.max(
       Math.min(crop, down) + rim,
-      (88 + 73 * eyes * falling) * lift,
+      (88 + recoil + 73 * eyes * falling) * lift,
     ),
     left: Math.max(Math.min(crop, -rig.left), 97 + 12 * eyes - reach),
     right: Math.max(Math.min(crop, rig.right), 97 + 12 * eyes + reach),
@@ -102,9 +105,10 @@ export function flightLens(
   const edges = clearance(s, rig, lift, age);
   // Reserve the approach lane on portrait and the ground line on landscape.
   // The zoom outlasts the spark, then relaxes for the remaining pickups.
+  const span = s.reactive && (s.contentVersion ?? 0) >= 10 ? 438 : 485;
   const goal = Math.min(
     2.35,
-    width / (485 - 100 * hit),
+    width / (span - (span - 385) * hit),
     room / (246 - 48 * hit),
   );
   const desired = Math.max(zoom, zoom + (goal - zoom) * push);
@@ -115,7 +119,15 @@ export function flightLens(
   const aim = y + Math.min((desired - zoom) * 26, -PONY_BODY_Y * zoom);
   // An oversized accessory must not pull the contact point away from a
   // ring. Allow the rig to ride at most 18 units above its natural origin.
-  const pivot = Math.max(high, y - 18 * zoom, Math.min(low, aim));
+  const rest = Math.max(high, y - 18 * zoom, Math.min(low, aim));
+  const pivot = rideCurrent(
+    s,
+    rest,
+    y,
+    zoom,
+    room,
+    safeTop + 3 + Math.min(0.395 * room, 112 * desired),
+  );
   const floor = Math.max(y + edges.base * zoom, ground - 5 * lift);
   const fit = Math.min(
     desired,

@@ -165,3 +165,72 @@ test('course preparation compiles every effect pipeline and preserves live state
   if (restored) expect(restored).toEqual([true, true, true, true, true]);
   expect(errors).toEqual([]);
 });
+
+test('a moving surgical seam draws both edges without linking a new program mid-crash', async ({
+  page,
+}) => {
+  const errors = await openArena(page);
+  const proof = await page.evaluate(async () => {
+    window.__hoof.setExporting(true);
+    const r = window.__hoof.renderer;
+    await r.prepareLevel('farm', 'buttercup', undefined, 'spring', undefined, {
+      opening: 'bubbles',
+      apex: 'rally',
+      finale: 'surgery',
+    });
+    const path = '/lib/game/effects/surgery/thread.ts';
+    const { Thread }: typeof import('../../lib/game/effects/surgery/thread') =
+      await import(path);
+    const thread = new Thread();
+    const native = r.app.renderer as WebGLRenderer;
+    const shader = native.shader as unknown as {
+      _programDataHash: Record<string, unknown>;
+    };
+    const frame = r.app.screen.clone();
+    frame.width = 112;
+    frame.height = 110;
+    const before = Object.keys(shader._programDataHash);
+    const sample = (sag: number) => {
+      thread.begin(120);
+      for (let row = 0; row < 6; row++) {
+        const y = row * 17 + 8;
+        thread.join({ x: 5, y }, { x: 105, y }, sag);
+      }
+      thread.end();
+      const { pixels } = native.extract.pixels({
+        target: thread.view,
+        frame,
+        resolution: 1,
+      });
+      let silk = 0,
+        ink = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if ((pixels[i + 3] ?? 0) < 180) continue;
+        if ((pixels[i] ?? 0) > 160) silk++;
+        else ink++;
+      }
+      return { silk, ink, pixels };
+    };
+    try {
+      const a = sample(-4),
+        b = sample(4);
+      const change = a.pixels.filter((v, i) => v !== b.pixels[i]).length;
+      return {
+        ink: a.ink,
+        silk: a.silk,
+        change,
+        linked: Object.keys(shader._programDataHash).filter(
+          (key) => !before.includes(key),
+        ),
+      };
+    } finally {
+      thread.dispose();
+      thread.view.destroy({ children: true });
+    }
+  });
+  expect(proof.ink).toBeGreaterThan(850);
+  expect(proof.silk).toBeGreaterThan(850);
+  expect(proof.change).toBeGreaterThan(2000);
+  expect(proof.linked).toEqual([]);
+  expect(errors).toEqual([]);
+});

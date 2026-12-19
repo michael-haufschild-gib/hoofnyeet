@@ -18,6 +18,12 @@ export const SIDESHOW_ART: Record<WorldId, readonly string[]> = {
   opera: [],
   gut: [],
   clock: [],
+  glue: [],
+  chapel: [],
+  vault: [],
+  radio: [],
+  hatchery: [],
+  uranus: [],
 };
 /** Seconds after the landing cue at which the bystander's prop makes contact. */
 export const SIDESHOW_CONTACT = 1.35;

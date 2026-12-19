@@ -63,16 +63,21 @@ export function composeFrame(
   paintCrashHat(r, action, time, crash);
   stepParticles(r, dt);
   paintFlash(r, s);
+  const shot = r.cast.measure(r, action);
   updateEffects(r, action, time);
   const room = r.impactEffects.breach;
-  r.cast.draw(r, action, room.cutaway);
+  r.cast.draw(r, action, room.cutaway, shot);
+  r.impactEffects.nuclear.supper(r, r.cast.invasion?.view);
   r.deluge?.draw(r, s, r.cast.lastShot);
   r.riot?.air.draw(r, action);
-  r.riot?.draw(r, crash && !room.open ? action.wreck : null);
+  const wreck = crash ? action.wreck : null;
+  r.riot?.draw(r, wreck, room.open);
+  r.breakout.follow(r, wreck, room.open, r.cast.encore.bow.view);
   r.gearShow?.draw(r, action, r.cast.lastShot);
-  // During the breach that body isn't visible. Don't tag the neighbour.
+  // Leave the room free of grade cards and stage signs.
   if (r.playerMarker.parent) r.playerMarker.parent.renderable = !room.open;
   r.cast.overlay.renderable = !room.open;
+  r.routineShow.front.renderable = !room.open;
   const weather = r.weather?.draw(r, s, time, groundY);
   r.scenery?.light(weather);
   r.sideshow.draw(r, s, time, weather);

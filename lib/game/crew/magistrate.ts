@@ -111,6 +111,7 @@ export class Magistrate {
   private readonly face = new Sprite({ anchor: 0.5, label: 'magistrate' });
   private readonly hat = new Sprite({ anchor: 0.5, label: 'hat' });
   private readonly card = new Container();
+  private readonly bounty = new Sprite({ anchor: 0.5, label: 'wanted-pants' });
   private readonly zero = new Graphics()
     .ellipse(0, 0, 8, 12)
     .stroke({ color: INK.plum, width: 6 });
@@ -133,7 +134,13 @@ export class Magistrate {
   constructor(seat: number) {
     this.seat = seat;
     this.figure.addChild(this.face, this.hat);
-    this.card.addChild(paddle(), this.zero, this.minus, this.tiara);
+    this.card.addChild(
+      paddle(),
+      this.zero,
+      this.minus,
+      this.bounty,
+      this.tiara,
+    );
     this.view.addChild(
       this.spout,
       this.jet,
@@ -211,8 +218,8 @@ export class Magistrate {
     card.position.set(-44, -13 + wave * 5);
     card.rotation = -0.083 + wave * 0.104;
     this.tiara.visible = queen;
-    this.minus.visible = seat === (court.queen + 1) % 3;
-    this.zero.visible = !this.minus.visible;
+    this.minus.visible = !this.bounty.visible && seat === (court.queen + 1) % 3;
+    this.zero.visible = !this.bounty.visible && !this.minus.visible;
     gain.visible = age >= 0;
     if (!gain.visible) return;
     gain.text = '+' + prize(court, seat);
@@ -231,6 +238,7 @@ export class Magistrate {
     t: number,
     reduced: boolean,
     gap: number,
+    wantsPants: boolean,
   ) {
     const { seat } = this;
     const hit = court.hits.find((h) => h.seat === seat);
@@ -252,6 +260,13 @@ export class Magistrate {
     this.face.texture = art[role(court.queen, seat, seed)] ?? Texture.EMPTY;
     this.face.setSize(96, 96);
     this.hat.texture = laundry(art, seed, hit?.turn ?? 0);
+    // Only geese display marks on the live course. Show the royal
+    // target what is about to be flung at its face.
+    this.bounty.visible = wantsPants;
+    if (wantsPants) {
+      this.bounty.texture = laundry(art, seed, court.primed ?? 0);
+      this.bounty.setSize(38, 36);
+    }
     this.pressure(court, t, gap, reduced);
     this.flush(t, age, reduced);
     this.eject(t, age, reduced);

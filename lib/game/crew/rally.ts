@@ -1,7 +1,13 @@
 import type { FlightCrew, RoyalCourt } from '../catalogue/crew';
 import { random } from '../content';
 import { PHYSICS, type GameState } from '../game-state';
-import { creditFlair, deliberate, hornDelay, stillAloft } from './flight';
+import {
+  creditFlair,
+  deliberate,
+  hornDelay,
+  openBoarding,
+  stillAloft,
+} from './flight';
 
 /** A pair of bloomers spends this long airborne before reaching the bench. */
 export const TOSS = 0.325;
@@ -48,7 +54,7 @@ function normalHold(duration: number) {
 // time to react before the last ripple would miss the ground cutoff.
 function load(s: GameState, court: RoyalCourt): LoadedCourt {
   const next: LoadedCourt = { ...court, primed: s.flips };
-  if (!deliberate(s)) return next;
+  if (!deliberate(s) || openBoarding(s)) return next;
   const duration = PHYSICS.flipTime * s.mod.flip;
   const hold = normalHold(duration);
   const plain = (duration - WIND_UP - hold) / 2;
@@ -95,6 +101,8 @@ export function targetQueen(s: GameState) {
   if (s.phase !== 'flight' || !s.flipActive || !court) return;
   if (court.primed !== s.flips || court.shot?.turn === s.flips) return;
   if (charging(s) || !stillAloft(s, TOSS + ripple(court))) return;
+  // On live courses the elastic snaps onto the crown as soon as it loads.
+  if (openBoarding(s)) return { lane: court.queen, open: true };
   const lane = sweep(PHYSICS.flipTime * s.mod.flip, s.flipProgress, court);
   return { lane, open: Math.round(lane) === court.queen };
 }
