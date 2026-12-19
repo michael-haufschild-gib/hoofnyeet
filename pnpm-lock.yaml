@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  pixi.js@8.16.0:
+    hash: 6d91a92957f0283f88f1267d1b6f128b68ce3a07d1303b298ffab4d7db87937c
+    path: patches/pixi.js@8.16.0.patch
+
 importers:
 
   .:
@@ -40,7 +45,7 @@ importers:
         version: 1.31.0(react@19.2.6)
       pixi.js:
         specifier: 8.16.0
-        version: 8.16.0
+        version: 8.16.0(patch_hash=6d91a92957f0283f88f1267d1b6f128b68ce3a07d1303b298ffab4d7db87937c)
       react:
         specifier: 19.2.6
         version: 19.2.6
@@ -5470,7 +5475,7 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  pixi.js@8.16.0:
+  pixi.js@8.16.0(patch_hash=6d91a92957f0283f88f1267d1b6f128b68ce3a07d1303b298ffab4d7db87937c):
     dependencies:
       '@pixi/colord': 2.9.6
       '@types/earcut': 3.0.0

@@ -1,0 +1,116 @@
+diff --git a/lib/utils/data/GCManagedHash.js b/lib/utils/data/GCManagedHash.js
+--- a/lib/utils/data/GCManagedHash.js
++++ b/lib/utils/data/GCManagedHash.js
+@@ -25,11 +25,14 @@
+   }
+   remove(item, ...args) {
+     if (!this.items[item.uid]) return;
++    // Bulk release bypasses unload. Detach only this hash's one-shot listener.
++    item.off("unload", this.remove, this, true);
+     const gpuData = item._gpuData[this._renderer.uid];
+-    if (!gpuData) return;
+-    this._onUnload?.(item, ...args);
+-    gpuData.destroy();
+-    item._gpuData[this._renderer.uid] = null;
++    if (gpuData) {
++      this._onUnload?.(item, ...args);
++      gpuData.destroy();
++      delete item._gpuData[this._renderer.uid];
++    }
+     this.items[item.uid] = null;
+   }
+   removeAll(...args) {
+diff --git a/lib/utils/data/GCManagedHash.mjs b/lib/utils/data/GCManagedHash.mjs
+--- a/lib/utils/data/GCManagedHash.mjs
++++ b/lib/utils/data/GCManagedHash.mjs
+@@ -23,11 +23,14 @@
+   }
+   remove(item, ...args) {
+     if (!this.items[item.uid]) return;
++    // Bulk release bypasses unload. Detach only this hash's one-shot listener.
++    item.off("unload", this.remove, this, true);
+     const gpuData = item._gpuData[this._renderer.uid];
+-    if (!gpuData) return;
+-    this._onUnload?.(item, ...args);
+-    gpuData.destroy();
+-    item._gpuData[this._renderer.uid] = null;
++    if (gpuData) {
++      this._onUnload?.(item, ...args);
++      gpuData.destroy();
++      delete item._gpuData[this._renderer.uid];
++    }
+     this.items[item.uid] = null;
+   }
+   removeAll(...args) {
+diff --git a/lib/rendering/renderers/gpu/shader/BindGroup.js b/lib/rendering/renderers/gpu/shader/BindGroup.js
+--- a/lib/rendering/renderers/gpu/shader/BindGroup.js
++++ b/lib/rendering/renderers/gpu/shader/BindGroup.js
+@@ -42,10 +42,18 @@
+   setResource(resource, index) {
+     const currentResource = this.resources[index];
+     if (resource === currentResource) return;
+-    if (currentResource) {
+-      resource.off?.("change", this.onResourceChange, this);
++    // One subscription per group. A second slot may still use either resource.
++    let leaving = currentResource;
++    let joining = resource;
++    const slot = String(index);
++    for (const i in this.resources) {
++      if (i === slot) continue;
++      const other = this.resources[i];
++      if (other === leaving) leaving = null;
++      if (other === joining) joining = null;
+     }
+-    resource.on?.("change", this.onResourceChange, this);
++    leaving?.off?.("change", this.onResourceChange, this);
++    joining?.on?.("change", this.onResourceChange, this);
+     this.resources[index] = resource;
+     this._dirty = true;
+   }
+diff --git a/lib/rendering/renderers/gpu/shader/BindGroup.mjs b/lib/rendering/renderers/gpu/shader/BindGroup.mjs
+--- a/lib/rendering/renderers/gpu/shader/BindGroup.mjs
++++ b/lib/rendering/renderers/gpu/shader/BindGroup.mjs
+@@ -40,10 +40,18 @@
+   setResource(resource, index) {
+     const currentResource = this.resources[index];
+     if (resource === currentResource) return;
+-    if (currentResource) {
+-      resource.off?.("change", this.onResourceChange, this);
++    // One subscription per group. A second slot may still use either resource.
++    let leaving = currentResource;
++    let joining = resource;
++    const slot = String(index);
++    for (const i in this.resources) {
++      if (i === slot) continue;
++      const other = this.resources[i];
++      if (other === leaving) leaving = null;
++      if (other === joining) joining = null;
+     }
+-    resource.on?.("change", this.onResourceChange, this);
++    leaving?.off?.("change", this.onResourceChange, this);
++    joining?.on?.("change", this.onResourceChange, this);
+     this.resources[index] = resource;
+     this._dirty = true;
+   }
+diff --git a/lib/filters/FilterSystem.js b/lib/filters/FilterSystem.js
+--- a/lib/filters/FilterSystem.js
++++ b/lib/filters/FilterSystem.js
+@@ -322,6 +322,7 @@
+     return mappedMatrix;
+   }
+   destroy() {
++    this._globalFilterBindGroup.destroy();
+     this._passthroughFilter?.destroy(true);
+     this._passthroughFilter = null;
+   }
+diff --git a/lib/filters/FilterSystem.mjs b/lib/filters/FilterSystem.mjs
+--- a/lib/filters/FilterSystem.mjs
++++ b/lib/filters/FilterSystem.mjs
+@@ -320,6 +320,7 @@
+     return mappedMatrix;
+   }
+   destroy() {
++    this._globalFilterBindGroup.destroy();
+     this._passthroughFilter?.destroy(true);
+     this._passthroughFilter = null;
+   }
