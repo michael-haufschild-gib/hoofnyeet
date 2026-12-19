@@ -90,3 +90,24 @@ export function flyLesson(
   }
   return game;
 }
+
+/** A bumpy launch followed by alternating thumbs, with no targeting or release at touchdown. */
+export function flyLoose(
+  world: WorldId,
+  hz: number,
+  one: boolean,
+  gap: number,
+) {
+  const game = takeoff(world, ['spring'], one);
+  game.speed = 185;
+  game.quality = 0.4;
+  game.boss = true;
+  const clock = createClock();
+  const interval = (gap * hz) / 15;
+  for (let frame = 0; frame < hz * 24 && game.phase !== 'landing'; frame++) {
+    if (game.phase === 'flight' && frame % interval === 1)
+      act(game, frame % (2 * interval) === 1 ? 'secondary' : 'primary');
+    clock.advance(game, 1 / hz);
+  }
+  return game;
+}

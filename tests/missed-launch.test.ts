@@ -1,71 +1,10 @@
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GameController } from '../lib/game/controller';
-import { relicArt } from '../lib/game/content';
-import { CrashWorld, initPhysics } from '../lib/game/crash';
-import { GameRenderer } from '../lib/game/renderer';
 import { newRun } from '../lib/game/run';
 import { savedRun } from '../lib/game/session/checkpoints';
 import { advanceFrame } from '../lib/game/session/frame-loop';
-import { restorePicture } from '../lib/game/session/session-input';
-import { jumpTarget, type Phase } from '../lib/game/simulation';
-import { readSave } from '../lib/game/storage';
-
-// Drive the actual launch, clock, physics and settlement. Keep artwork off
-// the network, and round-trip through a fresh local store for each test.
-async function arena(t: TestContext, run = newRun('tour', 127)) {
-  const store = new Map<string, string>();
-  const browser = Object.assign(new EventTarget(), {
-    location: { search: '' },
-    performance,
-    localStorage: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => store.set(key, value),
-    },
-  });
-  Object.assign(globalThis, {
-    window: browser,
-    document: Object.assign(new EventTarget(), {
-      hidden: false,
-      createElement: () => new EventTarget(),
-    }),
-    requestAnimationFrame: () => 1,
-    cancelAnimationFrame: () => {},
-    ResizeObserver: class {
-      observe() {}
-      disconnect() {}
-    },
-  });
-  await initPhysics();
-  const game = new GameController(document.createElement('canvas'), () => {});
-  t.after(() => game.dispose());
-  game.run = run;
-  game.screen = 'briefing';
-  game.save.controlsSeen = true;
-  game.physics = CrashWorld;
-  const renderer = new GameRenderer(game.canvas, 1);
-  renderer.ready = true;
-  game.graphics = renderer;
-  game.abilityIcons.set(relicArt(run.ability), document.createElement('img'));
-  t.mock.method(renderer, 'event', () => {});
-  const draw = t.mock.method(renderer, 'draw', () => {});
-  const prepare = t.mock.method(renderer, 'prepareLevel', async () => {});
-  return { game, run, prepare, draw, reload: () => readSave(game.storage) };
-}
-
-function reach(game: GameController, phase: Phase) {
-  for (let i = 0; i < 1200 && game.state.phase !== phase; i++)
-    advanceFrame(game, game.last + 1000 / 60);
-  assert.equal(game.state.phase, phase, game.error);
-}
-
-async function miss(game: GameController) {
-  await game.launch();
-  reach(game, 'runup');
-  game.action('secondary');
-  reach(game, 'landing');
-  assert.equal(game.state.failed, true);
-}
+import { jumpTarget } from '../lib/game/simulation';
+import { arena, reach, miss } from './support/arena';
 
 void test('the first missed frame spends a stamp, and Home or a preference write cannot roll it back', async (t) => {
   const { game, run, reload } = await arena(t);
@@ -85,6 +24,10 @@ void test('the first missed frame spends a stamp, and Home or a preference write
   await game.resumeRun();
   reach(game, 'runup');
   assert.equal(game.run?.attempt, 2);
+  for (let i = 0; i < 720; i++) advanceFrame(game, game.last + 1000 / 60);
+  assert.equal(game.state.phase, 'runup');
+  assert.equal(reload().run?.insurance, 2);
+  game.action('primary');
   // Hitting the solid post without jumping is also a confirmed miss.
   reach(game, 'landing');
   assert.equal(reload().run?.insurance, 1);
@@ -179,6 +122,7 @@ void test('failed preparation, a live jump and an undecided landing keep all sta
   assert.equal(game.run?.attempt, 0);
   await game.launch();
   reach(game, 'runup');
+  game.action('primary');
   for (let i = 0; i < 700 && !jumpTarget(game.state).ready; i++)
     advanceFrame(game, game.last + 1000 / 60);
   game.action('secondary');
@@ -233,89 +177,6 @@ void test('a v7 last-stamp miss in private browsing stays playable through the l
   assert.equal(game.save.run?.seed, 34);
 });
 
-void test('a fast display paints every moving pose once, including input between ticks', async (t) => {
-  const { game, draw } = await arena(t);
-  await game.launch();
-  reach(game, 'runup');
-  draw.mock.resetCalls();
-  const start = game.recordTick;
-  for (let i = 0; i < 48; i++) {
-    const before = game.state.time;
-    const calls = draw.mock.callCount();
-    advanceFrame(game, game.last + 1000 / 240);
-    assert.equal(
-      draw.mock.callCount() - calls,
-      Number(game.state.time !== before),
-    );
-  }
-  assert.equal(game.recordTick - start, 24);
-  assert.equal(draw.mock.callCount(), 24);
-  const time = game.state.time;
-  game.action('primary');
-  advanceFrame(game, game.last + 1);
-  advanceFrame(game, game.last + 1);
-  assert.equal(game.state.time, time);
-  assert.equal(draw.mock.callCount(), 25);
-});
-
-void test('hit stop holds the picture while audio and recording continue, then restores live controls', async (t) => {
-  const { game, draw } = await arena(t);
-  await miss(game);
-  for (let i = 0; i < 240 && game.state.hitStop < 0.045; i++)
-    advanceFrame(game, game.last + 1000 / 120);
-  assert.ok(game.state.hitStop >= 0.045, 'miss must reach an impact');
-  const start = game.recordTick;
-  const time = game.state.time;
-  const poses = game.frames.length;
-  draw.mock.resetCalls();
-  const audio = t.mock.method(game.audio, 'tick');
-  for (let i = 0; i < 4; i++) advanceFrame(game, game.last + 1000 / 120);
-  assert.equal(game.state.time, time);
-  assert.equal(game.recordTick - start, 4);
-  assert.equal(game.frames.length, poses + 1);
-  assert.equal(game.frames.at(-1)?.sceneTime, time);
-  assert.equal(audio.mock.callCount(), 4);
-  assert.equal(draw.mock.callCount(), 0);
-  game.action('primary');
-  advanceFrame(game, game.last + 1);
-  assert.equal(game.state.time, time);
-  assert.equal(draw.mock.callCount(), 1);
-  for (let i = 0; i < 16 && game.state.time === time; i++)
-    advanceFrame(game, game.last + 1000 / 120);
-  assert.ok(game.state.time > time);
-  assert.equal(draw.mock.callCount(), 2);
-});
-
-void test('a stationary frame repaints after resume, preferences, export, layout and picture restoration', async (t) => {
-  const { game, draw } = await arena(t);
-  await game.launch();
-  advanceFrame(game, 10);
-  const time = game.state.time;
-  Object.assign(game.canvas, { getBoundingClientRect: () => ({ top: 0 }) });
-  t.mock.method(game.renderer, 'resize', () => {});
-  const paintsOnce = () => {
-    draw.mock.resetCalls();
-    advanceFrame(game, game.last + 0.1);
-    advanceFrame(game, game.last + 0.1);
-    assert.equal(game.state.time, time);
-    assert.equal(draw.mock.callCount(), 1);
-  };
-  game.setPreference('reduced', true);
-  paintsOnce();
-  game.setExporting(true);
-  game.setExporting(false);
-  paintsOnce();
-  game.resizePending = true;
-  paintsOnce();
-  game.pause(true);
-  paintsOnce();
-  game.graphicsLost = true;
-  restorePicture(game);
-  paintsOnce();
-  game.pause(false);
-  paintsOnce();
-});
-
 void test('a missed v8 jump has no old kick or call mode and a second press cannot score against the post', async (t) => {
   const { game, reload } = await arena(
     t,
@@ -359,6 +220,7 @@ void test('a late post collision leaves the free shoe on screen', async (t) => {
   const strike = w?.show?.stomp?.strike;
   if (!w || !strike) assert.fail('Expected the shoe');
   assert.equal(w.jumpMiss, 'post');
+  assert.equal(w.bodies.find((b) => b.id === w.headId)?.alpha, 0);
   assert.equal(strike.points, 0);
   assert.ok(w.time - strike.at >= 0.2);
   assert.ok(w.time < 1.5);

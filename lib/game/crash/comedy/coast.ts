@@ -1,4 +1,4 @@
-import { runOut } from '../../catalogue/encores/link';
+import { rollingPace, runOut } from '../../catalogue/encores/link';
 import { carry, launchPower } from '../../catalogue/encores/runway';
 import type { GameState } from '../../game-state';
 import type { CrashStage } from '../stage';
@@ -8,6 +8,7 @@ import type { CrashStage } from '../stage';
  * still find a moving target. Only the lead ever receives traction. */
 export class Coast {
   private readonly speed: number;
+  private readonly progressive: boolean;
   private stalled = 0;
   private leadingEdge = 0;
   private pressed = false;
@@ -15,6 +16,7 @@ export class Coast {
 
   constructor(s: GameState) {
     this.speed = carry(launchPower(s));
+    this.progressive = (s.contentVersion ?? 0) >= 10;
   }
 
   step(stage: CrashStage, dt: number, finish: boolean) {
@@ -34,18 +36,15 @@ export class Coast {
 
     this.measure(p.x, dt);
     const stalled = this.stalled > 0.19;
-    // The last three hops leave enough speed for wheel collisions.
-    // A long stall still gets help even when the road is nearly over.
-    const late = runOut(stage.elapsed);
-    const pace =
-      this.speed * (1 - 0.49 * late) + 1.25 * Math.min(4, this.kicks);
-    const push = Math.min(
-      Math.max(0, pace - v.x),
-      dt * (92 + 2.7 * this.speed),
-    );
+    const pace = this.pace(stage.elapsed);
+    const grip = this.progressive ? 27 + this.speed : 92 + 2.7 * this.speed;
+    const push = Math.min(Math.max(0, pace - v.x), dt * grip);
     lead.setLinvel({ x: v.x + push, y: v.y + weight * dt }, true);
     if (stalled) {
-      this.tumble(stage, Math.max(12, pace));
+      this.tumble(
+        stage,
+        this.progressive ? Math.min(9, pace) : Math.max(12, pace),
+      );
       return true;
     }
     if (grounded && Math.abs(lead.angvel()) < 2.7 && v.x > 6)
@@ -55,6 +54,15 @@ export class Coast {
 
   get stuck() {
     return this.pressed;
+  }
+
+  // Getting stuck can't make a live horse faster than one that
+  // sailed straight through. Keep the old escalating shove for v9.
+  private pace(time: number) {
+    if (this.progressive) return rollingPace(this.speed, time);
+    return (
+      this.speed * (1 - 0.49 * runOut(time)) + 1.25 * Math.min(4, this.kicks)
+    );
   }
 
   private measure(x: number, dt: number) {

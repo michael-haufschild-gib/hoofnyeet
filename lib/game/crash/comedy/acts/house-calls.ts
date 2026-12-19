@@ -121,12 +121,25 @@ function pair(a: Act, at: Spot, spool: Piece) {
   return { l, r };
 }
 
+// Both patients are already spinning. Put the stitch at their shared
+// midpoint in each body's local frame so the hinge can't launch them.
+function stitch(p: Piece, dx: number, dy: number) {
+  const angle = p.body.rotation();
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return [dx * c + dy * s, dy * c - dx * s] as const;
+}
+
 function hem(a: Act, l: Piece, r: Piece) {
   if (!a.loose(l) || !a.loose(r)) return;
   const q = point(l),
     p = point(r);
-  if (Math.hypot(p.x - q.x, p.y - q.y) > 195) return;
-  a.hinge(l, r, [31, -29], [-17, 32], 0.31);
+  const dx = p.x - q.x,
+    dy = p.y - q.y;
+  if (Math.hypot(dx, dy) > 195) return;
+  if ((a.contentVersion ?? 0) >= 10)
+    a.hinge(l, r, stitch(l, dx / 2, dy / 2), stitch(r, -dx / 2, -dy / 2), 0.31);
+  else a.hinge(l, r, [31, -29], [-17, 32], 0.31);
   a.sound('foley-concertina', q, 0.64);
 }
 

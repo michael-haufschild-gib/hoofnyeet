@@ -5,6 +5,8 @@ import type { Demolition } from './demolition';
 import type { CarnageLog } from './log';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
+const SPRING_LINE = 'SPINAL TAP. THE SEQUEL.';
+
 /**
  * The run's one signature move and everything it sets in motion afterwards.
  * `ready` is false once the move is spent, `at` is the crash-clock second it
@@ -138,7 +140,11 @@ export class Abilities {
   private abilitySpring() {
     this.springSpeed = Math.max(0, this.stage.focus.linvel().x);
     this.stage.focus.setLinvel({ x: this.springSpeed * 0.6, y: 0 }, true);
-    this.log.caption = 'YOUR SPINE IS BUFFERING…';
+    // The spring releases after only 0.22s. Give it one line from impact.
+    this.log.caption =
+      (this.s.contentVersion ?? 0) < 10
+        ? 'YOUR SPINE IS BUFFERING…'
+        : SPRING_LINE;
   }
   private abilityDynamite(at: { x: number; y: number }) {
     const x = at.x * SCALE,
@@ -172,7 +178,7 @@ export class Abilities {
       ),
     );
     if (this.stage.has('beans')) this.log.combination('gas-spring');
-    this.log.caption = 'SPINAL TAP. THE SEQUEL.';
+    if ((this.s.contentVersion ?? 0) < 10) this.log.caption = SPRING_LINE;
     this.log.emit('rebound', undefined, undefined, 0.9, 0.04);
   }
   private attracting() {

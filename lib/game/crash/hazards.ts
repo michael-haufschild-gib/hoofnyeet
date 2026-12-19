@@ -79,7 +79,8 @@ export class HazardDirector {
     });
   }
   private spawnMechanism(spec: Catastrophe) {
-    this.log.caption = 'LOOK OUT. THE EQUIPMENT HAS OPINIONS.';
+    if ((this.s.contentVersion ?? 0) < 10)
+      this.log.caption = 'LOOK OUT. THE EQUIPMENT HAS OPINIONS.';
     this.log.emit(
       'warning',
       this.stage.focus.translation().x * SCALE,
@@ -107,7 +108,10 @@ export class HazardDirector {
     trap.body.collider(0).setEnabled(false);
   }
   private arriveMechanism(spec: Catastrophe) {
-    this.log.caption = 'THIS IS PROBABLY FINE.';
+    // This is the one moment we know the trap has come onstage.
+    // Later collisions may just be two props miles behind the horse.
+    if ((this.s.contentVersion ?? 0) >= 10) this.log.narrate(spec.punchline);
+    else this.log.caption = 'THIS IS PROBABLY FINE.';
     paySpecial(this.s, this.stage, this.log);
     if (spec.mechanism === 'slide') {
       const slide = this.stage.spawn('bone', 250, 0, 430, 35);

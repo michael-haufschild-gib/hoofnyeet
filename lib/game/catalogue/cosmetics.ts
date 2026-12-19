@@ -189,7 +189,7 @@ export const HATS: HatDefinition[] = [
     name: 'Horse of the Apocalypse',
     art: 'hat-godhead',
     extra: true,
-    requirement: 'Earn all 12 boss stamps',
+    requirement: 'Earn 12 boss stamps',
     mount: { anchor: [0.5, 0.91], width: 1.08, angle: -0.06 },
   },
 ];

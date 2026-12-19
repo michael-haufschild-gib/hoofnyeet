@@ -16,6 +16,9 @@ export interface Direction {
 
 /** Named pieces of choreography understood by both the live stage and film. */
 export type Trick =
+  | 'haymakers'
+  | 'overpressure'
+  | 'gutSwing'
   | 'geyser'
   | 'treads'
   | 'rinse'

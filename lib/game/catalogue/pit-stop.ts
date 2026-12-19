@@ -6,6 +6,7 @@ import {
   SYNERGIES,
   relicById,
   synergyChanges,
+  type Relic,
 } from './relics';
 
 interface Build {
@@ -181,29 +182,53 @@ function rackPartners(run: Build, incoming: string, equipped: string[]) {
     );
 }
 
+function swapOptions(run: Build, relic: Relic) {
+  if (relic.category === 'active' || run.passives.length < 4) return [];
+  return run.passives.includes(relic.id) ? [] : run.passives;
+}
+
+// The rack prints the gravity bonus in its own pair row. Swap details and
+// equipped tooltips must also make sense without that row.
+function offerText(run: Build, relic: Relic, swap?: string, warning?: string) {
+  if (run.rules !== 'one-flap' || relic.id !== 'wings')
+    return relic.description;
+  if (warning) return warning;
+  return swap || run.passives.includes('wings')
+    ? '8% less gravity with Featherweight fraud. Still one flap.'
+    : 'Still one flap. Technically poultry.';
+}
+
 /**
  * Preview a free pick, paid purchase or proposed swap. Partners are still
  * for sale on the same rack. They require a separate purchase and are never
  * counted in the gains. An active item always replaces the current ability.
+ * Only a full rack offers a choice of passive slots to trade.
  */
 export function pitOffer(run: Build, incoming: string, outgoing?: string) {
   const equipped = [...run.passives, run.ability];
   const relic = relicById(incoming);
-  const swap = relic.category === 'active' ? run.ability : outgoing;
+  const replacements = swapOptions(run, relic);
+  const swap =
+    relic.category === 'active'
+      ? run.ability
+      : replacements.find((id) => id === outgoing);
   const changes = synergyChanges(equipped, incoming, swap);
   const after = [...equipped.filter((card) => card !== swap), incoming];
-  const clipped = run.rules === 'one-flap' && after.includes('wings');
+  const clipped = run.rules === 'one-flap';
+  const stranded =
+    clipped &&
+    (incoming === 'wings' || swap === 'feather') &&
+    after.includes('wings') &&
+    !after.includes('feather');
+  const warning = stranded
+    ? 'Without Featherweight fraud, wings do nothing.'
+    : undefined;
   return {
-    description:
-      clipped && incoming === 'wings'
-        ? '8% less gravity with Featherweight fraud. Still one flap.'
-        : relic.description,
+    description: offerText(run, relic, swap, warning),
     gained: livePairs(run.rules, changes.gained),
     lost: livePairs(run.rules, changes.lost),
+    replacements,
     partners: rackPartners(run, incoming, equipped),
-    warning:
-      clipped && !after.includes('feather')
-        ? 'Without Featherweight fraud, wings do nothing.'
-        : undefined,
+    warning,
   };
 }

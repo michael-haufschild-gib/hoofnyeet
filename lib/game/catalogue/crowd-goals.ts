@@ -1,4 +1,5 @@
 import { campaignStep, type CampaignState } from '../campaign';
+import { worldById } from '../content';
 import { RINGS } from './encores/banking';
 import type { GameState } from '../game-state';
 
@@ -22,7 +23,7 @@ const CLASSIC_DISTANCES = [120, 180, 240, 240, 280, 320, 320, 380, 420];
 const DISTANCES = [120, 180, 220, 220, 260, 300, 280, 320, 340];
 
 interface Lesson {
-  kind: 'bounce' | 'clean-roll' | 'catch-clean' | 'perfect';
+  kind: 'bounce' | 'roll' | 'catch-roll' | 'perfect';
   need: number;
   label: string;
   hint: string;
@@ -34,18 +35,20 @@ const bounce: Lesson = {
   label: 'Bounce once',
   hint: 'Tap BOUNCE after landing. Use BOOST for speed.',
 };
-const roll: Lesson = {
-  kind: 'clean-roll',
+// A last-second flourish can never erase a turn the crowd already saw.
+const spin: Lesson = {
+  kind: 'roll',
   need: 1,
-  label: 'Land a clean roll',
-  hint: 'Roll high in the air. Let the turn finish before touchdown.',
+  label: 'Do one trick',
+  hint: 'Use the right button in flight. One full spin counts, even if you botch the next one.',
 };
-const catchClean: Lesson = {
-  kind: 'catch-clean',
+const hitchhiker: Lesson = {
+  kind: 'catch-roll',
   need: 1,
-  label: 'Catch and land clean',
-  hint: 'Roll on a green guest cue. Finish the turn before you land.',
+  label: 'Trick + rider',
+  hint: 'Use your air trick to pick up a rider. Keep spinning if you like.',
 };
+
 const perfect: Lesson = {
   kind: 'perfect',
   need: 1,
@@ -64,10 +67,10 @@ const lessons = [
   undefined,
   bounce,
   bounce,
-  roll,
+  spin,
   perfect,
   perfect,
-  catchClean,
+  hitchhiker,
   pair,
   pair,
 ];
@@ -77,9 +80,11 @@ export function bossContactTarget(act: number, contentVersion?: number) {
   return (contentVersion ?? 0) >= 8 ? 1 + act : 3 + act * 2;
 }
 
-/** Later bosses have one shield point that only a guest can remove. */
-export function bossNeedsCrew(act: number, contentVersion?: number) {
-  return (contentVersion ?? 0) >= 8 && act > 0;
+/** Let the collision land one hit, then fire a rider on each required
+ * bounce in the later acts. V8 and v9 reserved only the last hit. */
+export function bossDeliveries(act: number, contentVersion = 0) {
+  if (contentVersion >= 10) return act;
+  return Number(contentVersion >= 8 && act > 0);
 }
 
 function distanceGoal(
@@ -108,7 +113,7 @@ export function eventObjective(
     boss,
     distance: distanceGoal(run.mode === 'quick', current, index, extra),
     havoc: boss ? 400 + act * 200 : 0,
-    crewSend: boss && bossNeedsCrew(act, run.contentVersion),
+    crewSend: boss && bossDeliveries(act, run.contentVersion) > 0,
     bossHits: boss ? bossContactTarget(act, run.contentVersion) : 0,
     badges: boss ? act + 1 : 0,
     skill: current && run.mode !== 'quick' ? lessons[index] : undefined,
@@ -127,8 +132,8 @@ type Attempt =
 function measured(game: GameState, kind: Lesson['kind']) {
   if (kind === 'bounce') return game.wreck?.show?.bounces ?? 0;
   if (kind === 'perfect') return game.wreck?.show?.perfect ?? 0;
-  if (!game.flips || !game.routine?.cleanFinish) return 0;
-  return Number(kind === 'clean-roll' || !!game.crew?.team.length);
+  if (!game.flips || !game.routine?.completed) return 0;
+  return Number(kind === 'roll' || !!game.crew?.team.length);
 }
 
 /** Bound saved and live receipts by the number of playable sweeps. */
@@ -156,19 +161,41 @@ export function skillProgress(game: GameState, goal: Objective) {
   return { done: count === need, count, need, label, hint };
 }
 
+type CrowdFrame = Pick<
+  GameState,
+  'crew' | 'wreck' | 'contentVersion' | 'boss' | 'world'
+>;
+
+/** Only the last v7 act demands all three badges. Once a rider is aboard,
+ * a real BOUNCE press suffices there. A fumble never buys a first badge,
+ * extra relic, propulsion or points. */
+export function acceptsBounceTap(game: CrowdFrame) {
+  if (
+    game.contentVersion !== 7 ||
+    !game.boss ||
+    worldById(game.world).act !== 2
+  )
+    return false;
+  if (!game.wreck) return true;
+  return !!(game.wreck.show?.tapBadge && game.crew?.team.length);
+}
+
+function bounceBadge(game: CrowdFrame) {
+  const show = game.wreck?.show;
+  if ((show?.bounces ?? 0) > 0) return true;
+  return show?.lastTap?.grade === 'early' && acceptsBounceTap(game);
+}
+
 /**
  * Read this attempt's receipts in flight, on impact or from a recorded frame.
  * Volunteers can make deliveries. Only airborne recruits earn the catch badge.
  * Until the target is met, missing lists every action that could still help.
  */
-export function crowdProgress(
-  game: Pick<GameState, 'crew' | 'wreck'>,
-  required = 0,
-) {
+export function crowdProgress(game: CrowdFrame, required = 0) {
   const show = game.wreck?.show;
   const caught = (game.crew?.team.length ?? 0) > 0;
   const called = (show?.calls ?? 0) > 0;
-  const bounced = (show?.bounces ?? 0) > 0;
+  const bounced = bounceBadge(game);
   const count = Number(caught) + Number(called) + Number(bounced);
   const remaining = Math.max(0, required - count);
   const missing: ('catch' | 'call' | 'bounce')[] = [];

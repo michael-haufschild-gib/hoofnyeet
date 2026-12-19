@@ -178,11 +178,45 @@ void test('an archived v7 challenge keeps the three kicks and seven-beat endgame
   const { wreck } = drop({ version: 7 });
   t.after(() => wreck.dispose());
   assert.equal(wreck.snapshot().kicks, 3);
+  assert.match(wreck.snapshot().caption, /THREE KICKS/);
   assert.equal(wreck.snapshot().abilityReady, true);
   until(wreck, 9);
   const still = wreck.snapshot();
   assert.equal(still.settled, false);
   assert.equal(still.show?.perfect, 0);
+});
+
+void test('a v7 Ghostly rider gets four advertised kicks before BOUNCE', async (t) => {
+  await initPhysics();
+  const { wreck } = drop({ version: 7, passives: ['ghostly'] });
+  t.after(() => wreck.dispose());
+  const opening = wreck.snapshot();
+  assert.equal(opening.kicks, 4);
+  assert.match(opening.caption, /FOUR KICKS/);
+  for (let n = 0; n < 4; n++) {
+    until(wreck, n * 0.4);
+    wreck.action('primary');
+  }
+  assert.equal(wreck.snapshot().kicks, 0);
+  assert.equal(wreck.snapshot().show?.lastTap, undefined);
+  until(wreck, 1.6);
+  wreck.action('primary');
+  assert.equal(wreck.snapshot().show?.lastTap?.grade, 'early');
+  assert.equal(opening.kicks, 4);
+  assert.match(opening.caption, /FOUR KICKS/);
+});
+
+void test('Royal Flush never advertises missing kicks before the spout', async (t) => {
+  await initPhysics();
+  for (const version of [9, 10]) {
+    const { wreck } = drop({ version, ability: 'flush' });
+    t.after(() => wreck.dispose());
+    const opening = wreck.snapshot();
+    assert.equal(opening.kicks, 0);
+    assert.doesNotMatch(opening.caption, /KICK/);
+    until(wreck, 0.73);
+    assert.match(wreck.snapshot().caption, /TOILET/);
+  }
 });
 
 // Farm Daily, 2026-12-21, first route, 15 Hz. The last flying volunteer

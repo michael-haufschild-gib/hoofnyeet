@@ -26,7 +26,7 @@ void test('the level browser and a complete scrapbook need no full course upload
       count++;
     }
   }
-  assert.equal(count, 48);
+  assert.equal(count, 72);
   assert.equal(count, DISASTER_COUNT);
   assert.ok(bytes < 246 * 1024, 'Level thumbnails: ' + bytes);
   for (const file of cards) {
@@ -52,7 +52,7 @@ void test('loading two courses cannot replace another costume, guest or prop', (
   }
 });
 
-void test('six sets of 224 px cutouts keep contact with their collision shapes, in menu and game', async () => {
+void test('twelve sets of 224 px cutouts keep contact with their collision shapes, in menu and game', async () => {
   const css = await readFile('app/arcade/illustrations.css', 'utf8');
   for (const [course, kit] of Object.entries(KITS)) {
     const file = 'public/arcade/kit-' + course + '.webp';
@@ -92,5 +92,42 @@ void test('six sets of 224 px cutouts keep contact with their collision shapes, 
         );
       }
     }
+  }
+});
+
+void test('each boss has three isolated cels on a single phone-sized strip', async () => {
+  for (const { id } of WORLDS) {
+    const path = 'public/arcade/grudge-' + id + '.webp';
+    const thumb = 'public/arcade/cards/rival-' + id + '.webp';
+    const cutout = await sharp(thumb).metadata();
+    assert.deepEqual(
+      [cutout.width, cutout.height, cutout.hasAlpha],
+      [160, 160, true],
+      id,
+    );
+    assert.ok((await stat(thumb)).size < 15 * 1024, id);
+
+    const art = sharp(path);
+    const { width, height } = await art.metadata();
+    assert.deepEqual([width, height], [672, 224], id);
+    assert.ok((await stat(path)).size < 64 * 1024, id);
+    const mates = new Set<string>();
+    for (const left of [0, 224, 448]) {
+      const alpha = await art
+        .clone()
+        .extract({ left, top: 0, width: 224, height: 224 })
+        .extractChannel('alpha')
+        .raw()
+        .toBuffer();
+      mates.add(alpha.toString('base64'));
+      assert.ok(alpha.filter((n) => n > 180).length > 11000, id);
+      for (let i = 0; i < alpha.length; i++)
+        if (
+          (i % 224 < 5 || i % 224 > 218 || i < 1120 || i >= 219 * 224) &&
+          alpha[i]! > 12
+        )
+          assert.fail(id + ' bleeds into the next cell');
+    }
+    assert.equal(mates.size, 3, id);
   }
 });

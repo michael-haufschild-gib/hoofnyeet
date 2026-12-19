@@ -5,6 +5,7 @@ import { CATASTROPHES } from '../lib/game/catalogue/catastrophes';
 import { boardingOrder, passGate, untilGate } from '../lib/game/catalogue/crew';
 import { BOSS_SOUNDS, CRASH_DURATION } from '../lib/game/catalogue/escalation';
 import { KITS, type KitWorld } from '../lib/game/catalogue/kits';
+import { SPECIALS } from '../lib/game/catalogue/specials';
 import {
   bossPose,
   drivenMechanisms,
@@ -16,6 +17,7 @@ import { bossPart, propPart } from '../lib/game/crash/rig';
 import { incidentLandmarks } from '../lib/game/playback/landmarks';
 import { createGame, STEP } from '../lib/game/simulation';
 import { until } from './support/encore';
+import { flyLoose } from './support/mastery';
 
 const tours = Object.keys(KITS) as KitWorld[];
 
@@ -103,8 +105,11 @@ function game(world: KitWorld, earned: boolean) {
     disaster: 0,
     launched: true,
     crew,
-    flaps: earned && world === 'reef' ? 1 : 0,
-    flips: earned && world === 'jurassic' ? 3 : 2,
+    flaps:
+      world === 'opera' || (!earned && world === 'chapel')
+        ? s.maxFlaps
+        : Number(earned && world === 'reef'),
+    flips: world === 'gut' ? 0 : earned ? 3 : 1,
     landing:
       earned && world === 'opera'
         ? 'ballet'
@@ -114,6 +119,31 @@ function game(world: KitWorld, earned: boolean) {
   });
   return s;
 }
+
+void test('a wipeout with a flap and spin, a guest spin or an offbeat honk triggers the local disaster exactly once', async () => {
+  await initPhysics();
+  for (const id of ['opera', 'gut', 'clock'] as const) {
+    const s = flyLoose(id, 15, false, 3);
+    assert.equal(s.routine?.elements.at(-1)?.clean, false, id);
+    assert.notEqual(s.landing, 'ballet', id);
+    assert.notEqual(s.landing, 'mud', id);
+    if (id === 'clock') {
+      assert.equal(s.crew?.rang, undefined);
+      assert.ok((s.crew?.honkAt ?? -1) > 0);
+    }
+    const crash = new CrashWorld(s);
+    try {
+      until(crash, 2.5);
+      assert.deepEqual(
+        crash.drain().flatMap((e) => e.carnage?.special ?? []),
+        [SPECIALS[id].points],
+        id,
+      );
+    } finally {
+      crash.dispose();
+    }
+  }
+});
 
 void test('one flight challenge per course pays once at machine arrival, with an audible, replayable physical reward', async () => {
   await initPhysics();

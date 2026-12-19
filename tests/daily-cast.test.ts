@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { hashSeed } from '../lib/game/content';
+import { CONTENT_VERSION, hashSeed } from '../lib/game/content';
 import { casting, eventCast, type Playbill } from '../lib/game/acts/casting';
 import {
   beginAttempt,
@@ -99,7 +99,7 @@ void test('a friend, rematch and reloaded checkpoint see the same later acts inc
   for (let index = 0; index < 8; index++) {
     const live = daily(index);
     const url = new URL(challengeUrl(live, source));
-    assert.equal(url.searchParams.get('v'), '9');
+    assert.equal(url.searchParams.get('v'), String(CONTENT_VERSION));
     assert.equal(url.searchParams.has('cast'), false);
     const linked = runFromChallenge(url.search);
     if (!linked) assert.fail('Missing invitation');

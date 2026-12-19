@@ -1,10 +1,13 @@
+import { eggOn } from '../../catalogue/encores/antics';
 import { random } from '../../content';
 import { Act, type Theatre } from '../comedy/act';
 import { checkBaggage } from '../comedy/baggage';
 import { Calls } from '../comedy/calls';
 import { GROUND_MOVES } from '../comedy/powers';
-import type { GameState } from '../../game-state';
+import type { Action, GameState } from '../../game-state';
+import type { AftermathDirector } from '../aftermath';
 import type { HazardDirector } from '../hazards';
+import type { Demolition } from '../demolition';
 import { breakJam } from '../comedy/bottleneck';
 import { Coast } from '../comedy/coast';
 import { Director } from '../comedy/director';
@@ -22,17 +25,51 @@ export class Avalanche {
   private readonly power: GameState['ability'];
   private readonly ending: LastLaugh;
   private readonly director: Director;
+  private readonly demolition: Demolition;
 
-  constructor(stage: CrashStage, log: CarnageLog, s: GameState) {
+  constructor(
+    stage: CrashStage,
+    log: CarnageLog,
+    s: GameState,
+    demolition: Demolition,
+  ) {
+    this.demolition = demolition;
     this.motion = new Coast(s);
     const roll = random(s.seed ^ 0xa79d);
-    this.theatre = { stage, log, calls: new Calls(), roll };
+    this.theatre = {
+      stage,
+      log,
+      calls: new Calls(),
+      roll,
+      contentVersion: s.contentVersion,
+    };
     checkBaggage(this.theatre, s.seed, s.crew?.entrails);
     this.power = s.ability;
     this.director = new Director(this.theatre);
-    this.ending = new LastLaugh(this.theatre);
+    this.ending = new LastLaugh(this.theatre, s.world, s.seed);
   }
-  play(chain: number) {
+  /** The bank owns every paid impulse. Fill the gaps without creating
+   * counterfeit bounces or touching the thermals of a paid rocket. */
+  react(previous: CrashShow, show: CrashShow, key: Action) {
+    const bank = previous.bank;
+    if (key === 'secondary' && bank && show.bank?.boosts !== bank.boosts)
+      this.play(bank.chain ?? 1);
+    const old = previous.antics;
+    if (!old || show.stomp) return show;
+    const { stage, log } = this.theatre;
+    const antics = eggOn(old, key, stage.elapsed, previous !== show);
+    if (antics === old) return show;
+    if (antics.gloveAt !== old.gloveAt) {
+      this.ending.wave(true);
+      log.emit('donkey-punch', undefined, undefined, 0.65);
+    }
+    if (antics.devilAt !== old.devilAt) {
+      this.ending.wave(false);
+      log.emit('hell-burp', undefined, undefined, 0.62);
+    }
+    return { ...show, antics };
+  }
+  private play(chain: number) {
     GROUND_MOVES[this.power](
       new Act(this.theatre),
       Math.min(3, Math.max(1, chain)),
@@ -41,15 +78,24 @@ export class Avalanche {
   get ready() {
     return this.ending.ready;
   }
-  step(dt: number, hazards: HazardDirector, show?: CrashShow) {
+  step(
+    dt: number,
+    hazards: HazardDirector,
+    after: AftermathDirector,
+    show?: CrashShow,
+  ) {
     if (!show) return;
     const { stage, calls } = this.theatre;
+    if (show.stomp && !this.ending.ready) this.ending.skip();
     calls.tick(stage.elapsed, dt);
     const brake = brakeAt(show.bank);
-    const finish = stage.elapsed >= brake;
-    if (!show.stomp && this.motion.step(stage, dt, finish))
+    const finish = !!show.stomp || stage.elapsed >= brake;
+    if (!show.stomp && this.motion.step(stage, dt, finish)) {
+      after.clearLine();
       breakJam(this.theatre, hazards);
-    if (!finish) return this.director.step(this.motion.stuck);
+    }
+    this.demolition.swingHead(dt, show, finish);
+    if (!finish) return this.director.step(this.motion.stuck, show);
     const v = stage.focus.linvel();
     const stopped =
       stage.focus.translation().y > -2.65 &&
@@ -58,6 +104,7 @@ export class Avalanche {
     this.ending.step(show, stopped, brake, this.director);
   }
   contact(a?: Piece, b?: Piece) {
+    this.demolition.fallingCargo(a, b);
     const { calls } = this.theatre;
     calls.touch(a, b);
     calls.touch(b, a);

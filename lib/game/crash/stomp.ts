@@ -8,7 +8,7 @@ import {
 import { GROUND_Y } from '../art/geometry';
 import { CARRIAGE_FINISH } from '../catalogue/encores/banking';
 import type { CarnageLog } from './log';
-import { SCALE, type CrashStage } from './stage';
+import { SCALE, underSole, type CrashStage } from './stage';
 
 type Rig = Map<number, RAPIER.RigidBody>;
 
@@ -36,7 +36,7 @@ export function beginStomp(
     charge.points = 0;
     charge.apex = false;
   } else if (show.bank) {
-    // The bonus already drove the rig. This curtain call is automatic.
+    // Both spent and leftover fuel have paid once. The boot carries the total.
     charge.points = show.bank.paid ?? 0;
     charge.energy = Math.min(1, Math.sqrt(charge.points / 21000));
     charge.apex = show.bank.last?.grade === 'perfect';
@@ -73,6 +73,16 @@ function plunge(stage: CrashStage, stomp: LastStomp) {
     body.setGravityScale(4, true);
     body.setLinvel({ x: 0.35 * body.linvel().x, y }, true);
   }
+}
+
+// The slick jaw can slip out of a sideways pinch under the boot.
+// Restore traction as soon as the sole takes weight.
+function grip(stage: CrashStage, planted: boolean) {
+  if (stage.focus !== stage.head) return;
+  const jaw = stage.head.collider(0);
+  const rule = RAPIER.CoefficientCombineRule;
+  jaw.setFriction(planted ? 1.6 : 0);
+  jaw.setFrictionCombineRule(planted ? rule.Average : rule.Min);
 }
 
 function lowerContact(
@@ -179,7 +189,7 @@ function land(
   stage.stir();
   scatter(stage, rig, hit, energy);
   hats(stage, hit, energy);
-  log.emit('wallop', x, y, 0.95, 0.07);
+  log.wallop(x, y, energy);
   return { at: stage.elapsed, x: stage.origin + x, y, energy, points };
 }
 
@@ -209,25 +219,58 @@ function keepDiving(stage: CrashStage, rig: Rig, start: number) {
   }
 }
 
+// Leave the handles intact for the camera, the landing receipts and
+// reverse seeks. A pulped head cannot collide, skid or spray again.
+function flatten(stage: CrashStage) {
+  const still = { x: 0, y: 0 };
+  for (const p of stage.pieces.values()) {
+    if (!underSole(p)) continue;
+    p.body.setLinvel(still, false);
+    p.body.setAngvel(0, false);
+    p.body.setEnabled(false);
+  }
+}
+
 /** Each tick follows the real connected rig. A receipt closes this action once. */
 export function stepStomp(
   stage: CrashStage,
   log: CarnageLog,
   show: CrashShow,
   stomp: LastStomp,
+  version: number | undefined,
 ): CrashShow {
+  // A possessed bomb can vanish during windup. Follow the surviving head
+  // without charging twice or moving the boot in earlier replay frames.
+  if (show.antics && stomp.bodyId !== stage.focus.handle) {
+    stomp = { ...stomp, bodyId: stage.focus.handle };
+    show = { ...show, stomp };
+    if (log.done('stomp-dive')) grip(stage, false);
+  }
   if (stage.elapsed - stomp.at + 1e-8 < STOMP_WINDUP) return show;
   if (!log.done('stomp-dive')) {
     log.mark('stomp-dive');
     plunge(stage, stomp);
+    if (show.antics) grip(stage, false);
     return show;
   }
+  const finish = settleSole(stage, log, show, stomp);
+  if (version === 10 && finish.stomp?.strike) flatten(stage);
+  return finish;
+}
+
+function settleSole(
+  stage: CrashStage,
+  log: CarnageLog,
+  show: CrashShow,
+  stomp: LastStomp,
+): CrashShow {
   const rig = stage.connectedBodies();
   const hit = support(stage, rig);
   if (!hit) {
     if (show.bank || !stomp.charge.points) keepDiving(stage, rig, stomp.at);
     return show;
   }
+  if (show.antics) grip(stage, true);
   const strike = land(stage, log, stomp, rig, hit);
   if (!show.bank) log.havoc += strike.points;
   return { ...show, stomp: { ...stomp, strike } };

@@ -1,3 +1,4 @@
+import { localPath, tickAngle } from '../data/traps';
 import { CRASH_DURATION } from './escalation';
 import type { Mechanism } from './catastrophes';
 import type { KitWorld } from './kits';
@@ -27,6 +28,12 @@ export const drivenMechanisms: Mechanism[] = [
   'peal',
   'squeeze',
   'escapement',
+  'peel',
+  'toss',
+  'pulse',
+  'scratch',
+  'hatch',
+  'orbit',
 ];
 /**
  * Seconds a machine spends travelling in ahead of its scripted beat. The
@@ -57,6 +64,9 @@ export function mechanismEntrance(
     'buck',
     'squeeze',
     'escapement',
+    'peel',
+    'scratch',
+    'orbit',
   ].includes(kind);
   return {
     ...pose,
@@ -157,106 +167,92 @@ export function bossPose(world: WorldId, elapsed: number, shape: Shape) {
         y: floor - Math.abs(Math.sin(t * 2)) * 110,
       };
     default:
-      return localBoss(world, t, floor);
+      return paths[world](t, floor);
   }
 }
 
-function localBoss(world: KitWorld, t: number, floor: number) {
-  switch (world) {
-    case 'reef': {
-      const tide = t * 1.75;
-      return {
-        x: 444 - 110 * Math.sin(tide),
-        y: floor - 108 * (1 - Math.cos(tide)),
-      };
-    }
-    case 'feast':
-      return {
-        x: 432 + 179 * Math.sin(t * 1.65),
-        y: floor - 45 * Math.sin(t * 3.3) ** 2,
-      };
-    case 'jurassic':
-      return {
-        x: 448 - 154 * Math.tanh(1.7 * Math.sin(1.46 * t)),
-        y: floor - 26 * Math.abs(Math.sin(t * 4)),
-      };
-    case 'opera': {
-      const note = tickAngle(t / 0.875) / 2;
-      return {
-        x: 410 + 96 * Math.sin(t * 1.1),
-        y: floor - 109 * (1 - Math.cos(note)),
-      };
-    }
-    case 'gut': {
-      const pulse = Math.sin(1.42 * t);
-      return { x: 431 + pulse * 162, y: floor - (1 - pulse ** 2) * 124 };
-    }
-    case 'clock': {
-      const arc = 0.84 * Math.sin(1.9 * t);
-      return {
-        x: 442 + 212 * Math.sin(arc),
-        y: floor - 212 * (1 - Math.cos(arc)),
-      };
-    }
-  }
-}
+// The machine a rider is about to hit and the boss the crew aims for
+// both sample this precise clock. A new local cast must supply its path.
+const paths: Record<
+  KitWorld,
+  (t: number, floor: number) => { x: number; y: number }
+> = {
+  reef: (t, floor) => {
+    const tide = t * 1.75;
+    return {
+      x: 444 - 110 * Math.sin(tide),
+      y: floor - 108 * (1 - Math.cos(tide)),
+    };
+  },
 
-// Each shift of the escapement takes part of a second and comes to
-// rest before the next tick. Smoothstep keeps both ends free of jolts.
-function tickAngle(t: number) {
-  const whole = Math.floor(t);
-  const u = Math.min(1, (t - whole) * 1.45);
-  return ((whole + u * u * (3 - 2 * u)) * Math.PI) / 2;
-}
+  feast: (t, floor) => {
+    return {
+      x: 432 + 179 * Math.sin(t * 1.65),
+      y: floor - 45 * Math.sin(t * 3.3) ** 2,
+    };
+  },
 
-// Offsets from the incoming edge, measured above the rotated painted foot.
-function localPath(kind: Mechanism, t: number) {
-  switch (kind) {
-    case 'flush': {
-      const angle = t * 1.84;
-      return {
-        drift: -114 * Math.sin(angle),
-        lift: 93 * (1 - Math.cos(angle)),
-        angle,
-      };
-    }
-    case 'serve':
-      return {
-        drift: -95 * t,
-        lift: 92 * Math.abs(Math.sin(2.85 * t)),
-        angle: -1.25 * t,
-      };
-    case 'buck': {
-      const phase = t * 1.9;
-      const kick = Math.sin(phase);
-      return {
-        drift: -120 * (1 - Math.cos(phase)),
-        lift: 77 * Math.max(0, kick) ** 3,
-        angle: -0.44 * kick,
-      };
-    }
-    case 'peal': {
-      const beat = (t * Math.PI) / 1.75;
-      const swing = Math.sin(beat);
-      return {
-        drift: -76 * swing,
-        lift: 80 * (1 - Math.cos(2 * beat)),
-        angle: 0.54 * swing,
-      };
-    }
-    case 'squeeze': {
-      const wave = Math.sin(2.38 * t);
-      return {
-        drift: -58 * t - 81 * wave,
-        lift: 40 * wave * wave,
-        angle: 0.29 * wave,
-      };
-    }
-    case 'escapement': {
-      const angle = tickAngle(t);
-      const sweep = Math.sin(angle);
-      return { drift: -74 * sweep, lift: 42 * sweep * sweep, angle };
-    }
-  }
-  return undefined;
-}
+  jurassic: (t, floor) => {
+    return {
+      x: 448 - 154 * Math.tanh(1.7 * Math.sin(1.46 * t)),
+      y: floor - 26 * Math.abs(Math.sin(t * 4)),
+    };
+  },
+
+  opera: (t, floor) => {
+    const note = tickAngle(t / 0.875) / 2;
+    return {
+      x: 410 + 96 * Math.sin(t * 1.1),
+      y: floor - 109 * (1 - Math.cos(note)),
+    };
+  },
+
+  gut: (t, floor) => {
+    const pulse = Math.sin(1.42 * t);
+    return { x: 431 + pulse * 162, y: floor - (1 - pulse ** 2) * 124 };
+  },
+
+  clock: (t, floor) => {
+    const arc = 0.84 * Math.sin(1.9 * t);
+    return {
+      x: 442 + 212 * Math.sin(arc),
+      y: floor - 212 * (1 - Math.cos(arc)),
+    };
+  },
+
+  glue: (t, floor) => {
+    const stretch = Math.sin(1.63 * t);
+    return { x: 450 + 158 * stretch, y: floor - 148 * stretch ** 6 };
+  },
+
+  chapel: (t, floor) => {
+    const sway = Math.sin(1.29 * t);
+    return { x: 415 + 139 * sway, y: floor - 91 * (1 + Math.sin(2.58 * t)) };
+  },
+
+  vault: (t, floor) => {
+    const beat = Math.sin(3.65 * t);
+    return { x: 416 + 176 * Math.cos(1.74 * t), y: floor - 106 - 69 * beat };
+  },
+
+  radio: (t, floor) => {
+    const drop = Math.sin(2.51 * t);
+    return { x: 434 + 141 * Math.sin(t * 1.26), y: floor - 135 * drop ** 4 };
+  },
+
+  hatchery: (t, floor) => {
+    const peck = Math.abs(Math.cos(t * 1.53));
+    return {
+      x: 442 - 164 * Math.cos(t * 1.53),
+      y: floor - 198 * peck * (1 - peck / 3),
+    };
+  },
+
+  uranus: (t, floor) => {
+    const phase = 1.8 * t;
+    return {
+      x: 427 + 169 * Math.sin(phase),
+      y: floor - 80 * (1 + Math.cos(phase * 2)),
+    };
+  },
+};

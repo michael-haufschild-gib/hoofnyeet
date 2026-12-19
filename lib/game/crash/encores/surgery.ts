@@ -166,7 +166,7 @@ export class Sutures {
       log.emit('foley-raspberry', undefined, undefined, 0.84);
     } else {
       log.emit('foley-oh');
-      log.announce('HE’S SEWN HIS OWN CLAWS TOGETHER.');
+      log.narrate('HE’S SEWN HIS OWN CLAWS TOGETHER.');
     }
     return { ...s, cutAt: stage.elapsed };
   }

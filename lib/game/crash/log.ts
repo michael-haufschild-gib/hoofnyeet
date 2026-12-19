@@ -1,10 +1,15 @@
-import { bossContactTarget, bossNeedsCrew } from '../catalogue/crowd-goals';
+import { bossContactTarget, bossDeliveries } from '../catalogue/crowd-goals';
+import { GRUDGES } from '../data/grudges';
+import { polkaPoints } from '../catalogue/encores/polka';
 import { worldById } from '../content';
+import { heckle } from './comedy/heckle';
+import type { CrashShow } from '../catalogue/crash-show';
 import type { CrashFrame } from '../catalogue/wreck';
 import {
   BOSS_SOUNDS,
   visualSeed,
   type CarnageCue,
+  type CarnageFrame,
 } from '../catalogue/escalation';
 import {
   METAL_PARTS,
@@ -14,6 +19,9 @@ import {
 import type { GameEvent, GameState } from '../simulation';
 import { pieceWithPart, SCALE, type CrashStage, type Piece } from './stage';
 
+// About a second and a half on screen at the rolling clock's pace.
+const RETORT_GAP = 2.28;
+
 /**
  * The running comedy record of one crash: the visual cues the renderer replays,
  * the sounds the mixer plays, the caption on screen, the score, and the set of
@@ -22,6 +30,8 @@ import { pieceWithPart, SCALE, type CrashStage, type Piece } from './stage';
  */
 export class CarnageLog {
   carnage: CarnageCue[] = [];
+  trauma = 0;
+  attachments: CarnageFrame['attachments'] = [];
   sketches?: CrashFrame['sketches'];
   gearCues?: readonly import('../equipment/cues').GearCue[];
   combinations: CombinationCue[] = [];
@@ -31,7 +41,9 @@ export class CarnageLog {
     target: Piece;
   }[] = [];
   events: GameEvent[] = [];
-  caption = 'THREE KICKS. ONE TERRIBLE IDEA.';
+  private line = 'SHIT’S ABOUT TO GO DOWN.';
+  private spokenAt = -1;
+  private asideAt = 0;
   flash = 0;
   havoc = 0;
   bossHits = 0;
@@ -47,13 +59,97 @@ export class CarnageLog {
     private stage: CrashStage,
   ) {
     const { act } = worldById(s.world);
+    // Automatic powers can take a beat to deliver their own punchline.
+    if ((s.contentVersion ?? 0) < 8)
+      this.caption = stage.has('ghostly')
+        ? 'FOUR KICKS. ONE TERRIBLE IDEA.'
+        : 'THREE KICKS. ONE TERRIBLE IDEA.';
     this.bossTarget = bossContactTarget(act, s.contentVersion);
     // Archived challenges still pay for every distinct body on contact.
     this.bossLimit =
       (s.contentVersion ?? 0) < 8
         ? Infinity
-        : this.bossTarget - Number(bossNeedsCrew(act, s.contentVersion));
+        : this.bossTarget - bossDeliveries(act, s.contentVersion);
   }
+  private speak(text: string) {
+    this.line = text;
+    this.spokenAt = this.stage.elapsed;
+  }
+  /** Late equipment and unscored entrances leave a live verdict alone. */
+  get canComment() {
+    return (
+      (this.s.contentVersion ?? 0) < 10 ||
+      this.stage.elapsed >= this.verdictUntil
+    );
+  }
+  get caption() {
+    return this.line;
+  }
+  set caption(text: string) {
+    if (this.canComment) this.speak(text);
+  }
+
+  /** The crew can earn a dance and the last hit on the same tick.
+   * Give the local punchline one beat with the actual partner award.
+   * Reading the strip never extends a gameplay or scoring deadline. */
+  commentary(show?: CrashShow) {
+    const hit = this.bossHit;
+    if (
+      !show?.antics ||
+      show.stomp ||
+      !hit ||
+      hit.hits !== this.bossTarget ||
+      this.s.jumpMiss
+    )
+      return this.line;
+    const swing = show.polka;
+    // A rider can arrive a few physics ticks before their luggage
+    // lands the last hit. Never replay the old rider after the reveal.
+    const dance = swing && Math.abs(swing.at - hit.at) < 0.35 ? swing : null;
+    const paidAt = Math.max(hit.at, dance?.at ?? 0);
+    if (this.stage.elapsed - hit.at >= 1.62 && this.spokenAt > paidAt)
+      return this.line;
+    const bonus = dance ? ' +' + polkaPoints(dance.chain) : '';
+    return GRUDGES[this.s.world].defeat + bonus;
+  }
+
+  /** A set-piece can interrupt a heckle. Never bury a score or repeat its
+   * entrance when the very same piano eventually hits the road. */
+  narrate(text: string) {
+    if ((this.s.contentVersion ?? 0) < 10) return this.announce(text);
+    if (this.done(text)) return;
+    this.mark(text);
+    if (this.stage.elapsed < this.verdictUntil) return;
+    this.speak(text);
+    this.asideAt = this.stage.elapsed + 1.5;
+  }
+
+  /** Low-priority reactions fill the gaps between scripted payoffs. The
+   * latest solver tick gets one shot. Never queue stale hits behind it. */
+  heckle(show?: CrashShow) {
+    if (!show?.antics || show.stomp || show.bank?.state !== 'live') return;
+    const now = this.stage.elapsed;
+    if (
+      now < this.asideAt ||
+      now < this.verdictUntil ||
+      !this.done('after-arrival')
+    )
+      return;
+    const hit = this.carnage[this.carnage.length - 1];
+    if (hit?.at !== now || !hit.contact) return;
+    const line = heckle(
+      hit.contact.grade,
+      show.antics,
+      now,
+      hit.seed,
+      this.beats,
+    );
+    if (!line) return;
+    this.mark(line);
+    this.speak(line);
+    this.asideAt = now + RETORT_GAP;
+  }
+
   /** Aimed deliveries earn one guaranteed shield point on dispatch. Banking
    * need not wait for luggage to arrive. A later send cannot spend it twice. */
   sendToBoss(id: number | undefined) {
@@ -80,8 +176,20 @@ export class CarnageLog {
     this.flash = 0.5;
     const at = boss.body.translation();
     this.emit('metalcrash', at.x * SCALE, at.y * SCALE, 0.7, 0.04);
-    if (this.stage.elapsed >= this.verdictUntil)
-      this.caption = `BOSS LIABILITY: ${this.bossHits} CONFIRMED INCIDENTS.`;
+    if (this.stage.elapsed >= this.verdictUntil) {
+      this.caption = this.bossLine();
+      this.asideAt = this.stage.elapsed + 1.5;
+    }
+  }
+  private bossLine() {
+    if ((this.s.contentVersion ?? 0) < 10)
+      return `BOSS LIABILITY: ${this.bossHits} CONFIRMED INCIDENTS.`;
+    if (this.bossHits === this.bossTarget) return GRUDGES[this.s.world].defeat;
+    if (this.bossTarget - this.bossLimit === 2)
+      return 'BOUNCE TWICE. BOTH BARRELS. ONE ARSE.';
+    if (this.bossLimit < this.bossTarget)
+      return 'BOUNCE TO FIRE A RIDER AT THE BOSS.';
+    return 'DIRECT HIT! SEND ANOTHER.';
   }
   private bossCarnage(boss: Piece) {
     this.mark('boss-carnage');
@@ -277,9 +385,27 @@ export class CarnageLog {
     );
     this.cueSound(cue, force > 12 ? 'blood-bag' : 'bone-pop');
   }
+  /** Only the supported strike of the actual boot can flatten the whole
+   * pile. Keep the same one wallop, stun and score as any other finish. */
+  wallop(x: number, y: number, energy: number) {
+    if ((this.s.contentVersion ?? 0) >= 10) {
+      const body = this.stage.focus;
+      const cue = this.gore('impact', x, y, 2.1 + 0.45 * energy, body.handle);
+      cue.contact = {
+        grade: 3,
+        nx: 0,
+        ny: 1,
+        speed: 30 + 12 * energy,
+        slide: 0,
+        boot: true,
+      };
+    }
+    this.emit('wallop', x, y, 0.95, 0.07);
+  }
   /** Puts a verdict on screen and holds it against overwrites for 1.4 s. */
   announce(text: string) {
-    this.caption = text;
+    this.speak(text);
     this.verdictUntil = this.stage.elapsed + 1.4;
+    this.asideAt = this.stage.elapsed + RETORT_GAP;
   }
 }

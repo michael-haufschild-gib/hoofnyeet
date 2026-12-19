@@ -208,7 +208,7 @@ void test('v7 panic resources cannot be spammed and every ability is single-use'
     c.dispose();
   }
 });
-void test('all 48 crash setups remain bounded, finite, and emit unique event ids', async () => {
+void test('all crash setups remain bounded, finite, and emit unique event ids', async () => {
   await initPhysics();
   for (const w of WORLDS)
     for (let d = 0; d < 4; d++) {

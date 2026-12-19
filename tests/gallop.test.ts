@@ -149,9 +149,10 @@ void test('a capped-speed tap gives immediate feedback, still visible after two 
   assert.equal(echo.visible, false);
 });
 
-void test('the speed gag follows the local cargo and its feet run on the track', (t) => {
+void test('at speed the local cargo runs on track and both chips tumble behind Buttercup without repainting', (t) => {
   const { state, draw, part, atlas } = rig(t);
   const colors = new Set<number>();
+  const flakes = new Set<number>();
   for (const { id } of WORLDS) {
     state.world = id;
     const cargo = luggage(id);
@@ -170,11 +171,25 @@ void test('the speed gag follows the local cargo and its feet run on the track',
     assert.ok(runner.visible && runner.getBounds().maxY <= 3);
     const shoe = part('near-trainer');
     const x = shoe.x;
+    const chips = part('road-flecks').children;
+    assert.equal(chips.length, 2);
+    const travels = chips.map((chip) => {
+      if (!(chip instanceof Graphics)) assert.fail('Missing road chip');
+      const paint = chip.context.instructions[0];
+      if (!paint || paint.action !== 'fill') assert.fail('Unpainted chip');
+      if (isKitWorld(id)) flakes.add(paint.data.style.color);
+      return { chip, paint, angle: chip.rotation };
+    });
     state.x += 28;
     draw();
     assert.ok(Math.abs(x - shoe.x) > 1);
+    for (const { chip, paint, angle } of travels) {
+      assert.ok(chip.x < -40 && chip.rotation !== angle);
+      assert.equal(chip.context.instructions[0], paint);
+    }
   }
   assert.equal(colors.size, WORLDS.length);
+  assert.equal(flakes.size, Object.keys(KITS).length);
 });
 
 void test('the trail clears the jump lane, arrow and face under narrow and wide framing at fifteen hertz', (t) => {

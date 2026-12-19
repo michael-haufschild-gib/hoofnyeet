@@ -1,5 +1,5 @@
 import { deliveryAt } from './delivery';
-import { dailyIndex } from '../campaign';
+import { campaignStep, dailyIndex, type CampaignState } from '../campaign';
 // Five rotations. The three former permanent guests get separate nights.
 // The other four performers in each line have different starting places.
 const openings = ['inspector', 'saucer', 'bubbles', 'solar', 'cinema'] as const;
@@ -56,25 +56,50 @@ const bookings: readonly Order[] = [
   [0, 0, 0, 0],
 ];
 
-/** The content version belongs to the invitation. Earlier links and checkpoints
- * keep their seeded acts, including an old tab sharing after the cutover. */
-export function eventCast(run: {
-  seed: number;
-  attempt: number;
-  contentVersion: number;
-  dailyDate?: string;
-  mode: string;
-}) {
-  if (run.mode === 'daily' && run.contentVersion >= 8) {
-    const day = dailyIndex(run.dailyDate);
-    const order = day < 0 ? undefined : bookings[day % bookings.length];
-    if (order) return castAt(order, run.attempt);
-  }
-  return casting(run.seed, run.attempt);
+const mainClues = ['cluck', 'egg', 'pilot'] as const;
+const extraClues = ['quill', 'trigger', 'peek'] as const;
+
+/** The boot mystery follows cleared legs, independent of attempts and cast rotation. */
+export type BootClue = (typeof mainClues)[number] | (typeof extraClues)[number];
+
+type Stop = Pick<CampaignState, 'mode' | 'campaign' | 'stage'>;
+
+/** Only boss bookings carry the route step. The recorded pose can then check
+ * the same goal as the live game, even after the player has changed tours. */
+export type Playbill = ReturnType<typeof casting> & {
+  boot?: Stop & { clue: BootClue };
+};
+
+function bootBooking(run: Stop) {
+  const { campaign, leg, act, boss } = campaignStep(run);
+  if (!boss) return;
+  const extra = campaign === 'grand' && leg % 2 === 0;
+  const clue = (extra ? extraClues : mainClues)[act];
+  if (!clue) return;
+  return { mode: run.mode, campaign, stage: run.stage, clue };
 }
 
-/** Recorded selection of the three independent parts of a single run. */
-export type Playbill = ReturnType<typeof casting>;
+/** The content version belongs to the invitation. Earlier links and checkpoints
+ * keep their seeded acts, including an old tab sharing after the cutover. */
+export function eventCast(
+  run: Stop & {
+    seed: number;
+    attempt: number;
+    contentVersion: number;
+    dailyDate?: string;
+  },
+): Playbill {
+  const day =
+    run.mode === 'daily' && run.contentVersion >= 8
+      ? dailyIndex(run.dailyDate)
+      : -1;
+  const order = day < 0 ? undefined : bookings[day % bookings.length];
+  const bill = order
+    ? castAt(order, run.attempt)
+    : casting(run.seed, run.attempt);
+  const boot = run.contentVersion >= 10 && bootBooking(run);
+  return boot ? { ...bill, boot } : bill;
+}
 
 function overlap(a: Playbill, b: Playbill) {
   return a.opening === b.opening || a.apex === b.apex || a.finale === b.finale;

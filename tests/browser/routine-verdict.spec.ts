@@ -1,12 +1,9 @@
-import { test, expect } from './fixtures';
+import { smallPhone, test, expect } from './fixtures';
 
 test('the readable verdict accounts for every point and teaches tricks inside its existing disclosure', async ({
   page,
 }, info) => {
-  if (info.project.name === 'phone')
-    await page.setViewportSize({ width: 320, height: 568 });
-  if (info.project.name === 'phone-landscape')
-    await page.setViewportSize({ width: 667, height: 375 });
+  await smallPhone(page, info.project.name);
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
   const expected = await page.evaluate(async () => {

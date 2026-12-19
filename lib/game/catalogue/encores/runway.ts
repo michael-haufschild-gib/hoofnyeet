@@ -1,3 +1,4 @@
+import { vaultCarry } from '../../acts/vault';
 import {
   PHYSICS,
   TRACK,
@@ -5,7 +6,10 @@ import {
   type jumpTarget,
 } from '../../game-state';
 
-type Takeoff = Pick<GameState, 'quality' | 'speed'>;
+type Takeoff = Pick<GameState, 'quality' | 'speed' | 'vault'>;
+
+/** World units between stride beats. Shared by the four-hoof gallop and audio. */
+export const HOOFBEAT = 34;
 
 /** A hoof-width of gold in the middle of the board. No frame-perfect
  * bullseye required. The two sides of the stripe have identical physics. */
@@ -26,11 +30,11 @@ export function launchPower(s: Takeoff) {
     (s.speed - PHYSICS.minSpeed) /
     (PHYSICS.maxSpeed - PHYSICS.minSpeed - PHYSICS.decay * 0.15);
   const strike = Math.min(1, Math.max(0, s.quality / GOLD_QUALITY));
-  return (
+  const power =
     strike *
     (0.48 + 0.52 * strike) *
-    (0.63 + 0.37 * Math.min(1, Math.max(0, speed)))
-  );
+    (0.63 + 0.37 * Math.min(1, Math.max(0, speed)));
+  return Math.min(1, power + vaultCarry(s.vault));
 }
 
 /** Reserve 100 for full pace and a genuine hit. A millimetre outside the

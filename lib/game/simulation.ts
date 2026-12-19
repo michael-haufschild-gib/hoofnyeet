@@ -1,16 +1,13 @@
+import { actVault, vaultActive, vaultLaunch } from './acts/vault';
 import { GOLD_QUALITY } from './catalogue/encores/runway';
-import { launchStunt } from './equipment/stunts';
-import { popBubble } from './acts/shampoo';
 import { forecast } from './weather/forecast';
-import { sting, sneeze } from './equipment/air';
-import { flingPants, loadWaistband } from './crew/rally';
-import { dip } from './crew/mackerel';
-import { airHorn, commitRoll } from './crew/flight';
+import { sting } from './equipment/air';
 import { boardingOrder } from './catalogue/crew';
+import { actFlight } from './acts/freestyle';
 import { stepFlight } from './airborne';
 import { landingTimeline, replayDuration } from './catalogue/landing-timeline';
-import { beginTrick, embellishTrick } from './routine';
 import {
+  jumpTarget,
   event,
   land,
   phase,
@@ -50,77 +47,62 @@ export type {
   Phase,
 } from './game-state';
 
+/** A thumb can supply the missing RUN for the whole early hop.
+ * Close to the post, even a zero-tap jump is already guided. */
+export function canSaveJump(s: GameState) {
+  return (
+    s.phase === 'approach' &&
+    s.launchSpan === undefined &&
+    !s.taps &&
+    jumpTarget(s).guided
+  );
+}
+
+// Solve from the hoof's current height, including a RUN added on the
+// way down. The impulse changes velocity without restarting the jump.
+function guide(s: GameState) {
+  const span = TRACK.trampoline - s.x;
+  s.launchSpan = span;
+  const time = 0.55 + Math.max(0, span - 175) / 1320;
+  s.vx = span / time;
+  s.vy = (TRACK.surface - s.y) / time - 0.5 * PHYSICS.approachGravity * time;
+}
+
+function leap(s: GameState) {
+  const cue = jumpTarget(s);
+  if (cue.guided && (s.taps || cue.ready)) return guide(s);
+  s.vx = s.speed;
+  s.vy = PHYSICS.jump;
+}
+
 /** Mashing builds run-up speed; the other control commits to the jump. */
 function actRunup(s: GameState, action: Action) {
+  if (s.phase === 'countdown') {
+    if (action === 'primary') s.firstRun = 'queued';
+    return;
+  }
+  // Cue the opening shot exactly once, on the player's first move.
+  if (s.firstRun) {
+    delete s.firstRun;
+    forecast(s);
+  }
   if (action === 'primary') {
     s.speed = Math.min(PHYSICS.maxSpeed, s.speed + PHYSICS.tapBoost);
     s.taps++;
     event(s, 'tap');
+    if (s.phase === 'approach') guide(s);
     return;
   }
-  s.vx = s.speed;
-  s.vy = PHYSICS.jump;
+  if (s.phase !== 'runup') return;
+  leap(s);
   phase(s, 'approach');
   event(s, 'jump');
 }
 
-/** Spends a flap: lift, forward push, and an embellishment on an open trick. */
-function flap(s: GameState) {
-  s.flaps--;
-  sneeze(s);
-  s.vy -= PHYSICS.flapLift * s.mod.flap;
-  s.vx += 28 * s.mod.flap;
-  s.flapCooldown = PHYSICS.flapCooldown;
-  s.flapPose = 0.45;
-  if (s.routine && s.flipActive)
-    s.routine = embellishTrick(
-      s.routine,
-      s.flipProgress,
-      s.equipment.includes('beans'),
-    );
-  say(
-    s,
-    ['A HORSE OF FEATHER.', 'EMERGENCY JAZZ HANDS!', 'PANIC FLAP!'][
-      s.flaps % 3
-    ],
-  );
-  event(s, 'flap');
-}
-
-/** Starts a rotation, opening a trick when a routine is being judged. */
-function startFlip(s: GameState) {
-  commitRoll(s);
-  if (s.routine)
-    s.routine = beginTrick(s.routine, {
-      time: s.time,
-      y: s.y,
-      vy: s.vy,
-      flapPose: s.flapPose,
-      beans: s.equipment.includes('beans'),
-    });
-  launchStunt(s);
-  s.flipActive = true;
-  s.flipProgress = 0;
-  if (s.crew?.rally) loadWaistband(s);
-}
-
-/** In flight the primary control flaps and the secondary starts a rotation. */
-function actFlight(s: GameState, action: Action) {
-  if (action === 'primary' && s.crew?.rally) flingPants(s);
-  if (action === 'primary' && s.flaps > 0 && s.flapCooldown <= 0) {
-    popBubble(s);
-    dip(s);
-    flap(s);
-    return;
-  }
-  if (action === 'primary' && !s.flaps && s.flapCooldown <= 0) airHorn(s);
-  if (action === 'secondary' && !s.flipActive) startFlip(s);
-}
-
 /**
  * Routes one control press into the current phase: it starts a run from the
- * title or results screen, mashes or commits the jump during the run-up, and
- * flaps or opens a rotation in flight. Presses are ignored while paused, and
+ * title or results screen, mashes or commits the jump during the run-up, bucks
+ * or bites through the vault, and flaps or rolls in flight. Presses are ignored while paused, and
  * native auto-repeat is ignored. The session repeats held gallops on fixed ticks.
  */
 export function act(s: GameState, action: Action, repeated = false) {
@@ -129,10 +111,9 @@ export function act(s: GameState, action: Action, repeated = false) {
     if (action === 'primary') startGame(s);
     return;
   }
-  if (s.phase === 'runup') {
-    actRunup(s, action);
-    return;
-  }
+  if (s.phase === 'runup' || s.firstRun || canSaveJump(s))
+    return actRunup(s, action);
+  if (vaultActive(s)) return actVault(s, action);
   if (s.phase === 'flight') actFlight(s, action);
 }
 
@@ -221,6 +202,7 @@ function stepCompression(s: GameState) {
   s.vy = -(540 + s.speed * 0.65 + s.quality * 270) * PHYSICS.flightLiftScale;
   // The gate layout is pitched for this arc. Carry the full extra energy
   // into ground speed without sailing over the first two delivery rings.
+  vaultLaunch(s);
   sting(s);
   s.launched = true;
   s.crew = boardingOrder(s.world, s.seed);
@@ -282,6 +264,8 @@ export function stepGame(s: GameState, dt = STEP) {
     return;
   }
   s.time += dt;
+  // Keep the band and the pony moving, but let the player start the race.
+  if (s.firstRun && s.phase === 'runup') return;
   s.phaseTime += dt;
   s.messageTime = Math.max(0, s.messageTime - dt);
   s.flapCooldown = Math.max(0, s.flapCooldown - dt);
@@ -289,12 +273,20 @@ export function stepGame(s: GameState, dt = STEP) {
   const step = PHASE_STEPS[s.phase];
   if (step) {
     step(s, dt);
-    forecast(s);
+    if (!s.firstRun) forecast(s);
     return;
   }
   if (s.phase === 'replay' && s.phaseTime >= replayDuration(s.landing))
     phase(s, 'results');
 }
+// At most STEP's reciprocal in scene speed. Anything above that would
+// require more than a second's worth of physics per ordinary display tick.
+function tickLength(s: GameState, pace?: (game: GameState) => number) {
+  if (!pace || s.hitStop > 0) return STEP;
+  const rate = pace(s);
+  return rate > 0 && rate <= 1 / STEP ? STEP / rate : STEP;
+}
+
 /**
  * A fixed-timestep accumulator over `stepGame`. `advance` folds `seconds` of
  * real time — clamped to 0.1 so a backgrounded tab cannot simulate a minute in
@@ -305,15 +297,25 @@ export function stepGame(s: GameState, dt = STEP) {
 export function createClock() {
   let accumulator = 0;
   return {
-    advance(s: GameState, seconds: number, afterStep?: () => void) {
+    advance(
+      s: GameState,
+      seconds: number,
+      afterStep?: (wallSeconds: number) => void,
+      pace?: (game: GameState) => number,
+    ) {
       // Keep the fraction earned before pause. At 144 Hz that can hold
       // almost a complete physics tick. Paused wall time earns nothing.
-      if (s.paused) return;
+      if (s.paused || !Number.isFinite(seconds)) return;
       accumulator += Math.min(0.1, Math.max(0, seconds));
-      while (accumulator + 1e-10 >= STEP) {
+      // Charge each 120 Hz tick in real seconds. Scaling the whole RAF
+      // before the clamp used to discard time on slow screens. A change
+      // of phase or a freeze can change the cost of the very next tick.
+      while (accumulator > 0) {
+        const span = tickLength(s, pace);
+        if (accumulator + 1e-10 < span) break;
         stepGame(s);
-        afterStep?.();
-        accumulator -= STEP;
+        afterStep?.(span);
+        accumulator -= span;
       }
     },
     reset() {

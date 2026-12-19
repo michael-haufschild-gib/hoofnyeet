@@ -112,7 +112,7 @@ test('a blocked save keeps the current shareable clip and the next run starts wi
   await page.goto('/');
   await page.getByRole('button', { name: 'Quick play' }).click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   const score = page.getByRole('region', { name: 'Attempt results' });
   await expect(score).toBeVisible();
   await expect(score).toContainText(

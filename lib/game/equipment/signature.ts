@@ -1,6 +1,6 @@
 import type { Demolition } from '../crash/demolition';
 import { SCALE } from '../crash/stage';
-import { reward, type Rig } from './rig';
+import { announceGear, reward, type Rig } from './rig';
 
 /** Wind-up plates chase and chew through the rig in three distinct bites. */
 export function bite(rig: Rig, number: number) {
@@ -17,7 +17,7 @@ export function bite(rig: Rig, number: number) {
     stage.focus.handle,
   );
   log.emit('teethchomp', undefined, undefined, 0.8, 0.018);
-  log.announce('SHE LEFT THE REST OF HER TEETH AT HOME.');
+  announceGear(rig, 'dentures');
 }
 
 /** Two physical duplicates leave the copier at different speeds. The receipt
@@ -40,7 +40,7 @@ export function photocopy(rig: Rig, copies: number) {
   }
   reward(rig, 'carbon', 250 * copies, copies);
   log.emit('stamp', undefined, undefined, 0.69);
-  log.announce('ONE COPY FOR YOU. ONE FOR THE CORONER.');
+  announceGear(rig, 'carbon');
 }
 
 /** Flush the opening vortex or pay the rescue duck a second visit. */
@@ -50,7 +50,7 @@ export function spout(rig: Rig, second: boolean) {
   stage.focus.setAngvel(-10, true);
   if (second) reward(rig, 'flush', 0, 2);
   log.emit('water', undefined, undefined, 0.81);
-  log.announce('THE WATER IN THIS TOILET IS SAFE TO DRINK.');
+  if (second || (rig.s.contentVersion ?? 0) < 10) announceGear(rig, 'flush');
 }
 
 /** The mirrored skull spins each loose object away from the floor. */
@@ -75,7 +75,7 @@ export function kiss(rig: Rig) {
   stage.propel(signed ? 18 : 11, 13, signed ? 32 : 25);
   reward(rig, 'frog', 0, signed ? 2 : 1);
   log.emit('squish', undefined, undefined, 0.84);
-  log.announce('YOU MAY NOW LICK THE BRIDE.');
+  announceGear(rig, 'frog');
 }
 
 /** The fish hooks the first wreck, then jabs on individual boosts. */
@@ -105,6 +105,8 @@ export function opening(rig: Rig, demolition: Demolition) {
       break;
     case 'flush':
       reward(rig, 'flush');
+      // The warning belongs to the drain. The spout can land mid-score.
+      if ((s.contentVersion ?? 0) >= 10) announceGear(rig, 'flush');
       stage.propel(4, 6, 19);
       log.emit('water', undefined, undefined, 0.5);
       break;

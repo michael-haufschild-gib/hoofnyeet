@@ -74,6 +74,15 @@ export function spendKicks(c: CrashWorld) {
 export function localTrick(s: GameState) {
   const gate = untilGate(s.crew?.gate ?? 0, s.phaseTime);
   switch (s.world) {
+    case 'glue':
+    case 'chapel':
+    case 'vault':
+    case 'radio':
+    case 'hatchery':
+    case 'uranus':
+      if (s.flaps && !s.flapCooldown) act(s, 'primary');
+      if (!s.flipActive) act(s, 'secondary');
+      break;
     case 'reef':
       if (s.flaps > 1 && !s.flapCooldown) act(s, 'primary');
       break;

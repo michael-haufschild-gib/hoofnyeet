@@ -1,7 +1,7 @@
 import {
   LANDINGS,
   chooseLanding,
-  HARD_IMPACT,
+  selectLanding,
   type LandingId,
 } from './catalogue/landing-timeline';
 export { LANDINGS, chooseLanding, type LandingId };
@@ -17,6 +17,8 @@ import {
 import type { CrashFrame } from './catalogue/wreck';
 export type { Hat } from './catalogue/cosmetics';
 import type { PonyOutfit } from './catalogue/cosmetics';
+import type { AirAct, Vault } from './acts/receipts';
+import { scoreJury } from './acts/jury';
 import { newRoutine, finishRoutine, type Routine } from './routine';
 
 /**
@@ -90,11 +92,7 @@ export type Phase =
   | 'landing'
   | 'replay'
   | 'results';
-/**
- * The two abstract controls every input device maps onto: `primary` mashes,
- * flaps and confirms, `secondary` commits the jump and opens a rotation.
- */
-export type Action = 'primary' | 'secondary';
+export type { Action } from './acts/receipts';
 /**
  * World positions of the three delivery rings, in the order they are met.
  * Collection is a proximity test against these points, so moving one changes
@@ -152,6 +150,8 @@ export interface GameEvent {
   };
   carnage?: import('./catalogue/escalation').CarnageCue;
   sound?: string;
+  /** The actor or a solver contact owns the picture for this sound. */
+  foley?: true;
   freeze?: number;
   x: number;
   y: number;
@@ -164,6 +164,9 @@ export interface GameEvent {
  * the optional fields are simply absent on footage from an older build.
  */
 export interface GameState {
+  /** Live wing and wind-up beats are immutable across recorded poses. */
+  vault?: Vault;
+  airAct?: AirAct;
   /** Immutable interaction receipts; absent in older recordings. */
   combinations?: import('./catalogue/combinations').CombinationCue[];
   /** Present on recorded frames; outfit changes never rewrite earlier footage. */
@@ -187,6 +190,10 @@ export interface GameState {
   time: number;
   /** Simulation time retained when a replay uses `time` for its recording cursor. */
   sceneTime?: number;
+  /** Wall seconds of actual play, including held poses but never menus. */
+  filmTime?: number;
+  /** Wall clock at launch or touchdown for the current musical phrase. */
+  musicStart?: number;
   paused: boolean;
   hitStop: number;
   x: number;
@@ -198,6 +205,8 @@ export interface GameState {
   quality: number;
   /** Signed error at the first bed contact, for direction on a rewind. */
   takeoffError?: number;
+  /** Horizontal distance of a guided leap, used for the pose and arrival. */
+  launchSpan?: number;
   launched: boolean;
   flaps: number;
   flapCooldown: number;
@@ -220,6 +229,8 @@ export interface GameState {
   flightDistance: number;
   maxHeight: number;
   rings: number[];
+  /** First lesson and limited tries wait for input. A tap before GO buys one stride. */
+  firstRun?: 'waiting' | 'queued';
   taps: number;
   landing: LandingId;
   impactRotation: number;
@@ -306,6 +317,12 @@ export function createGame(round = 0): GameState {
 export function startGame(s: GameState) {
   Object.assign(s, createGame(s.round + 1));
   delete s.sceneTime;
+  delete s.filmTime;
+  delete s.musicStart;
+  delete s.airAct;
+  delete s.vault;
+  delete s.launchSpan;
+  delete s.firstRun;
   s.phase = 'countdown';
 }
 /**
@@ -316,19 +333,23 @@ export function startGame(s: GameState) {
 export function phase(s: GameState, next: Phase) {
   s.phase = next;
   s.phaseTime = 0;
+  if (next === 'flight' || next === 'landing') delete s.musicStart;
 }
 /**
  * Queues one gameplay event for the renderer and audio to drain this frame.
  * Exported for the stepping module rather than for callers outside it.
  */
 export function event(s: GameState, kind: GameEvent['kind'], value?: number) {
-  s.events.push({
-    kind,
-    x: s.x,
-    y: s.y,
-    value,
-    ...(kind === 'glide' ? { sound: 'wind' } : {}),
-  });
+  const beat: GameEvent = { kind, x: s.x, y: s.y, value };
+  if (kind === 'glide') beat.sound = 'wind';
+  if (
+    kind === 'land' &&
+    !s.failed &&
+    s.reactive &&
+    (s.contentVersion ?? 0) >= 10
+  )
+    beat.foley = true;
+  s.events.push(beat);
 }
 /**
  * Posts a banner message for `duration` seconds of simulation time, which
@@ -339,77 +360,35 @@ export function say(s: GameState, message: string, duration = 1.5) {
   s.message = message;
   s.messageTime = duration;
 }
-/**
- * The approach arc intersects the middle of the bed when jumping at center.
- * For a slow trot the ideal point is inside the solid front post. Move the
- * signal back just enough to leave a reaction window while every green jump
- * still hits the bed.
- */
-export function jumpTarget(s: Pick<GameState, 'speed' | 'x'>) {
-  const t =
-    (-PHYSICS.jump +
-      Math.sqrt(
-        PHYSICS.jump ** 2 + 2 * PHYSICS.approachGravity * TRACK.surface,
-      )) /
-    PHYSICS.approachGravity;
-  const center = TRACK.trampoline - s.speed * t;
+// Natural time to meet the descending bed with the original take-off speed.
+const AIR_TIME =
+  (-PHYSICS.jump +
+    Math.sqrt(
+      PHYSICS.jump ** 2 + 2 * PHYSICS.approachGravity * TRACK.surface,
+    )) /
+  PHYSICS.approachGravity;
+
+/** Today's arrow is a reminder. After the first gallop tap, any jump reaches
+ * the bed. Archived events retain their painted take-off interval. */
+export function jumpTarget(
+  s: Pick<GameState, 'speed' | 'x'> &
+    Partial<Pick<GameState, 'reactive' | 'contentVersion'>>,
+) {
+  const guided = !!s.reactive && (s.contentVersion ?? 0) >= 10;
+  const center = TRACK.trampoline - s.speed * AIR_TIME;
   const post = TRACK.trampoline - TRACK.width / 2;
-  const start = Math.min(center - 55, post - s.speed * 0.42);
-  const end = Math.min(center + 65, post);
+  const start = guided
+    ? post - s.speed * 0.95
+    : Math.min(center - 55, post - s.speed * 0.42);
+  const end = guided ? post : Math.min(center + 65, post);
   return {
+    guided,
     center,
     start,
     end,
     ready: s.x >= start && s.x < end,
     late: s.x >= end,
   };
-}
-
-// The muzzle starts raised. Hooves lead until 60° and return at 330°.
-// Nose, back and tail each get a quarter turn. Round to whole degrees so
-// a 240° hit cannot slip back into the laundry from accumulated tick error.
-function bailLanding(rotation: number, beans = 0): LandingId {
-  const degrees = Math.round((rotation * 180) / Math.PI);
-  // After three gastric axels even landing on your feet requires a bath.
-  if (degrees < 60 || degrees >= 330) return beans >= 3 ? 'mud' : 'cartwheel';
-  if (degrees < 150) return 'haystack';
-  return degrees < 240 ? 'fence' : 'sheep';
-}
-
-/** A bail follows the angle of contact. A clean show follows the last trick. */
-function routineLanding(s: GameState, routine: Routine): LandingId {
-  if (s.flipActive) return bailLanding(s.impactRotation, routine.counts.bean);
-  const last = routine.elements[routine.elements.length - 1];
-  switch (last?.trick) {
-    case 'spiral':
-    case 'axel':
-      return 'ballet';
-    case 'layback':
-      return last.low ? 'dignified' : 'accordion';
-    case 'star':
-      return 'fence';
-    case 'bean':
-      return 'mud';
-  }
-  // Centred catches add speed in v8. They mustn't spoil a clean triple.
-  const hard = s.impactSpeed > HARD_IMPACT;
-  if (hard && (s.contentVersion ?? 0) < 8) return 'accordion';
-  if (last && last.chain >= 3) return 'ballet';
-  return hard ? 'accordion' : 'mud';
-}
-
-/** Since v7 a completed or bailed trick can steer the ending. Keep the
- * original spread for players who never roll. */
-function selectLanding(s: GameState) {
-  if (s.reactive && (s.contentVersion ?? 0) >= 7 && s.routine?.elements.length)
-    return routineLanding(s, s.routine);
-  return chooseLanding(
-    s.distance,
-    s.impactSpeed,
-    s.flipActive,
-    s.flips,
-    s.quality,
-  );
 }
 
 function missedJump(s: GameState, failed: boolean) {
@@ -426,6 +405,7 @@ function missedJump(s: GameState, failed: boolean) {
  */
 export function land(s: GameState, failed = false, reason = '') {
   if (s.routine && !s.routine.settled) {
+    if (!failed) scoreJury(s);
     s.routine = finishRoutine(s.routine, {
       time: s.time,
       x: s.x,
@@ -450,14 +430,26 @@ export function land(s: GameState, failed = false, reason = '') {
   say(s, failed ? reason : LANDINGS[s.landing].award, 2.5);
   event(s, 'land');
 }
-/** Record every physics tick, so rebounds count and moving backwards loses nothing. */
+/** The peak can fall between displayed or recorded poses. Only the body
+ * the player controls counts, including on a tick with no other changes. */
+export function trackCrashDistance(s: GameState, focusX: number) {
+  if (!s.failed && Number.isFinite(focusX))
+    s.distance = Math.max(s.distance, (focusX - TRACK.trampoline) / 10);
+}
+/** Commit a complete sampled pose and check whether the incident settled. */
 export function applyCrashFrame(s: GameState, wreck: CrashFrame) {
   if (s.phase !== 'landing' || s.paused) return;
+  const before = s.wreck;
   s.wreck = wreck;
+  if (
+    before?.show?.antics !== wreck.show?.antics ||
+    (!before?.show?.stomp && wreck.show?.stomp) ||
+    wreck.settled
+  )
+    scoreJury(s);
   s.havoc = wreck.havoc;
   s.bossHits = wreck.bossHits;
-  if (!s.failed && Number.isFinite(wreck.focusX))
-    s.distance = Math.max(s.distance, (wreck.focusX - TRACK.trampoline) / 10);
+  trackCrashDistance(s, wreck.focusX);
   if (
     !s.failed &&
     wreck.settled &&

@@ -1,11 +1,12 @@
 import { WORLDS, type WorldId } from '../content';
 import type { CampaignState } from '../campaign';
-import type { GameState } from '../game-state';
+import { STEP, type GameState } from '../game-state';
 import type { Hat } from './cosmetics';
 import { attemptCleared, crowdProgress, eventObjective } from './crowd-goals';
-import { RINGS, canBank, type Bank } from './encores/banking';
+import { canBank, fitsBank, lastBoost, type Bank } from './encores/banking';
 import { FEATS } from './stamps/feats';
-import { oldCrashTasks } from './stamps/legacy';
+import type { Reading } from './stamps/readings';
+import { oldCrashProgress, oldCrashTask } from './stamps/legacy';
 
 /** Stable order on the route and in the collection. */
 export const STAMP_KINDS = ['flight', 'crash', 'boss'] as const;
@@ -25,7 +26,7 @@ export interface StampCard {
 
 function makeCard(world: WorldId, kind: StampKind, legacy = false): StampCard {
   const feats = FEATS[world];
-  const crash = legacy ? oldCrashTasks[world] : feats.crash;
+  const crash = legacy ? oldCrashTask(world) : feats.crash;
   const id = `${world}:${kind}` as const;
   if (kind === 'boss')
     return {
@@ -86,53 +87,37 @@ export function stageStamp(run: StampStage, game?: Pick<GameState, 'phase'>) {
   return run.contentVersion === 7 ? (oldCards.get(card.id) ?? card) : card;
 }
 
-function boostPrompt(bank: Bank, time: number, streak: number, count: number) {
-  const chain = bank.chain ?? 0;
-  if (chain < streak && streak > 1) return chain + '/' + streak + ' streak';
-  if (count === 2 && !bank.boosts?.length) return '0/2 boosts';
-  if (!bank.pot) return 'Bounce again';
-  return canBank(bank, time) ? 'BOOST now' : 'BOOST next';
+function bursts(bank: Bank) {
+  return (bank.boosts?.length ?? 0) + Number(!!bank.shoe);
 }
 
-// A streak cannot span either automatic payout. An unspent opening
-// chain may still beat the four fresh sweeps in the encore.
-function possibleStreak(bank: Bank) {
-  const { turn, chain = 0 } = bank;
-  if (turn >= RINGS.interval) return chain + RINGS.count - turn;
-  return Math.max(chain + RINGS.interval - turn, RINGS.count - RINGS.interval);
+// Boost receipts carry the total bounce count at payout. Spending early
+// or putting unspent fuel in the boot earn the same stamp.
+function paid(world: WorldId, bank: Bank) {
+  if (world === 'feast') return bursts(bank) >= 2;
+  const total = (bank.shoe ?? lastBoost(bank))?.bounces ?? 0;
+  return total >= (FEATS[world].crash.paidBounces ?? 1);
 }
 
-function streakTarget(world: WorldId) {
-  if (world === 'clock') return RINGS.interval;
-  return world === 'moon' ? 4 : 1;
+interface CrashReading extends Reading {
+  boost?: boolean;
 }
 
-function boostGoal(
-  world: WorldId,
-  bank: Bank,
-  time: number,
-  feat: { done: boolean; label: string },
-) {
-  const boosts = bank.boosts ?? [];
-  const streak = streakTarget(world);
-  const count = world === 'feast' ? 2 : 1;
-  const chained = boosts.some((b) => b.chain >= streak);
-  if (streak > 1 && !chained && possibleStreak(bank) < streak)
-    return { done: false, label: 'Streak missed' };
-  if (!feat.done) return feat;
-  if (boosts.length >= count && chained)
-    return { done: true, label: 'Boosted' };
-  if (bank.state !== 'live') return { done: false, label: 'Boost missed' };
-  return { done: false, label: boostPrompt(bank, time, streak, count) };
-}
-
-function crashProgress(world: WorldId, game: GameState) {
+function crashProgress(world: WorldId, game: GameState): CrashReading {
+  if ((game.contentVersion ?? 0) < 8) return oldCrashProgress(world, game);
   const receipt = FEATS[world].crash.read(game);
-  if ((game.contentVersion ?? 0) < 8) return receipt;
+  if (!receipt.done) return receipt;
   const { wreck } = game;
-  if (!wreck?.show?.bank)
-    return receipt.done ? { done: false, label: 'Use BOOST' } : receipt;
-  return boostGoal(world, wreck.show.bank, wreck.time, receipt);
+  if (!wreck?.show?.bank) return { done: false, label: 'Use BOOST' };
+  const { bank } = wreck.show;
+  if (paid(world, bank)) return { done: true, label: 'Boosted' };
+  if (bank.state !== 'live') return { done: false, label: 'Boost missed' };
+  if (!bank.pot) return { done: false, label: 'Bounce again' };
+  return {
+    done: false,
+    boost: true,
+    label: canBank(bank, wreck.time) ? 'BOOST now' : 'BOOST next',
+  };
 }
 
 /** Current skill receipts. A boss also has to meet the normal route objective
@@ -141,7 +126,7 @@ export function stampProgress(card: StampCard, game: GameState) {
   const feats = FEATS[card.world];
   const air = feats.flight.read(game);
   const ground = crashProgress(card.world, game);
-  const playing = game.launched && !game.failed && game.world === card.world;
+  const playing = playingHere(card, game);
   const flight = playing && air.done;
   const crash = playing && ground.done;
   if (card.kind === 'flight')
@@ -154,6 +139,60 @@ export function stampProgress(card: StampCard, game: GameState) {
     flight,
     crash,
   };
+}
+
+type Chase = { kind: 'earned' } | { kind: 'bounce' | 'boost'; label: string };
+
+function playingHere(card: StampCard, game: GameState) {
+  return game.launched && !game.failed && game.world === card.world;
+}
+
+function cashIn(world: WorldId, bank: Bank): Chase {
+  return { kind: 'boost', label: world === 'feast' ? bursts(bank) + '/2' : '' };
+}
+
+function nextGroundAction(
+  world: WorldId,
+  next: CrashReading,
+  bank: Bank,
+  time: number,
+): Chase | undefined {
+  // Supper needs two payouts. Spend the first pot before using the
+  // last available bounce. The shoe can settle the second pot.
+  const first = world === 'feast' && bursts(bank) === 0;
+  const spend = next.boost || (first && bank.pot > 0);
+  const minimum = first ? (bank.pot ? 1 : 2) : 0;
+  const required = Math.max(minimum, next.bouncesLeft ?? Number(!spend));
+  if (!fitsBank(bank, time, required, STEP)) return;
+  if (spend) return cashIn(world, bank);
+  return { kind: 'bounce', label: next.instruction ?? next.label };
+}
+
+/** Offer the next optional action only while it can still pay. A boss
+ * cannot recover a missed flight task after touchdown. The shoe can pay
+ * the last boost even after both controls have disappeared. */
+export function stampChase(
+  card: StampCard,
+  game: GameState,
+): Chase | undefined {
+  const { wreck } = game;
+  const show = wreck?.show;
+  if (
+    !wreck ||
+    !show?.bank ||
+    !show.antics ||
+    (game.contentVersion ?? 0) < 10 ||
+    !onGround(game) ||
+    !playingHere(card, game)
+  )
+    return;
+  if (card.kind !== 'crash' && !FEATS[card.world].flight.read(game).done)
+    return;
+  if (card.kind === 'flight') return { kind: 'earned' };
+  const next = crashProgress(card.world, game);
+  if (next.done) return { kind: 'earned' };
+  if (next.blocked || show.stomp || show.bank.state !== 'live') return;
+  return nextGroundAction(card.world, next, show.bank, wreck.time);
 }
 
 /** Evaluate the finished attempt before settlement. Stamps cannot pay from a

@@ -1,5 +1,4 @@
-import { isKitWorld } from './catalogue/kits';
-import { WORLDS, type WorldId } from './content';
+import { CONTENT_VERSION, WORLDS, type WorldId } from './content';
 
 /**
  * The two tour lengths a player can enter. `events` is the number of attempts
@@ -35,7 +34,9 @@ export function isCampaign(value: unknown): value is Campaign {
  */
 export interface CampaignState {
   campaign?: Campaign;
-  /** One bit per act chooses the second pair. Absent on original v7 runs. */
+  contentVersion?: number;
+  /** Bits 0–2 select the second pair per act, bits 3–5 the third.
+   * No bit means the original pair. Never set both for one act. */
   pairs?: number;
   mode: string;
   stage: number;
@@ -71,6 +72,7 @@ export function campaignStep(
 }
 const DAILY_OPEN = Date.UTC(2026, 11, 16);
 const rotations = [7, 0, 1, 6, 3, 4, 5, 2];
+const THIRD = 8;
 
 /** Calendar day zero starts the twelve-course schedule, in UTC. */
 export function dailyIndex(date?: string) {
@@ -81,37 +83,74 @@ export function dailyIndex(date?: string) {
   return Number.isFinite(n) ? n : -1;
 }
 
-/** Two consecutive days in each block cover all twelve destinations.
- * Published v7 dates through 15 December keep their exact original route. */
-export function dailyPairs(date?: string) {
-  const day = dailyIndex(date);
-  return day < 0 ? 0 : (rotations[day % rotations.length] ?? 0);
+function circuitBit(circuit: number) {
+  return circuit === 2 ? THIRD : circuit;
 }
 
-/** Only three bits are available. Validate before any bitwise coercion. */
-export function validPairs(value: unknown): value is number {
+/** Deal all 27 routes once per cycle. Turn all three acts together,
+ * with an extra turn every third day in act two and ninth in act three.
+ * Each three-day block visits every pair, with no adjacent repeats. */
+export function pairsForSeed(seed: number, revision = CONTENT_VERSION) {
+  if (revision < 10) return seed & 7;
+  const first = (seed + 2) % 3;
+  const second = (first + Math.floor(seed / 3)) % 3;
+  const third = (first + Math.floor(seed / 9)) % 3;
+  return (
+    circuitBit(first) | (circuitBit(second) << 1) | (circuitBit(third) << 2)
+  );
+}
+
+/** Finish the published eight days before opening the third circuit on
+ * 24 December UTC. Older revisions retain the eight-day rotation forever. */
+export function dailyPairs(date?: string, revision = CONTENT_VERSION) {
+  const day = dailyIndex(date);
+  if (day < 0) return 0;
+  if (revision < 10 || day < rotations.length)
+    return rotations[day % rotations.length] ?? 0;
+  return pairsForSeed(day - rotations.length, revision);
+}
+
+/** Validate the entire number before any bitwise coercion, including
+ * conflicts in a future act that the player has yet to reach. */
+export function validPairs(
+  value: unknown,
+  revision = CONTENT_VERSION,
+): value is number {
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= 7
+    value <= (revision < 10 ? 7 : 63) &&
+    (value & (value >>> 3)) === 0
   );
 }
 
+/** Linked Quick outings must stay inside their original catalogue. */
+export function quickWorlds(revision: number) {
+  return revision < 10 ? WORLDS.slice(0, 12) : WORLDS;
+}
+
+function circuitAt(pairs: number, act: number) {
+  if (pairs & (THIRD << act)) return 2;
+  return (pairs >>> act) & 1;
+}
+
 function actPair(pairs: number | undefined, act: number) {
-  const alternate = Boolean((pairs ?? 0) & (1 << act));
-  return WORLDS.filter((w) => w.act === act && isKitWorld(w.id) === alternate);
+  if (act < 0 || act >= 3) return [];
+  // Each circuit appends three consecutive pairs in act order.
+  const start = circuitAt(pairs ?? 0, act) * 6 + act * 2;
+  return WORLDS.slice(start, start + 2);
+}
+
+interface Briefing extends CampaignState {
+  status: string;
+  result: unknown;
+  target?: number;
 }
 
 /** The first briefing in each unplayed personal act allows a new pairing.
  * Retries, Grand partners, Dailies and linked routes stay fixed. */
-export function canSwitchPair(
-  run: CampaignState & {
-    status: string;
-    result: unknown;
-    target?: number;
-  },
-) {
+export function canSwitchPair(run: Briefing) {
   if (
     run.mode !== 'tour' ||
     run.status !== 'briefing' ||
@@ -123,13 +162,27 @@ export function canSwitchPair(
   return run.stage < events && run.stage % (campaign === 'grand' ? 6 : 3) === 0;
 }
 
+/** Every available pairing for this act, expressed as a complete route.
+ * A choice keeps the two other acts and a shared seed untouched. */
+export function pairChoices(run: Briefing) {
+  const pairs = run.pairs ?? 0;
+  if (!canSwitchPair(run) || !validPairs(pairs, run.contentVersion)) return [];
+  const { act } = campaignStep(run);
+  const others = pairs & ~((1 | THIRD) << act);
+  const count = (run.contentVersion ?? CONTENT_VERSION) < 10 ? 2 : 3;
+  return Array.from({ length: count }, (_, circuit) => {
+    const mask = others | (circuitBit(circuit) << act);
+    return { mask, worlds: actPair(mask, act) };
+  });
+}
+
 /** Set the active briefing and its default course together. Omit zero so
  * switching back emits precisely the same setup as an original v7 tour. */
 export function selectPairs(
   run: CampaignState & { world: WorldId },
   pairs: number,
 ) {
-  if (!validPairs(pairs)) return;
+  if (!validPairs(pairs, run.contentVersion)) return;
   const first = actPair(pairs, campaignStep(run).act)[0];
   if (!first) return;
   if (pairs) run.pairs = pairs;
@@ -140,6 +193,7 @@ export function selectPairs(
 /** Grand Tour visits the chosen world first, then its partner. The route already
  * records every attempt's world, so no second route or shuffle state is needed. */
 export function campaignWorlds(run: CampaignState) {
+  if (!validPairs(run.pairs ?? 0, run.contentVersion)) return [];
   const { campaign, leg, act } = campaignStep(run);
   const pair = actPair(run.pairs, act);
   if (campaign === 'classic') return pair;
@@ -153,11 +207,11 @@ export function campaignWorlds(run: CampaignState) {
 }
 
 /**
- * True when every recorded world belongs to the act its stage falls in, stays
- * constant across the three events of a leg, and — on Grand Tour — differs
- * from the world played in the paired leg before it. Rejects tampered saves.
+ * Every recorded world belongs to its act's pair. Grand also locks the
+ * world across a leg and requires its partner on the following leg.
  */
 export function validCampaignRoute(run: CampaignState) {
+  if (!validPairs(run.pairs ?? 0, run.contentVersion)) return false;
   const { campaign } = campaignStep(run);
   return run.route.every((world, stage) => {
     const { act, leg } = campaignStep({ ...run, stage });

@@ -1,7 +1,11 @@
+import type { Antics } from './encores/antics';
 import type { Link } from './encores/link';
 import { bankCue, type Bank } from './encores/banking';
 import type { Playbill } from '../acts/casting';
 import type { CrewId, FlightCrew } from './crew';
+
+/** Extra riders available once the horse has fired every passenger. */
+export const VOLUNTEER_LIMIT = 2;
 
 interface Reply {
   at: number;
@@ -22,7 +26,7 @@ export interface StitchUp {
   cutAt?: number;
 }
 
-/** A shot starts at a real press. Only its arrival changes the score. */
+/** The recorded launch belongs to a real press. Only arrival pays it out. */
 export interface BankShot {
   turn: number;
   at: number;
@@ -39,6 +43,8 @@ export interface Pinball {
   auto?: true;
   /** Only the extended table feeds balls on sweeps eight through ten. */
   encore?: true;
+  /** Paid bounces awaiting the next tooth. Absent on timed machines. */
+  queued?: number;
   shots: readonly BankShot[];
   puntAt?: number;
 }
@@ -155,8 +161,11 @@ export interface Polka {
 
 /** Immutable action receipts shared by all frames until the next input. */
 export interface CrashShow {
+  antics?: Antics;
   link?: Link;
   bank?: Bank;
+  /** New manual shows allow a tap badge. Older footage keeps its scored rebounds only. */
+  tapBadge?: true;
   waiting: readonly BoardingPass[];
   calls: number;
   bounces: number;
@@ -212,7 +221,9 @@ export function crashLineup(
     perfect: 0,
     volunteers: 0,
   };
-  if (seed !== undefined) {
+  if (seed === undefined) {
+    show.tapBadge = true;
+  } else {
     show.bank = {
       state: 'live',
       turn: 0,

@@ -10,24 +10,37 @@ import {
 import type { CarnageLog } from '../log';
 import type { CrashStage } from '../stage';
 
-/** Only the original right-pad edge flips. The ordinary ability, crew call
- * or queued grab still sees the same press and keeps its own cooldown. */
-export function flip(show: CrashShow, time: number, log: CarnageLog) {
-  const table = show.pinball;
-  const shot = pinballCue(
-    table,
-    time,
-    table?.auto ? show.lastTap?.grade === 'perfect' : undefined,
-  )?.shot;
-  if (!table || !shot) return show;
+// Never put a second ball on the board before its predecessor lands.
+// Old machines still flip only on the original edge.
+function shoot(table: Pinball, time: number, log: CarnageLog, gold?: boolean) {
+  const shot = pinballCue(table, time, gold)?.shot;
+  if (!shot) return table;
   log.emit('foley-twang', undefined, undefined, 0.61);
-  return { ...show, pinball: { ...table, shots: [...table.shots, shot] } };
+  const next = { ...table, shots: [...table.shots, shot] };
+  if (next.queued) next.queued--;
+  return next;
+}
+
+/** Each paid bounce while the cabinet is out buys one of its three
+ * shots. Keep the credit if the flipper already has a tooth in flight. */
+export function flip(show: CrashShow, time: number, log: CarnageLog) {
+  let table = show.pinball;
+  if (!table) return show;
+  if (table.queued !== undefined) {
+    if (time < cabinet(table).enter || table.shots.length + table.queued >= 3)
+      return show;
+    table = { ...table, queued: table.queued + 1 };
+  }
+  const gold = table.auto ? show.lastTap?.grade === 'perfect' : undefined;
+  const pinball = shoot(table, time, log, gold);
+  return pinball === show.pinball ? show : { ...show, pinball };
 }
 
 function spill(turn: number, table: Pinball, log: CarnageLog) {
-  if (turn !== 2) return log.emit('foley-flub', undefined, undefined, 0.6);
+  if (turn !== 2 && table.queued === undefined)
+    return log.emit('foley-flub', undefined, undefined, 0.6);
   log.emit('foley-raspberry', undefined, undefined, 0.84);
-  log.announce(
+  log.narrate(
     table.shots.length
       ? 'ONE FOR THE WINDOW CLEANER.'
       : 'THE GLASS WINS THREE TO NIL.',
@@ -59,23 +72,25 @@ function jackpot(table: Pinball, stage: CrashStage, log: CarnageLog) {
   const cushions = table.shots.reduce((sum, s) => sum + s.banks, 0);
   stage.propel(2 + cushions, 6 + cushions, 9 + cushions);
   log.emit('foley-gargle');
-  log.announce('HAT TRICK. HAVE YOUR CHANGE.');
+  log.narrate('HAT TRICK. HAVE YOUR CHANGE.');
   return { ...table, puntAt: stage.elapsed };
+}
+
+function intro(table: Pinball) {
+  if (table.queued !== undefined) return 'THREE BOUNCES. FREE DENTAL WORK.';
+  return table.auto
+    ? 'EVERY BOUNCE KNOCKS A TOOTH IN.'
+    : 'PINBALL. FLIP ON GREEN. GOLD TIP PAYS TRIPLE.';
 }
 
 function advance(table: Pinball, stage: CrashStage, log: CarnageLog) {
   const time = stage.elapsed;
-  log.beat('pinball', cabinet(table).enter, () =>
-    log.announce(
-      table.auto
-        ? 'EVERY BOUNCE KNOCKS A TOOTH IN.'
-        : 'PINBALL. FLIP ON GREEN. GOLD TIP PAYS TRIPLE.',
-    ),
-  );
+  log.beat('pinball', cabinet(table).enter, () => log.announce(intro(table)));
   const serve = serveAt(time, table);
   if (!serve) return table;
   const shot = table.shots[table.shots.length - 1];
   if (!shot || shot.turn !== serve.turn) {
+    if (table.queued) return shoot(table, time, log, true);
     if (time >= serve.close + 0.125)
       log.beat('glass-' + serve.turn, serve.close + 0.125, () =>
         spill(serve.turn, table, log),

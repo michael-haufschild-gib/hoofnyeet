@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { artFoot, fitArt, GROUND_Y } from '../art/geometry';
+import { Clothesline } from './comedy/clothesline';
 import { advanceFinale } from './finale';
 import { AFTERMATHS } from '../catalogue/landing-timeline';
+import type { CrashShow } from '../catalogue/crash-show';
 import type { GameState, LandingId } from '../simulation';
 import type { CarnageLog } from './log';
 import type { PropDrops } from './props';
@@ -25,8 +27,7 @@ export class AftermathDirector {
   private readonly quick: boolean;
   private anchor = 0;
   private entryY = 0;
-  private laundry: Piece | undefined;
-  private laundryJoint: RAPIER.ImpulseJoint | null = null;
+  private laundry?: Clothesline;
   private helmetPunchline = false;
   constructor(
     private s: GameState,
@@ -39,16 +40,22 @@ export class AftermathDirector {
   }
   /** World x, in pixels, the landing's set piece was anchored to. */
   get anchorX() {
-    return this.anchor;
+    return this.laundry?.snapped ? undefined : this.anchor;
+  }
+  /** No rescue impulse counts as a player's move or skips the truck. */
+  clearLine() {
+    if ((this.s.contentVersion ?? 0) >= 10 && this.laundry?.giveWay())
+      this.log.emit('woodbreak', this.anchor, -110, 0.74, 0.035);
   }
   /** Plays whichever landing beats this tick of `dt` seconds has reached. */
-  update(dt: number) {
+  update(dt: number, show?: CrashShow) {
+    // An early boot owns its target. Don't queue the piano or hand the
+    // camera to the departed soul in the middle of that strike.
+    if (show?.antics && show.stomp) return;
+    if (this.laundry?.taut) this.clearLine();
     const id = this.s.landing,
       script = AFTERMATHS[id];
-    this.log.beat('after-warning', 3.8, () => {
-      this.log.announce(script.warning);
-      this.log.emit('warning', undefined, undefined, 0.3);
-    });
+    this.warning(id, script);
     this.log.beat('after-arrival', 4.2, () => {
       this.landingArrival(id, script);
     });
@@ -60,11 +67,27 @@ export class AftermathDirector {
       this.log.beat('helmet-arrival', 7.7, () => {
         this.helmetArrival();
       });
+    advanceFinale(this.s, this.stage, this.log, this.props, this.quick);
+  }
+  // Leave a second to read the setup. The warning bell and equipment
+  // still land on their original beats. Only the judges can award tens.
+  private warning(id: LandingId, script: AftermathScript) {
+    const current = (this.s.contentVersion ?? 0) >= 10;
+    this.log.beat('after-line', current ? 2.7 : 3.8, () => {
+      this.log.narrate(
+        current && id === 'ballet'
+          ? 'BREAK A LEG. FUCK IT, ALL FOUR.'
+          : script.warning,
+      );
+    });
+    this.log.beat('after-warning', 3.8, () => {
+      this.log.emit('warning', undefined, undefined, 0.3);
+    });
   }
   private landingArrival(id: LandingId, script: AftermathScript) {
     this.anchor = this.stage.focus.translation().x * SCALE;
     const hero = this.stage.pieces.get(this.stage.focus.handle)!;
-    this.log.announce(script.arrival);
+    this.log.narrate(script.arrival);
     switch (id) {
       case 'haystack':
         this.stage.reskin(hero, 'cube', 105, 75);
@@ -96,7 +119,12 @@ export class AftermathDirector {
         this.props.fallingPunchline('piano', 175, 175, 'first');
         break;
       case 'fence':
-        this.fenceArrival();
+        this.laundry = new Clothesline(
+          this.stage,
+          this.anchor,
+          (this.s.contentVersion ?? 0) >= 10,
+        );
+        this.log.emit('woodbreak');
         break;
       case 'sheep': {
         const size = fitArt('sheep', 170, 150);
@@ -120,47 +148,6 @@ export class AftermathDirector {
         this.log.emit('fanfare');
         break;
     }
-  }
-  private fenceArrival() {
-    for (const side of [-1, 1]) {
-      const pole = this.stage.spawn(
-        'bone',
-        this.anchor + side * 95,
-        -68,
-        145,
-        100,
-      );
-      pole.body.setRotation(Math.PI / 2, true);
-      pole.body.setTranslation(
-        {
-          x: pole.body.translation().x,
-          y:
-            (GROUND_Y - artFoot(pole.part, pole.w, pole.h, Math.PI / 2)) /
-            SCALE,
-        },
-        true,
-      );
-      pole.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
-    }
-    // The discarded suit takes the clothespin. Keep the player's wreck
-    // where physics put it, including if it has escaped high overhead.
-    const laundry = this.stage.spawn('torso', this.anchor, -78, 105, 75);
-    laundry.protected = true;
-    laundry.body.setRotation(Math.PI / 2, true);
-    this.laundry = laundry;
-    const peg = this.stage.world.createRigidBody(
-      RAPIER.RigidBodyDesc.fixed().setTranslation(
-        this.anchor / SCALE,
-        -128 / SCALE,
-      ),
-    );
-    this.laundryJoint = this.stage.connect(
-      peg,
-      laundry.body,
-      { x: 0, y: 0 },
-      { x: -50, y: 0 },
-    );
-    this.log.emit('woodbreak');
   }
   private balletArrival() {
     const head = this.stage.head.translation(),
@@ -237,20 +224,16 @@ export class AftermathDirector {
       case 'accordion':
         this.props.prop!.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
         this.props.prop!.body.setLinvel({ x: 0, y: 9 }, true);
-        this.log.announce(script.verdict);
+        this.log.narrate(script.verdict);
         this.log.emit('metalcrash');
         break;
       case 'cartwheel':
         this.props.fallingPunchline('piano', 95, 100, 'surprise');
         break;
       case 'fence':
-        if (this.laundryJoint) {
-          this.stage.world.removeImpulseJoint(this.laundryJoint, true);
-          this.laundryJoint = null;
-        }
-        this.laundry?.body.setLinvel({ x: 11, y: -3 }, true);
+        this.laundry?.unpeg();
         this.props.rescue();
-        this.log.announce(script.verdict);
+        this.log.narrate(script.verdict);
         break;
       case 'sheep':
         if (this.props.prop)
@@ -263,7 +246,7 @@ export class AftermathDirector {
             45,
             true,
           );
-        this.log.announce(script.verdict);
+        this.log.narrate(script.verdict);
         this.log.emit('crowd');
         break;
       case 'ballet':
@@ -286,7 +269,7 @@ export class AftermathDirector {
         ghost.body.setGravityScale(-0.1, true);
         this.stage.possess(ghost.body);
         this.props.prop = ghost;
-        this.log.announce(script.arrival);
+        this.log.narrate(script.arrival);
         this.log.emit('ghost');
         break;
       }
@@ -303,17 +286,18 @@ export class AftermathDirector {
     );
     helmet.body.setLinvel({ x: 0, y: 25 }, true);
     this.props.prop = helmet;
-    this.log.announce('YOUR HELMET WOULD LIKE A WORD.');
+    this.log.narrate('YOUR HELMET WOULD LIKE A WORD.');
   }
   /** Delivers the verdict when a scripted prop finally hits something awake. */
   contact(a: Piece, b: Piece) {
+    if (this.s.contentVersion === 10) this.laundry?.snag(a, b);
     const { prop, other } = afterRolePair(a, b);
     if (!prop || !other.activated) return;
     const key = `after-contact-${prop.afterRole}`;
     if (this.log.done(key)) return;
     this.log.mark(key);
     const script = AFTERMATHS[this.s.landing];
-    this.log.announce(
+    this.log.narrate(
       prop.afterRole === 'first' ? script.arrival : script.verdict,
     );
     if (prop.afterRole === 'vehicle' && other.horse)
@@ -342,7 +326,10 @@ export class AftermathDirector {
     this.helmetPunchline = true;
     ghost.body.setGravityScale(1.4, true);
     ghost.body.setLinvel({ x: 4, y: 17 }, true);
-    this.log.announce(AFTERMATHS.dignified.verdict);
+    // Stray ghosts can also collide with spare helmets. Only the soul
+    // driving the wreck gets the return-to-sender punchline.
+    if ((this.s.contentVersion ?? 0) < 10 || ghost.body === this.stage.focus)
+      this.log.narrate(AFTERMATHS.dignified.verdict);
     this.log.emit(
       'metalcrash',
       ghost.body.translation().x * SCALE,
@@ -350,8 +337,5 @@ export class AftermathDirector {
       0.85,
       0.1,
     );
-  }
-  escalate() {
-    advanceFinale(this.s, this.stage, this.log, this.props, this.quick);
   }
 }

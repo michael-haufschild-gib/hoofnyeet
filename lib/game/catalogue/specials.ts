@@ -10,6 +10,12 @@ export const SPECIALS = {
   opera: { name: 'Standing ovation', points: 400 },
   gut: { name: 'Holy purge', points: 400 },
   clock: { name: 'Wakey wakey', points: 500 },
+  glue: { name: 'Hot glue gun', points: 300 },
+  chapel: { name: 'Bouquet toss', points: 300 },
+  vault: { name: 'Cash gush', points: 350 },
+  radio: { name: 'Bass drop', points: 400 },
+  hatchery: { name: 'First steps', points: 450 },
+  uranus: { name: 'Unplugged', points: 500 },
 } as const satisfies Record<KitWorld, { name: string; points: number }>;
 
 /** Only recordings of a successful stunt carry the prize. */

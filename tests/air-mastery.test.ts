@@ -60,3 +60,49 @@ void test('a centred roll pushes the horse farther and faster, and leaves the gr
   assert.ok(gold.x > green.x + 8);
   assert.equal(green.vy, gold.vy);
 });
+
+void test('a v10 roll reserves the next real rider from takeoff through the last grace tick', () => {
+  for (const lead of [GATE.first, 1.12, 0.94, 0.7, 0.42, 0.12, 0, -0.19]) {
+    const { game, log } = roll(lead, 10);
+    assert.equal(game.crew?.gate, 1);
+    assert.equal(
+      game.crew?.team.length,
+      1,
+      'lost seat with ' + lead + ' seconds left',
+    );
+    assert.ok(game.crew?.last?.points);
+    assert.equal(game.crew?.last?.friend, 'eggatha');
+    assert.equal(log?.team.length, 0);
+  }
+  assert.equal(roll(0.94, 9, true).game.crew?.team.length, 0);
+  assert.equal(roll(0.94, 10, true).game.crew?.team.length, 1);
+});
+
+void test('booking outlasts a fast spin, respects touchdown and buys only one seat', () => {
+  const game = createGame();
+  Object.assign(game, {
+    phase: 'flight',
+    launched: true,
+    reactive: true,
+    y: -310,
+    vx: 200,
+    vy: -400,
+    crew: boardingOrder('farm', 9),
+  });
+  game.mod.flip = 0.75;
+  act(game, 'secondary');
+  while (game.phaseTime < 1) stepGame(game);
+  assert.equal(game.flipActive, false);
+  assert.equal(game.crew?.team.length, 0);
+  const low = structuredClone(game);
+  low.y = -0.25;
+  low.vy = 150;
+  stepGame(low);
+  assert.equal(low.phase, 'landing');
+  assert.equal(low.crew?.team.length, 0);
+  while (game.phaseTime < 3.2) stepGame(game);
+  assert.equal(game.crew?.gate, 2);
+  assert.equal(game.crew?.team.length, 1);
+  assert.equal(game.crew?.team[0]?.perfect, false);
+  assert.equal(game.crew?.last?.points, 0);
+});

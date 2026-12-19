@@ -228,6 +228,38 @@ void test('v7 kicks, the starting ability and early taps cannot earn crowd appro
   assert.equal(runs.attemptCleared(clear, goal, progress.count), false);
 });
 
+void test('a v7 final boss accepts a real BOUNCE press without awarding a rebound', async () => {
+  await initPhysics();
+  const run = startBoss(8, 'afterlife', 7);
+  const game = slowLaunch(run, true);
+  playCrash(game, RHYTHM.good + 0.2);
+  const goal = runs.objective(run);
+  const show = game.wreck?.show;
+  if (!show) assert.fail('Missing v7 crash crew');
+  assert.equal(show.lastTap?.grade, 'early');
+  assert.equal(show.bounces, 0);
+  assert.equal(show.perfect, 0);
+  assert.equal(show.volunteers, 0);
+  assert.ok(show.calls > 0);
+  const before = structuredClone(show);
+  assert.equal(runs.crowdProgress(game).count, 3);
+  assert.deepEqual(runs.crowdProgress(game, goal.badges).missing, []);
+  assert.deepEqual(show, before);
+  assert.equal(runs.attemptCleared({ ...clear, badges: 2 }, goal), false);
+  for (const other of [
+    { contentVersion: 8 },
+    { boss: false },
+    { world: 'office' as const },
+  ])
+    assert.equal(runs.crowdProgress({ ...game, ...other }).count, 2);
+  show.calls = 0;
+  assert.deepEqual(runs.crowdProgress(game, goal.badges).missing, ['call']);
+  assert.equal(runs.crowdProgress({ ...game, crew: undefined }).count, 0);
+  show.calls = before.calls;
+  delete show.tapBadge;
+  assert.deepEqual(runs.crowdProgress(game, goal.badges).missing, ['bounce']);
+});
+
 void test('v7 one flap and ordinary good rebounds can win the final boss from a slow jump at 120 Hz', async () => {
   await initPhysics();
   const run = startBoss(8, 'afterlife', 7);

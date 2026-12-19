@@ -1,10 +1,21 @@
 import type { WorldId } from '../../content';
 import type { GameState } from '../../game-state';
 
-interface Reading {
-  done: boolean;
-  label: string;
-}
+import {
+  count,
+  type Reading,
+  landed,
+  rolls,
+  flap,
+  guests,
+  bounces,
+  bring,
+  sends,
+  volunteers,
+  boostTask,
+  paidTask,
+  both,
+} from './readings';
 
 interface Feat {
   title: string;
@@ -13,132 +24,33 @@ interface Feat {
   read: (game: GameState) => Reading;
 }
 
-function count(n: number, target: number, noun: string): Reading {
-  return {
-    done: n >= target,
-    label: Math.min(n, target) + '/' + target + ' ' + noun,
-  };
-}
-
-function landed(s: GameState) {
-  return s.phase === 'landing' || s.phase === 'results';
-}
-
-function cleanRolls(s: GameState, target: number) {
-  const rolls = count(s.flips, target, 'rolls');
-  if (!rolls.done) return rolls;
-  const done = !!s.routine?.cleanFinish;
-  return { done, label: done ? 'Clean finish' : 'Land clean' };
-}
-
-// A heavy jetpack can force an accordion landing even on a clean tuck.
-// The single-roll challenge counts the catch, independent of impact speed.
-function singleRoll(s: GameState) {
-  const caught = guests(s, 1);
-  if (!caught.done) return caught;
-  const done = landed(s) && s.flips === 1 && !!s.routine?.cleanFinish;
-  return { done, label: s.flips > 1 ? 'Extra roll' : 'One clean roll' };
-}
-
-function guests(s: GameState, target: number) {
-  return count(
-    s.crew?.team.length ?? 0,
-    target,
-    target === 1 ? 'guest' : 'guests',
-  );
-}
-
-function perfect(s: GameState, target: number) {
-  return count(
-    s.wreck?.show?.perfect ?? 0,
-    target,
-    (s.contentVersion ?? 0) >= 8
-      ? target === 1
-        ? 'bounce'
-        : 'bounces'
-      : 'perfect',
-  );
-}
-
-// A wreck task can require an airborne decision. Cue guests before impact,
-// then count actual deliveries, including volunteers, on the ground.
-function bring(s: GameState, target: number) {
-  if (s.phase !== 'flight') return;
-  const aboard = guests(s, target);
-  if (!aboard.done) return aboard;
-  return undefined;
-}
-
-function calls(s: GameState, target: number, beats: number) {
-  const invitation = bring(s, target);
-  if (invitation) return invitation;
-  const called = count(
-    s.wreck?.show?.calls ?? 0,
-    target,
-    (s.contentVersion ?? 0) >= 8 ? 'sent' : target === 1 ? 'call' : 'calls',
-  );
-  return called.done ? perfect(s, beats) : called;
-}
-
-function volunteers(s: GameState, target: number) {
-  return count(
-    s.wreck?.show?.volunteers ?? 0,
-    target,
-    target === 1 ? 'volunteer' : 'volunteers',
-  );
-}
-
-function firstPair(s: GameState) {
-  const show = s.wreck?.show;
-  const boost = show?.bank?.boosts?.[0];
-  if (boost) {
-    const done = boost.bounces === 2 && boost.perfect === 2;
-    return { done, label: done ? 'Boosted' : 'First boost missed' };
-  }
-  if (show && (show.bounces > 2 || (show.bounces === 2 && !show.bank?.pot)))
-    return { done: false, label: 'Boost window missed' };
-  if (show && show.perfect < show.bounces)
-    return { done: false, label: 'First 2 must be gold' };
-  return perfect(s, 2);
-}
-
-function boostTask(n: number) {
-  return {
-    task: 'Bounce ' + n + ' times and boost',
-    hint: 'Bounce ' + n + ' times. BOOST or reach bounce six.',
-  };
-}
-
 /** Each course teaches one airborne choice and one wreck move. The boss
  * combines the same two receipts, independently of the visiting cast. */
 export const FEATS: Record<
   WorldId,
-  { flight: Feat; crash: Feat; boss: string }
+  { flight: Feat; crash: Feat & { paidBounces?: number }; boss: string }
 > = {
   farm: {
     flight: {
       title: 'Grade A eggs',
-      task: 'Make a perfect catch',
-      hint: 'Roll when the guest’s ring turns gold. Catch them halfway through the spin.',
-      read: (s) => ({
-        done: !!s.crew?.team.some((t) => t.perfect),
-        label: 'Perfect catch',
-      }),
+      task: 'Catch a guest',
+      hint: 'Spin for a passenger. Eggatha rides yolk out.',
+      read: (s) => guests(s, 1),
     },
     crash: {
       title: 'Free range',
       task: 'Send a guest and boost',
-      hint: 'Roll to catch a guest. Bounce to send them. BOOST before the next bounce.',
-      read: (s) => calls(s, 1, 1),
+      hint: 'Catch a guest. Bounce to launch them. BOOST the getaway.',
+      read: (s) => sends(s, 1, 1),
     },
     boss: 'Crop dusted',
   },
   candy: {
     flight: {
       title: 'Swiss roll',
-      task: 'Finish 2 rolls and land clean',
-      hint: 'Roll twice in the air. Stop rolling before impact.',
-      read: (s) => cleanRolls(s, 2),
+      task: 'Spin twice',
+      hint: 'Two full turns in the air. Keep going until the filling leaks.',
+      read: (s) => rolls(s, 2),
     },
     crash: {
       title: 'Fresh meat',
@@ -151,35 +63,39 @@ export const FEATS: Record<
   carnival: {
     flight: {
       title: 'Three-ring circus',
-      task: 'Start a stampede',
-      hint: 'Catch 3 guests in a row. Meet at least 2 halfway through a roll.',
-      read: (s) => ({
-        done: !!s.crew?.team.some((t) => t.stampede),
-        label: 'Stampede',
-      }),
+      task: 'Catch 3 guests',
+      hint: 'Spin to pack 3 guests onto one horse. Miss one? Take the next idiot.',
+      read: (s) => guests(s, 3),
     },
     crash: {
       title: 'Ankle biter',
       task: 'Start a polka and boost',
       hint: 'Catch a guest in flight. Bounce with them to start a polka. BOOST after a bounce.',
       read: (s) =>
-        bring(s, 1) ?? { done: !!s.wreck?.show?.polka, label: 'Polka' },
+        bring(s, 1) ?? {
+          done: !!s.wreck?.show?.polka,
+          label: 'Polka',
+          blocked: landed(s) && !s.wreck?.show?.waiting.length,
+        },
     },
     boss: 'Joint custody',
   },
   office: {
     flight: {
       title: 'In triplicate',
-      task: 'Land 3 different tricks',
-      hint: 'Roll while rising. Flap during the second roll. Finish with a low spiral.',
-      read: (s) =>
-        count(Object.keys(s.routine?.counts ?? {}).length, 3, 'tricks'),
+      task: 'Flap and spin twice',
+      hint: 'One flap and two full spins. Any order. HR can sort the pieces.',
+      read: (s) => {
+        if (Object.keys(s.routine?.counts ?? {}).length >= 3)
+          return { done: true, label: '3 tricks' };
+        return both(rolls(s, 2), flap(s));
+      },
     },
     crash: {
       title: 'Mandatory fun',
       task: 'Send 3 guests and boost',
       hint: 'Catch 3 guests. Bounce to send each one, then BOOST.',
-      read: (s) => calls(s, 3, 2),
+      read: (s) => sends(s, 3, 2),
     },
     boss: 'Severance pay',
   },
@@ -187,56 +103,52 @@ export const FEATS: Record<
     flight: {
       title: 'Milky Way',
       task: 'Catch 4 guests',
-      hint: 'Spend flaps to stay aloft. Roll as each guest approaches.',
+      hint: 'Flap for airtime. Keep spinning to fill the milk float.',
       read: (s) => guests(s, 4),
     },
     crash: {
       title: 'Cheese board',
-      task: 'Send 3 and boost at ×4',
-      hint: 'Catch 3 guests and bounce to send them. Save your BOOST for 4 bounces in a row.',
-      read: (s) => calls(s, 3, 4),
+      paidBounces: 4,
+      task: 'Send 3 and boost 4 bounces',
+      hint: 'Bounce to launch 3 riders. BOOST 4 bounces in one go or in bursts.',
+      read: (s) => sends(s, 3, 4),
     },
     boss: 'Udder eclipse',
   },
   afterlife: {
     flight: {
       title: 'Downward spiral',
-      task: 'Finish a death spiral',
-      hint: 'Roll low on the way down. Finish the turn before impact.',
-      read: (s) => ({
-        done: !!s.routine?.counts.spiral,
-        label: 'Death spiral',
-      }),
+      task: 'Flap and catch a guest',
+      hint: 'Flap once and spin for a passenger. Drag somebody to hell with you.',
+      read: (s) => {
+        if (s.routine?.counts.spiral)
+          return { done: true, label: 'Death spiral' };
+        return both(guests(s, 1), flap(s));
+      },
     },
     crash: {
       title: 'Late checkout',
-      task: 'First boost after 2 bounces',
-      hint: 'Bounce twice. Use your first BOOST before bounce three.',
-      read: (s) => {
-        if ((s.contentVersion ?? 0) >= 8) return firstPair(s);
-        const beats = perfect(s, 2);
-        return beats.done
-          ? { done: !!s.wreck?.show?.stomp?.strike, label: 'Land a stomp' }
-          : beats;
-      },
+      paidBounces: 2,
+      task: 'Boost 2 bounces',
+      hint: 'Bounce twice. BOOST them together or separately. Death can wait.',
+      read: (s) => bounces(s, 2),
     },
     boss: 'Death warmed up',
   },
   reef: {
     flight: {
       title: 'Plug the leak',
-      task: 'Catch a guest and save a flap',
-      hint: 'Roll to catch a guest. Keep at least one flap unused until impact.',
+      task: 'Catch 3 or bring 1 with a spare flap',
+      hint: 'Keep spinning to board 3. One guest with a spare flap at impact works too.',
       read: (s) => {
-        const caught = guests(s, 1);
-        if (!caught.done) return caught;
-        return { done: landed(s) && s.flaps > 0, label: 'Save a flap' };
+        if (landed(s) && s.flaps > 0) return guests(s, 1);
+        return guests(s, 3);
       },
     },
     crash: {
       title: 'Double flush',
       ...boostTask(2),
-      read: (s) => perfect(s, 2),
+      read: (s) => bounces(s, 2),
     },
     boss: 'Royal pain',
   },
@@ -244,58 +156,56 @@ export const FEATS: Record<
     flight: {
       title: 'Plus one',
       task: 'Catch 2 guests',
-      hint: 'Roll as each of the first two guests approaches.',
+      hint: 'Spin to pick up two dinner guests. You’re the main course.',
       read: (s) => guests(s, 2),
     },
     crash: {
       title: 'Room service',
       task: 'Send 2 guests and boost twice',
       hint: 'Catch 2 guests. Bounce twice. BOOST after each or reach bounces 6 and 10.',
-      read: (s) => calls(s, 2, 1),
+      read: (s) => sends(s, 2, 1),
     },
     boss: 'Stuffed again',
   },
   jurassic: {
     flight: {
       title: 'Pigs in blankets',
-      task: 'Finish 3 rolls and land clean',
-      hint: 'Roll three times early. Finish your last spin before impact.',
-      read: (s) => cleanRolls(s, 3),
+      task: 'Spin 3 times',
+      hint: 'Do three full spins. Extra turns make the crackling crispier.',
+      read: (s) => rolls(s, 3),
     },
     crash: {
       title: 'Pork crackling',
       ...boostTask(3),
-      read: (s) => perfect(s, 3),
+      read: (s) => bounces(s, 3),
     },
     boss: 'Mass ex-stink-tion',
   },
   opera: {
     flight: {
       title: 'Break a leg',
-      task: 'Roll into a ballet landing',
-      hint: 'Save your last roll for a low descent. Complete the spiral before impact.',
-      read: (s) => ({
-        done: landed(s) && s.flips > 0 && s.landing === 'ballet',
-        label: 'Ballet landing',
-      }),
+      task: 'Flap and spin',
+      hint: 'One flap. One full spin. Either order. Take a bow with your teeth.',
+      read: (s) => {
+        const turn = rolls(s, 1);
+        if (!turn.done || (landed(s) && s.landing === 'ballet')) return turn;
+        return flap(s);
+      },
     },
     crash: {
       title: 'Understudy',
       task: 'Bounce twice with a volunteer and boost',
       hint: 'Bounce at least twice, including once with no guests left. BOOST after a bounce.',
-      read: (s) => {
-        const extra = volunteers(s, 1);
-        return extra.done ? perfect(s, 2) : extra;
-      },
+      read: (s) => both(volunteers(s, 1), bounces(s, 2)),
     },
     boss: 'Bleat the odds',
   },
   gut: {
     flight: {
       title: 'Hold it in',
-      task: 'Catch a guest with just 1 clean roll',
-      hint: 'Roll to meet the first guest. Save every other roll for another day.',
-      read: singleRoll,
+      task: 'Spin and catch a guest',
+      hint: 'Spin for a passenger. One full turn gets the bowels moving.',
+      read: (s) => both(rolls(s, 1), guests(s, 1)),
     },
     crash: {
       title: 'Second helping',
@@ -308,16 +218,106 @@ export const FEATS: Record<
   clock: {
     flight: {
       title: 'Rude awakening',
-      task: 'Honk on a catch',
-      hint: 'Spend every flap. Start a roll, then honk just before meeting a guest.',
-      read: (s) => ({ done: !!s.crew?.rang, label: 'Honk on a catch' }),
+      task: 'Honk and catch a guest',
+      hint: 'Spin for a guest. Use up your flaps and tap again to honk. Any order.',
+      read: (s) => {
+        const caught = guests(s, 1);
+        if (!caught.done || s.crew?.rang) return caught;
+        return count(Number((s.crew?.honkAt ?? -1) >= 0), 1, 'honk');
+      },
     },
     crash: {
       title: 'Five more minutes',
-      task: 'Save for a ×6 boost',
-      hint: 'Bounce 6 times without spending. They BOOST together.',
-      read: (s) => perfect(s, 5),
+      paidBounces: 6,
+      task: 'Boost 6 bounces',
+      hint: 'Bounce 6 times. BOOST along the way or let the sixth fire the lot.',
+      read: (s) => bounces(s, 6),
     },
     boss: 'Cuckoo coup',
+  },
+  glue: {
+    flight: {
+      title: 'Rubber cement',
+      task: 'Spin twice',
+      hint: 'Two turns roll you into one convenient lump.',
+      read: (s) => rolls(s, 2),
+    },
+    crash: {
+      title: 'Peel here',
+      task: 'Send 2 guests and boost',
+      hint: 'Spin for two riders. Bounce them off. BOOST or leave it to the shoe.',
+      read: (s) => sends(s, 2, 2),
+    },
+    boss: 'Stuck for life',
+  },
+  chapel: {
+    flight: {
+      title: 'Till bits do us part',
+      task: 'Flap and catch a guest',
+      hint: 'Flap once. Spin for a witness. Either order.',
+      read: (s) => both(guests(s, 1), flap(s)),
+    },
+    crash: {
+      title: 'His and hearse',
+      ...paidTask(2),
+    },
+    boss: 'Just buried',
+  },
+  vault: {
+    flight: {
+      title: 'The inside man',
+      task: 'Spin twice and catch a guest',
+      hint: 'Get a getaway driver. Two spins should knock one loose.',
+      read: (s) => both(rolls(s, 2), guests(s, 1)),
+    },
+    crash: {
+      title: 'Overdrawn',
+      paidBounces: 3,
+      task: 'Send 1 and boost 3 bounces',
+      hint: 'Bring a rider. Bounce 3 times. BOOST what you can. The shoe takes the rest.',
+      read: (s) => sends(s, 1, 3),
+    },
+    boss: 'Pints of interest',
+  },
+  radio: {
+    flight: {
+      title: 'Two for the show',
+      task: 'Catch 2 guests',
+      hint: 'Spin until two idiots join your breakfast show.',
+      read: (s) => guests(s, 2),
+    },
+    crash: {
+      title: 'First caller',
+      task: 'Recruit a volunteer and boost',
+      hint: 'Bounce your riders off, then again for a volunteer. Hit BOOST.',
+      read: (s) => volunteers(s, 1),
+    },
+    boss: 'Offensive content',
+  },
+  hatchery: {
+    flight: {
+      title: 'Breech delivery',
+      task: 'Flap and spin twice',
+      hint: 'Flap once, spin twice. Either order. If it pecks back, push harder.',
+      read: (s) => both(rolls(s, 2), flap(s)),
+    },
+    crash: {
+      title: 'Incubator trauma',
+      ...paidTask(4),
+    },
+    boss: 'Big little bastard',
+  },
+  uranus: {
+    flight: {
+      title: 'Orbital blockage',
+      task: 'Spin 3 times',
+      hint: 'Unscrew the planet. Three whole spins. Either way up at impact.',
+      read: (s) => rolls(s, 3),
+    },
+    crash: {
+      title: 'Five cheek salute',
+      ...paidTask(5),
+    },
+    boss: 'The second Big Bang',
   },
 };

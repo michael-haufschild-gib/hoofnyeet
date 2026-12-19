@@ -91,11 +91,31 @@ void test('a volunteer can call and bounce without satisfying the final airborne
 
 void test('spent calls leave only bounce advice even with a passenger still waiting', () => {
   const race = plate(8, true);
+  race.game.world = 'moon';
   race.show.waiting = [{ friend: 'honcho', stampede: false }];
   race.show.calls = 1;
-  assert.match(words(results(race)), /Bounce on beat/);
-  assert.match(tip(race), /KICK.*BOUNCE/);
+  assert.match(words(results(race)), /Tap BOUNCE after the kicks/);
+  assert.doesNotMatch(words(results(race)), /on beat/);
+  assert.match(tip(race), /KICK.*BOUNCE.*early/i);
   assert.doesNotMatch(tip(race), /CALL|ROLL/);
+  race.show.lastTap = { at: 1.45, x: 300, y: -25, index: 0, grade: 'early' };
+  const hud = words(landing(race));
+  assert.match(
+    hud,
+    /3\/3 crowd badges Catch complete Call complete Tap Bounce complete/,
+  );
+  assert.match(hud, /0 bounces/);
+  race.game.bossHits--;
+  const card = words(results(race));
+  assert.match(card, /1 more boss hit/);
+  assert.doesNotMatch(card, /Tap BOUNCE|on beat/);
+  delete race.show.tapBadge;
+  const archive = words(landing(race));
+  assert.match(
+    archive,
+    /2\/3 crowd badges Catch complete Call complete Bounce/,
+  );
+  assert.doesNotMatch(archive, /Tap Bounce/);
 });
 
 void test('a crew still on standby hears the actual order for a missing call', () => {
@@ -139,8 +159,8 @@ void test('the boss distance remains visible after impact without rounding a mis
 void test('havoc alone calls for scoring advice and a clean win stands on its own', () => {
   const race = plate(2, true);
   race.game.havoc--;
-  assert.match(tip(race), /havoc/);
-  assert.doesNotMatch(tip(race), /CALL|ROLL/);
+  assert.match(tip(race), /KICK.*havoc/);
+  assert.doesNotMatch(tip(race), /CALL|ROLL|BOOST|100 havoc/);
   race.game.havoc++;
   race.run.status = 'pitstop';
   assert.doesNotMatch(results(race), /result-reason/);

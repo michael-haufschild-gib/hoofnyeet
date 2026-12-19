@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { controlPair } from '../app/arcade/pads';
+import { quickWorlds } from '../lib/game/campaign';
 import { applyChallenge } from '../lib/game/catalogue/challenge-rules';
-import { modifiers, WORLDS, type WorldId } from '../lib/game/content';
+import { modifiers, type WorldId } from '../lib/game/content';
 import { TOSS, RIPPLE_GAP } from '../lib/game/crew/rally';
 import {
   act,
@@ -84,11 +85,14 @@ function linked(count: number) {
 void test('a clean linked triple earns the ballet even at the impact speed of centred catches', () => {
   const high: string[] = [];
   const lost: string[] = [];
-  const starts = WORLDS.flatMap(({ id: world }) =>
-    ([15, 60] as const).map((hz) => ({ world, hz })),
+  const starts = [8, 10].flatMap((version) =>
+    quickWorlds(version).flatMap(({ id: world }) =>
+      ([15, 60] as const).map((hz) => ({ version, world, hz })),
+    ),
   );
-  for (const { world, hz } of starts) {
+  for (const { version, world, hz } of starts) {
     const start: Start = {
+      version,
       world,
       approach: 'gallop',
       apex: 'witness',
@@ -107,7 +111,7 @@ void test('a clean linked triple earns the ballet even at the impact speed of ce
       world,
     );
     if (three.impactSpeed > 1130) high.push(world);
-    if (three.landing !== 'ballet') lost.push(world + '/' + hz);
+    if (three.landing !== 'ballet') lost.push([version, world, hz].join('/'));
   }
   assert.ok(high.includes('office'), 'missing hard contact');
   assert.deepEqual(lost, []);
@@ -155,7 +159,7 @@ function verifyCrown(start: Start) {
 
 void test('one wing and a waiting horn can reach all three thrones at 15 Hz on real weak jumps', () => {
   const lost: string[] = [];
-  for (const { id: world } of WORLDS) {
+  for (const { id: world } of quickWorlds(8)) {
     for (const seed of [1, 2, 3]) {
       for (const approach of ['rim', 'green'] as const) {
         if (!verifyCrown({ approach, world, seed, apex: 'rally', hz: 15 }))
@@ -213,7 +217,7 @@ function lift(reserve: number) {
 
 void test('a 15 Hz green-edge trot can win the witness and ride each offered fish with a wing in reserve', () => {
   let caught = 0;
-  for (const { id: world } of WORLDS) {
+  for (const { id: world } of quickWorlds(8)) {
     const start: Start = {
       world,
       approach: 'green',

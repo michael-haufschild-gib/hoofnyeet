@@ -28,7 +28,7 @@ export const MOVES: Record<Ability, Move> = {
     crash: 'Launch spare heads',
   },
   honk: {
-    air: 'HONK',
+    air: 'EGG ROLL',
     ground: 'FLOCK',
     cue: 'honk',
     flight: 'Fly faster with friends',

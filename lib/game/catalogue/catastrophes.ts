@@ -4,6 +4,12 @@ import type { WorldId } from '../content';
  * stepped along a scripted path; the rest are handed to physics on release.
  */
 export type Mechanism =
+  | 'peel'
+  | 'toss'
+  | 'pulse'
+  | 'scratch'
+  | 'hatch'
+  | 'orbit'
   | 'flush'
   | 'serve'
   | 'buck'
@@ -27,7 +33,7 @@ export type Mechanism =
 /**
  * One scripted disaster: `count` copies of the `prop` debris art, plus the
  * `trap` machine that strikes at `beat` seconds on the crash clock and the
- * `punchline` shown as the caption when it connects.
+ * `punchline` called at its entrance (on contact in legacy runs).
  */
 export interface Catastrophe {
   mechanism: Mechanism;
@@ -262,5 +268,48 @@ export const CATASTROPHES: Record<WorldId, Catastrophe[]> = {
     ),
     c('portal', 'cog', 'alarm', 7, 1.9, 'DAYLIGHT SAVING COST HIM A LEG.'),
     c('carousel', 'helmet', 'cog', 8, 1.33, 'THE CUCKOO WANTS A RECOUNT.'),
+  ],
+  glue: [
+    c('peel', 'squeezer', 'flytrap', 7, 1.15, 'YOU ARE NOW A SCHOOL SUPPLY.'),
+    c('shredder', 'flytrap', 'squeezer', 8, 1.38, 'MADE WITH REAL HORSE.'),
+    c('swarm', 'flytrap', 'squeezer', 9, 0.89, 'THE FLIES ARE STUCK INSIDE.'),
+    c('press', 'flytrap', 'squeezer', 7, 1.63, 'SQUEEZE FROM THE ARSE END.'),
+  ],
+  chapel: [
+    c('toss', 'tiers', 'band', 6, 1.04, 'YOU MAY NOW KISS THE ROAD.'),
+    c('fence', 'band', 'tiers', 9, 1.53, 'SOMETHING BLUE. YOUR SPLEEN.'),
+    c('piano', 'band', 'piano', 6, 1.25, 'HERE COMES THE ORGAN.'),
+    c('swarm', 'band', 'tiers', 9, 1.8, 'IT’S RAINING EXES!'),
+  ],
+  vault: [
+    c('pulse', 'aorta', 'bloodbag', 8, 1.26, 'HANDS UP! THE OTHER HAND TOO!'),
+    c(
+      'pendulum',
+      'bloodbag',
+      'aorta',
+      7,
+      0.91,
+      'THIS IS A STICK-UP. THE ARSE.',
+    ),
+    c('shredder', 'bloodbag', 'aorta', 9, 1.61, 'WE PAY IN SMALL VEINS.'),
+    c('blast', 'bloodbag', 'tnt', 7, 1.97, 'YOU BLEW THE BLOODY DOORS OFF!'),
+  ],
+  radio: [
+    c('scratch', 'mic', 'record', 8, 1.02, 'STRAIGHT IN AT NUMBER TWO.'),
+    c('roller', 'mic', 'record', 9, 1.38, 'NOW SPINNING YOUR REMAINS.'),
+    c('portal', 'record', 'mic', 7, 1.69, 'BACK AFTER THIS BREAK.'),
+    c('glove', 'record', 'glove', 7, 1.13, 'THAT’S A FUCKING BANGER.'),
+  ],
+  hatchery: [
+    c('hatch', 'spur', 'bootegg', 7, 1.15, 'IT’S A SIZE TWELVE!'),
+    c('chomp', 'bootegg', 'jaws', 9, 0.93, 'THEY’RE TEETHING.'),
+    c('carousel', 'bootegg', 'spur', 6, 1.35, 'CUT THE CORD! WRONG CORD!'),
+    c('press', 'bootegg', 'spur', 8, 1.78, 'SHE’S GOT HER DAD’S HEEL.'),
+  ],
+  uranus: [
+    c('orbit', 'corn', 'turd', 9, 1.22, 'HOUSTON, WE HAVE A FLOATER.'),
+    c('tractor', 'turd', 'corn', 6, 1.61, 'SUCKED BACK IN.'),
+    c('portal', 'corn', 'turd', 8, 1.89, 'FOUND THE BACK DOOR.'),
+    c('blast', 'turd', 'tnt', 8, 1.08, 'THE BIG BANG WAS A WET ONE.'),
   ],
 };

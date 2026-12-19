@@ -15,19 +15,92 @@ import {
 import { KITS, isKitWorld } from '../catalogue/kits';
 import { bossPose } from '../catalogue/machinery';
 import type { GameState } from '../simulation';
+import { nextTask } from '../load-step';
+import { createPiece } from './pieces';
 import { SCALE, type CrashStage } from './stage';
+
+// Rapier compiles parts of the solver on first contact. Put two hinged
+// hulls and a spring-loaded capsule against a floor so both the landing
+// and the first stitch use those paths while the course is still loading.
+async function practiceContacts() {
+  const world = new RAPIER.World({ x: 0, y: 11 });
+  try {
+    world.timestep = 1 / 120;
+    const floor = world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(0, 1),
+    );
+    world.createCollider(RAPIER.ColliderDesc.cuboid(10, 1), floor);
+    const hull = (x: number) =>
+      createPiece(world, {
+        part: 'torso',
+        x,
+        y: -29,
+        w: 108,
+        h: 75,
+        horse: false,
+        boss: false,
+        heavy: false,
+        bounce: 0.4,
+      }).body;
+    const hinge = 1.15;
+    const front = hull(0);
+    const back = hull(2 * hinge * SCALE);
+    const link = world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(-2, -0.8)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      RAPIER.ColliderDesc.capsule(0.4, 0.5).setActiveEvents(
+        RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS,
+      ),
+      link,
+    );
+    const centre = { x: 0, y: 0 };
+    world.createImpulseJoint(
+      RAPIER.JointData.revolute({ x: hinge, y: 0 }, { x: -hinge, y: 0 }),
+      front,
+      back,
+      true,
+    );
+    world.createImpulseJoint(
+      RAPIER.JointData.spring(1.48, 120, 5, centre, centre),
+      front,
+      link,
+      true,
+    );
+    for (const body of [front, back, link])
+      body.setLinvel({ x: 16, y: 6 }, true);
+    const queue = new RAPIER.EventQueue(true);
+    try {
+      world.step(queue);
+      queue.drainCollisionEvents(() => undefined);
+      queue.drainContactForceEvents(() => undefined);
+      // Updating an existing contact uses a different path from starting it.
+      // Give the guide a turn before warming that path on the same bodies.
+      await nextTask();
+      world.step(queue);
+    } finally {
+      queue.free();
+    }
+  } finally {
+    world.free();
+  }
+}
 
 let initPromise: Promise<void> | undefined;
 /**
- * Loads the Rapier WebAssembly module once per process, returning the same
- * promise on later calls. A rejected request must not poison the next retry.
+ * Load Rapier and warm an isolated world. Concurrent courses share both
+ * operations, and a failure at either stage permits a fresh attempt.
  * Await it before constructing a `CrashWorld`.
  */
 export function initPhysics() {
-  return (initPromise ??= RAPIER.init().catch((error) => {
-    initPromise = undefined;
-    throw error;
-  }));
+  return (initPromise ??= RAPIER.init()
+    .then(practiceContacts)
+    .catch((error) => {
+      initPromise = undefined;
+      throw error;
+    }));
 }
 
 /** The part a hazard wave is built from, chosen by world and disaster index. */
@@ -77,17 +150,39 @@ export function entrySpeed(s: GameState) {
  */
 export function createCrashWorld(s: GameState) {
   const world = new RAPIER.World({ x: 0, y: 11 * s.mod.gravity });
-  world.timestep = 1 / 120;
-  const ground = world.createRigidBody(
-    RAPIER.RigidBodyDesc.fixed().setTranslation(0, GROUND_Y / SCALE + 50),
-  );
-  world.createCollider(
-    // Keep the same visible surface, with depth for joint corrections and
-    // high-speed impacts to resolve into instead of crossing a thin slab.
-    RAPIER.ColliderDesc.cuboid(1500, 50).setFriction(0.55),
-    ground,
-  );
-  return world;
+  try {
+    world.timestep = 1 / 120;
+    const ground = world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(0, GROUND_Y / SCALE + 50),
+    );
+    world.createCollider(
+      // Keep the same visible surface, with depth for joint corrections and
+      // high-speed impacts to resolve into instead of crossing a thin slab.
+      RAPIER.ColliderDesc.cuboid(1500, 50).setFriction(0.55),
+      ground,
+    );
+    return world;
+  } catch (error) {
+    world.free();
+    throw error;
+  }
+}
+
+/** Convert local pixel anchors to metres before joining the two rig bodies. */
+export function createRigJoint(
+  world: RAPIER.World,
+  a: RAPIER.RigidBody,
+  b: RAPIER.RigidBody,
+  aa: { x: number; y: number },
+  bb: { x: number; y: number },
+  fixed = false,
+) {
+  const anchorA = { x: aa.x / SCALE, y: aa.y / SCALE };
+  const anchorB = { x: bb.x / SCALE, y: bb.y / SCALE };
+  const joint = fixed
+    ? RAPIER.JointData.fixed(anchorA, 0, anchorB, 0)
+    : RAPIER.JointData.revolute(anchorA, anchorB);
+  return world.createImpulseJoint(joint, a, b, true);
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   campaignItinerary,
   canSwitchPair,
   campaignStep,
+  pairChoices,
 } from '../lib/game/campaign';
 import {
   availableWorlds,
@@ -21,7 +22,7 @@ import {
 } from '../lib/game/run';
 import { defaultSave, finishRound, readSave } from '../lib/game/storage';
 import { restartChallenge } from '../lib/game/session/checkpoints';
-import { hashSeed } from '../lib/game/content';
+import { hashSeed, worldById } from '../lib/game/content';
 import { createGame } from '../lib/game/simulation';
 import { menu } from './support/menu';
 
@@ -65,7 +66,8 @@ void test('Grand alternates intact pairs, displays the forced partner and preser
   for (let stage = 0; stage < 18; stage++) {
     const { leg, act } = campaignStep(r);
     assert.equal(canSwitchPair(r), stage % 6 === 0);
-    if (stage % 6 !== 0 || act !== 1) game.switchPair();
+    if (stage % 6 !== 0 || act !== 1)
+      game.switchPair((r.pairs ?? 0) ^ (1 << act));
     assert.equal(r.pairs ?? 0, stage < 12 ? 1 : 5);
     const worlds = ids(r);
     assert.equal(worlds.length, stage % 6 === 0 ? 2 : 1);
@@ -84,7 +86,7 @@ void test('Grand alternates intact pairs, displays the forced partner and preser
     bank(r);
   }
   assert.equal(r.status, 'won');
-  assert.equal(tourRecordKey(r), 'v9:grand:standard');
+  assert.equal(tourRecordKey(r), 'v10:grand:standard');
   const link = open(r);
   if (!link) assert.fail('Lost challenge');
   assert.deepEqual(ids(link), ['reef', 'feast']);
@@ -94,45 +96,6 @@ void test('Grand alternates intact pairs, displays the forced partner and preser
   assert.equal(sameChallenge(link, { ...link, pairs: 1 }), false);
   assert.equal(sameChallenge(link, restartChallenge(link)), true);
   assert.equal(restartChallenge(link).world, 'reef');
-});
-
-void test('a pristine Tour can switch twice, persist selection and refuse switches during loading, retries and linked games', async (t) => {
-  const { game } = menu();
-  t.after(() => game.dispose());
-  game.startRun('tour');
-  const run = game.run;
-  if (!run) assert.fail('No run');
-  game.switchPair();
-  assert.deepEqual(ids(run), ['reef', 'feast']);
-  assert.equal(run.world, 'reef');
-  game.ready = false;
-  game.switchPair();
-  game.ready = true;
-  assert.equal(run.world, 'reef');
-  game.home();
-  game.switchPair();
-  await game.resumeRun();
-  const resumed = game.run;
-  if (!resumed) assert.fail('Lost switched briefing');
-  assert.deepEqual(ids(resumed), ['reef', 'feast']);
-  game.switchPair();
-  assert.deepEqual(ids(resumed), ['farm', 'candy']);
-  assert.equal(resumed.world, 'farm');
-  assert.equal(
-    new URL(challengeUrl(resumed, origin)).searchParams.has('pairs'),
-    false,
-  );
-  assert.equal(beginAttempt(resumed, 'candy'), true);
-  assert.equal(
-    settleAttempt(resumed, { ...clear, failed: true }, resumed.pool),
-    true,
-  );
-  game.switchPair();
-  assert.equal(resumed.world, 'candy');
-  assert.equal(resumed.insurance, 2);
-  assert.equal(canSwitchPair({ ...run, target: 0 }), false);
-  assert.equal(canSwitchPair(newRun('quick')), false);
-  assert.equal(canSwitchPair(newRun('daily')), false);
 });
 
 void test('older six-course saves, original v7 challenges and mixed exploration milestones keep their identity', () => {
@@ -186,13 +149,17 @@ void test('Tour masks fail closed on conflicting fields, malformed values and ro
     '1&pairs=1',
     '2.0',
     '-1',
-    '8',
+    '9',
+    '18',
+    '36',
+    '64',
+    '4294967296',
     'Infinity',
     'abc',
   ])
     assert.equal(runFromChallenge(base + invalid), null, invalid);
   assert.equal(runFromChallenge('?v=7&mode=quick&seed=1&pairs=1'), null);
-  for (const pairs of ['1', null, false, -1, 1.5, 8, 2 ** 32, 1]) {
+  for (const pairs of ['1', null, false, -1, 1.5, 8, 2 ** 32, 1, 18]) {
     const corrupt = saved({ ...run, pairs } as RunState);
     assert.equal(corrupt.run, null, String(pairs));
     assert.equal(corrupt.best, 1550);
@@ -206,17 +173,17 @@ void test('Tour masks fail closed on conflicting fields, malformed values and ro
   assert.equal(runFromChallenge('?v=7&mode=daily&seed=1&pairs=1'), null);
 });
 
-void test('the UTC Daily keeps pre-expansion pairs and rotates both circuits without changing ranks or allowing route edits', () => {
+void test('every Daily route survives all nine events and restarts without changing ranks or allowing route edits', () => {
   const previous = newRun('daily', undefined, true, '2026-12-15');
   assert.deepEqual(ids(previous), ['farm', 'candy']);
-  assert.equal(dailyRecordKey(previous), 'v9:2026-12-15:assisted');
+  assert.equal(dailyRecordKey(previous), 'v10:2026-12-15:assisted');
   const circuit = new Set<number>();
-  for (let day = 16; day < 24; day++) {
-    const date = '2026-12-' + day;
+  for (let day = 16; day < 24 + 27; day++) {
+    const date = new Date(Date.UTC(2026, 11, day)).toISOString().slice(0, 10);
     const daily = newRun('daily', undefined, false, date);
     circuit.add(daily.pairs ?? 0);
     assert.equal(canSwitchPair(daily), false);
-    assert.equal(dailyRecordKey(daily), 'v9:' + date);
+    assert.equal(dailyRecordKey(daily), 'v10:' + date);
     const linked = open(daily);
     if (!linked) assert.fail('Lost daily link');
     assert.deepEqual(ids(linked), ids(daily));
@@ -234,7 +201,7 @@ void test('the UTC Daily keeps pre-expansion pairs and rotates both circuits wit
     }
     assert.equal(daily.status, 'won');
   }
-  assert.equal(circuit.size, 8);
+  assert.equal(circuit.size, 27);
 });
 
 void test('a v7 tab still open past midnight shares and resumes the old course without claiming the new Daily record', () => {
@@ -248,7 +215,7 @@ void test('a v7 tab still open past midnight shares and resumes the old course w
   if (!legacy) assert.fail('Legacy link must remain playable');
   assert.deepEqual(ids(legacy), ['farm', 'candy']);
   assert.equal(dailyRecordKey(legacy), null);
-  assert.equal(dailyRecordKey(active), 'v9:2026-12-16');
+  assert.equal(dailyRecordKey(active), 'v10:2026-12-16');
   assert.equal(sameChallenge({ ...active, target: 0 }, legacy), false);
   assert.equal(beginAttempt(legacy, 'candy'), true);
   bank(legacy);
@@ -278,45 +245,84 @@ void test('a bogus discovery cannot count toward the six-course hat', () => {
   assert.equal(save.hats.includes('sausage'), false);
 });
 
-void test('returning players draw all eight possible circuits and every chosen leg survives links and saves', (t) => {
+const pairsByAct = [
+  [
+    ['farm', 'candy'],
+    ['reef', 'feast'],
+    ['glue', 'chapel'],
+  ],
+  [
+    ['carnival', 'office'],
+    ['jurassic', 'opera'],
+    ['vault', 'radio'],
+  ],
+  [
+    ['moon', 'afterlife'],
+    ['gut', 'clock'],
+    ['hatchery', 'uranus'],
+  ],
+];
+
+void test('returning players draw all 27 possible circuits and every chosen leg survives links and saves', (t) => {
   let seed = 1024;
   t.mock.method(Math, 'random', () => (seed + 0.5) / 0xffffffff);
   const { game } = menu();
   t.after(() => game.dispose());
   game.save.rounds = 1;
   for (const campaign of ['classic', 'grand'] as const) {
-    for (let mask = 0; mask < 8; mask++) {
-      seed = 1024 + mask;
+    const masks = new Set<number>();
+    for (let index = 0; index < 27; index++) {
+      seed = 1024 + index;
       game.startRun('tour', campaign);
       const run = game.run;
       if (!run) assert.fail('Missing returning player tour');
       assert.equal(run.seed, seed);
-      assert.equal(run.pairs ?? 0, mask);
+      const mask = run.pairs ?? 0;
+      masks.add(mask);
       const linked = open(run);
       if (!linked) assert.fail('Invalid invitation');
+      assert.equal(linked.pairs, run.pairs);
+      assert.equal(sameChallenge(linked, restartChallenge(linked)), true);
       for (let stage = 0; stage < campaignStep(run).events; stage++) {
         const { act, leg } = campaignStep(run);
         const choices = ids(run);
-        const expected =
-          mask & (1 << act)
-            ? [
-                ['reef', 'feast'],
-                ['jurassic', 'opera'],
-                ['gut', 'clock'],
-              ]
-            : [
-                ['farm', 'candy'],
-                ['carnival', 'office'],
-                ['moon', 'afterlife'],
-              ];
-        const pair = expected[act];
+        const circuit = mask & (8 << act) ? 2 : (mask >> act) & 1;
+        const pair = pairsByAct[act]?.[circuit];
         if (!pair) assert.fail('No course for act ' + act);
-        if (stage % (campaign === 'grand' ? 6 : 3) === 0)
+        assert.deepEqual(pairChoices(linked), []);
+        if (stage % (campaign === 'grand' ? 6 : 3) === 0) {
           assert.deepEqual(choices, pair);
+          assert.deepEqual(ids(linked), pair);
+          const available = pairChoices(run);
+          assert.equal(available.length, 3);
+          for (let turn = 1; turn <= 3; turn++) {
+            const jump = (circuit - turn + 3) % 3;
+            const option = available[jump];
+            if (!option) assert.fail('Missing pair preview');
+            const preview = option.worlds;
+            const next = pairsByAct[act]?.[jump];
+            assert.deepEqual(
+              preview.map((w) => w.id),
+              next,
+            );
+            for (const w of preview) assert.equal(w, worldById(w.id));
+            game.switchPair(option.mask);
+            assert.deepEqual(ids(run), next);
+            assert.equal(run.world, next?.[0]);
+            assert.equal((run.pairs ?? 0) & ~(9 << act), mask & ~(9 << act));
+          }
+          assert.equal(run.pairs ?? 0, mask);
+        } else {
+          assert.deepEqual(pairChoices(run), []);
+        }
         const world = choices.at(-1);
         if (!world) assert.fail('No partner on leg ' + leg);
         assert.equal(beginAttempt(run, world), true);
         assert.equal(beginAttempt(linked, world), true);
+        if (campaign === 'grand') {
+          assert.equal(world, pair[leg % 2 === 0 ? 1 : 0]);
+          assert.equal(campaignItinerary(run)[act * 2 + 1]?.world, pair[0]);
+        }
         assert.deepEqual(saved(run).run?.route, run.route);
         assert.deepEqual(saved(linked).linked?.route, run.route);
         bank(run);
@@ -328,5 +334,6 @@ void test('returning players draw all eight possible circuits and every chosen l
       assert.equal(linked.status, 'won');
       game.home();
     }
+    assert.equal(masks.size, 27);
   }
 });

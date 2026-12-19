@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { anatomy, road, sole, theatre, venues } from './tour-stage';
 
-void test('six guests lose control of their own luggage and reveal the local prop on the punchline', (t) => {
+void test('twelve guests lose control of their own luggage and reveal the local prop on the punchline', (t) => {
+  assert.equal(venues.length, 12);
   for (const id of venues) {
     const { draw, actor, actors, kit, front } = theatre(t, id);
     draw('guest', 0.75);

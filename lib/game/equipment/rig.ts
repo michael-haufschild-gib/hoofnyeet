@@ -16,6 +16,42 @@ export function reward(rig: Rig, item: Oddity, points = 0, power = 1) {
   trigger(rig.log, item, rig.stage.elapsed, power, points);
 }
 
+const gearLines = {
+  frog: [
+    'YOU MAY NOW LICK THE BRIDE.',
+    'THAT’S THE VICAR.',
+    'THE VICAR’S LICKING BACK.',
+    'THE FONT’S FULL OF TADPOLES.',
+  ],
+  carbon: [
+    'ONE COPY FOR YOU. ONE FOR THE CORONER.',
+    'TRAY TWO’S SPITTING TEETH.',
+    'PAPER JAM. PULL THE TONGUE.',
+    'OUT OF HORSE.',
+  ],
+  flush: [
+    'THE WATER IN THIS TOILET IS SAFE TO DRINK.',
+    'UPDATE. THE DUCK SHAT IN IT.',
+  ],
+  tram: [
+    'MIND THE GAP BETWEEN YOUR RIBS.',
+    'THIS SERVICE TERMINATES IN YOUR ARSE.',
+  ],
+  dentures: ['SHE LEFT THE REST OF HER TEETH AT HOME.'],
+} satisfies Partial<Record<Oddity, string[]>>;
+
+/** The same prop receipt drives its next line. The three denture
+ * bites land in under a second, so leave one line (or a rider's score) up. */
+export function announceGear({ log, s }: Rig, item: keyof typeof gearLines) {
+  const take =
+    (s.contentVersion ?? 0) < 10
+      ? 1
+      : (log.gearCues?.reduce((n, cue) => n + Number(cue.item === item), 0) ??
+        0);
+  const line = gearLines[item][take - 1];
+  if (line) log.announce(line);
+}
+
 /** Drop a shower in the reference frame of the actual controlled body. */
 export function scatter(stage: CrashStage, part: string, count: number) {
   const lead = stage.focus;
@@ -62,7 +98,7 @@ export function commute(rig: Rig) {
   stage.propel(13, 9, 29);
   reward(rig, 'tram');
   log.emit('honk', undefined, undefined, 0.67);
-  log.announce('MIND THE GAP BETWEEN YOUR RIBS.');
+  announceGear(rig, 'tram');
 }
 
 /** Sideways current that only grabs loose props. Bound the velocity increment

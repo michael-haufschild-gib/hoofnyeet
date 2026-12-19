@@ -1,3 +1,5 @@
+import type { CrashShow } from '../../catalogue/crash-show';
+import { lastBoost, RINGS } from '../../catalogue/encores/banking';
 import { Act, type Theatre } from './act';
 import { HEADLINERS, chipper } from './acts/bill';
 import { MUSIC_HALL } from './acts/music-hall';
@@ -41,6 +43,20 @@ function situation(speed: number, high: boolean, slow: boolean): Moment {
   return speed > 39 ? 'sprint' : 'roll';
 }
 
+// Follow each paid punch with a reply. Avoid putting the cutaway on
+// the same frame as a hand, even when the road briefly jams.
+function guestSlot(show: CrashShow, now: number, next: number) {
+  if (now < Math.max(1.23, next) || now > 11.91) return false;
+  if ((show.surgery || show.duet || show.pinball) && now > RINGS.encore - 0.31)
+    return false;
+  const paid = show.bank && lastBoost(show.bank);
+  return (
+    now - (show.lastTap?.at ?? -1) >= 0.265 &&
+    now - (show.lastCall?.at ?? -1) >= 0.28 &&
+    now - (paid?.at ?? -1) >= 0.265
+  );
+}
+
 /** Cast without replacement at the actual speed and height of this run. */
 export class Director {
   private next = 0.38;
@@ -77,11 +93,12 @@ export class Director {
       this.dispatch && kind === 'skid' && !this.drove && y > -2.1 && vy > -5
     );
   }
-  step(jam: boolean) {
+  step(jam: boolean, show: CrashShow) {
     const { stage } = this.room;
     const now = stage.elapsed;
-    if (now - this.previous < 0.29) return;
-    if (now < this.next && !jam) return;
+    if (show.antics) {
+      if (!guestSlot(show, now, this.next)) return;
+    } else if (now - this.previous < 0.29 || (now < this.next && !jam)) return;
     const p = stage.focus.translation(),
       v = stage.focus.linvel();
     const kind = situation(v.x, p.y < -3.1, jam || Math.abs(v.x) < 9);
@@ -93,6 +110,11 @@ export class Director {
     bit.play(new Act(this.room));
     this.cast.add(bit.name);
     this.previous = now;
-    this.next = now + breathingRoom(v.x, bit, this.room.roll());
+    const space = this.room.roll();
+    this.next =
+      now +
+      (show.antics
+        ? Math.max(1.02, bit.pause + space * 0.28) + space * 0.068
+        : breathingRoom(v.x, bit, space));
   }
 }

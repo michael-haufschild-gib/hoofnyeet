@@ -8,7 +8,7 @@ import { crashLineup, stompCharge } from '../lib/game/catalogue/crash-show';
 import { KITS, isKitWorld, type KitWorld } from '../lib/game/catalogue/kits';
 import type { CrashFrame } from '../lib/game/catalogue/wreck';
 import { WORLDS, type WorldId } from '../lib/game/content';
-import { BossCam } from '../lib/game/crew/boss-cam';
+import { BossCam } from '../lib/game/crew/boss/cam';
 import { BigFinish } from '../lib/game/crew/stomp';
 import { wingPose, formation } from '../lib/game/crew/staging';
 import { createGame } from '../lib/game/game-state';
@@ -24,7 +24,8 @@ const phone = {
 };
 const worlds = WORLDS.map(({ id }) => id).filter(isKitWorld);
 
-function road(id: WorldId) {
+function road(id: KitWorld) {
+  const belowSign = worlds.indexOf(id) >= 6;
   const g = terrainGraphic(id);
   const contact = new Set<number>();
   const decor = new Set<number>();
@@ -39,7 +40,15 @@ function road(id: WorldId) {
       const { minX, maxX, minY, maxY } = mark.data.path.bounds;
       if (minY <= SHOULDER && maxY >= SHOULDER && maxX - minX === 1024)
         contact.add(color);
-      if (minY > 62 && minY < 111) decor.add(color);
+      if (minY > 62 && minY < 111) {
+        decor.add(color);
+        // Only the faint ground speckles can run under the 14px course sign.
+        if (belowSign && mark.data.style.alpha > 0.2)
+          assert.ok(
+            minY >= SHOULDER + 65 + 10,
+            id + ' obscures the refund sign',
+          );
+      }
       if (minX < 0.01 || maxX > 1023.99)
         assert.ok(minX === 0 && maxX === 1024, id + ' broken seam');
       lines.push([color, minX, maxX, minY, maxY]);
@@ -56,14 +65,15 @@ function road(id: WorldId) {
 void test('each host gets a continuous running surface and a seeded verge under the hoof line', () => {
   const lanes = new Set<string>(),
     edges = new Set<string>();
+  assert.equal(worlds.length, 12);
   for (const id of worlds) {
     const print = road(id);
     assert.deepEqual(road(id), print, id + ' shifts on retry');
     lanes.add(print.contact.join(','));
     edges.add(print.decor.join(','));
   }
-  assert.equal(lanes.size, 6);
-  assert.equal(edges.size, 6);
+  assert.equal(lanes.size, worlds.length);
+  assert.equal(edges.size, worlds.length);
 });
 
 function ticket(id: WorldId) {
@@ -101,7 +111,7 @@ void test('every new host juggles the local cargo on flap and folds it away unde
     assert.equal(guest(true).propSize, 0);
     assert.deepEqual(guest(false), act);
   }
-  assert.equal(offsets.size, 6);
+  assert.equal(offsets.size, worlds.length);
 });
 
 function imageBank() {
@@ -253,13 +263,14 @@ void test('every cartoon boot has a distinct impact call and lands at the measur
     assert.equal(boot.anchor.y, 31 / 32);
     assert.equal(boot.y, phone.y + phone.zoom * (strike.y - frame.focusY));
     const call = finale.award.text;
-    assert.match(call, /^[A-Z]+! \+200$/);
+    if (id === 'chapel') assert.equal(call, 'I DO! +200');
+    else assert.match(call, /^[A-Z]+! \+200$/);
     calls.add(call);
     frame.time = 4;
     finale.draw(phone, id, frame, true, 0.35);
     assert.equal(finale.view.visible, false);
   }
-  assert.equal(calls.size, 6);
+  assert.equal(calls.size, worlds.length);
 });
 
 void test('a near hit leaves the flying player visible directly above the boss', (t) => {

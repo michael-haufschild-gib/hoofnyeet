@@ -1,7 +1,3 @@
-import { ringAt } from '../lib/game/catalogue/encores/banking';
-import { until } from './support/encore';
-import { initPhysics, CrashWorld } from '../lib/game/crash';
-import { WORLDS } from '../lib/game/content';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { boardingOrder, GATE, passGate } from '../lib/game/catalogue/crew';
@@ -13,7 +9,7 @@ import {
   crowdProgress,
 } from '../lib/game/catalogue/crowd-goals';
 import { newRoutine } from '../lib/game/routine';
-import { createGame, STEP } from '../lib/game/simulation';
+import { createGame } from '../lib/game/simulation';
 import { replayFrame } from '../lib/game/replay';
 import {
   beginAttempt,
@@ -55,7 +51,7 @@ function landed() {
   const crew = passGate(boardingOrder('farm', 10), GATE.first, true, 0.5);
   const show = crashLineup(crew);
   game.crew = crew;
-  game.routine = { ...newRoutine(), cleanFinish: true };
+  game.routine = { ...newRoutine(), completed: 1, cleanFinish: true };
   game.flips = 1;
   game.wreck = {
     bodies: [],
@@ -80,10 +76,10 @@ void test('each v8 act teaches one air choice, one crash move, then repeats that
     undefined,
     'bounce',
     'bounce',
-    'clean-roll',
+    'roll',
     'perfect',
     'perfect',
-    'catch-clean',
+    'catch-roll',
     'perfect',
     'perfect',
   ];
@@ -94,7 +90,7 @@ void test('each v8 act teaches one air choice, one crash move, then repeats that
         campaign === 'classic'
           ? stage
           : Math.floor(stage / 6) * 3 + (stage % 3);
-      const run = newRun('tour', 11, false, '', 'standard', campaign);
+      const run = newRun('tour', 11, false, '', 'standard', campaign, 9);
       assert.equal(run.contentVersion, 9);
       const goal = objective({ ...run, stage });
       assert.equal(goal.skill?.kind, lesson[i]);
@@ -120,7 +116,7 @@ void test('each v8 act teaches one air choice, one crash move, then repeats that
   assert.equal(quick.score, attemptScore(score));
 });
 
-void test('a clean landing after a roll needs a catch as well in the last act', () => {
+void test('a completed roll needs a real receipt and a catch as well in the last act', () => {
   const { game } = landed();
   for (const stage of [3, 6]) {
     const goal = target(stage);
@@ -211,98 +207,43 @@ void test('a win pays a choice between a redraw now and insurance or more kit la
   assert.equal(proceeds(1800, 0, 7, true), 133);
 });
 
-function liveBoss(world: (typeof WORLDS)[number]['id'], caught: boolean) {
-  const { game } = landed();
-  const team = boardingOrder(world, 10);
-  Object.assign(game, {
-    world,
-    boss: true,
-    vx: 720,
-    vy: 550,
-    impactX: 2800,
-    crew: caught ? passGate(team, GATE.first, true, 0.5) : team,
-  });
-  return new CrashWorld(game);
-}
-
-function crowdTheBoss(arena: CrashWorld) {
-  // Stepping the arena may add new cast members. Send only the original cast.
-  const originals = Array.from(arena.pieces.values());
-  const host = originals.find((p) => p.boss);
-  if (!host) assert.fail('Missing machine');
-  for (const piece of originals) {
-    if (piece.boss || !piece.body.isValid()) continue;
-    const pos = host.body.translation();
-    piece.body.setTranslation({ x: pos.x - 1.7, y: pos.y }, true);
-    piece.body.setLinvel({ x: 18, y: 0 }, true);
-    piece.activated = true;
-    for (let i = 0; i < 5; i++) arena.step(STEP);
-  }
-  return host.body.handle;
-}
-
-void test('Act I welcomes a first bounce, Act II and III reserve the last boss hit for an aimed guest or volunteer', async () => {
-  await initPhysics();
-  for (const { id, act } of WORLDS) {
-    const goal = target(act * 3 + 2);
-    assert.equal(goal.bossHits, 1 + act);
-    assert.equal(goal.crewSend, act > 0);
-    const caught = act === 2;
-    const arena = liveBoss(id, caught);
-    try {
-      const host = crowdTheBoss(arena);
-      until(arena, 1.45);
-      const waiting = arena.snapshot();
-      assert.equal(waiting.bossHits, act || 1, id);
-      assert.equal(
-        waiting.carnage?.cues.some((c) => c.kind === 'boss'),
-        act === 0,
-        id,
-      );
-      arena.action('primary');
-      const sent = arena.snapshot();
-      assert.equal(sent.show?.calls, 1, id);
-      assert.equal(sent.show?.volunteers, Number(!caught), id);
-      assert.equal(
-        sent.show?.lastCall?.bossId,
-        act === 0 ? undefined : host,
-        id,
-      );
-      assert.equal(sent.bossHits, goal.bossHits, id);
-      const cue = sent.carnage?.cues.find((c) => c.kind === 'boss');
-      assert.equal(cue?.bodyId, host, id);
-      if (act > 0) {
-        assert.equal(sent.bossHit?.at, sent.show?.lastCall?.at, id);
-        assert.equal(cue?.at, sent.show?.lastCall?.at, id);
-        assert.equal(waiting.bossHits, act, id);
-      }
-      until(arena, sent.time + 0.17);
-      arena.action('secondary');
-      const boosted = arena.snapshot().show?.bank;
-      assert.equal(boosted?.state, 'live', id);
-      assert.ok((boosted?.paid ?? 0) > 0, id);
-      until(arena, ringAt(sent.show?.bank?.turn ?? 0));
-      arena.action('primary');
-      assert.equal(arena.snapshot().show?.calls, 2, id);
-      assert.equal(arena.snapshot().show?.lastCall?.bossId, undefined, id);
-      until(arena, sent.time + 2);
-      const end = arena.snapshot();
-      assert.equal(end.bossHits, goal.bossHits, id);
-      assert.equal(
-        end.carnage?.cues.filter((c) => c.kind === 'boss').length,
-        1,
-        id,
-      );
-    } finally {
-      arena.dispose();
-    }
-  }
-});
-
 void test('the landing lesson promises perfect bounces without aiming', () => {
   for (const stage of [4, 5, 7, 8]) {
     const move = skillProgress(createGame(), target(stage));
     assert.match(move.hint, /bounce.*perfect/i);
     assert.doesNotMatch(move.hint, /wait for|green|gold star/i);
+  }
+});
+
+void test('every playable tour credits a completed spin live, even when the player lands upside down on their next one', () => {
+  const { game } = landed();
+  Object.assign(game, {
+    phase: 'flight',
+    wreck: null,
+    flipActive: true,
+    flips: 7,
+    routine: { ...newRoutine(), completed: 7, cleanFinish: false },
+  });
+  for (const stage of [3, 6]) {
+    const goal = target(stage, 10);
+    assert.equal(skillProgress(game, goal).done, true);
+    assert.doesNotMatch(skillProgress(game, goal).label, /clean/i);
+    assert.equal(
+      skillProgress({ ...game, crew: undefined }, goal).done,
+      stage === 3,
+    );
+    assert.equal(skillProgress({ ...game, flips: 0 }, goal).done, false);
+    assert.equal(attemptCleared({ ...game, phase: 'landing' }, goal), true);
+    for (const version of [8, 9, 10]) {
+      const resumed = target(stage, version);
+      assert.ok(attemptCleared(game, resumed));
+      assert.equal(
+        attemptCleared({ ...game, routine: newRoutine() }, resumed),
+        false,
+      );
+      assert.ok(attemptCleared({ ...game, phase: 'landing' }, resumed));
+      assert.doesNotMatch(resumed.skill!.hint, /clean|wait|on green/i);
+    }
+    assert.equal(attemptCleared({ ...game, failed: true }, goal), false);
   }
 });

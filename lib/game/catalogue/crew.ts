@@ -25,6 +25,12 @@ export const HOME_TEAM = {
   opera: KITS.opera.guest,
   gut: KITS.gut.guest,
   clock: KITS.clock.guest,
+  glue: KITS.glue.guest,
+  chapel: KITS.chapel.guest,
+  vault: KITS.vault.guest,
+  radio: KITS.radio.guest,
+  hatchery: KITS.hatchery.guest,
+  uranus: KITS.uranus.guest,
 } as const satisfies Record<WorldId, CrewId>;
 
 /** Names and punchlines stay in the catalogue so recordings need only the id. */
@@ -101,6 +107,42 @@ export const CREW = {
     verdict: 'SET AN ALARM FOR THE REST OF YOUR BODY.',
     color: 0xb3b4ff,
   },
+  gecko: {
+    name: 'Tacky',
+    call: 'STUCK FAST!',
+    verdict: 'YOUR MATE’S GLUED TO YOUR ARSE.',
+    color: 0x95ed4c,
+  },
+  bear: {
+    name: 'Pall Bear',
+    call: 'OPEN CASKET!',
+    verdict: 'A LOVELY SERVICE. SHAME YOU WERE IN IT.',
+    color: 0xffa34c,
+  },
+  leech: {
+    name: 'Gordon Bleech',
+    call: 'STICK ’EM UP!',
+    verdict: 'WE TOOK A PINT. THE REST CAME OUT BY ITSELF.',
+    color: 0xfe5575,
+  },
+  macaw: {
+    name: 'Polly Unsure',
+    call: 'YOU’RE LIVE!',
+    verdict: 'THE MIC IS IN A VERY DARK PLACE.',
+    color: 0xfbcb4f,
+  },
+  sock: {
+    name: 'Toe Jam',
+    call: 'IT HATCHED!',
+    verdict: 'I CAN SMELL WHAT YOU DID IN THERE.',
+    color: 0xffb23f,
+  },
+  tissue: {
+    name: 'Major Wipe',
+    call: 'REAR ENTRY!',
+    verdict: 'ONE SMALL STEP IN A MASSIVE SHIT.',
+    color: 0x68e0db,
+  },
 } as const;
 
 /** The judge, renderer, on-screen pad and replay sample the same crossing. */
@@ -167,6 +209,10 @@ export interface FlightCrew {
   centres: number;
   team: readonly Recruitment[];
   last?: Recruitment;
+  /** Air trick committed to this passenger. Still requires an actual crossing. */
+  reserved?: number;
+  /** Reserve while the rider is in view to bring them on with a flourish. */
+  starred?: number;
   /** An early roll spends the visible guest's single invitation. */
   early?: { gate: number; at: number };
   honkAt: number;
@@ -240,7 +286,7 @@ export function onCentre(progress: number) {
 function recruit(crew: FlightCrew, time: number, progress: number) {
   const friend = arrivingFriend(crew);
   const streak = crew.streak + 1;
-  const perfect = onCentre(progress);
+  const perfect = crew.starred === crew.gate || onCentre(progress);
   const centres = crew.centres + Number(perfect);
   const stampede = streak % 3 === 0 && centres >= 2;
   const honked = time - crew.honkAt <= GATE.honk;
@@ -263,29 +309,35 @@ function recruit(crew: FlightCrew, time: number, progress: number) {
   };
 }
 
-/** Resolve a crossing once. The late grace period covers a last-moment roll. */
+/** Settle an open gate on the last airborne tick. A roll started on that
+ * very tick still wins. Earlier courses always let the full grace elapse. */
 export function passGate(
   crew: FlightCrew,
   time: number,
   rolling: boolean,
   progress: number,
+  touchdown = false,
 ): FlightCrew {
   const until = untilGate(crew.gate, time);
   if (until > 1e-8) return crew;
-  if (until < -GATE.grace || crew.early?.gate === crew.gate)
-    return {
-      ...crew,
-      gate: crew.gate + 1,
-      streak: 0,
-      centres: 0,
-      last: {
-        at: time,
-        friend: arrivingFriend(crew),
-        points: 0,
-        perfect: false,
-        honked: false,
-        stampede: false,
-      },
-    };
-  return rolling ? recruit(crew, time, progress) : crew;
+  const catchable = until >= -GATE.grace && crew.early?.gate !== crew.gate;
+  if (catchable) {
+    if (rolling) return recruit(crew, time, progress);
+    if (crew.reserved === crew.gate) return recruit(crew, time, 0);
+    if (!touchdown) return crew;
+  }
+  return {
+    ...crew,
+    gate: crew.gate + 1,
+    streak: 0,
+    centres: 0,
+    last: {
+      at: time,
+      friend: arrivingFriend(crew),
+      points: 0,
+      perfect: false,
+      honked: false,
+      stampede: false,
+    },
+  };
 }

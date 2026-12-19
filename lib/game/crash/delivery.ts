@@ -134,6 +134,62 @@ const stunts: Record<CrewId, Stunt> = {
     lift: 6,
     spin: 7,
   },
+  gecko: {
+    cargo: 'squeezer',
+    size: 91,
+    count: 2,
+    bounce: 0.2,
+    drive: 13,
+    lift: 2,
+    spin: 0,
+    friction: 0.88,
+  },
+  bear: {
+    cargo: 'tiers',
+    size: 128,
+    count: 1,
+    bounce: 0.21,
+    drive: 3,
+    lift: 16,
+    spin: 2,
+  },
+  leech: {
+    cargo: 'aorta',
+    size: 84,
+    count: 2,
+    bounce: 0.86,
+    drive: 6,
+    lift: 11,
+    spin: 5,
+  },
+  macaw: {
+    cargo: 'mic',
+    size: 75,
+    count: 3,
+    bounce: 0.57,
+    drive: 14,
+    lift: 7,
+    spin: -14,
+  },
+  sock: {
+    cargo: 'spur',
+    size: 89,
+    count: 3,
+    bounce: 0.58,
+    drive: 12,
+    lift: 4,
+    spin: 15,
+  },
+  tissue: {
+    cargo: 'corn',
+    size: 58,
+    count: 4,
+    bounce: 0.67,
+    drive: 11,
+    lift: 8,
+    spin: -8,
+    gravity: 0.48,
+  },
 };
 
 interface Point {
@@ -180,6 +236,21 @@ function toss(
 // bells close in from either side. The pills converge in a rising spiral.
 function arrival(part: Stunt['cargo'], spread: number, to: Point) {
   switch (part) {
+    case 'squeezer':
+      return { x: to.x - 312 + spread, y: to.y - 130 + spread };
+    case 'tiers':
+      return { x: to.x - 28, y: to.y - 412 };
+    case 'aorta':
+      return { x: to.x + spread * 4, y: to.y - 253 + spread };
+    case 'mic':
+      return { x: to.x + 222 - spread, y: to.y - 226 - spread };
+    case 'spur':
+      return { x: to.x - 280 + spread, y: to.y - 110 - 0.009 * spread ** 2 };
+    case 'corn':
+      return {
+        x: to.x + Math.sin(spread / 44) * 259,
+        y: to.y - 250 - Math.cos(spread / 44) * 117,
+      };
     case 'stopper':
       return { x: to.x + spread * 0.9, y: to.y - 335 - spread * 0.4 };
     case 'butter':

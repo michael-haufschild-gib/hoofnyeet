@@ -41,7 +41,7 @@ function checkDeal(hand: ReturnType<QuickDeck['draw']>) {
   assert.ok(synergies([...hand.passives, hand.ability]).length > 0);
 }
 
-void test('Quick draws all twelve worlds and twelve powers once with real combos and fresh perks', () => {
+void test('Quick deals all eighteen worlds and twelve powers on independent rotations with real combos and fresh perks', () => {
   const active = new Set(RELICS.filter((r) => r.ability).map((r) => r.id));
   const bag = new QuickDeck();
   const stream = random(37);
@@ -49,9 +49,10 @@ void test('Quick draws all twelve worlds and twelve powers once with real combos
   const deals = new Set<string>();
   const bonuses = new Set<string>();
   let previous: ReturnType<QuickDeck['draw']> | undefined;
+  const powers = new Set<string>();
+  const roster = new Set(WORLDS.map((w) => w.id));
   for (let trip = 0; trip < 240; trip++) {
-    const worlds = new Set<string>(),
-      powers = new Set<string>();
+    const worlds = new Set<string>();
     for (let round = 0; round < WORLDS.length; round++) {
       const seed = Math.floor(stream() * 0x100000000);
       const hand = bag.draw(seed);
@@ -64,11 +65,12 @@ void test('Quick draws all twelve worlds and twelve powers once with real combos
         false,
       );
       worlds.add(hand.world);
-      if (round && round % active.size === 0) {
+      assert.ok(!powers.has(hand.ability), hand.ability);
+      powers.add(hand.ability);
+      if (powers.size === active.size) {
         assert.deepEqual(powers, active);
         powers.clear();
       }
-      powers.add(hand.ability);
       for (const p of hand.passives) offered.add(p);
       for (const bonus of synergies([...hand.passives, hand.ability]))
         bonuses.add(bonus.id);
@@ -77,9 +79,9 @@ void test('Quick draws all twelve worlds and twelve powers once with real combos
       bag.played(hand);
       previous = hand;
     }
-    assert.deepEqual(worlds, new Set(WORLDS.map((w) => w.id)));
-    assert.deepEqual(powers, active);
+    assert.deepEqual(worlds, roster);
   }
+  assert.equal(powers.size, 0);
   assert.equal(bonuses.size, 24);
   assert.ok(deals.size >= 350, 'only ' + deals.size + ' unique surprise kits');
   assert.equal(offered.size, 45);

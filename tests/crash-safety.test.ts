@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier2d-compat';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
 import { modifiers } from '../lib/game/content';
 import { createGame, STEP } from '../lib/game/simulation';
+import { drop as stageLanding } from './support/landing';
 
 function fenceCrash() {
   const s = createGame();
@@ -171,4 +172,105 @@ void test('ordinary debris still collides without streaming force callbacks rese
   }
   assert.deepEqual(collisions, new Set(parts.values()));
   assert.deepEqual(forces, new Set(['tnt', 'barrel', 'piano', 'armed']));
+});
+
+void test('crash ticks share one set of limb straps until a body leaves or a tether changes', async (t) => {
+  await initPhysics();
+  const state = createGame();
+  state.landing = 'fence';
+  const crash = new CrashWorld(state);
+  t.after(() => crash.dispose());
+  const links = () => {
+    const value = crash.snapshot().carnage?.attachments;
+    if (!value) assert.fail('missing limb straps');
+    return value;
+  };
+  const intact = links();
+  crash.disassemble();
+  const broken = links();
+  const before = structuredClone(broken);
+  assert.equal(broken.length, 5);
+  assert.equal(intact.length, 0);
+  assert.equal(links(), broken);
+
+  const lost = broken[2];
+  if (!lost) assert.fail('missing third tether');
+  const limb = crash.pieces.get(lost.to);
+  if (!limb) assert.fail('attachment has no limb');
+  crash.retire(limb);
+  const remaining = links();
+  assert.equal(
+    remaining.some((link) => link.to === lost.to),
+    false,
+  );
+  assert.deepEqual(
+    remaining.slice(0, 4),
+    before.filter((link) => link.to !== lost.to),
+  );
+  assert.equal(links(), remaining);
+  assert.deepEqual(broken, before);
+
+  state.equipment.push('rubber');
+  const rubber = links();
+  assert.deepEqual(
+    rubber,
+    remaining.map((link) => ({ ...link, elastic: true })),
+  );
+  assert.ok(remaining.every((link) => !link.elastic));
+  for (const piece of crash.pieces.values())
+    if (piece.horse && piece.body !== crash.head && piece.body !== crash.torso)
+      crash.retire(piece);
+  const head = links();
+  assert.deepEqual(
+    head.map((link) => link.to),
+    [crash.head.handle],
+  );
+  assert.equal(links(), head);
+  assert.deepEqual(broken, before);
+});
+
+void test('a sprinting frog rips through the clothesline before the rescue truck arrives', async (t) => {
+  await initPhysics();
+  const { state, wreck } = stageLanding({
+    world: 'gut',
+    version: 10,
+    ability: 'frog',
+    seed: 231891,
+    speed: 450,
+    quality: 0.6,
+  });
+  wreck.dispose();
+  Object.assign(state, { landing: 'fence', boss: true, disaster: 2 });
+  const crash = new CrashWorld(state);
+  t.after(() => crash.dispose());
+  const step = (tick: number) => {
+    if (tick % 36 === 0)
+      crash.action(tick % 72 === 0 ? 'primary' : 'secondary');
+    crash.step(STEP);
+  };
+  let tick = 0;
+  while (crash.elapsed < 4.21) step(tick++);
+  const caught = crash.snapshot();
+  assert.equal(caught.aftermath?.id, 'fence');
+  assert.equal(caught.aftermath?.active, true);
+  const posts = [...crash.pieces.values()].filter(
+    (p) => p.part === 'bone' && p.body.isFixed(),
+  );
+  assert.equal(posts.length, 2);
+  const x = crash.focus.translation().x;
+  while (crash.elapsed < 4.92) step(tick++);
+  const lead = crash.focus.translation().x;
+  assert.ok(
+    lead > x + 4,
+    `pinned to laundry at ${lead.toFixed(2)}m after entering at ${x.toFixed(2)}m`,
+  );
+  assert.equal(crash.snapshot().aftermath, undefined);
+  assert.equal(caught.aftermath?.active, true);
+  for (const pole of posts)
+    assert.equal(pole.body.isValid() && pole.body.isFixed(), false);
+  while (crash.elapsed < 24 && !crash.snapshot().settled) step(tick++);
+  const end = crash.snapshot();
+  assert.equal(end.settled, true);
+  assert.equal(end.bossHits, 3);
+  assert.equal(end.show?.bounces, 10);
 });

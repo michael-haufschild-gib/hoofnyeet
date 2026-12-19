@@ -99,7 +99,7 @@ function stage(t: TestContext) {
   return { cue, shot, draw, fx, ink, actors };
 }
 
-void test('an earned signature throws only local souvenirs on six distinct replayable paths', (t) => {
+void test('an earned signature throws only local souvenirs on twelve distinct replayable paths', (t) => {
   const { cue, shot, draw, fx, ink, actors } = stage(t);
   const paths = new Set<string>();
   for (const world of Object.keys(KITS) as KitWorld[]) {
@@ -152,7 +152,7 @@ void test('an earned signature throws only local souvenirs on six distinct repla
     assert.deepEqual(draw(0.41), []);
     assert.equal(fx.stats().allocatedSprites, 192);
   }
-  assert.equal(paths.size, 6);
+  assert.equal(paths.size, 12);
 });
 
 void test('other confetti cues keep their original nine-piece anatomy burst and reset releases it', (t) => {

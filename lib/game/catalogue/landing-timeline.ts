@@ -1,3 +1,25 @@
+import { WORLDS, type WorldId } from '../content';
+import type { AirAct } from '../acts/receipts';
+import type { Routine } from '../routine';
+
+type LandingRoutine = Pick<Routine, 'elements' | 'counts'>;
+
+interface LandingFacts {
+  world: WorldId;
+  seed: number;
+  contentVersion?: number;
+  reactive: boolean;
+  launchSpan?: number;
+  airAct?: Pick<AirAct, 'wings'>;
+  routine?: LandingRoutine;
+  distance: number;
+  impactSpeed: number;
+  impactRotation: number;
+  flipActive: boolean;
+  flips: number;
+  quality: number;
+}
+
 /**
  * Selects which landing set plays: its copy in `LANDINGS`, its beat timeline
  * and the carnage the renderer stages. `land` picks one; nothing else may.
@@ -194,14 +216,96 @@ export function chooseLanding(
   if (flips >= 3 && Math.floor(distance) % 3 === 0) return 'ballet';
   if (quality > 0.88 && flips === 0) return 'dignified';
   if (impactSpeed > HARD_IMPACT) return 'accordion';
-  const deck: readonly LandingId[] = [
-    'haystack',
-    'mud',
-    'accordion',
-    'fence',
-    'sheep',
-    'ballet',
-  ];
-  const index = Math.floor(Math.max(0, distance) / 37) % deck.length;
-  return deck[index] ?? 'haystack';
+  return drawLanding(Math.floor(Math.max(0, distance) / 37));
+}
+
+const arrivals: readonly LandingId[] = [
+  'haystack',
+  'mud',
+  'accordion',
+  'fence',
+  'sheep',
+  'ballet',
+];
+
+function modulo(value: number, period: number) {
+  return ((value % period) + period) % period;
+}
+
+function drawLanding(index: number) {
+  return arrivals[modulo(index, arrivals.length)] ?? 'haystack';
+}
+
+// Guided takeoffs all hit dead centre. Without a trick, a leap longer
+// than the bed would now always end with the same polite bow. Deal a
+// rotating set of crashes by course and wingbeat. A shorter jump on a
+// motionless horse keeps the original dainty landing.
+function surprise(s: LandingFacts) {
+  if ((s.contentVersion ?? 0) < 10 || !s.reactive || !s.launchSpan) return;
+  const flurry = s.airAct?.wings ?? 0;
+  if (s.launchSpan < 270 && !flurry) return;
+  const course = WORLDS.findIndex((w) => w.id === s.world);
+  // A stage advances the seed by 719, one slot back. Keep both courses
+  // of a Tour pair on the same six-show cycle. Counting pairs backwards
+  // keeps the next act from repeating the boss's landing.
+  const pair = Math.floor(course / 2);
+  return drawLanding(s.seed + flurry - pair);
+}
+
+const hoofFalls = ['cartwheel', 'haystack', 'sheep'] as const;
+const cleanups = ['mud', 'fence', 'haystack'] as const;
+
+// Most stunts keep the hooves down even when a player never stops turning.
+// After a triple, give the run of tricks its own rotating encore. Three
+// gastric axels still call for a rescue, a wash or a very tight parcel.
+function feetFirst(s: LandingFacts, beans: number) {
+  const acts = beans >= 3 ? cleanups : hoofFalls;
+  if (s.contentVersion !== 10 || s.flips <= 3) return acts[0];
+  return acts[modulo(s.seed, acts.length)] ?? acts[0];
+}
+
+// The muzzle starts raised. Hooves lead until 60° and return at 330°.
+// Nose, back and tail each get a quarter turn. Round to whole degrees so
+// a 240° hit cannot slip back into the laundry from accumulated tick error.
+function bailLanding(s: LandingFacts, beans = 0): LandingId {
+  const angle = Math.round((s.impactRotation * 180) / Math.PI);
+  // Eject can pitch backwards and Disco turns twice. Keep the full angle
+  // on the ragdoll, counting only the final turn for the landing show.
+  const degrees = s.contentVersion === 10 ? modulo(angle, 360) : angle;
+  if (degrees < 60 || degrees >= 330) return feetFirst(s, beans);
+  if (degrees < 150) return 'haystack';
+  return degrees < 240 ? 'fence' : 'sheep';
+}
+
+/** A bail follows the angle of contact. A clean show follows the last trick. */
+function routineLanding(s: LandingFacts, routine: LandingRoutine): LandingId {
+  if (s.flipActive) return bailLanding(s, routine.counts.bean);
+  const last = routine.elements[routine.elements.length - 1];
+  switch (last?.trick) {
+    case 'spiral':
+    case 'axel':
+      return 'ballet';
+    case 'layback':
+      return last.low ? 'dignified' : 'accordion';
+    case 'star':
+      return 'fence';
+    case 'bean':
+      return 'mud';
+  }
+  // Centred catches add speed in v8. They mustn't spoil a clean triple.
+  const hard = s.impactSpeed > HARD_IMPACT;
+  if (hard && (s.contentVersion ?? 0) < 8) return 'accordion';
+  if (last && last.chain >= 3) return 'ballet';
+  return hard ? 'accordion' : 'mud';
+}
+
+/** Since v7 a completed or bailed trick can steer the ending. Keep the
+ * original spread for players who never roll. */
+export function selectLanding(s: LandingFacts) {
+  if (s.reactive && (s.contentVersion ?? 0) >= 7 && s.routine?.elements.length)
+    return routineLanding(s, s.routine);
+  return (
+    surprise(s) ??
+    chooseLanding(s.distance, s.impactSpeed, s.flipActive, s.flips, s.quality)
+  );
 }

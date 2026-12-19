@@ -2,30 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   act,
-  createClock,
-  createGame,
-  jumpTarget,
   LANDINGS,
-  startGame,
   stepGame,
   type GameState,
   type LandingId,
 } from '../lib/game/simulation';
-import { modifiers, WORLDS, type WorldId } from '../lib/game/content';
-import {
-  applyChallenge,
-  type ChallengeRule,
-} from '../lib/game/catalogue/challenge-rules';
-import {
-  beginTrick,
-  newRoutine,
-  routineScore,
-  spiralEntry,
-} from '../lib/game/routine';
+import { quickWorlds } from '../lib/game/campaign';
+import { HARD_IMPACT } from '../lib/game/catalogue/landing-timeline';
+import { WORLDS } from '../lib/game/content';
+import { type ChallengeRule } from '../lib/game/catalogue/challenge-rules';
+import { routineScore, spiralEntry } from '../lib/game/routine';
 import { replayFrame } from '../lib/game/replay';
 import { isKitWorld } from '../lib/game/catalogue/kits';
 import { SPECIALS } from '../lib/game/catalogue/specials';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
+import {
+  takeoff,
+  follow,
+  singleRoll,
+  type Approach,
+  type Input,
+} from './support/landing';
 import { localTrick, until } from './support/encore';
 
 const rates = [15, 60];
@@ -33,67 +30,7 @@ const rules: ChallengeRule[] = ['standard', 'one-flap'];
 const launches = WORLDS.flatMap(({ id }) =>
   rates.flatMap((hz) => rules.map((rule) => ({ id, hz, rule }))),
 );
-type Approach = 'centre' | 'green' | 'trot';
 const approaches: Approach[] = ['centre', 'green', 'trot'];
-type Input = (s: GameState) => void;
-
-// Returning player cadence. A 5 Hz gallop is feasible even at 15 FPS.
-function takeoff(
-  world: WorldId,
-  hz: number,
-  rule: ChallengeRule,
-  approach: Approach = 'centre',
-  equipment: string[] = ['spring'],
-) {
-  const s = createGame();
-  startGame(s);
-  const mod = applyChallenge(modifiers(equipment, world), rule);
-  Object.assign(s, {
-    phaseTime: 1.45,
-    reactive: true,
-    world,
-    mod,
-    equipment,
-    flaps: mod.maxFlaps,
-    maxFlaps: mod.maxFlaps,
-  });
-  const clock = createClock();
-  for (let i = 0; i < 16 * hz && s.phase !== 'flight'; i++) {
-    if (s.phase === 'runup') {
-      if (approach !== 'trot' && s.phaseTime + 1e-8 >= s.taps / 5)
-        act(s, 'primary');
-      const target = jumpTarget(s);
-      const aim =
-        approach === 'green'
-          ? target.start
-          : Math.min(target.center, target.end - s.speed * 0.16);
-      if (target.ready && s.x + s.speed / (2 * hz) >= aim) act(s, 'secondary');
-    }
-    clock.advance(s, 1 / hz);
-  }
-  assert.equal(s.phase, 'flight', world + ' missed the bed');
-  assert.equal(s.flaps, rule === 'one-flap' ? 1 : 3);
-  return s;
-}
-
-// Each fork starts from a real physics tick. Crew and trick ledgers are immutable.
-function follow(from: GameState, hz: number, press: Input) {
-  const s = { ...from, rings: [...from.rings], events: [] };
-  const clock = createClock();
-  for (let i = 0; i < hz * 24 && s.phase === 'flight'; i++) {
-    press(s);
-    clock.advance(s, 1 / hz);
-  }
-  assert.equal(s.phase, 'landing');
-  assert.equal(s.failed, false);
-  return s;
-}
-
-function singleRoll(when: (s: GameState) => boolean): Input {
-  return (s) => {
-    if (!s.flipActive && !s.flips && when(s)) act(s, 'secondary');
-  };
-}
 
 void test('one well-aimed launch reaches all eight endings by varying only the roll press in every world', () => {
   const endings: [LandingId, Input][] = [
@@ -203,21 +140,36 @@ void test('a late roll offers four steerable impacts even at phone cadence and p
 });
 
 void test('one flap sets up either a single axel or a linked triple for the ballet', () => {
-  for (const { id } of WORLDS)
-    for (const hz of rates) {
-      const launch = takeoff(id, hz, 'one-flap');
-      launch.contentVersion = 7; // Before centred catches added forward speed.
-      for (const count of [1, 2, 3]) {
-        const s = follow(launch, hz, (s) => {
-          if (s.flaps) act(s, 'primary');
-          else if (!s.flipActive && s.flips < count) act(s, 'secondary');
-        });
-        const last = s.routine?.elements.at(-1);
-        assert.equal(last?.trick, count === 1 ? 'axel' : 'corkscrew');
-        assert.equal(last?.chain, count);
-        assert.equal(s.landing, count === 2 ? 'mud' : 'ballet');
+  for (const version of [7, 10])
+    for (const { id } of quickWorlds(version))
+      for (const hz of rates) {
+        const launch = takeoff(
+          id,
+          hz,
+          'one-flap',
+          'centre',
+          ['spring'],
+          version,
+        );
+        for (const count of [1, 2, 3]) {
+          const s = follow(launch, hz, (s) => {
+            if (s.flaps) act(s, 'primary');
+            else if (!s.flipActive && s.flips < count) act(s, 'secondary');
+          });
+          const last = s.routine?.elements.at(-1);
+          assert.equal(last?.trick, count === 1 ? 'axel' : 'corkscrew');
+          assert.equal(last?.chain, count);
+          // From v8 a centred catch can drive the double into the UFO,
+          // but that extra speed never spoils the single or triple.
+          const double =
+            version >= 8 && s.impactSpeed > HARD_IMPACT ? 'accordion' : 'mud';
+          assert.equal(
+            s.landing,
+            count === 2 ? double : 'ballet',
+            id + ' v' + version,
+          );
+        }
       }
-    }
 });
 
 void test('an open wash line catches the splits, while a bean-powered flourish still needs a mud bath', () => {
@@ -298,7 +250,7 @@ void test('early jumps without any trick keep their original mix of landings, ev
   const outcomes = new Set<LandingId>();
   for (const { id } of WORLDS)
     for (const hz of rates) {
-      const launch = takeoff(id, hz, 'standard', 'green');
+      const launch = takeoff(id, hz, 'standard', 'green', ['spring'], 9);
       const result = follow(launch, hz, () => {});
       const original = follow({ ...launch, contentVersion: 6 }, hz, () => {});
       assert.equal(result.landing, original.landing);
@@ -307,16 +259,20 @@ void test('early jumps without any trick keep their original mix of landings, ev
   assert.equal(outcomes.size, 6);
 });
 
-void test('lower flights keep their apex and fresh flap tricks until the final descent is committed', () => {
-  const roll = (y: number, vy: number, flapPose: number) =>
-    beginTrick(newRoutine(), { time: 1, y, vy, flapPose, beans: false }).active
-      ?.trick;
-  assert.equal(roll(-205, 15, 0), 'layback');
-  assert.equal(roll(-205, 155, 0.33), 'axel');
-  assert.equal(roll(-205, -130, 0), 'tuck');
-  assert.equal(roll(-245, 140, 0), 'tuck');
-  assert.equal(roll(-205, 155, 0), 'spiral');
-  assert.equal(roll(-125, 15, 0), 'spiral');
+void test('every assisted leap still hits dead centre, with fresh crashes for a passenger who only watches', () => {
+  for (const hz of rates) {
+    const endings = new Set<LandingId>();
+    for (const { id } of WORLDS) {
+      const a = takeoff(id, hz, 'standard', 'green');
+      const b = follow(a, hz, () => {});
+      assert.equal(a.quality, 1);
+      assert.equal(b.failed, false);
+      assert.equal(b.flips, 0);
+      assert.equal(follow(a, hz, () => {}).landing, b.landing);
+      endings.add(b.landing);
+    }
+    assert.equal(endings.size, 6);
+  }
 });
 
 void test('a previous revision or a nonreactive performance retains its interrupted cartwheel in replay', () => {
@@ -337,7 +293,7 @@ void test('a previous revision or a nonreactive performance retains its interrup
   }
 });
 
-void test('the six local flight challenges pay through normal inputs at 15 Hz on standard and one-flap rules', async () => {
+void test('all twelve local flight challenges pay through normal inputs at 15 Hz on standard and one-flap rules', async () => {
   await initPhysics();
   for (const { id } of WORLDS) {
     if (!isKitWorld(id)) continue;

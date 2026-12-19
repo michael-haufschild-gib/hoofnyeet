@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initPhysics, type CrashWorld } from '../lib/game/crash';
 import { STEP } from '../lib/game/simulation';
-import { ringAt, RINGS } from '../lib/game/catalogue/encores/banking';
+import { chargeAt, ringAt, RINGS } from '../lib/game/catalogue/encores/banking';
 import type { Oddity } from '../lib/game/equipment/cues';
 import { until } from './support/encore';
 import { drop } from './support/landing';
@@ -154,4 +154,107 @@ void test('the cod likes single jabs, the paddles reward saving, lunges never ch
   assert.equal(single[1], wake[1]);
   assert.equal(triple[1], volts[1]);
   assert.equal(triple[1], pump[1]);
+});
+
+void test('three more tongue launches give the wedding three new punchlines', async () => {
+  await initPhysics();
+  for (const version of [9, 10]) {
+    const { wreck } = drop({
+      version,
+      seed: 117232,
+      world: 'carnival',
+      finale: 'billiards',
+      ability: 'frog',
+      passives: ['cupid'],
+    });
+    try {
+      const lines = [wreck.snapshot().caption];
+      for (let i = 0; i < 9; i++) {
+        until(wreck, chargeAt(i) + 0.04);
+        wreck.action('primary');
+        if ((i + 1) % 3 === 0) lines.push(wreck.snapshot().caption);
+      }
+      assert.deepEqual(
+        cues(wreck, 'frog').map((c) => c.intensity),
+        [2, 2, 2, 2],
+      );
+      assert.equal(lines[0], 'YOU MAY NOW LICK THE BRIDE.');
+      if (version === 9) {
+        // Archived sixth bounces post the boost verdict over the tongue.
+        assert.equal(lines[1], lines[0]);
+        assert.notEqual(lines[2], lines[0]);
+        assert.equal(lines[3], lines[0]);
+      } else {
+        assert.equal(new Set(lines).size, 4, lines.join(' '));
+        assert.match(lines.join(' '), /VICAR.*LICKING BACK.*TADPOLES/);
+      }
+    } finally {
+      wreck.dispose();
+    }
+  }
+});
+
+void test('Gran’s last two bites leave the paid rider verdict legible', async (t) => {
+  await initPhysics();
+  const { wreck } = drop({ version: 10, ability: 'dentures', catches: 1 });
+  t.after(() => wreck.dispose());
+  until(wreck, 0.26);
+  wreck.action('primary');
+  const verdict = wreck.snapshot().caption;
+  assert.match(verdict, /\+300/);
+  until(wreck, 0.95);
+  assert.equal(cues(wreck, 'dentures').length, 3);
+  assert.equal(wreck.snapshot().caption, verdict);
+});
+
+void test('a second flush and a return tram bring different punchlines', async (t) => {
+  await initPhysics();
+  const { wreck } = drop({
+    version: 10,
+    ability: 'flush',
+    passives: ['lifering', 'teapot', 'tram'],
+  });
+  t.after(() => wreck.dispose());
+  until(wreck, 0.8);
+  const flush = wreck.snapshot().caption;
+  wreck.action('primary');
+  until(wreck, chargeAt(1) + 0.02);
+  wreck.action('primary');
+  assert.equal(cues(wreck, 'flush').length, 2);
+  assert.match(flush, /WATER/);
+  assert.match(wreck.snapshot().caption, /DUCK/);
+  until(wreck, 6.13);
+  const tram = wreck.snapshot().caption;
+  until(wreck, 7.77);
+  assert.equal(cues(wreck, 'tram').length, 2);
+  assert.match(tram, /RIBS/);
+  assert.match(wreck.snapshot().caption, /TERMINATES/);
+});
+
+void test('only a real print job advances the copier’s running gag', async (t) => {
+  await initPhysics();
+  const { wreck } = drop({
+    version: 10,
+    ability: 'carbon',
+    passives: ['auditor'],
+  });
+  t.after(() => wreck.dispose());
+  const lines = [wreck.snapshot().caption];
+  for (let i = 1; i <= 9; i++) {
+    until(wreck, chargeAt(i - 1) + 0.04);
+    wreck.action('primary');
+    if (i % 3) continue;
+    // The sixth bounce cashes itself. The other two need a real spend.
+    if (i !== 6) {
+      until(wreck, wreck.elapsed + 0.21);
+      wreck.action('secondary');
+    }
+    lines.push(wreck.snapshot().caption);
+  }
+  assert.deepEqual(
+    cues(wreck, 'carbon').map((c) => c.points),
+    [500, 750, 750, 750],
+  );
+  assert.equal(new Set(lines).size, 4, lines.join(' '));
+  assert.match(lines.join(' '), /CORONER.*TRAY TWO.*PAPER JAM.*OUT OF HORSE/);
 });

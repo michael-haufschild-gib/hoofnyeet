@@ -23,6 +23,8 @@ export interface Bank extends Aim {
   lost?: number;
   paid?: number;
   boosts?: readonly Boost[];
+  /** Unspent fuel pays once into the final stomp, with no horizontal dash. */
+  shoe?: Boost;
   last?: {
     grade: Grade;
     at: number;
@@ -37,12 +39,18 @@ export interface Bank extends Aim {
   closedAt?: number;
 }
 
-const CURTAIN = ringAt(RINGS.count - 1) + RINGS.green;
+/** Last possible acceptance on the current untimed bounce bank. */
+export const CURTAIN = ringAt(RINGS.count - 1) + RINGS.green;
+
+/** Earliest charge. Late bounces also observe the recovery between presses. */
+export function chargeAt(index: number) {
+  return index ? ringAt(index) - RINGS.approach : 0;
+}
 
 // Charges arrive as the show unfolds. Once charged, wait as long as you
 // want and catch up with a few quick taps. Nothing spills between presses.
 function charged(bank: Bank, time: number) {
-  const readyAt = bank.turn ? ringAt(bank.turn) - RINGS.approach : 0;
+  const readyAt = chargeAt(bank.turn);
   const next = Math.max(readyAt, (bank.last?.at ?? -1) + RINGS.recovery);
   const wait = Math.max(0, next - time);
   const ready = wait < 1e-8;
@@ -92,6 +100,29 @@ export function canBank(bank: Bank, time: number) {
   );
 }
 
+/**
+ * Can the remaining charges fit before the last playable solver tick?
+ * Work backwards. Each new ring opens more than one recovery apart.
+ * A zero count means only a manual spend remains.
+ */
+export function fitsBank(
+  bank: Bank,
+  time: number,
+  count: number,
+  step: number,
+) {
+  if (!bank.untimed) return true;
+  const last = Math.floor(CURTAIN / step);
+  if (!count) return canBank(bank, last * step);
+  const recovery = Math.ceil(RINGS.recovery / step);
+  const start = (last - (count - 1) * recovery) * step;
+  return (
+    bank.turn + count <= RINGS.count &&
+    time <= start + 1e-8 &&
+    charged(bank, start).ready
+  );
+}
+
 function close(bank: Bank, state: 'banked' | 'bust', closedAt: number): Bank {
   return { ...bank, state, closedAt };
 }
@@ -122,12 +153,20 @@ function miss(bank: Bank, at: number, grade: 'early' | 'late') {
   return turn === RINGS.count ? close(next, 'bust', at) : next;
 }
 
-/** No polling penalty before the window closes. Ignore taps between rings. */
-export function checkDeadline(bank: Bank, time: number, show?: Scorecard) {
-  if (bank.state !== 'live' || !expired(bank, time)) return bank;
+/** A stranded driver can cash out early. Timed archives keep their window. */
+export function checkDeadline(
+  bank: Bank,
+  time: number,
+  show?: Scorecard,
+  finish: 'dash' | 'shoe' | 'idle' = 'dash',
+) {
+  const idle = bank.untimed && finish === 'idle';
+  if (bank.state !== 'live' || (!idle && !expired(bank, time))) return bank;
   if (!bank.untimed) return miss(bank, time, 'late');
   const score = show ?? { bounces: bank.turn, perfect: bank.turn, waiting: [] };
-  const paid = bank.pot ? boost(bank, time, score) : bank;
+  const paid = bank.pot
+    ? boost(bank, time, score, finish === 'dash' ? 'dash' : 'shoe')
+    : bank;
   return close(paid, paid.paid ? 'banked' : 'bust', time);
 }
 
@@ -142,7 +181,13 @@ function ringPrize(chain: number, show: Scorecard, perfect: boolean) {
   return chain * (show.waiting.length ? 750 : 500) * (perfect ? 2 : 1);
 }
 
-function boost(bank: Bank, at: number, show: Scorecard, auto = false): Bank {
+function boost(
+  bank: Bank,
+  at: number,
+  show: Scorecard,
+  source: 'dash' | 'bounce' | 'shoe' = 'dash',
+): Bank {
+  const auto = source === 'bounce';
   const receipt = {
     at,
     points: bank.pot,
@@ -150,16 +195,22 @@ function boost(bank: Bank, at: number, show: Scorecard, auto = false): Bank {
     bounces: show.bounces + Number(auto),
     perfect: show.perfect + Number(auto && bank.last?.grade === 'perfect'),
   };
-  const boosts = [...(bank.boosts ?? []), receipt];
+  const transfer =
+    source === 'shoe'
+      ? { shoe: receipt }
+      : { boosts: [...(bank.boosts ?? []), receipt] };
   return {
     ...bank,
     pot: 0,
     chain: 0,
     held: auto || bank.untimed ? undefined : cool(bank, at),
     paid: (bank.paid ?? 0) + receipt.points,
-    boosts,
+    ...transfer,
   };
 }
+
+/** Seconds from a live power press to peak propulsion and cheek stretch. */
+export const THRUST_RISE = 0.286;
 
 const EXTRA_BURN = 0.43;
 
@@ -226,9 +277,9 @@ export function wager(
       rider: show.waiting.length > 0,
     },
   };
-  if (turn === RINGS.interval) return boost(win, time, show, true);
+  if (turn === RINGS.interval) return boost(win, time, show, 'bounce');
   return turn === RINGS.count
-    ? close(boost(win, time, show, true), 'banked', time)
+    ? close(boost(win, time, show, 'bounce'), 'banked', time)
     : win;
 }
 

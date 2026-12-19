@@ -6,6 +6,7 @@ import type { AftermathDirector } from './aftermath';
 import type { Demolition } from './demolition';
 import type { GrabDirector } from './grab';
 import type { HazardDirector } from './hazards';
+import { ContactPass } from './contact-load';
 import type { CarnageLog } from './log';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
@@ -50,6 +51,18 @@ const DEBRIS_SOUNDS: Record<string, string> = {
   pill: 'vacuum-pack',
   cog: 'metalcrash',
   alarm: 'tooth-plink',
+  flytrap: 'boing',
+  squeezer: 'wringer',
+  band: 'tooth-plink',
+  tiers: 'splat',
+  bloodbag: 'blood-bag',
+  aorta: 'meat-slap',
+  record: 'shave',
+  mic: 'metalcrash',
+  bootegg: 'bone-pop',
+  spur: 'metalcrash',
+  turd: 'squish',
+  corn: 'boing',
 };
 
 /** Names the crunch a scored piece of scenery makes when it is written off. */
@@ -67,6 +80,7 @@ function debrisSound(part: string) {
  */
 export class CollisionRouter {
   contactBreak = false;
+  private load?: ContactPass;
   private bossPairs = new Set<string>();
   constructor(
     private s: GameState,
@@ -76,10 +90,14 @@ export class CollisionRouter {
     private after: AftermathDirector,
     private hazards: HazardDirector,
     private grabs: GrabDirector,
-  ) {}
+  ) {
+    if ((s.contentVersion ?? 0) >= 10)
+      this.load = new ContactPass(stage, Math.max(0, s.vy) / SCALE);
+  }
   private markImpactSpeeds() {
     for (const p of this.stage.pieces.values()) {
       const velocity = p.body.linvel();
+      p.arrival = velocity;
       p.impactSpeed = Math.hypot(velocity.x, velocity.y);
       if (p.detonateAt !== undefined)
         p.tint = Math.floor(this.stage.elapsed * 24) % 2 ? 0xff7050 : 0xfff0a0;
@@ -98,9 +116,11 @@ export class CollisionRouter {
       if (!started) return;
       const pa = colliders.get(a),
         pb = colliders.get(b);
+      this.load?.observe(pa, pb);
       avalanche?.contact(pa, pb);
       this.contact(spec, pa, pb);
     });
+    this.load?.flush(this.log);
     queue.drainContactForceEvents((event) => {
       this.forces(
         colliders.get(event.collider1()),
@@ -119,9 +139,11 @@ export class CollisionRouter {
       return;
     }
     this.after.contact(pa, pb);
-    const impact = Math.max(speedOf(pa), speedOf(pb));
-    this.log.contactGore(pa, impact);
-    this.log.contactGore(pb, impact);
+    if (!this.load) {
+      const impact = Math.max(speedOf(pa), speedOf(pb));
+      this.log.contactGore(pa, impact);
+      this.log.contactGore(pb, impact);
+    }
     this.machineGrab(spec, pa, pb);
     this.after.helmetGag(pa, pb);
     if (!pa.activated && !pb.activated) return;
@@ -138,7 +160,7 @@ export class CollisionRouter {
     if (!piece) return;
     const speed = speedOf(piece);
     if (piece.activated && speed > 1.5) this.demolition.ignite(piece);
-    this.log.contactGore(piece, speed);
+    if (!this.load) this.log.contactGore(piece, speed);
   }
   private machineGrab(spec: Catastrophe, pa: Piece, pb: Piece) {
     const machine = this.hazards.find(pa, pb);
@@ -161,6 +183,7 @@ export class CollisionRouter {
   }
   private spreadContact(spec: Catastrophe, pa: Piece, pb: Piece) {
     if (
+      !this.load &&
       this.stage.elapsed >= this.log.verdictUntil &&
       this.hazards.holds(pa, pb)
     )

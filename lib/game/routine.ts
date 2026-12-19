@@ -1,3 +1,5 @@
+import type { Trio, Verdict } from './acts/receipts';
+
 /** The skating programme lives on the simulation clock. Every update returns a
  * new snapshot: recorded frames must never inherit a later trick or verdict. */
 export const TRICKS = {
@@ -80,7 +82,7 @@ export interface RoutineElement {
  * a later trick or verdict. `technical`, `artistry` and `finish` are the three
  * point pools; `chain` is the live link length and `bestChain` its high-water
  * mark; `lastAt` is the clock of the last landing, or null before the first;
- * `settled` freezes the routine once the verdict at `verdictAt` is in.
+ * `settled` closes air tricks at `verdictAt`. The new jury tips at the last stomp.
  */
 export interface Routine {
   active: { trick: Trick; at: number; linked: boolean; height: number } | null;
@@ -102,6 +104,8 @@ export interface Routine {
   settled: boolean;
   cleanFinish: boolean;
   verdictAt: number | null;
+  /** On the freestyle course the panel keeps scoring through the wreck. */
+  jury?: Verdict;
 }
 /**
  * Seconds after a landing during which the next trick still counts as linked.
@@ -132,6 +136,7 @@ export function newRoutine(): Routine {
 }
 /** The pose the pony is caught in when a roll starts, in simulation units. */
 interface TrickEntry {
+  contentVersion?: number;
   time: number;
   y: number;
   vy: number;
@@ -145,11 +150,18 @@ const FRESH_FLAP = 0.18;
  * to leave room for a reaction and a full turn even after a slow takeoff.
  * A fresh flap keeps its axel in that extra space. Entry alone earns nothing. */
 export function spiralEntry(
-  context: Pick<TrickEntry, 'y' | 'vy' | 'flapPose'>,
+  context: Pick<TrickEntry, 'y' | 'vy' | 'flapPose' | 'contentVersion'>,
 ) {
   if (context.vy <= 0) return false;
   if (context.y > -180) return true;
-  return context.y > -240 && context.vy >= 90 && context.flapPose <= FRESH_FLAP;
+  // At higher speeds an early assisted launch can lose a phone frame
+  // on the way down. Give the final spiral room to finish at full speed.
+  const rush = (context.contentVersion ?? 0) >= 10 && context.vy >= 115;
+  return (
+    context.y > (rush ? -252 : -240) &&
+    context.vy >= 90 &&
+    context.flapPose <= FRESH_FLAP
+  );
 }
 
 /**
@@ -320,9 +332,9 @@ export function finishRoutine(
     elements: bail ? [...r.elements, bail].slice(-24) : r.elements,
   };
 }
-/** Combined technical, artistry and finish points for the programme. */
+/** Combined points including any final payment from the geese. */
 export function routineScore(r: Routine) {
-  return r.technical + r.artistry + r.finish;
+  return r.technical + r.artistry + r.finish + (r.jury?.paid ?? 0);
 }
 /**
  * Link length still live at `time`, for the HUD: the current chain while a
@@ -336,12 +348,13 @@ export function routineChain(r: Routine, time: number) {
     : 0;
 }
 /**
- * The three panel marks, each rounded to one decimal and capped at 10:
+ * Live marks, or the original three display grades for older programmes:
  * execution from landings, rings and a clean finish; composition from trick
  * variety and the best chain; and daring from low finishes and the riskier
- * tricks. Presentation only — the marks feed no score.
+ * tricks. The original marks feed no score.
  */
-export function routineJudges(r: Routine): readonly [number, number, number] {
+export function routineJudges(r: Routine): Trio {
+  if (r.jury) return r.jury.marks;
   const cap = (value: number) => Math.round(Math.min(10, value) * 10) / 10;
   return [
     cap(r.completed * 0.9 + r.ringCount * 0.8 + Number(r.cleanFinish) * 2.2),

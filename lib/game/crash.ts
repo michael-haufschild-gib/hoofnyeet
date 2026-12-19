@@ -13,7 +13,7 @@ import { Abilities } from './crash/abilities';
 import { AftermathDirector } from './crash/aftermath';
 import { CollisionRouter } from './crash/collisions';
 import { Demolition } from './crash/demolition';
-import { crashFrame, type CrashFrame } from './crash/frame';
+import { changedFrame, crashFrame, type CrashFrame } from './crash/frame';
 import { GrabDirector } from './crash/grab';
 import { HazardDirector } from './crash/hazards';
 import { CarnageLog } from './crash/log';
@@ -24,6 +24,7 @@ import {
   buildScenery,
   connectedRig,
   createCrashWorld,
+  createRigJoint,
   orientRig,
 } from './crash/rig';
 import { SCALE, type CrashStage, type Piece } from './crash/stage';
@@ -70,49 +71,64 @@ export class CrashWorld implements CrashStage {
   private contacts: CollisionRouter;
   private readonly s: GameState;
   constructor(s: GameState) {
-    this.s = s;
-    this.origin = s.impactX;
-    this.show = landingCast(s);
-    this.rng = random(s.seed + s.disaster * 113);
-    this.kicks = s.equipment.includes('ghostly') ? 4 : 3;
-    this.world = createCrashWorld(s);
-    this.log = new CarnageLog(s, this);
-    this.props = new PropDrops(s, this, this.log);
-    this.demolition = new Demolition(s, this, this.log, this.rng);
-    this.abilities = new Abilities(s, this, this.log, this.demolition);
-    const quick = !!this.show?.bank;
-    if (quick && (s.contentVersion ?? 0) >= 9)
-      this.avalanche = new Avalanche(this, this.log, s);
-    this.grabs = new GrabDirector(this, this.log, !!this.avalanche);
-    this.momentum = new Momentum(s, this, this.log, this.grabs, this.abilities);
-    this.after = new AftermathDirector(s, this, this.log, this.props, quick);
-    this.hazards = new HazardDirector(
-      s,
-      this,
-      this.log,
-      this.props,
-      this.demolition,
-    );
-    this.contacts = new CollisionRouter(
-      s,
-      this,
-      this.log,
-      this.demolition,
-      this.after,
-      this.hazards,
-      this.grabs,
-    );
-    const rig = buildPony(this);
-    this.torso = rig.torso;
-    this.head = rig.head;
-    orientRig(this, s);
-    this.controlled = this.torso;
-    buildScenery(this, s);
-    if (quick || s.jumpMiss) {
-      this.kicks = 0;
-      this.abilities.use();
+    let world: RAPIER.World | undefined;
+    try {
+      this.s = s;
+      this.origin = s.impactX;
+      this.show = landingCast(s);
+      this.rng = random(s.seed + s.disaster * 113);
+      this.kicks = s.equipment.includes('ghostly') ? 4 : 3;
+      world = createCrashWorld(s);
+      this.world = world;
+      this.log = new CarnageLog(s, this);
+      this.props = new PropDrops(s, this, this.log);
+      this.demolition = new Demolition(s, this, this.log, this.rng);
+      this.abilities = new Abilities(s, this, this.log, this.demolition);
+      const quick = !!this.show?.bank;
+      if (quick && (s.contentVersion ?? 0) >= 9)
+        this.avalanche = new Avalanche(this, this.log, s, this.demolition);
+      this.grabs = new GrabDirector(this, this.log, !!this.avalanche);
+      this.momentum = new Momentum(
+        s,
+        this,
+        this.log,
+        this.grabs,
+        this.abilities,
+      );
+      this.after = new AftermathDirector(s, this, this.log, this.props, quick);
+      this.hazards = new HazardDirector(
+        s,
+        this,
+        this.log,
+        this.props,
+        this.demolition,
+      );
+      this.contacts = new CollisionRouter(
+        s,
+        this,
+        this.log,
+        this.demolition,
+        this.after,
+        this.hazards,
+        this.grabs,
+      );
+      const rig = buildPony(this);
+      this.torso = rig.torso;
+      this.head = rig.head;
+      orientRig(this, s);
+      this.controlled = this.torso;
+      buildScenery(this, s);
+      if (quick || s.jumpMiss) {
+        this.kicks = 0;
+        this.abilities.use();
+      }
+      this.momentum.rigPrize(this.show);
+    } catch (error) {
+      // A failed construction never hands the caller an instance to dispose.
+      this.queue.free();
+      world?.free();
+      throw error;
     }
-    this.momentum.rigPrize(this.show);
   }
   /** The body the camera follows and the player's inputs act on. */
   get focus() {
@@ -213,23 +229,8 @@ export class CrashWorld implements CrashStage {
    * Joints two bodies at anchors given in each body's own frame, in pixels.
    * Contacts between the pair are disabled so overlapping art does not fight.
    */
-  connect(
-    a: RAPIER.RigidBody,
-    b: RAPIER.RigidBody,
-    aa: { x: number; y: number },
-    bb: { x: number; y: number },
-    fixed = false,
-  ) {
-    const anchorA = { x: aa.x / SCALE, y: aa.y / SCALE };
-    const anchorB = { x: bb.x / SCALE, y: bb.y / SCALE };
-    const joint = this.world.createImpulseJoint(
-      fixed
-        ? RAPIER.JointData.fixed(anchorA, 0, anchorB, 0)
-        : RAPIER.JointData.revolute(anchorA, anchorB),
-      a,
-      b,
-      true,
-    );
+  connect(...args: Parameters<CrashStage['connect']>) {
+    const joint = createRigJoint(this.world, ...args);
     joint.setContactsEnabled(false);
     this.joints.push(joint);
     return joint;
@@ -258,14 +259,8 @@ export class CrashWorld implements CrashStage {
     this.applyAction(action);
   }
   private wager(action: Action, show: CrashShow) {
-    const bank = show.bank;
-    this.show = this.momentum.bet(show, action);
-    if (
-      bank &&
-      action === 'secondary' &&
-      this.show.bank?.boosts !== bank.boosts
-    )
-      this.avalanche?.play(bank.chain ?? 1);
+    const next = this.momentum.bet(show, action);
+    this.show = this.avalanche?.react(show, next, action) ?? next;
   }
   private applyAction(action: Action) {
     if (this.show && action === 'secondary' && !this.abilities.ready) {
@@ -273,7 +268,7 @@ export class CrashWorld implements CrashStage {
         this.show,
         this,
         this.log,
-        this.s.world,
+        this.s,
         this.elapsed - this.abilities.at,
       );
       return;
@@ -331,14 +326,14 @@ export class CrashWorld implements CrashStage {
     this.log.beat('aftershock', 2, () => {
       this.aftershock();
     });
-    this.after.update(dt);
-    this.after.escalate();
+    this.after.update(dt, this.show);
     this.abilities.applyAttraction(dt);
     this.abilities.releaseBlackhole();
     this.hazards.updateBosses(dt);
     this.momentum.limitVelocity();
-    this.avalanche?.step(dt, this.hazards, this.show);
+    this.avalanche?.step(dt, this.hazards, this.after, this.show);
     this.contacts.solve(spec, this.queue, this.colliders, this.avalanche);
+    this.log.heckle(this.show);
     this.resolvePendingCombinations();
     if (this.contacts.contactBreak && !this.demolition.broken)
       this.disassemble();
@@ -379,23 +374,24 @@ export class CrashWorld implements CrashStage {
     if (this.show?.bank) this.momentum.haunt();
     else this.kicks = Math.min(5, this.kicks + 1);
   }
+  /** A changed outcome needs an immediate pose even between paints. */
+  needsFrame(last: CrashFrame) {
+    if (this.momentum.finished(this.show)) return true;
+    return changedFrame(this.log, this.show, last);
+  }
   /** The frame to paint, record and hand to the camera for this tick. */
   snapshot(): CrashFrame {
     return crashFrame(this, this.log, {
       settled: this.momentum.finished(this.show),
       broken: this.demolition.broken,
-      jumpMiss: this.s.jumpMiss,
+      game: this.s,
       kicks: this.kicks,
       show: this.show,
       eye: this.momentum.nerve?.pose,
-      abilityReady: this.abilities.ready,
-      abilityPending: this.abilities.pending(),
-      abilityAge: this.elapsed - this.abilities.at,
+      abilities: this.abilities,
       grab: this.grabs.grab,
-      landing: this.s.landing,
       anchorX: this.after.anchorX,
       propId: this.props.prop?.body.handle,
-      elastic: this.has('rubber'),
     });
   }
   /** Hands over the sounds queued since the last call. */

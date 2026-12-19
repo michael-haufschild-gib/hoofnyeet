@@ -14,6 +14,7 @@ export interface Theatre {
   log: CarnageLog;
   calls: Calls;
   roll: () => number;
+  contentVersion?: number;
 }
 
 type Collision = (at: Spot, victim?: Piece) => void;
@@ -55,6 +56,7 @@ export function weight(p: Piece, density: number, friction = 0.4) {
 /** Props are aimed once. They can arrive late, miss, hit a different
  * character or get caught in the pile. A held point never moves. */
 export class Act {
+  readonly contentVersion?: number;
   readonly stage: CrashStage;
   readonly log: CarnageLog;
   readonly calls: Calls;
@@ -65,6 +67,7 @@ export class Act {
   readonly seed: number;
 
   constructor(room: Theatre, mark?: Spot) {
+    this.contentVersion = room.contentVersion;
     this.stage = room.stage;
     this.log = room.log;
     this.calls = room.calls;
@@ -192,12 +195,12 @@ export class Act {
   }
 
   /** The whole rig includes anything held by another physical joint. */
-  borrow(p: Piece) {
+  borrow(p: Piece, rig?: ReadonlyMap<number, RAPIER.RigidBody>) {
     return (
       this.loose(p) &&
       p.enterAt === undefined &&
       !this.calls.armed(p) &&
-      !this.stage.connectedBodies().has(p.body.handle)
+      !(rig ?? this.stage.connectedBodies()).has(p.body.handle)
     );
   }
 

@@ -45,7 +45,12 @@ function answer(
 ) {
   const duet = { ...show.duet, [name]: { at: time, hit } };
   log.emit(hit ? 'foley-reply' : 'foley-flub');
-  if (looseDentures(duet)) log.announce('ONE BOUNCE AND THE TEETH ARE YOURS.');
+  if (looseDentures(duet))
+    log.announce(
+      show.antics
+        ? 'THE TEETH ARE SINGING WITHOUT HER.'
+        : 'ONE BOUNCE AND THE TEETH ARE YOURS.',
+    );
   else
     log.announce(
       hit ? 'SOMEONE HERE IS CLASSICALLY TRAINED.' : 'PREMATURE ORCHESTRATION.',

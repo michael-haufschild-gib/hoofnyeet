@@ -1,3 +1,9 @@
+import { smoothStep } from '../../weather/clock';
+
+/** Fixed scene seconds per real second after the first ground contact.
+ * The stillness timer and live presentation must agree on this pace. */
+export const ROLLOUT_RATE = 1.48;
+
 /** The instant the last hoof left the floor, plus the result of a
  * voluntary follow-up. No cursor, and no mutable state in the film. */
 export interface Link {
@@ -68,4 +74,11 @@ export function spendLink(last: Link, now: number): Link {
 export function runOut(time: number) {
   const t = Math.min(1, Math.max(0, (time - 8.63) / 4.53));
   return t * t * (3 - 2 * t);
+}
+
+/** Both the motor and the spinning body hand off to the same fading
+ * road speed. A crawl can still clear the next prop on a weak launch. */
+export function rollingPace(speed: number, age: number) {
+  const grip = 1 - 0.3 * smoothStep(0.4, 9.4, age) - 0.39 * runOut(age);
+  return Math.max(8, speed * grip);
 }

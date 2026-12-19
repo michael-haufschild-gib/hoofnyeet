@@ -5,6 +5,7 @@ import { HOME_TEAM } from '../lib/game/catalogue/crew';
 import type { WorldId } from '../lib/game/content';
 import { createGame, STEP } from '../lib/game/simulation';
 import { replayFrame } from '../lib/game/replay';
+import { drop } from './support/landing';
 import { spendKicks, until, wreck } from './support/encore';
 
 function open(world: WorldId, passengers = 1) {
@@ -201,5 +202,45 @@ void test('replay retains the swing only after the second input, even with a ret
     assert.deepEqual(replayFrame(frames, hit.time).wreck?.show?.polka, step);
   } finally {
     c.dispose();
+  }
+});
+
+void test('close untimed sends replace one spring even if the first rider retired', async () => {
+  await initPhysics();
+  for (const retire of [false, true]) {
+    const { wreck: c } = drop({
+      version: 10,
+      world: 'office',
+      ability: 'honk',
+      catches: 3,
+    });
+    try {
+      until(c, 2.3);
+      c.action('primary');
+      c.step(STEP);
+      const first = c.snapshot().show?.polka;
+      if (!first) assert.fail('Missing first partner');
+      assert.ok(c.connectedBodies().has(first.bodyId));
+      until(c, 2.65);
+      if (retire) {
+        const rider = c.pieces.get(first.bodyId);
+        if (!rider) assert.fail('Lost first rider');
+        c.retire(rider);
+      }
+      c.action('primary');
+      const next = c.snapshot().show?.polka;
+      if (!next) assert.fail('Missing replacement');
+      assert.equal(next.chain, 2);
+      assert.notEqual(next.bodyId, first.bodyId);
+      assert.equal(c.connectedBodies().has(first.bodyId), false);
+      c.step(STEP);
+      const rig = c.connectedBodies();
+      assert.equal(rig.has(first.bodyId), false);
+      assert.ok(rig.has(next.bodyId));
+      until(c, 3.5);
+      assert.equal(c.connectedBodies().has(next.bodyId), false);
+    } finally {
+      c.dispose();
+    }
   }
 });

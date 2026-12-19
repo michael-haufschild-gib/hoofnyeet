@@ -1,60 +1,49 @@
 import type { WorldId } from '../../content';
+import type { GameState } from '../../game-state';
 
-// Archived challenges use the original kick, call and stomp controls.
-// Keep this copy separate so the current catalogue teaches only live moves.
-const bounceTip = 'Use every kick. Bounce as the ring meets the centre.';
-const recruitTip =
-  'Call everyone. Bounce perfectly with an empty queue to recruit a volunteer.';
-
-/** Controls and instructions for challenges published under the old rules. */
-export const oldCrashTasks: Record<WorldId, { task: string; hint: string }> = {
-  farm: {
-    task: 'Call 1 guest and bounce perfectly',
-    hint: 'Use your ability, then call a guest. ' + bounceTip,
-  },
-  candy: {
-    task: 'Recruit a volunteer',
-    hint: recruitTip,
-  },
-  carnival: {
-    task: 'Dance a polka',
-    hint: 'Bring a guest. Follow the two pad prompts to pair a call with a perfect bounce.',
-  },
-  office: {
-    task: 'Make 3 calls and 2 perfect bounces',
-    hint:
-      'Catch 3 guests in the air. Call after using your ability. ' + bounceTip,
-  },
-  moon: {
-    task: 'Make 3 calls and 4 perfect bounces',
-    hint: 'Bring 3 guests. Call after using your ability. ' + bounceTip,
-  },
-  afterlife: {
-    task: 'Bounce perfectly twice and stomp',
-    hint: 'Spend kicks, ability and guests. After the last beat, stomp to the ground.',
-  },
-  reef: {
-    task: 'Bounce perfectly twice',
-    hint: bounceTip,
-  },
-  feast: {
-    task: 'Make 2 calls and 1 perfect bounce',
-    hint: 'Bring 2 guests. Call after using your ability. ' + bounceTip,
-  },
-  jurassic: {
-    task: 'Bounce perfectly 3 times',
-    hint: bounceTip,
-  },
-  opera: {
-    task: 'Recruit a volunteer and bounce perfectly twice',
-    hint: recruitTip,
-  },
-  gut: {
-    task: 'Recruit 2 volunteers',
-    hint: 'Call everyone, bounce perfectly, then call your volunteer and repeat.',
-  },
-  clock: {
-    task: 'Bounce perfectly 5 times',
-    hint: bounceTip,
-  },
+// The old pads change from kick to bounce and from ability to call.
+// Count the real extra press, including a fumble on the old timing ring.
+const extraKick = {
+  task: 'Spend every kick and tap again',
+  hint: 'Use up the kicks. Hit BOUNCE again, even if the horse is in bits.',
+  calls: 0,
 };
+const guestKick = {
+  task: 'Call a guest and keep kicking',
+  hint: 'Use your ability, then call a guest. Keep tapping past the last kick.',
+  calls: 1,
+};
+const parade = {
+  task: 'Make 3 calls and keep kicking',
+  hint: 'Catch 3 guests. Use your ability and call them. Tap past the last kick.',
+  calls: 3,
+};
+
+const feast = {
+  task: 'Make 2 calls and keep kicking',
+  hint: 'Bring 2 guests. Use your ability and call them. Tap past the last kick.',
+  calls: 2,
+};
+
+/** Archived invitations use the extra kick unless a leg also asks for calls. */
+export function oldCrashTask(world: WorldId) {
+  if (world === 'farm' || world === 'carnival' || world === 'gut')
+    return guestKick;
+  if (world === 'office' || world === 'moon') return parade;
+  return world === 'feast' ? feast : extraKick;
+}
+
+/** Keep the old guest deliveries. A perfect rebound and an early tap both count. */
+export function oldCrashProgress(world: WorldId, game: GameState) {
+  const { calls } = oldCrashTask(world);
+  const show = game.wreck?.show;
+  const flying = game.phase === 'flight';
+  const n = flying ? game.crew?.team.length : show?.calls;
+  if ((n ?? 0) < calls)
+    return {
+      done: false,
+      label: (n ?? 0) + '/' + calls + (flying ? ' aboard' : ' called'),
+    };
+  const done = !!(show?.lastTap || show?.bounces);
+  return { done, label: done ? 'Extra kick' : 'Keep kicking' };
+}

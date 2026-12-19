@@ -19,6 +19,12 @@ void test('each extra course owns one isolated six-cell kit without changing the
       'opera',
       'gut',
       'clock',
+      'glue',
+      'chapel',
+      'vault',
+      'radio',
+      'hatchery',
+      'uranus',
     ],
   );
   const parts = new Set<string>();
@@ -41,6 +47,6 @@ void test('each extra course owns one isolated six-cell kit without changing the
     ]);
     for (const part of Object.values(kit)) parts.add(part);
   }
-  assert.equal(Object.keys(KITS).length, 6);
-  assert.equal(parts.size, 36);
+  assert.equal(Object.keys(KITS).length, 12);
+  assert.equal(parts.size, 72);
 });

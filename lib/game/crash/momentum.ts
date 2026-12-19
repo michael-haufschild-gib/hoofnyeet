@@ -22,12 +22,13 @@ import {
 } from '../catalogue/encores/banking';
 import { callCrew, rebound } from './crew';
 import { beginStomp, stepStomp } from './stomp';
+import { Stillness } from './comedy/stillness';
 import { SCALE } from './stage';
 import { followThrough, upstroke } from './encores/rhythm';
 import type { Link } from '../catalogue/encores/link';
 import { Thrust } from './encores/boost';
 import { OpticNerve } from './optic-nerve';
-import { swingJoint } from './encores/polka';
+import { keepSwing, swingJoint } from './encores/polka';
 import { Sutures } from './encores/surgery';
 import { runTable, flip } from './encores/pinball';
 import type { Abilities } from './abilities';
@@ -46,6 +47,7 @@ export class Momentum {
   private boostSpeed = 0;
   private retired = false;
   private readonly thrust: Thrust;
+  private readonly rest = new Stillness();
   private quiet = 0;
   nerve?: OpticNerve;
   private swing?: RAPIER.ImpulseJoint;
@@ -60,6 +62,7 @@ export class Momentum {
     this.thrust = new Thrust(
       (s.contentVersion ?? 0) >= 9 ? launchPower(s) : undefined,
       s.seed,
+      (s.contentVersion ?? 0) >= 10,
     );
   }
   /** Called once the lead body and scenery are in place. */
@@ -145,6 +148,7 @@ export class Momentum {
     show = rebound(show, this.stage, this.log, crew, this.s.mod.kick * 1.22);
     if (scored) {
       show = this.escort(show);
+      this.swing = keepSwing(this.stage, this.swing, show);
       this.abilities.kit.bounce(show.bounces);
     }
     return show;
@@ -174,7 +178,7 @@ export class Momentum {
         show,
         this.stage,
         this.log,
-        this.s.world,
+        this.s,
         this.stage.elapsed - this.abilities.at,
       );
     if (show.bounces === 1 && this.stage.has('ghostly')) this.haunt();
@@ -221,30 +225,47 @@ export class Momentum {
   }
 
   private expire(show: CrashShow, permit: boolean) {
-    if (!show.bank) return show;
+    const { bank, antics } = show;
+    if (!bank || show.stomp) return show;
+    const now = this.stage.elapsed;
+    const spent = now >= this.thrust.paidUntil;
+    const idle = antics && this.rest.idle(this.stage, antics) && spent;
     // A late ghost or a falling instrument can score and hit the pile, but
     // must not start the motor again after the last paid charge runs out.
     if (
       !this.retired &&
       (this.s.contentVersion ?? 0) >= 9 &&
-      this.stage.elapsed >= Math.max(brakeAt(show.bank), this.thrust.paidUntil)
+      spent &&
+      (idle || now >= brakeAt(bank))
     ) {
       this.retired = true;
       this.boostUntil = -1;
     }
-    if (
-      permit &&
-      show.bank.state !== 'live' &&
-      !show.stomp &&
-      this.stage.elapsed >= STOMP_READY &&
-      this.stage.elapsed >= this.thrust.paidUntil
-    ) {
-      this.grabs.breakFree();
-      return beginStomp(this.stage, this.log, show);
-    }
-    const bank = checkDeadline(show.bank, this.stage.elapsed, show);
-    if (bank === show.bank) return show;
-    if (show.bank.boosts !== bank.boosts) this.pay(bank);
+    const ready =
+      permit && bank.state !== 'live' && now >= STOMP_READY && spent;
+    const paid = this.settleFuel(show, bank, idle);
+    if (!idle && !ready) return paid;
+    this.grabs.breakFree();
+    return beginStomp(this.stage, this.log, paid);
+  }
+
+  private settleFuel(
+    show: CrashShow,
+    before: NonNullable<CrashShow['bank']>,
+    idle = false,
+  ) {
+    const bank = checkDeadline(
+      before,
+      this.stage.elapsed,
+      show,
+      idle ? 'idle' : (this.s.contentVersion ?? 0) >= 10 ? 'shoe' : 'dash',
+    );
+    if (bank === before) return show;
+    if (bank.shoe) {
+      this.abilities.kit.pay(bank.shoe, (bank.boosts?.length ?? 0) + 1);
+      this.log.havoc += bank.shoe.points;
+      this.log.announce('UNSPENT GAS. STRAIGHT UP THE BOOT.');
+    } else if (before.boosts !== bank.boosts) this.pay(bank);
     if (!bank.untimed) this.log.emit('fumble', undefined, undefined, 0.4);
     return { ...show, bank };
   }
@@ -267,7 +288,13 @@ export class Momentum {
     if (show?.bank) show = this.expire(show, permit);
     else this.quiet = this.grounded() ? this.quiet + dt : 0;
     if (show?.stomp && !show.stomp.strike)
-      return stepStomp(this.stage, this.log, show, show.stomp);
+      return stepStomp(
+        this.stage,
+        this.log,
+        show,
+        show.stomp,
+        this.s.contentVersion,
+      );
     return show;
   }
   /**

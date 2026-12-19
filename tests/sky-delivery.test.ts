@@ -70,3 +70,33 @@ void test('the blast still fills the sky at any camera scale, even while the lea
       );
     }
 });
+
+void test('the guest slurps once between the blast and the first mouthful, without freezing a tap', async (t) => {
+  await initPhysics();
+  for (const [version, ability, serve] of [
+    [10, 'honk', true],
+    [9, 'honk', false],
+    [10, 'dynamite', false],
+  ] as const) {
+    const { state, wreck } = drop({ version, ability, finale: 'invasion' });
+    t.after(() => wreck.dispose());
+    for (const at of [0.18, 1.9, 4.7, 6.5, 7.81]) {
+      until(wreck, at);
+      wreck.action('primary');
+    }
+    until(wreck, 10.28);
+    const sounds = wreck.drain().filter((e) => e.sound === 'last-straw');
+    assert.equal(sounds.length, Number(serve));
+    if (serve) {
+      const event = sounds[0];
+      assert.ok(event?.time && event.time > 8 && event.time < 8.2);
+      assert.equal(event.freeze, 0);
+    }
+    const full = levelAudio('farm', false, [ability], state.bill);
+    assert.equal(full.includes('last-straw'), ability !== 'dynamite');
+    assert.equal(
+      levelAudio('farm', false, [ability]).includes('last-straw'),
+      false,
+    );
+  }
+});

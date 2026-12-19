@@ -4,6 +4,7 @@ import {
   bossEmission,
   bossSocket,
 } from '../lib/game/effects/motion/boss-motion';
+import { winner } from '../lib/game/crew/boss/hit';
 import { anatomy, sole, theatre, venues } from './tour-stage';
 
 void test('no local actor sinks under the track and overlapping acts stay inside the existing pool', (t) => {
@@ -67,6 +68,12 @@ const business = {
   opera: ['bell', 'chandelier', 0.596, 0.271],
   gut: ['pill', 'onion', 0.582, 0.545],
   clock: ['cog', 'snooze', 0.593, 0.419],
+  glue: ['squeezer', 'gecko', 0.734, 0.709],
+  chapel: ['band', 'bear', 0.297, 0.463],
+  vault: ['bloodbag', 'leech', 0.369, 0.51],
+  radio: ['record', 'skull', 0.273, 0.779],
+  hatchery: ['bootegg', 'sock', 0.441, 0.344],
+  uranus: ['turd', 'tissue', 0.201, 0.163],
 } as const;
 
 void test('the first prop stays in the painted claw, snout or mouth even after the boss rolls', (t) => {
@@ -168,5 +175,23 @@ void test('boss reversals survive seeks, preserve cue receipts and stay in the e
         assert.deepEqual(defeat, receipt);
       }
     }
+  }
+});
+
+void test('a fast takedown lands its own prop and punchline before the camera leaves', (t) => {
+  for (const id of venues) {
+    const { draw, actor, actors, defeat, picture } = theatre(t, id);
+    defeat.cutaway = true;
+    const [grip, finale] = business[id];
+    assert.equal(winner(id, false), finale, id);
+    draw('boss', 0.08);
+    assert.equal(actor(grip).visible, true, id);
+    draw('boss', 0.63);
+    assert.ok(actor(finale).width > 43, id);
+    const contact = picture();
+    draw('boss', 1.12);
+    assert.equal(actors().length, 0, id);
+    draw('boss', 0.63);
+    assert.deepEqual(picture(), contact, id);
   }
 });

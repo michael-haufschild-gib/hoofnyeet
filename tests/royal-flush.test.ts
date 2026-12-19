@@ -83,6 +83,7 @@ void test('different turns of the same roll aim at different judges, the queen f
   for (const [seed, time, seat] of poses) {
     for (const [, delay] of poses) {
       const s = runup(seed);
+      s.contentVersion = 9; // Original invitation with sweeping aim.
       roll(s, 0.825, 0.26);
       roll(s, 2.375, delay);
       const rally = verdict(s).crew?.rally;
@@ -105,6 +106,7 @@ void test('different turns of the same roll aim at different judges, the queen f
 
 void test('missed laundry can hit an empty seat, the next roll can still win, no double payment', () => {
   const s = runup(2);
+  s.contentVersion = 9;
   roll(s, 0.825, 0.23);
   roll(s, 2.375, 0.15);
   const launch = s.crew?.rally?.shot;
@@ -205,7 +207,9 @@ function audience(s: GameState, hz: number, weak = false) {
   for (let frame = 0; frame < 24 * hz && s.phase === 'flight'; frame++) {
     if (frame % (hz / 15) === 0) pair = controlPair(s, false);
     const { primary, secondary } = pair;
-    const style = secondary.detail === 'Flap for style';
+    const style =
+      (s.contentVersion === 10 ? primary : secondary).detail ===
+      'Flap for style';
     left = !primary.disabled && (primary.hot || style) ? left + 1 : 0;
     right = !secondary.disabled && secondary.hot ? right + 1 : 0;
     if (right > hz * 0.2) {
@@ -311,5 +315,21 @@ void test('a saving flap cannot open a free throw while the wing itself is still
   assert.equal(s.flaps, 2);
   act(s, 'primary');
   assert.equal(s.crew?.rally?.shot, undefined);
+  const { primary } = controlPair(s, false);
+  assert.equal(primary.label, 'SPIT');
+  assert.equal(primary.disabled, false);
+  assert.equal(s.airAct?.wing, 'spit');
+  s.contentVersion = 9;
   assert.equal(controlPair(s, false).primary.disabled, true);
+});
+
+void test('on today’s tour every charged throw homes in on the crown, even with both thumbs down', () => {
+  for (const seed of [1, 2, 3]) {
+    for (const delay of [0, 0.15, 0.45, 0.77]) {
+      const s = runup(seed);
+      roll(s, 2.375, delay);
+      assert.equal(s.crew?.rally?.shot?.lane, s.crew?.rally?.queen);
+      assert.equal(verdict(s).crew?.rally?.hits.length, 3);
+    }
+  }
 });

@@ -175,3 +175,106 @@ void test('the exposed aftermath frame and its paired stage appear and retire to
   play(wreck, 3, 6);
   assert.equal(wreck.snapshot().aftermath?.active, false);
 });
+
+// Real 30 Hz Grand Tour input in Vault, including bounces just ahead of
+// all three old flipper windows. Time is measured in 120 Hz solver ticks.
+const vault = [25, 273, 462, 593, 900, 1001, 1066, 1196, 1333, 1510];
+
+function rack(
+  t: import('node:test').TestContext,
+  ticks: number[],
+  version = 10,
+) {
+  const { wreck } = drop({
+    world: 'vault',
+    version,
+    seed: 396121,
+    passives: ['rubber', 'beans', 'wings', 'magnet'],
+    finale: 'billiards',
+  });
+  t.after(() => wreck.dispose());
+  for (const tick of ticks) {
+    until(wreck, tick / 120);
+    wreck.action('primary');
+  }
+  assert.equal(wreck.snapshot().show?.bounces, ticks.length);
+  return wreck;
+}
+
+void test('the machine honours real bounces even when the old flipper missed all three', async (t) => {
+  await initPhysics();
+  const wreck = rack(t, vault);
+  const current = wreck.snapshot().show?.pinball;
+  assert.equal(current?.shots.length, 3);
+  assert.equal(current?.shots[2]?.potted, undefined);
+  until(wreck, 14.3);
+  const final = wreck.snapshot().show?.pinball;
+  assert.ok(final?.puntAt);
+  assert.deepEqual(
+    final.shots.map((s) => s.points),
+    [150, 300, 450],
+  );
+  assert.equal(current?.shots[2]?.potted, undefined);
+  for (const shot of final.shots) {
+    assert.ok(shot.potted !== undefined && shot.potted > shot.at);
+    const half = (shot.at + shot.potted) / 2;
+    const pose = tablePose(screen, final, half, false);
+    assert.equal(pose?.shot?.turn, shot.turn);
+    assert.equal(pose?.aiming, undefined);
+  }
+  const old = rack(t, vault, 9);
+  until(old, 14.3);
+  assert.deepEqual(old.snapshot().show?.pinball?.shots, []);
+});
+
+void test('even the last possible catch-up burst pots all three once, in order', async (t) => {
+  await initPhysics();
+  const wreck = rack(t, [...vault.slice(0, 7), 1503, 1542, 1581]);
+  const shooting = wreck.snapshot().show?.pinball;
+  assert.ok(shooting?.shots[0]);
+  assert.equal(shooting.shots[0].turn, 0);
+  assert.equal(shooting.puntAt, undefined);
+  until(wreck, 14.2);
+  const complete = wreck.snapshot().show?.pinball;
+  assert.ok(complete?.puntAt);
+  let previous = 0;
+  for (const shot of complete.shots) {
+    assert.ok(shot.at > previous && shot.potted && shot.potted > shot.at);
+    previous = shot.potted;
+  }
+  assert.ok(previous < complete.puntAt);
+  assert.equal(complete.shots.length, 3);
+  const bells = wreck.drain().map((e) => e.sound);
+  assert.equal(bells.filter((s) => s === 'foley-cork').length, 3);
+  assert.equal(bells.filter((s) => s === 'foley-raspberry').length, 0);
+});
+
+void test('the ninth answer never begs for an impossible tenth bounce', async (t) => {
+  await initPhysics();
+  for (const version of [9, 10]) {
+    const { wreck } = drop({
+      world: 'opera',
+      version,
+      seed: 457893,
+      ability: 'honk',
+      passives: ['rubber', 'ghostly', 'wings', 'beans'],
+      finale: 'opera',
+    });
+    t.after(() => wreck.dispose());
+    // The last paid bounce leaves less than one recovery before the shoe.
+    for (const tick of [36, 545, 805, 870, 959, 1249, 1385, 1433, 1551]) {
+      until(wreck, tick / 120);
+      wreck.action('primary');
+    }
+    const before = wreck.snapshot();
+    assert.equal(before.show?.bounces, 9);
+    assert.equal(before.show?.duet?.second?.hit, true);
+    if (version === 9) assert.match(before.caption, /ONE BOUNCE/);
+    else {
+      assert.doesNotMatch(before.caption, /BOUNCE/);
+      assert.match(before.caption, /TEETH/);
+    }
+    until(wreck, 13.3);
+    assert.equal(wreck.snapshot().show?.duet?.bite, undefined);
+  }
+});

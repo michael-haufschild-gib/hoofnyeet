@@ -1,9 +1,12 @@
-import { runOut, type Link } from '../../catalogue/encores/link';
+import { peelAway } from '../comedy/bottleneck';
+import { smoothStep } from '../../weather/clock';
+import { rollingPace, runOut, type Link } from '../../catalogue/encores/link';
 import { transfer, verdict } from './rhythm';
 import { carry } from '../../catalogue/encores/runway';
 import {
   boostPower,
   boostSpan,
+  THRUST_RISE,
   type Boost,
 } from '../../catalogue/encores/banking';
 import type { CarnageLog } from '../log';
@@ -29,7 +32,11 @@ export class Thrust {
   private skipAt = -1;
   private roll = 0.43;
   private readonly seed: number;
-  constructor(power?: number, seed = 0) {
+  private readonly progressive: boolean;
+  private fired = -1;
+  private start = 0;
+  constructor(power?: number, seed = 0, progressive = false) {
+    this.progressive = progressive;
     this.seed = seed;
     this.coast = power === undefined ? undefined : carry(power);
     this.force = power === undefined ? 1 : 0.58 + power * 0.69;
@@ -71,18 +78,9 @@ export class Thrust {
     const strike = this.rhythm ? transfer(at, link) : undefined;
     this.roll = strike?.taper ?? 0.43;
     this.stop = Math.max(this.stop, at + boostSpan(points));
-    this.speed = Math.max(
-      stage.focus.linvel().x,
-      Math.min(
-        200,
-        (78 + 87 * power) * this.force * (strike?.force ?? 1) + push,
-      ),
-    );
+    const target = (78 + 87 * power) * this.force * (strike?.force ?? 1) + push;
+    this.launch(stage, target);
     const p = stage.focus.translation();
-    for (const body of stage.connectedBodies().values()) {
-      if (!body.isDynamic()) continue;
-      body.setLinvel({ x: this.speed, y: Math.min(-5, body.linvel().y) }, true);
-    }
     log.havoc += points;
     log.gore(
       'ignite',
@@ -92,6 +90,9 @@ export class Thrust {
       stage.focus.handle,
     );
     log.emit('pig-turbo', p.x * SCALE, p.y * SCALE, points);
+    // Leave the previous hand's score on screen. Thrust and its sound
+    // are already under way even if this quip has to sit out.
+    if (this.progressive && stage.elapsed < log.verdictUntil) return this.stop;
     log.announce(
       strike
         ? verdict(this.seed, boost.bounces, link)
@@ -102,21 +103,62 @@ export class Thrust {
     return this.stop;
   }
 
+  // Recoil is immediate, thrust is not. The coat, teeth and jets get
+  // several frames to sell the launch before scenery reaches top speed.
+  private launch(stage: CrashStage, target: number) {
+    const v = stage.focus.linvel().x;
+    this.fired = stage.elapsed;
+    this.speed = this.progressive
+      ? Math.min(87, 20 + target * 0.36)
+      : Math.max(v, Math.min(200, target));
+    this.start = this.progressive
+      ? Math.min(87, Math.max(0, v) + 4)
+      : this.speed;
+    const rig = stage.connectedBodies();
+    if (this.progressive) peelAway(stage, rig, this.speed);
+    for (const body of rig.values()) {
+      if (body.isDynamic())
+        body.setLinvel(
+          { x: this.start, y: Math.min(-5, body.linvel().y) },
+          true,
+        );
+    }
+  }
+
+  private burn(time: number, idle?: number) {
+    const remaining = this.stop - time;
+    if (!this.progressive || idle === undefined)
+      return taper(this.speed, remaining, idle, this.roll);
+    const rise = smoothStep(0, THRUST_RISE, time - this.fired);
+    const peak = this.start + (this.speed - this.start) * rise;
+    return idle + (peak - idle) * smoothStep(0, this.roll, remaining);
+  }
+
+  private skipSpeed(time: number, coast: number, late: number) {
+    const age = time - this.skipAt;
+    if (this.progressive) {
+      const pop = smoothStep(0, 0.11, age) * (1 - smoothStep(0.11, 0.281, age));
+      return rollingPace(coast, time) + pop * (13 - 5 * late);
+    }
+    const takeoff = (23 + 1.22 * coast) * (1 - 0.24 * late);
+    const fall = Math.max(0, age - 0.117) / 0.164;
+    return takeoff * (1 - fall * fall);
+  }
+
   limit(time: number) {
     const coast = this.coast;
     const late = coast === undefined ? 0 : runOut(time);
-    const idle = coast === undefined ? undefined : coast * (1 - 0.49 * late);
-    let pace =
-      time >= this.stop
-        ? 32 - 14 * late
-        : taper(this.speed, this.stop - time, idle, this.roll);
+    const idle =
+      coast === undefined
+        ? undefined
+        : this.progressive
+          ? rollingPace(coast, time)
+          : coast * (1 - 0.49 * late);
+    let pace = time >= this.stop ? 32 - 14 * late : this.burn(time, idle);
     if (time < this.ghostStop)
       pace = Math.max(pace, taper(40, this.ghostStop - time, idle));
-    if (coast !== undefined && time < this.skipAt + 0.281) {
-      const takeoff = (23 + 1.22 * coast) * (1 - 0.24 * late);
-      const fall = Math.max(0, time - this.skipAt - 0.117) / 0.164;
-      pace = Math.max(pace, takeoff * (1 - fall * fall));
-    }
+    if (coast !== undefined && time < this.skipAt + 0.281)
+      pace = Math.max(pace, this.skipSpeed(time, coast, late));
     return pace;
   }
 
@@ -131,7 +173,12 @@ export class Thrust {
     const speed = this.limit(stage.elapsed);
     if (v.x < speed && speed > 4)
       stage.focus.setLinvel(
-        { x: speed, y: this.coast !== undefined ? v.y : Math.min(v.y, -0.5) },
+        {
+          // A solid wall eats travel. Rebuild thrust from the rebound
+          // instead of restoring the whole dash on the next solver tick.
+          x: this.progressive ? Math.min(speed, v.x + 3.4) : speed,
+          y: this.coast !== undefined ? v.y : Math.min(v.y, -0.5),
+        },
         true,
       );
     return true;

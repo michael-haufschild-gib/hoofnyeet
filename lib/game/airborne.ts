@@ -1,9 +1,11 @@
+import { scoreJury } from './acts/jury';
+import { unwind } from './acts/freestyle';
 import { catchRadius, stuntAngle } from './equipment/stunts';
 import { leak, whisk } from './equipment/air';
 import { unspool } from './crew/viscera';
 import { judgeFlight } from './crew/rally';
 import { slipstream, swim } from './crew/mackerel';
-import { checkRecruitment } from './crew/flight';
+import { checkRecruitment, rollRate } from './crew/flight';
 import { ovationReady } from './catalogue/combinations';
 import { completeTrick, routineRing, TRICKS } from './routine';
 import {
@@ -120,9 +122,13 @@ function completeFlip(s: GameState) {
 /** Advances an open rotation, closing it on the final turn. */
 function advanceFlip(s: GameState, dt: number) {
   if (!s.flipActive) return;
-  s.flipProgress += dt / (PHYSICS.flipTime * s.mod.flip);
+  const rate = rollRate(s);
+  s.flipProgress += (dt * rate) / (PHYSICS.flipTime * s.mod.flip);
   s.rotation = stuntAngle(s);
-  if (s.flipProgress >= 1) completeFlip(s);
+  if (s.flipProgress >= 1) {
+    completeFlip(s);
+    unwind(s);
+  }
 }
 
 /** Collects any delivery ring the pony has reached this tick. */
@@ -145,15 +151,18 @@ export function stepFlight(s: GameState, dt: number) {
   const { oldX, oldY, before, crest } = integrateFlight(s, dt);
   enterJetstream(s, oldY, before, crest);
   leak(s);
-  checkRecruitment(s);
+  const touchdown = oldY < 0 && s.y >= 0;
+  const prior = s.routine;
+  checkRecruitment(s, touchdown);
   swim(s);
   if (s.bill?.apex === 'rally') judgeFlight(s);
   advanceFlip(s, dt);
+  if (prior !== s.routine) scoreJury(s);
   collectRings(s);
   unspool(s, dt);
   s.maxHeight = Math.max(s.maxHeight, -s.y / 10);
   s.distance = Math.max(0, (s.x - TRACK.trampoline) / 10);
-  if (oldY < 0 && s.y >= 0) {
+  if (touchdown) {
     s.x = oldX + ((s.x - oldX) * -oldY) / (s.y - oldY);
     land(s);
   }

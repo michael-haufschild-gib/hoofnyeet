@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { UpgradesPanel } from '../app/panels/browse-panels';
+import { words } from './support/scorecard';
 import { GATE, passGate } from '../lib/game/catalogue/crew';
 import { RELICS, synergies } from '../lib/game/content';
-import { newRun, offers } from '../lib/game/run';
+import { completeRound } from '../lib/game/session/session-progress';
+import { pair } from './support/save-tabs';
+import { beginAttempt, newRun, offers } from '../lib/game/run';
 import { createGame, startGame, stepGame, TRACK } from '../lib/game/simulation';
 import {
   defaultSave,
@@ -119,4 +125,60 @@ void test('old saves skip owned relics without expanding the current seeded tour
   if (!next.run) assert.fail('The saved tour should remain resumable');
   assert.deepEqual(next.run.pool, starter.unlocked);
   assert.deepEqual(offers(next.run, next.unlocked), expected);
+});
+
+void test('results show only this attempt’s new gear after another tab earns a card', (t) => {
+  const { first, tab, reload } = pair(t);
+  const { game, screens } = tab();
+  const run = newRun('tour', 71);
+  const starter = [...game.save.unlocked];
+  run.pool = [...starter];
+  game.run = run;
+  assert.equal(beginAttempt(run), true);
+  first.save = finishRound(first.save, launch());
+  first.persist();
+  game.screen = 'game';
+  game.state = launch(true);
+  game.state.phase = 'results';
+  game.state.distance = 400;
+  game.attemptAppearance = { hat: 'helmet', reduced: true, gentle: true };
+  completeRound(game);
+  game.publish();
+  assert.deepEqual(screens.at(-1)?.newGear, ['acrobat', 'cupid']);
+  assert.deepEqual(reload().unlocked, [
+    ...starter,
+    'piano',
+    'acrobat',
+    'cupid',
+  ]);
+  assert.deepEqual(run.pool, starter);
+  assert.deepEqual(run.offers, offers(run, starter));
+  completeRound(game);
+  assert.equal(reload().rounds, 2);
+  assert.deepEqual(game.newGear, ['acrobat', 'cupid']);
+});
+
+void test('Upgrades explains the next launch reward and stops promising more at a full collection', () => {
+  const catalogue = (save: SaveData) =>
+    words(renderToStaticMarkup(createElement(UpgradesPanel, { save })));
+  const save = defaultSave();
+  const starter = catalogue(save);
+  assert.match(starter, /13 of 60 unlocked/);
+  assert.match(starter, /Next launch · Piano subscription/);
+  assert.match(starter, /bounce, catch or send a rider/i);
+  assert.match(starter, /Miss the jump.*Lucky last hoof/);
+  save.unlocked.push('lucky', 'piano', 'cupid');
+  const skipped = catalogue(save);
+  assert.match(skipped, /16 of 60 unlocked/);
+  assert.match(skipped, /Next launch · Gymnastics receipt/);
+  assert.doesNotMatch(skipped, /Miss the jump/);
+  save.unlocked = RELICS.filter((r) => r.id !== 'carbon').map((r) => r.id);
+  const last = catalogue(save);
+  assert.match(last, /59 of 60 unlocked/);
+  assert.match(last, /Next launch · Copy &amp; Pasteurise/);
+  assert.doesNotMatch(last, /bounce, catch or send a rider/i);
+  save.unlocked.push('carbon');
+  const full = catalogue(save);
+  assert.match(full, /60 of 60 unlocked/);
+  assert.doesNotMatch(full, /Next launch|Miss the jump|More attempts/);
 });

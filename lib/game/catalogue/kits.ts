@@ -1,7 +1,7 @@
 import type { WorldId } from '../content';
 
 /** Row-major cells in a course's local atlas. The guest rides with five
- * regulars, so the other five courses' artwork never has to load. */
+ * regulars, so other courses’ artwork never has to load. */
 export const KITS = {
   reef: {
     boss: 'lobster',
@@ -50,6 +50,54 @@ export const KITS = {
     cargo: 'alarm',
     stage: 'nest',
     bonus: 'pendulum',
+  },
+  glue: {
+    boss: 'clag',
+    prop: 'flytrap',
+    guest: 'gecko',
+    cargo: 'squeezer',
+    stage: 'vat',
+    bonus: 'brush',
+  },
+  chapel: {
+    boss: 'widow',
+    prop: 'band',
+    guest: 'bear',
+    cargo: 'tiers',
+    stage: 'coffin',
+    bonus: 'wilt',
+  },
+  vault: {
+    boss: 'dracula',
+    prop: 'bloodbag',
+    guest: 'leech',
+    cargo: 'aorta',
+    stage: 'safe',
+    bonus: 'bullion',
+  },
+  radio: {
+    boss: 'deejay',
+    prop: 'record',
+    guest: 'macaw',
+    cargo: 'mic',
+    stage: 'woofer',
+    bonus: 'skull',
+  },
+  hatchery: {
+    boss: 'bigfoot',
+    prop: 'bootegg',
+    guest: 'sock',
+    cargo: 'spur',
+    stage: 'brooder',
+    bonus: 'yolk',
+  },
+  uranus: {
+    boss: 'beetle',
+    prop: 'turd',
+    guest: 'tissue',
+    cargo: 'corn',
+    stage: 'vortex',
+    bonus: 'meteor',
   },
 } as const;
 

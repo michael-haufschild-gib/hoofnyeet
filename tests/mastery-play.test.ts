@@ -6,19 +6,19 @@ import {
   STOMP_READY,
 } from '../lib/game/catalogue/crash-show';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
-import { spendKicks, until, untilGold } from './support/encore';
-import { FEATS } from '../lib/game/catalogue/stamps/feats';
-import { RINGS, ringAt } from '../lib/game/catalogue/encores/banking';
+import { spendKicks, until } from './support/encore';
+import { RINGS } from '../lib/game/catalogue/encores/banking';
 import {
+  earnedStamps,
   stageStamp,
   stampCard,
   stampProgress,
 } from '../lib/game/catalogue/mastery';
-import { WORLDS, type WorldId } from '../lib/game/content';
-import { createClock } from '../lib/game/simulation';
-import { takeoff, flyLesson } from './support/mastery';
+import { WORLDS } from '../lib/game/content';
+import { applyCrashFrame, createClock } from '../lib/game/simulation';
+import { takeoff, flyLesson, flyLoose } from './support/mastery';
 
-void test('all twelve lessons can catch a boss guest and earn the aerial stamp at phone cadence, with one wing or a heavy jetpack', () => {
+void test('all eighteen lessons can catch a boss guest and earn the aerial stamp at phone cadence, with one wing or a heavy jetpack', () => {
   for (const { id } of WORLDS)
     for (const hz of [15, 60])
       for (const kit of [
@@ -46,6 +46,57 @@ void test('all twelve lessons can catch a boss guest and earn the aerial stamp a
           assert.equal(game.flips, 1, label);
         }
       }
+});
+
+void test('alternating slow or frantic thumbs earn each flight card through wipeouts without aiming at guests', () => {
+  for (const { id } of WORLDS) {
+    for (const hz of [15, 60]) {
+      let bails = 0;
+      for (const one of [false, true]) {
+        for (const gap of [3, 5, 7]) {
+          const game = flyLoose(id, hz, one, gap);
+          const hint = stampProgress(stampCard(id, 'boss'), game);
+          const label = [id, hz, gap, one, hint.label].join(' ');
+          assert.equal(game.phase, 'landing', label);
+          assert.equal(game.flaps, 0, label);
+          assert.equal(hint.flight, true, label);
+          assert.equal(hint.crash, false, label);
+          if (game.routine?.elements.at(-1)?.clean === false) bails++;
+        }
+      }
+      assert.ok(bails > 0, id + ' must include a botched last trick');
+    }
+  }
+});
+
+void test('one thumb alternating pads every five phone frames clears the real wreck and pays every combined boss stamp', async () => {
+  await initPhysics();
+  for (const { id, act } of WORLDS) {
+    const game = flyLoose(id, 15, true, 5);
+    const crash = new CrashWorld(game);
+    try {
+      // The mountain and final shoe can take 22 crash seconds to settle.
+      for (let tap = 0; tap < 22 * 3 && game.phase === 'landing'; tap++) {
+        until(crash, (tap * 5) / 15);
+        crash.action(tap % 2 === 0 ? 'primary' : 'secondary');
+        applyCrashFrame(game, crash.snapshot());
+      }
+      assert.equal(game.phase, 'results', id);
+      const show = game.wreck?.show;
+      assert.equal(show?.bounces, RINGS.count, id);
+      assert.ok((show?.bank?.boosts?.length ?? 0) > 1, id);
+      const run = {
+        status: 'playing',
+        mode: 'tour',
+        stage: act * 3 + 2,
+        world: id,
+        contentVersion: game.contentVersion,
+      };
+      assert.deepEqual(earnedStamps(run, game), [id + ':boss'], id);
+    } finally {
+      crash.dispose();
+    }
+  }
 });
 
 void test('every v7 crash card accepts a real tap sequence without a special guest act, bonus equipment or leaked replay receipts', async () => {
@@ -77,7 +128,11 @@ void test('every v7 crash card accepts a real tap sequence without a special gue
       }
       if (id === 'afterlife') {
         game.wreck = crash.snapshot();
-        assert.equal(stampProgress(card, game).done, false, 'stomp must land');
+        assert.equal(
+          stampProgress(card, game).done,
+          true,
+          'a stomp is optional',
+        );
         until(crash, STOMP_READY + 0.1);
         crash.action('primary');
         until(crash, 17);
@@ -91,6 +146,39 @@ void test('every v7 crash card accepts a real tap sequence without a special gue
         false,
         id,
       );
+    } finally {
+      crash.dispose();
+    }
+  }
+});
+
+void test('legacy invitations credit a mistimed extra kick and calls even when the old rings award zero rebounds', async () => {
+  await initPhysics();
+  for (const { id } of WORLDS) {
+    const game = flyLesson(id, ['spring'], false, 15);
+    game.contentVersion = 7;
+    const card = stageStamp({
+      mode: 'daily',
+      stage: 1,
+      world: id,
+      contentVersion: 7,
+    });
+    const crash = new CrashWorld(game);
+    try {
+      spendKicks(crash);
+      crash.action('secondary');
+      until(crash, 1.4);
+      crash.action('primary');
+      for (const time of [1.6, 2.9, 4.2]) {
+        until(crash, time);
+        crash.action('secondary');
+      }
+      game.wreck = crash.snapshot();
+      assert.equal(game.wreck.show?.lastTap?.grade, 'early', id);
+      assert.equal(game.wreck.show?.bounces, 0, id);
+      assert.equal(game.wreck.show?.perfect, 0, id);
+      const receipt = stampProgress(card, game);
+      assert.equal(receipt.done, true, id + ' ' + receipt.label);
     } finally {
       crash.dispose();
     }
@@ -112,213 +200,5 @@ void test('a wreck lesson that depends on a passenger gives an airborne cue befo
     const hint = stampProgress(card, s);
     assert.equal(hint.label, task, world);
     assert.equal(hint.done, false, world);
-  }
-});
-
-function targetCount(world: WorldId, team: number) {
-  const hits = {
-    farm: 1,
-    candy: team + 1,
-    carnival: 1,
-    office: 3,
-    moon: 4,
-    afterlife: 2,
-    reef: 2,
-    feast: 2,
-    jurassic: 3,
-    opera: Math.max(2, team + 1),
-    gut: team + 2,
-    clock: 6,
-  };
-  return hits[world];
-}
-
-function boost(crash: CrashWorld) {
-  until(crash, crash.elapsed + 0.23);
-  crash.action('secondary');
-}
-
-void test('advertised BOOST choices earn each new wreck and combined card with real guest sends at phone cadence', async () => {
-  await initPhysics();
-  for (const { id } of WORLDS) {
-    const game = flyLesson(id, ['spring'], false, 15);
-    game.boss = true;
-    const card = stampCard(id, 'crash');
-    assert.match(card.task, /boost/i, id);
-    assert.doesNotMatch(card.hint, /\b(bank|kick|call|stomp)\b/i, id);
-    const crash = new CrashWorld(game);
-    try {
-      const needed = targetCount(id, game.crew?.team.length ?? 0);
-      assert.ok(needed <= RINGS.count, id);
-      let before = crash.snapshot();
-      for (let i = 0; i < needed; i++) {
-        untilGold(crash, i);
-        before = crash.snapshot();
-        crash.action('primary');
-        if (id === 'feast' && i === 0) boost(crash);
-      }
-      game.wreck = crash.snapshot();
-      if (needed !== RINGS.interval && needed < RINGS.count) {
-        before = game.wreck;
-        const prompt = stampProgress(card, game);
-        assert.equal(prompt.done, false, id);
-        assert.equal(prompt.label, 'BOOST next', id);
-        until(crash, crash.elapsed + 0.2);
-        game.wreck = crash.snapshot();
-        assert.equal(stampProgress(card, game).label, 'BOOST now', id);
-        boost(crash);
-        game.wreck = crash.snapshot();
-      }
-      const result = stampProgress(card, game);
-      assert.equal(result.done, true, id + ' ' + result.label);
-      assert.equal(stampProgress(stampCard(id, 'boss'), game).done, true, id);
-      assert.equal(
-        stampProgress(card, { ...game, wreck: before }).done,
-        false,
-        id,
-      );
-      if (needed !== RINGS.interval && needed < RINGS.count) {
-        assert.equal(game.wreck.show?.bank?.state, 'live', id);
-        until(crash, ringAt(needed) + RINGS.green + 0.05);
-        game.wreck = crash.snapshot();
-        assert.equal(
-          game.wreck.show?.bank?.state,
-          needed === RINGS.count - 1 ? 'banked' : 'live',
-          id,
-        );
-        assert.equal(game.wreck.show?.bank?.last?.grade, 'perfect', id);
-        assert.equal(
-          stampProgress(card, game).done,
-          true,
-          id + ' spent boost protected',
-        );
-      }
-    } finally {
-      crash.dispose();
-    }
-  }
-});
-
-void test('a delay keeps paid boosts and an automatic sixth pays the held streak but cannot undo a mistimed first boost', async () => {
-  await initPhysics();
-  for (const [id, spend, rounds, win] of [
-    ['afterlife', 1, 6, false],
-    ['afterlife', 2, 6, true],
-    ['afterlife', 3, 6, false],
-    ['reef', 0, 2, false],
-    ['reef', 2, 3, true],
-    ['reef', 0, 6, true],
-    ['feast', 0, 6, false],
-    ['feast', 1, 6, true],
-    ['moon', 3, 6, false],
-    ['moon', 4, 6, true],
-    ['clock', 0, 5, false],
-    ['clock', 1, 6, false],
-    ['clock', 0, 6, true],
-    ['clock', 0, 10, true],
-    ['clock', 1, 10, false],
-    ['moon', 3, 10, true],
-    ['feast', 0, 10, true],
-    ['reef', 2, 9, true],
-  ] as const) {
-    const game = flyLesson(id, ['spring'], false, 15);
-    const crash = new CrashWorld(game);
-    try {
-      for (let i = 0; i < rounds; i++) {
-        untilGold(crash, i);
-        crash.action('primary');
-        if (i + 1 === spend) boost(crash);
-      }
-      if (rounds < RINGS.count)
-        until(crash, ringAt(rounds) + RINGS.green + 0.05);
-      game.wreck = crash.snapshot();
-      const bank = game.wreck.show?.bank;
-      assert.equal(
-        bank?.state,
-        rounds >= RINGS.count - 1 ? 'banked' : 'live',
-        id,
-      );
-      assert.equal(
-        bank?.boosts?.length ?? 0,
-        Number(!!spend) +
-          Number(rounds >= RINGS.interval) +
-          Number(rounds >= RINGS.count - 1),
-        id,
-      );
-      const card = stampProgress(stampCard(id, 'crash'), game);
-      assert.equal(card.done, win, [id, spend, rounds, card.label].join(' '));
-    } finally {
-      crash.dispose();
-    }
-  }
-});
-
-void test('the active catalogue teaches BOOST and old invitations keep their own controls', () => {
-  for (const { id: world } of WORLDS) {
-    const { crash } = FEATS[world];
-    const card = stampCard(world, 'crash');
-    assert.equal(card.task, crash.task, world);
-    assert.equal(card.hint, crash.hint, world);
-    assert.match(crash.hint, /BOOST/, world);
-    assert.doesNotMatch(
-      crash.hint,
-      /\b(calls?|ability|kicks?|stomp|bank)\b/i,
-      world,
-    );
-    const old = stageStamp({
-      mode: 'daily',
-      world,
-      stage: 1,
-      contentVersion: 7,
-    });
-    assert.doesNotMatch(old.task + ' ' + old.hint, /boost/i, world);
-  }
-});
-
-void test('Late checkout explains a missed boost window after two correct gold bounces', async () => {
-  await initPhysics();
-  const game = flyLesson('afterlife', ['spring'], false, 15);
-  const crash = new CrashWorld(game);
-  try {
-    for (let i = 0; i < 3; i++) {
-      untilGold(crash, i);
-      crash.action('primary');
-    }
-    game.wreck = crash.snapshot();
-    assert.equal(game.wreck.show?.perfect, 3);
-    const receipt = stampProgress(stampCard('afterlife', 'crash'), game);
-    assert.equal(receipt.done, false);
-    assert.match(receipt.label, /boost/i);
-  } finally {
-    crash.dispose();
-  }
-});
-
-void test('spending can end a streak, waiting holds both the streak and the boost choice', async () => {
-  await initPhysics();
-  for (const [id, hits, spend, skip, expected] of [
-    ['clock', 0, false, 1, '0/5 bounces'],
-    ['clock', 1, true, 0, 'Streak missed'],
-    ['clock', 5, false, 0, '5/6 streak'],
-    ['moon', 3, true, 3, '3/4 bounces'],
-    ['moon', 3, true, 4, '3/4 bounces'],
-    ['afterlife', 2, false, 1, 'BOOST now'],
-  ] as const) {
-    const game = flyLesson(id, ['spring'], false, 15);
-    const crash = new CrashWorld(game);
-    try {
-      for (let i = 0; i < hits; i++) {
-        untilGold(crash, i);
-        crash.action('primary');
-      }
-      if (spend) boost(crash);
-      if (skip) until(crash, ringAt(hits + skip - 1) + 0.49);
-      game.wreck = crash.snapshot();
-      const receipt = stampProgress(stampCard(id, 'crash'), game);
-      assert.equal(receipt.done, false, id);
-      assert.equal(receipt.label, expected, id);
-    } finally {
-      crash.dispose();
-    }
   }
 });

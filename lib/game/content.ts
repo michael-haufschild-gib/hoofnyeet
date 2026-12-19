@@ -1,14 +1,16 @@
+import { venues } from './data/venues';
+
 /**
  * Revision stamp for every piece of authored content and every save shape that
  * depends on it. Daily seeds, share links and stored records embed this number
  * to keep scoreboards separate when a balance change makes older results
- * incomparable. Existing recordings and v7/v8 routes retain their revision.
+ * incomparable. Existing recordings and v7–9 routes retain their revision.
  */
-export const CONTENT_VERSION = 9;
+export const CONTENT_VERSION = 10;
 
-/** Keep both prior course revisions playable from an invitation or checkpoint. */
-export function playableVersion(v: unknown): v is 7 | 8 | 9 {
-  return v === 7 || v === 8 || v === CONTENT_VERSION;
+/** Keep prior course revisions playable from an invitation or checkpoint. */
+export function playableVersion(v: unknown): v is 7 | 8 | 9 | 10 {
+  return v === 7 || v === 8 || v === 9 || v === CONTENT_VERSION;
 }
 
 /** Save-stable key of a course. Persisted in runs and share links verbatim. */
@@ -19,12 +21,7 @@ export type WorldId =
   | 'office'
   | 'moon'
   | 'afterlife'
-  | 'reef'
-  | 'feast'
-  | 'jurassic'
-  | 'opera'
-  | 'gut'
-  | 'clock';
+  | (typeof venues)[number]['id'];
 
 /**
  * One course. `act` groups worlds into the 0-2 difficulty tiers a tour visits
@@ -44,13 +41,13 @@ export interface WorldDefinition {
   gravity: number;
   wind: number;
   art: string;
-  disasters: string[];
+  disasters: readonly string[];
   description: string;
 }
 
 /**
- * The original six stay in their v7 order. The second circuit adds a new
- * pair per act, leaving seeds and route indices on the first circuit intact.
+ * The original six stay in their v7 order. Each later circuit appends a
+ * new pair per act, keeping every earlier route and index intact.
  */
 export const WORLDS: WorldDefinition[] = [
   {
@@ -167,120 +164,7 @@ export const WORLDS: WorldDefinition[] = [
     ],
     description: 'You can check out any time. Your limbs cannot.',
   },
-  {
-    id: 'reef',
-    name: 'Royal Flush Reef',
-    act: 0,
-    boss: 'King Bidet III',
-    color: '#35dbc9',
-    sky: '#36bacc',
-    ground: '#138e99',
-    gravity: 0.89,
-    wind: 5,
-    art: '/arcade/reef.webp',
-    disasters: [
-      'His Royal High Pressure',
-      'Pearls before spine',
-      'Clam before the storm',
-      'Death by sea section',
-    ],
-    description: 'Save a flap for the royal flush.',
-  },
-  {
-    id: 'feast',
-    name: 'Last Supper Club',
-    act: 0,
-    boss: 'The Last Turkey',
-    color: '#ffc366',
-    sky: '#b3544a',
-    ground: '#9b433c',
-    gravity: 1.04,
-    wind: 14,
-    art: '/arcade/feast.webp',
-    disasters: [
-      'Gravy misconduct',
-      'Spinal tapenade',
-      'Pudding on the Ritz',
-      'The check bounced',
-    ],
-    description: 'Catch two guests. Dinner is you.',
-  },
-  {
-    id: 'jurassic',
-    name: 'Jurassic Pork',
-    act: 1,
-    boss: 'Trufflosaurus Rex',
-    color: '#afdc5a',
-    sky: '#abce83',
-    ground: '#718040',
-    gravity: 0.98,
-    wind: -17,
-    art: '/arcade/jurassic.webp',
-    disasters: [
-      'The missing loin',
-      'Extinction by ham',
-      'Fossil fools',
-      'Tar and feathered',
-    ],
-    description: 'Three rolls wake the bacon.',
-  },
-  {
-    id: 'opera',
-    name: 'Mount Falsetto',
-    act: 1,
-    boss: 'Madame Baa Brava',
-    color: '#ff7252',
-    sky: '#b73c55',
-    ground: '#612744',
-    gravity: 0.93,
-    wind: 8,
-    art: '/arcade/opera.webp',
-    disasters: [
-      'Baa in B flat',
-      'A minor head injury',
-      'Organ donor recital',
-      'The final curtain rod',
-    ],
-    description: 'Land a ballet. Bring the house down.',
-  },
-  {
-    id: 'gut',
-    name: 'Lower Intestina',
-    act: 2,
-    boss: 'Pope Appendix I',
-    color: '#ff709a',
-    sky: '#dc688a',
-    ground: '#b74165',
-    gravity: 1.02,
-    wind: 17,
-    art: '/arcade/gut.webp',
-    disasters: [
-      'Holy shit',
-      'Our Lady of Perpetual Motion',
-      'Unscheduled mass',
-      'The second coming up',
-    ],
-    description: 'Hit the mud for a holy purge.',
-  },
-  {
-    id: 'clock',
-    name: 'Cuckoo Doomsday',
-    act: 2,
-    boss: 'The Early Bird',
-    color: '#a6a6ff',
-    sky: '#434079',
-    ground: '#72639a',
-    gravity: 0.8,
-    wind: -9,
-    art: '/arcade/clock.webp',
-    disasters: [
-      'Snooze and lose',
-      'Five more femurs',
-      'Falling back apart',
-      'Time of death, again',
-    ],
-    description: 'Honk on a catch. Alarm the owl.',
-  },
+  ...venues,
 ];
 
 /** Number of distinct incident cards possible in the scrapbook. */

@@ -34,7 +34,7 @@ const kits = [
 ];
 
 void test('borrowed inventory doubles without moving old catalogue indices', () => {
-  assert.equal(CONTENT_VERSION, 9);
+  assert.equal(CONTENT_VERSION, 10);
   assert.equal(new Set(RELICS.map((r) => r.id)).size, 60);
   assert.equal(RELICS.filter((r) => r.ability).length, 12);
   assert.equal(RELICS[29]?.id, 'dynamite');

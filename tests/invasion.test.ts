@@ -274,3 +274,36 @@ void test('portrait keeps a readable planet beside a high, fast rider without cu
       0.77 * slot.size + high.loupe + 14,
   );
 });
+
+void test('Buttercup can drive under a whole mouthful without Saturn crossing her lane', () => {
+  // A stolen ride takes focus past a bouncing head. Neither command overlay
+  // nor the arrival of the magnifier should unseat a visible planet.
+  const ride = [
+    [417, 240, 0, 374, 497, 122, 249],
+    [353, 234, 0, 292, 418, 125, 244],
+    [330, 215, 54, 264, 431, 97, 266],
+    [309, 204, 54, 237, 356, 112, 251],
+    [314, 195, 54, 236, 377, 118, 244],
+    [430, 265, 0, 317, 482, 106, 270],
+    [665, 268, 0, 601, 724, 129, 248],
+  ] as const;
+  for (const live of [true, false]) {
+    for (const [x, y, loupe, left, right, top, bottom] of ride) {
+      const slot = orbitBox({
+        w: 915,
+        h: 412,
+        top: 80,
+        bottom: 404,
+        x,
+        y,
+        zoom: 0.552,
+        loupe,
+        live,
+        face: { left, right, top, bottom },
+      });
+      assert.ok(slot && slot.size > 128);
+      assert.ok(slot.x < 184, `Saturn flew to ${slot.x} at driver x=${x}`);
+      assert.ok(slot.x + 0.79 * slot.size <= left);
+    }
+  }
+});

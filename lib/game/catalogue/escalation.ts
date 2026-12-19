@@ -33,8 +33,8 @@ export const ESCALATION_AT = 8;
  */
 export const ESCALATION_BEATS = [0, 1.1, 2.4, 3.8, 4.9] as const;
 /**
- * Every gore sample id. Landing and cue sounds draw only from this list, and a
- * course preloads all of them, so an addition costs download on every level.
+ * Shared landing and scripted gore samples, preloaded on every level.
+ * The three contact sounds are mixed separately in catalogue/audio-assets.
  */
 export const CARNAGE_SOUNDS = [
   'tissue-stretch',
@@ -55,6 +55,27 @@ export const CARNAGE_SOUNDS = [
   'gore-ignite',
 ] as const;
 
+/**
+ * A solved impact. Normal points out of the pony into the struck surface.
+ * Speed is closing speed in m/s, weighted by the mass of the other body.
+ * Slide is signed speed along the surface, positive to the right on the road.
+ * Only the initial contact moves the entire rig. The loudest hits can reach
+ * the glass once per burst.
+ */
+export interface ContactLoad {
+  grade: 1 | 2 | 3;
+  nx: number;
+  ny: number;
+  speed: number;
+  slide: number;
+  rig?: true;
+  glass?: true;
+  /** One transfer, measured in prop-local fractions from its centre. */
+  stain?: { u: number; v: number; size: number };
+  /** Supported terminal strike, including a boot through a pile of props. */
+  boot?: true;
+}
+
 /** These are semantic, recorded incidents, not renderer callbacks. Positions
  * are world coordinates; at is the crash simulation clock, including in replay. */
 export interface CarnageCue {
@@ -73,6 +94,7 @@ export interface CarnageCue {
   y: number;
   seed: number;
   power: number;
+  contact?: ContactLoad;
   bodyId?: number;
   propId?: number;
   landing?: LandingId;
@@ -109,6 +131,8 @@ export interface GrabState {
  * body ids and `elastic` lets a link stretch further before it is dropped.
  */
 export interface CarnageFrame {
+  /** Damage carried by the neck after the hit effects have died away. */
+  trauma?: number;
   cues: CarnageCue[];
   grab?: GrabState;
   attachments: { from: number; to: number; elastic: boolean }[];
@@ -164,6 +188,19 @@ export const LANDING_SOUNDS: Record<LandingId, readonly string[]> = {
     'vacuum-pack',
   ],
 };
+/**
+ * One recording exclusive to each new course. Earlier acts use cues
+ * in the shared landing and machinery bank for their signatures.
+ */
+export const LOCAL_FOLEY = {
+  glue: 'glue-pop',
+  chapel: 'death-bell',
+  vault: 'blood-vault',
+  radio: 'rooster-cut',
+  hatchery: 'boot-birth',
+  uranus: 'planet-fart',
+} as const;
+
 /** The signature sample a world's boss plays when it takes a hit. */
 export const BOSS_SOUNDS: Record<WorldId, string> = {
   farm: 'wet-baler',
@@ -178,6 +215,7 @@ export const BOSS_SOUNDS: Record<WorldId, string> = {
   opera: 'organ-windup',
   gut: 'wringer',
   clock: 'tooth-plink',
+  ...LOCAL_FOLEY,
 };
 
 /**

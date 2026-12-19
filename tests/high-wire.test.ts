@@ -1,4 +1,5 @@
-import { magnify } from '../lib/game/renderer/magnifier';
+import { quiet } from '../lib/game/catalogue/encores/antics';
+import { frameJaw, magnify } from '../lib/game/renderer/magnifier';
 import { controlledBody } from '../lib/game/catalogue/wreck';
 import { stompMeter } from '../lib/game/catalogue/crash-show';
 import test from 'node:test';
@@ -142,4 +143,36 @@ void test('no lens is left on low, obsolete, or headless poses and the same pose
     undefined,
   );
   assert.deepEqual(first, magnify(r, w));
+});
+
+void test('the jaw keeps swinging inside the score strip when the glass enlarges a stolen ride', () => {
+  for (const size of sizes) {
+    const { w, r } = lens(size, 380);
+    if (!w.show) assert.fail('No stunt');
+    const ride = { ...body(0, 'swimring', w.focusX, w.focusY), w: 50, h: 54 };
+    const jaw = {
+      ...body(29, 'offended-head', w.focusX - 49, w.focusY - 180),
+      w: 72,
+      h: 67,
+    };
+    w.headId = jaw.id;
+    w.bodies = [ride, jaw];
+    assert.equal(frameJaw(r, w), w);
+    w.show.antics = quiet;
+    const glass = magnify(r, w)?.wreck ?? w;
+    const raw = structuredClone(glass);
+    const posed = frameJaw(r, glass);
+    const chin = posed.bodies[1];
+    if (!chin) assert.fail('Where is Buttercup?');
+    assert.ok(
+      r.world.y + chin.y * r.zoom > size[2] + 24,
+      `${r.w} chin behind the scores`,
+    );
+    assert.equal(posed.bodies[0], glass.bodies[0]);
+    assert.deepEqual(glass, raw);
+    assert.deepEqual(frameJaw(r, glass), posed);
+    assert.ok(chin.y < w.focusY);
+    const near = { ...w, bodies: [ride, { ...jaw, y: w.focusY, x: w.focusX }] };
+    assert.equal(frameJaw(r, near), near);
+  }
 });

@@ -20,6 +20,12 @@ void test('each host deploys a different hand-drawn physics prop and never consu
     opera: 'rose',
     gut: 'pill',
     clock: 'alarm',
+    glue: 'squeezer',
+    chapel: 'tiers',
+    vault: 'aorta',
+    radio: 'mic',
+    hatchery: 'spur',
+    uranus: 'corn',
   };
   for (const { id } of WORLDS) {
     const c = wreck(id, 2);

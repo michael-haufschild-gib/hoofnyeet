@@ -23,6 +23,8 @@ export interface Piece {
   boss: boolean;
   activated: boolean;
   impactSpeed: number;
+  /** Rapier returns a detached vector before the solver resolves contact. */
+  arrival?: RAPIER.Vector;
   detonateAt?: number;
   protected?: boolean;
   injury?: number;
@@ -92,4 +94,21 @@ export function pieceWithPart(a: Piece, b: Piece, part: string) {
 /** Loose scenery only. The active body may itself be a prop. */
 export function looseProp(stage: CrashStage, p: Piece) {
   return !p.horse && !p.boss && p.body !== stage.focus && p.body.isDynamic();
+}
+
+// The soul and the stand-ins launched by the copier have independent
+// bodies. They get exactly the same treatment as the real head.
+const doubles = new Set([
+  'head',
+  'surprisedHead',
+  'offended-head',
+  'ghost-head',
+  'torso',
+  'skeletal-torso',
+  'tail',
+]);
+
+/** Every part of the pony the final stomp turns into paste. */
+export function underSole(p: Piece) {
+  return p.horse || doubles.has(p.part);
 }

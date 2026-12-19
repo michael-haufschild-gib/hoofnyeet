@@ -106,7 +106,8 @@ function strikeStage(
   cue.propId = piano.body.handle;
 }
 
-function sunset(stage: CrashStage, log: CarnageLog, at?: number) {
+function sunset(stage: CrashStage, log: CarnageLog, s: GameState) {
+  const at = deliveryAt(s.bill);
   if (at === undefined) return;
   log.beat('airmail', at, () => {
     const p = stage.focus.translation();
@@ -120,10 +121,14 @@ function sunset(stage: CrashStage, log: CarnageLog, at?: number) {
     cue.airmail = true;
     log.cueSound(cue, 'nuclear');
   });
+  if ((s.contentVersion ?? 0) >= 10)
+    log.beat('last-straw', ESCALATION_AT + 0.08, () =>
+      log.emit('last-straw', undefined, undefined, 0.89),
+    );
 }
 
 function playVisitors(s: GameState, stage: CrashStage, log: CarnageLog) {
-  if (s.ability !== 'dynamite') sunset(stage, log, deliveryAt(s.bill));
+  if (s.ability !== 'dynamite') sunset(stage, log, s);
   if ((s.contentVersion ?? 0) < 8 || !s.crew) return;
   const beat = stormTime(stage.elapsed);
   if (!beat) return;

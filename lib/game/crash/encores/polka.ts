@@ -25,6 +25,7 @@ export function swingPartner(
   stage: CrashStage,
   log: CarnageLog,
   finish: 'call' | 'bounce',
+  line = 'SWING YOUR PARTNER!',
 ) {
   const polka = polkaStep(show, finish, stage.focus.handle);
   if (!polka) return show;
@@ -35,8 +36,29 @@ export function swingPartner(
   twirl(stage.focus, partner.body);
   const points = polkaPoints(polka.chain);
   log.havoc += points;
-  log.announce('SWING YOUR PARTNER! +' + points);
+  log.announce(line + ' +' + points);
   return { ...show, polka };
+}
+
+/** A second charged bounce can send a new guest before the first release.
+ * Drop the old spring before the solver can pull on the wrong passenger. */
+export function keepSwing(
+  stage: CrashStage,
+  joint: RAPIER.ImpulseJoint | undefined,
+  { antics, polka }: CrashShow,
+) {
+  if (!joint || !antics) return joint;
+  // Retiring either body also removes its Rapier joints.
+  if (!joint.isValid()) return;
+  if (
+    !polka ||
+    joint.body1().handle !== polka.leadId ||
+    joint.body2().handle !== polka.bodyId
+  ) {
+    stage.world.removeImpulseJoint(joint, true);
+    return;
+  }
+  return joint;
 }
 
 /** One temporary joint, dropped on a possession change or either body retiring. */

@@ -1,6 +1,7 @@
 import {
   campaignOf,
   dailyPairs,
+  quickWorlds,
   isCampaign,
   validPairs,
   type Campaign,
@@ -10,7 +11,6 @@ import {
   playableVersion,
   availableRelics,
   RELICS,
-  WORLDS,
   dailySeed,
   type WorldId,
 } from '../content';
@@ -105,10 +105,11 @@ function challengeSetup(p: URLSearchParams) {
 function challengeWorld(
   p: URLSearchParams,
   mode: string,
+  revision: number,
 ): { world?: WorldId } | null {
   const world = p.get('world');
   if (mode !== 'quick') return world === null ? {} : null;
-  const match = WORLDS.find((w) => w.id === (world ?? 'farm'));
+  const match = quickWorlds(revision).find((w) => w.id === (world ?? 'farm'));
   return match ? { world: match.id } : null;
 }
 
@@ -159,11 +160,13 @@ function linkedPairs(
   version: number,
 ) {
   // A v7 tab can publish an original six-course link past the cutover.
-  // A v8 Daily always identifies the exact published route.
-  const expected = mode === 'daily' ? dailyPairs(date ?? undefined) : 0;
+  // A v8+ Daily always identifies the exact published route.
+  const expected =
+    mode === 'daily' ? dailyPairs(date ?? undefined, version) : 0;
   if (!p.has('pairs')) return version === 7 || !expected ? 0 : null;
   const pairs = unsigned(p.get('pairs'));
-  if (!validPairs(pairs) || pairs === 0 || mode === 'quick') return null;
+  if (!validPairs(pairs, version) || pairs === 0 || mode === 'quick')
+    return null;
   return mode === 'tour' || pairs === expected ? pairs : null;
 }
 
@@ -186,7 +189,7 @@ export function parseChallenge(search: string) {
   )
     return null;
   const pool = challengePool(p, setup.mode, numbers.contentVersion);
-  const world = challengeWorld(p, setup.mode);
+  const world = challengeWorld(p, setup.mode, numbers.contentVersion);
   const hand = challengeDeal(p, setup.mode, numbers.contentVersion);
   const pairs = linkedPairs(p, setup.mode, date, numbers.contentVersion);
   if (!pool || !world || !hand || pairs === null) return null;

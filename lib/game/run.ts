@@ -2,7 +2,6 @@ import {
   CONTENT_VERSION,
   playableVersion,
   availableRelics,
-  WORLDS,
   dailySeed,
   modifiers,
   type WorldId,
@@ -18,6 +17,7 @@ import {
   campaignStep,
   campaignWorlds,
   dailyPairs,
+  quickWorlds,
   selectPairs,
   isCampaign,
   type Campaign,
@@ -97,7 +97,7 @@ export function dailyRecordKey(run: RunState) {
     !run.previousPoints &&
     run.contentVersion === CONTENT_VERSION &&
     validDailyDate(run.dailyDate, run.seed) &&
-    (run.pairs ?? 0) === dailyPairs(run.dailyDate)
+    (run.pairs ?? 0) === dailyPairs(run.dailyDate, run.contentVersion)
     ? dailyKey(run.dailyDate, run.assisted)
     : null;
 }
@@ -210,7 +210,7 @@ export function newRun(
     dailyDate: dated ? date : undefined,
   };
   if (run.dailyDate && contentVersion >= 8)
-    selectPairs(run, dailyPairs(run.dailyDate));
+    selectPairs(run, dailyPairs(run.dailyDate, run.contentVersion));
   return run;
 }
 /**
@@ -224,7 +224,7 @@ export function objective(run: RunState) {
  * straight into play. Keep the same course on those retries and mid-leg. */
 export function availableWorlds(run: RunState) {
   const quick = run.mode === 'quick';
-  const worlds = quick ? WORLDS : campaignWorlds(run);
+  const worlds = quick ? quickWorlds(run.contentVersion) : campaignWorlds(run);
   const retry = run.status === 'briefing' && run.result !== null;
   const pin =
     run.target !== undefined && (quick || run.stage % 3 !== 0 || retry);

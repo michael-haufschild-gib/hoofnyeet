@@ -1,4 +1,4 @@
-import { ringAt, RINGS } from './banking';
+import { chargeAt, CURTAIN, ringAt, RINGS } from './banking';
 import { RHYTHM, reboundAt, type BankShot, type Pinball } from '../crash-show';
 import { CRASH_DURATION } from '../escalation';
 
@@ -34,10 +34,12 @@ function linked(count: number, gap: number) {
 
 const shortTable = linked(RINGS.interval, RINGS.gap);
 const fullTable = linked(RINGS.count, RINGS.encoreGap);
+const freeTable = { ...fullTable, first: chargeAt(RINGS.count - 3) };
 
 /** Use the table’s own release schedule in crash seconds, including in replays. */
 export function cabinet(table?: Pinball) {
   if (!table?.auto) return TABLE;
+  if (table.queued !== undefined) return freeTable;
   return table.encore ? fullTable : shortTable;
 }
 
@@ -45,10 +47,37 @@ function rollTime(turn: number) {
   return first + turn * RHYTHM.gap;
 }
 
+// Keep the tooth on the flipper until the player bounces. After a late
+// pot, allow three ticks for the bite. Even a burst on the last three
+// legal recovery ticks can then finish all three flights before the fade.
+function nextTooth(table: Pinball, time: number) {
+  let { first: start, feed } = freeTable;
+  let turn = 0;
+  while (turn < 2) {
+    const pot = table.shots[turn]?.potted;
+    if (pot === undefined) break;
+    const ready = pot + 3 / 120;
+    const next = Math.max(freeTable.first + (turn + 1) * freeTable.gap, ready);
+    const fall = Math.min(freeTable.feed, next - ready);
+    if (time + epsilon < next - fall) break;
+    turn++;
+    start = next;
+    feed = fall;
+  }
+  return {
+    turn,
+    start,
+    feed,
+    side: turn === 1 ? -1 : 1,
+    close: table.queued ? freeTable.end : CURTAIN,
+  };
+}
+
 /** One ball per turn, always starting after the previous ball has arrived. */
 export function serveAt(time: number, table?: Pinball) {
   const { first, feed, gap, end } = cabinet(table);
   if (time + epsilon < first - feed || time >= end) return;
+  if (table?.queued !== undefined) return nextTooth(table, time);
   const turn = Math.min(2, Math.floor((time + epsilon - first + feed) / gap));
   const start = first + turn * gap;
   return {
@@ -91,7 +120,7 @@ export function pinballCue(
   time: number,
   gold?: boolean,
 ) {
-  if (!table) return;
+  if (!table || table.queued === 0) return;
   const serve = serveAt(time, table);
   if (!serve || time + epsilon >= serve.close) return;
   const previous = table.shots[table.shots.length - 1];

@@ -1,4 +1,6 @@
 import type { GameState } from '../simulation';
+import type { CrashShow } from '../catalogue/crash-show';
+import { LooseHead } from './comedy/loose-head';
 import type { CarnageLog } from './log';
 import { hasFuse } from './pieces';
 import { SCALE, type CrashStage, type Piece } from './stage';
@@ -11,6 +13,8 @@ import { SCALE, type CrashStage, type Piece } from './stage';
  */
 export class Demolition {
   broken = false;
+  private loose?: LooseHead;
+  private pilingUp = false;
   constructor(
     private s: GameState,
     private stage: CrashStage,
@@ -97,7 +101,8 @@ export class Demolition {
     p.scored = true;
     if (this.stage.focus === p.body) {
       this.stage.possess(this.stage.head);
-      this.stage.head.setTranslation(position, true);
+      if (this.loose) this.loose.release();
+      else this.stage.head.setTranslation(position, true);
       this.stage.head.setLinvel(p.body.linvel(), true);
     }
     this.stage.retire(p);
@@ -108,6 +113,21 @@ export class Demolition {
     for (const p of this.stage.pieces.values())
       if (p.detonateAt !== undefined && this.stage.elapsed >= p.detonateAt)
         this.detonate(p);
+  }
+
+  /** Before the live solver, let the last bloody strand catch the head.
+   * A borrowed explosive can light up even before the first breakup. */
+  swingHead(dt: number, show: CrashShow, braking: boolean) {
+    if (this.s.contentVersion !== 10) return;
+    const fuse = this.stage.pieces.get(this.stage.focus.handle)?.detonateAt;
+    if (fuse !== undefined && !this.broken) this.disassemble();
+    if (!this.broken) return;
+    this.pilingUp = braking && !show.stomp;
+    this.loose ??= new LooseHead(this.stage, this.log, this.s.mod.gravity);
+    this.loose.step(dt, show, fuse);
+  }
+  fallingCargo(a?: Piece, b?: Piece) {
+    if (this.pilingUp) this.loose?.flinch(a, b);
   }
   /**
    * Cuts the rig apart for good: joints are removed, the parts are repainted as
@@ -134,7 +154,10 @@ export class Demolition {
       this.landingBreakup();
     }
     this.spillGuts();
-    this.log.caption = 'SOME ASSEMBLY REQUIRED.';
+    // Automatic powers have a punchline on the same beat. Keep it
+    // through the breakup instead of flashing a generic caption.
+    if ((this.s.contentVersion ?? 0) < 10)
+      this.log.caption = 'SOME ASSEMBLY REQUIRED.';
     this.log.emit(
       'boneclatter',
       this.stage.focus.translation().x * SCALE,
@@ -178,7 +201,6 @@ export class Demolition {
         { x: Math.max(12, this.stage.torso.linvel().x), y: -15 },
         true,
       );
-      this.log.caption = 'YOUR SPINE HAS FILED FOR SEPARATION.';
     }
     if (this.s.landing === 'mud') {
       this.stage.torso.setLinvel(

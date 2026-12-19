@@ -267,3 +267,15 @@ void test('the detailed verdict attributes ring points without changing old scor
   assert.equal(routineRing(settled, 75), settled);
   assert.equal(routineRingScore(settled), 195);
 });
+
+void test('lower flights keep their apex and fresh flap tricks until the final descent is committed', () => {
+  const roll = (y: number, vy: number, flapPose: number) =>
+    beginTrick(newRoutine(), { time: 1, y, vy, flapPose, beans: false }).active
+      ?.trick;
+  assert.equal(roll(-205, 15, 0), 'layback');
+  assert.equal(roll(-205, 155, 0.33), 'axel');
+  assert.equal(roll(-205, -130, 0), 'tuck');
+  assert.equal(roll(-245, 140, 0), 'tuck');
+  assert.equal(roll(-205, 155, 0), 'spiral');
+  assert.equal(roll(-125, 15, 0), 'spiral');
+});

@@ -93,8 +93,11 @@ test('tour length is an inline choice, saved across reloads, and later legs show
     expect(await page.evaluate(() => window.__hoof.run?.campaign)).toBe(
       'grand',
     );
-    await expect(page.locator('.event-chip')).toHaveText('4 / 18');
-    await page.evaluate(() => window.__hoof.pause(true));
+    await expect(page.locator('.event-chip')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Pause game' }).click();
+    await expect(page.getByRole('dialog').getByRole('heading')).toContainText(
+      'Event 4 / 18',
+    );
     await page.reload();
     await page.waitForFunction(() => window.__hoof?.ready);
     await expect(

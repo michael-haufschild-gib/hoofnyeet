@@ -212,7 +212,7 @@ void test('grab reservations are bounded, preserve action order, and cannot inve
   assert.deepEqual(empty.queued, []);
 });
 
-void test('contact gore and full finales are deterministic across all 48 encounters', async () => {
+void test('contact gore and full finales are deterministic across all encounters', async () => {
   await initPhysics();
   for (const world of WORLDS)
     for (let disaster = 0; disaster < 4; disaster++) {

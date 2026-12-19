@@ -1,13 +1,15 @@
+import { quiet } from '../catalogue/encores/antics';
 import type { GameState } from '../simulation';
 import { CREW, type FlightCrew } from '../catalogue/crew';
 import {
   crashLineup,
+  VOLUNTEER_LIMIT,
   callDelay,
   nextRebound,
   type CrashShow,
   type Rebound,
 } from '../catalogue/crash-show';
-import type { WorldId } from '../content';
+import { riderVerdict } from './comedy/riders';
 import { dislodgeTeeth, echoAria } from './encores/aria';
 import { deliver } from './delivery';
 import type { CarnageLog } from './log';
@@ -18,7 +20,12 @@ import { SCALE, type CrashStage } from './stage';
 export function landingCast(s: GameState) {
   if (!s.crew || s.failed) return;
   const live = s.launched && (s.contentVersion ?? 0) >= 8;
-  return crashLineup(s.crew, s.bill, live ? s.seed : undefined);
+  const show = crashLineup(s.crew, s.bill, live ? s.seed : undefined);
+  if (live && (s.contentVersion ?? 0) >= 10) {
+    show.antics = quiet;
+    if (show.pinball) show.pinball.queued = 0;
+  }
+  return show;
 }
 
 /** Fire a single entrance. Ordinary calls and super calls share one cooldown. */
@@ -26,13 +33,19 @@ export function callCrew(
   show: CrashShow,
   stage: CrashStage,
   log: CarnageLog,
-  world: WorldId,
+  game: Pick<GameState, 'world' | 'seed' | 'crew'>,
   abilityAge: number,
 ) {
   const [pass, ...waiting] = show.waiting;
   if (!pass || (!show.bank && callDelay(show, stage.elapsed, abilityAge) > 0))
     return show;
-  const lastCall = deliver(stage, world, log.bossHits, pass, log.bossTarget);
+  const lastCall = deliver(
+    stage,
+    game.world,
+    log.bossHits,
+    pass,
+    log.bossTarget,
+  );
   log.sendToBoss(lastCall.bossId);
   const p = stage.focus.translation();
   stage.stir();
@@ -45,13 +58,24 @@ export function callCrew(
   );
   log.emit('go-' + pass.friend, undefined, undefined, 0.95, 0.035);
   if (pass.stampede) log.emit('stampede');
-  log.announce(CREW[pass.friend].verdict);
-  return swingPartner(
+  const returning =
+    show.volunteers > 0 &&
+    !!game.crew?.team.some((rider) => rider.friend === pass.friend);
+  const line = show.antics
+    ? riderVerdict(pass.friend, game.seed, returning)
+    : undefined;
+  const result = swingPartner(
     { ...show, waiting, lastCall, calls: show.calls + 1 },
     stage,
     log,
     'call',
+    line,
   );
+  // A dance already announced the rider. A bare entrance can sit out
+  // a live verdict without delaying the throw or the next charge.
+  if (result.polka === show.polka && log.canComment)
+    log.announce(line ?? CREW[pass.friend].verdict);
+  return result;
 }
 
 // Each grade sets propulsion, scoring and the matching feedback together.
@@ -147,11 +171,13 @@ function recruitVolunteer(
   crew: FlightCrew,
   log: CarnageLog,
 ) {
-  if (show.waiting.length || show.volunteers >= 2) return;
+  if (show.waiting.length || show.volunteers >= VOLUNTEER_LIMIT) return;
   const friend = crew.order[show.calls % crew.order.length];
   if (!friend) return;
   lastTap.volunteer = friend;
   show.waiting = [{ friend, stampede: false }];
   show.volunteers++;
+  // In this show volunteers are dispatched by the same press.
+  if (show.antics) return;
   log.announce(CREW[friend].name.toUpperCase() + ' VOLUNTEERED. BY ACCIDENT.');
 }
