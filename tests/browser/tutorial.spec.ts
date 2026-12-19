@@ -15,7 +15,7 @@ test('first-run instructions use the device controls, hold the countdown, and ar
   const runway = guide.locator('.guide-keyboard .guide-key');
   const air = guide.locator('.pad-map thead kbd');
   if (!touch) {
-    await expect(runway).toHaveText(['→ / D', '← / A']);
+    await expect(runway).toHaveText(['← / A', '→ / D']);
     await expect(air).toHaveText(['← / A', '→ / D']);
   }
   const time = await page.evaluate(() => window.__hoof.state.phaseTime);
@@ -30,7 +30,7 @@ test('first-run instructions use the device controls, hold the countdown, and ar
     visible: !touch,
   });
   if (!touch) {
-    await expect(runway).toHaveText(['→', '←']);
+    await expect(runway).toHaveText(['←', '→']);
     await expect(air).toHaveText(['←', '→']);
     await expect(guide.getByText('left click', { exact: false })).toBeVisible();
     await expect(

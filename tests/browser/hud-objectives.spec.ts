@@ -9,8 +9,9 @@ async function publish(
   paused = true,
 ) {
   await page.evaluate(
-    ({ run, game, paused }) => {
+    async ({ run, game, paused }) => {
       const c = window.__hoof;
+      if (c.screen !== 'game') await c.prepareField();
       c.setExporting(true);
       c.run = run;
       c.screen = 'game';
@@ -250,7 +251,7 @@ test('the Tour distance and unit stay on one line without moving the camera as m
   expect(errors).toEqual([]);
 });
 
-test('after the clear, the optional stamp uses the current equipment and then yields to the score', async ({
+test('the optional stamp uses current gear and stays pending until results', async ({
   page,
 }) => {
   const errors = await openArena(page);
@@ -274,8 +275,15 @@ test('after the clear, the optional stamp uses the current equipment and then yi
   show.bank.boosts = [{ at: 3, points: 500, bounces: 5, perfect: 5, chain: 5 }];
   show.bank.pot = 0;
   await publish(page, pair);
-  await expect(field).toContainText('+ Stamp!');
+  await expect(field).toContainText('Stamp pending');
   await expect(field).toContainText('pts');
+  const home = page.getByRole('button', { name: 'Home', exact: true });
+  const warning = 'Home scraps this attempt. Results save rewards.';
+  await expect(home).toHaveAccessibleDescription(warning);
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription(warning);
+  await page.setViewportSize({ width: 568, height: 215 });
+  await expect(page.getByText(warning)).toBeInViewport({ ratio: 1 });
+  await expect(home).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => {
     window.__hoof.save.stamps = ['uranus:boss'];
   });

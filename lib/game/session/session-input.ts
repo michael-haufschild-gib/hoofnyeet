@@ -2,6 +2,7 @@ import {
   assignedAction,
   isBindingCode,
   keyPair,
+  padSide,
   runwayKeys,
   type Binding,
   type Bindings,
@@ -12,7 +13,7 @@ import type { Action } from '../simulation';
 import { STORAGE_KEY } from '../storage';
 
 type Surface = 'field' | 'pad';
-type MouseSession = Pick<GameSession, 'held' | 'pointerUp'> & {
+type MouseSession = Pick<GameSession, 'held' | 'releaseControl'> & {
   pointerDown(key: PointerKey, action: Action): void;
 };
 type KeyInput = Pick<
@@ -29,6 +30,7 @@ type KeyInput = Pick<
 type KeySession = Pick<GameSession, 'screen' | 'held'> & {
   preparation?: GameSession['preparation'];
   keyPair?: GameSession['keyPair'];
+  padContacts?: GameSession['padContacts'];
   action: (action: Action) => void;
   pause: (paused?: boolean) => void;
   save: Bindings;
@@ -70,12 +72,13 @@ export function pointerInput(type: string) {
   return type === 'mouse' ? 'mouse' : 'touch';
 }
 
-/** Left activates the chosen pad. Right always uses the secondary action. */
+/** A normal click presses the target. Right click presses the right pad. */
 export function buttonAction(
   button: number,
   left: Action = 'primary',
+  runway = false,
 ): Action | null {
-  if (button === 2) return 'secondary';
+  if (button === 2) return padSide('secondary', runway);
   return button === 0 ? left : null;
 }
 
@@ -122,6 +125,33 @@ export function capturePress(
   }
 }
 
+// A held Run can span the change to Bite. Keep the physical button
+// alongside the original action so either one can be released first.
+type Contact = Pick<PointerEvent, 'button' | 'pointerId'>;
+
+/** Identify a captured press across the change of moves at takeoff. */
+export function pointerKey(
+  surface: Surface,
+  e: Contact,
+  action: Action,
+): PointerKey {
+  return `${surface}-${e.pointerId}-${e.button === 2 ? 'right-' : ''}${action}`;
+}
+
+function pressed(c: Pick<MouseSession, 'held'>, surface: Surface, e: Contact) {
+  const run = pointerKey(surface, e, 'primary');
+  if (c.held.has(run)) return run;
+  const other = pointerKey(surface, e, 'secondary');
+  return c.held.has(other) ? other : undefined;
+}
+
+// Whichever button started a gallop, the other can jump. This also
+// covers a normal left click directly on the right-hand RUN button.
+function chordAction(first: PointerKey, side: Action, runway: boolean) {
+  if (!runway) return side;
+  return first.endsWith('-primary') ? 'secondary' : 'primary';
+}
+
 /**
  * A mouse sends pointerdown only for the first button and pointerup only
  * for the last. Intermediate changes arrive as pointermove. Require a held
@@ -131,32 +161,34 @@ export function mouseChord(
   c: MouseSession | null,
   surface: Surface,
   e: Pick<PointerEvent, 'button' | 'buttons' | 'pointerId' | 'pointerType'>,
+  runway = false,
 ) {
   if (!c || e.pointerType !== 'mouse') return;
-  const action = buttonAction(e.button);
-  if (!action) return;
-  const primary: PointerKey = `${surface}-${e.pointerId}-primary`;
-  const secondary: PointerKey = `${surface}-${e.pointerId}-secondary`;
-  if (!c.held.has(primary) && !c.held.has(secondary)) return;
-  const key = action === 'primary' ? primary : secondary;
-  const mask = action === 'primary' ? 1 : 2;
-  if (e.buttons & mask) c.pointerDown(key, action);
-  else c.pointerUp(key);
+  const side = buttonAction(e.button);
+  if (!side) return;
+  const held = pressed(c, surface, e);
+  const mask = e.button === 0 ? 1 : 2;
+  if (held && !(e.buttons & mask)) c.releaseControl(held);
+  if (held || (e.buttons & 3) !== 3) return;
+  const first = pressed(c, surface, {
+    pointerId: e.pointerId,
+    button: e.button === 0 ? 2 : 0,
+  });
+  if (!first) return;
+  const action = chordAction(first, side, runway);
+  c.pointerDown(pointerKey(surface, e, action), action);
 }
 
-/**
- * Releases the original press after a drag or lost capture. Both can fire
- * for one gesture, so a release only affects keys that are still held.
- */
+/** Finish both buttons after a drag or lost capture, even across a jump. */
 export function releaseFieldPointer(
-  c: Pick<GameSession, 'held' | 'pointerUp'> | null,
+  c: Pick<GameSession, 'held' | 'releaseControl'> | null,
   pointerId: number,
   surface: Surface = 'field',
 ) {
   if (!c) return;
-  for (const action of ['primary', 'secondary'] as const) {
-    const key: PointerKey = `${surface}-${pointerId}-${action}`;
-    if (c.held.has(key)) c.pointerUp(key);
+  for (const button of [0, 2]) {
+    const key = pressed(c, surface, { button, pointerId });
+    if (key) c.releaseControl(key);
   }
 }
 
@@ -173,7 +205,12 @@ export function bindSession(
   canvas: HTMLCanvasElement,
 ) {
   const down = (e: KeyboardEvent) => handleKeyDown(c, e);
-  const up = (e: KeyboardEvent) => c.held.delete(e.code);
+  const up = (e: KeyboardEvent) => c.releaseControl(e.code);
+  // The shoe can replace a pad before its finger lifts. Capture may be
+  // lost on the document or never start, so finish that pointer here.
+  const releasePad = (e: PointerEvent) => {
+    if (c.held.size) releaseFieldPointer(c, e.pointerId, 'pad');
+  };
   const blur = () => {
     if (c.preparation) c.preparationInterrupted = true;
     c.clearInputs();
@@ -196,6 +233,8 @@ export function bindSession(
   const restored = () => setTimeout(() => restorePicture(c), 0);
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
+  window.addEventListener('pointerup', releasePad);
+  window.addEventListener('pointercancel', releasePad);
   window.addEventListener('blur', blur);
   // A reload can hide the page before a blur. Stop queued sheet downloads
   // and keep any restored tab paused until the player chooses to resume.
@@ -207,6 +246,8 @@ export function bindSession(
   return () => {
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
+    window.removeEventListener('pointerup', releasePad);
+    window.removeEventListener('pointercancel', releasePad);
     window.removeEventListener('blur', blur);
     window.removeEventListener('pagehide', blur);
     window.removeEventListener('storage', storage);
@@ -274,6 +315,19 @@ function available(c: KeySession, command: Action | 'pause') {
   return c.screen === 'game' || (c.screen === 'home' && command === 'primary');
 }
 
+/** Notify the pad that owns this press once, even if the same key
+ * stays down through the next change of controls. */
+export function holdControl(
+  c: Pick<KeySession, 'held' | 'padContacts'>,
+  key: string,
+  action: Action,
+) {
+  if (c.held.has(key)) return false;
+  c.held.add(key);
+  c.padContacts?.[action]?.(key);
+  return true;
+}
+
 /**
  * Dispatches fresh presses with gameplay focus. A held key keeps browser
  * scrolling suppressed while the simulation repeats gallops on its own clock.
@@ -290,13 +344,13 @@ export function handleKeyDown(
   );
   if (!command || !available(c, command)) return;
   e.preventDefault();
-  if (e.repeat || c.held.has(e.code)) return;
+  if (e.repeat) return;
   if (command === 'pause') {
     c.pause();
     return;
   }
+  if (!holdControl(c, e.code, command)) return;
   c.keyPair = keyPair(e.code) ?? c.keyPair;
-  c.held.add(e.code);
   // A fresh hold belongs to the course being loaded. Keyup can still
   // release it before GO. Never replay a tap or jump from a loading screen.
   if (!c.preparation) c.action(command);

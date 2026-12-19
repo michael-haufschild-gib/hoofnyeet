@@ -1,3 +1,4 @@
+import { runwayKeys } from '../../lib/game/session/bindings';
 import { expect, type Page } from './fixtures';
 
 /** Start an unmodified quick run and yield before the starting gun. */
@@ -20,31 +21,27 @@ export async function expectGallop(page: Page, taps: number) {
 export async function nativeActions(page: Page, touch = false, mouse = false) {
   const pads = touch
     ? await Promise.all(
-        ['primary', 'secondary'].map(async (action) => {
-          const box = await page.locator(`.action-pad.${action}`).boundingBox();
-          if (!box)
-            throw new Error(`${action} control is outside the viewport`);
+        [0, 1].map(async (slot) => {
+          const box = await page.locator('.action-pad').nth(slot).boundingBox();
+          if (!box) throw new Error('Control outside viewport');
           return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         }),
       )
     : null;
   return async (action: 'primary' | 'secondary') => {
+    const state = await page.evaluate(() => {
+      const { phase, launchSpan } = window.__hoof.state;
+      return { phase, launchSpan };
+    });
+    const left = (action === 'primary') !== runwayKeys(state);
     if (pads) {
-      const point = pads[action === 'primary' ? 0 : 1];
+      const point = pads[left ? 0 : 1];
+      if (!point) throw new Error('Missing ' + action + ' control');
       await page.touchscreen.tap(point.x, point.y);
     } else if (mouse) {
-      await page.mouse.click(170, 220, {
-        button: action === 'primary' ? 'left' : 'right',
-      });
+      await page.mouse.click(170, 220, { button: left ? 'left' : 'right' });
     } else {
-      const run = await page.evaluate(
-        () =>
-          window.__hoof.state.phase === 'runup' ||
-          window.__hoof.state.phase === 'countdown',
-      );
-      await page.keyboard.press(
-        (action === 'primary') !== run ? 'ArrowLeft' : 'ArrowRight',
-      );
+      await page.keyboard.press(left ? 'ArrowLeft' : 'ArrowRight');
     }
   };
 }

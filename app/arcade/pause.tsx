@@ -3,12 +3,54 @@ import { CONTENT_VERSION } from '@/lib/game/content';
 import type { Derived } from '../screens/derive-view';
 import { RunDetails } from '../screens/play-hud';
 import { hasDeal, QuickLedger } from '../quick/gear';
-import { useRef, type KeyboardEvent } from 'react';
+import {
+  useRef,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ButtonHTMLAttributes,
+} from 'react';
 import { Home, Play, Settings2 } from 'lucide-react';
 
 import { isReservedKey, pauseShortcut } from '@/lib/game/session/session-input';
 import type { SaveData } from '@/lib/game/storage';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+
+function releasedInside(e: PointerEvent<HTMLButtonElement>, id: number | null) {
+  if (id !== e.pointerId) return false;
+  return e.currentTarget.contains(
+    document.elementFromPoint(e.clientX, e.clientY),
+  );
+}
+
+/** A second thumb generates no click while the first holds RUN. Handle
+ * its release once, ignoring compatibility clicks and drags off the button. */
+export function usePauseButton(
+  track: (e: PointerEvent<HTMLButtonElement>) => boolean,
+  onRelease: () => void,
+  activate = onRelease,
+): ButtonHTMLAttributes<HTMLButtonElement> {
+  const touch = useRef<number | null>(null);
+  return {
+    onPointerDown(e) {
+      touch.current =
+        e.pointerType === 'touch' && track(e) ? e.pointerId : null;
+    },
+    onPointerCancel(e) {
+      if (touch.current === e.pointerId) touch.current = null;
+    },
+    onPointerUp(e) {
+      if (releasedInside(e, touch.current)) onRelease();
+    },
+    onClick(e) {
+      if (!e.detail || touch.current === null) activate();
+    },
+  };
+}
 
 function pauseKey(
   e: KeyboardEvent<HTMLDivElement>,
@@ -23,6 +65,37 @@ function pauseKey(
   if (e.code !== 'KeyP' || !pauseShortcut(save, e.nativeEvent)) return;
   e.preventDefault();
   dismiss();
+}
+
+function PauseOptions({
+  run,
+  onSettings,
+  onHome,
+}: {
+  run: ViewState['run'];
+  onSettings: () => void;
+  onHome: () => void;
+}) {
+  const liveTour = run?.status === 'playing' && run.mode !== 'quick';
+  return (
+    <div className="pause-options">
+      <button className="table-link" onClick={onSettings}>
+        <Settings2 size={16} /> Settings
+      </button>
+      <button
+        className="table-link"
+        aria-describedby={liveTour ? 'tour-exit' : undefined}
+        onClick={onHome}
+      >
+        <Home size={16} /> Home
+      </button>
+      {liveTour && (
+        <DialogDescription id="tour-exit">
+          Home scraps this attempt. Results save rewards.
+        </DialogDescription>
+      )}
+    </div>
+  );
 }
 
 /** Pause without losing the current jump, flight or rebound. */
@@ -41,6 +114,7 @@ export function PauseScreen({
 }) {
   const { game, save, run } = view;
   const resume = useRef<HTMLButtonElement>(null);
+  const press = usePauseButton((e) => !e.isPrimary, onResume);
   return (
     <Dialog
       open
@@ -72,17 +146,15 @@ export function PauseScreen({
             </small>
           )}
         </DialogTitle>
-        <button ref={resume} className="arcade-button" onClick={onResume}>
+        <button
+          ref={resume}
+          data-resume=""
+          className="arcade-button"
+          {...press}
+        >
           RESUME <Play size={19} fill="currentColor" />
         </button>
-        <div className="pause-options">
-          <button className="table-link" onClick={onSettings}>
-            <Settings2 size={16} /> Settings
-          </button>
-          <button className="table-link" onClick={onHome}>
-            <Home size={16} /> Home
-          </button>
-        </div>
+        <PauseOptions run={run} onSettings={onSettings} onHome={onHome} />
         <div className="pause-info">
           <RunDetails
             game={game}

@@ -27,7 +27,7 @@ function session(screen: Screen = 'game', phase: Phase = 'runup') {
       held.add(key);
       actions.push(action);
     },
-    pointerUp(key: string) {
+    releaseControl(key: string) {
       held.delete(key);
     },
   };
@@ -42,19 +42,7 @@ class KeyTarget extends EventTarget {
 function press(
   c: ReturnType<typeof session>,
   code: string,
-  overrides: Partial<
-    Pick<
-      KeyboardEvent,
-      | 'altKey'
-      | 'ctrlKey'
-      | 'metaKey'
-      | 'shiftKey'
-      | 'isComposing'
-      | 'defaultPrevented'
-      | 'repeat'
-      | 'target'
-    >
-  > = {},
+  overrides: Partial<Parameters<typeof input.handleKeyDown>[1]> = {},
 ) {
   const event = {
     code,
@@ -262,35 +250,44 @@ void test('releasing a field pointer twice leaves the other finger, pad and keyb
   assert.deepEqual([...c.held], ['pad-9-primary', 'Space']);
 });
 
-void test('holding Run and pressing right sends one jump and releases the two mouse buttons independently', () => {
+void test('holding Run and pressing left sends one jump and releases the two mouse buttons independently', () => {
   for (const surface of ['field', 'pad'] as const) {
     const c = session();
-    const primary = `${surface}-1-primary`;
+    const primary = `${surface}-1-right-primary`;
     const secondary = `${surface}-1-secondary`;
     const change = (button: number, buttons: number, pointerType = 'mouse') =>
-      input.mouseChord(c, surface, {
-        button,
-        buttons,
-        pointerType,
-        pointerId: 1,
-      });
+      input.mouseChord(
+        c,
+        surface,
+        {
+          button,
+          buttons,
+          pointerType,
+          pointerId: 1,
+        },
+        c.state.phase === 'runup',
+      );
     c.held.add('Space');
     c.held.add('field-2-primary');
-    change(2, 3);
+    change(0, 3);
     c.pointerDown(primary, 'primary');
-    change(2, 3, 'touch');
-    change(2, 3, 'pen');
+    change(0, 3, 'touch');
+    change(0, 3, 'pen');
     change(-1, 3);
     assert.deepEqual(c.actions, ['primary']);
-    change(2, 3);
+    change(0, 3);
     change(-1, 3);
     assert.deepEqual(c.actions, ['primary', 'secondary']);
-    change(0, 2);
-    assert.deepEqual([...c.held], ['Space', 'field-2-primary', secondary]);
-    change(0, 3);
+    c.state.phase = 'approach';
     change(2, 1);
-    assert.deepEqual([...c.held], ['Space', 'field-2-primary', primary]);
-    assert.deepEqual(c.actions, ['primary', 'secondary', 'primary']);
+    assert.deepEqual([...c.held], ['Space', 'field-2-primary', secondary]);
+    change(2, 3);
+    change(0, 2);
+    assert.deepEqual(
+      [...c.held],
+      ['Space', 'field-2-primary', `${surface}-1-right-secondary`],
+    );
+    assert.deepEqual(c.actions, ['primary', 'secondary', 'secondary']);
     input.releaseFieldPointer(c, 1, surface);
     change(0, 3);
     assert.deepEqual([...c.held], ['Space', 'field-2-primary']);

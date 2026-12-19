@@ -1,4 +1,3 @@
-import { FreePlay } from '../quick/free-play';
 import { lazy, Suspense, useState } from 'react';
 import {
   Dialog,
@@ -10,93 +9,19 @@ import { savedRun } from '@/lib/game/session/checkpoints';
 import { DailyPanel } from './daily-panel';
 import { HelpPanel } from './help-panel';
 import { DialogHeading, dialogClassName } from './dialog-heading';
-import { LevelsPanel, UpgradesPanel } from './browse-panels';
-import {
-  SettingsPanel,
-  type RemapTarget,
-  type SettingsTab,
-} from './settings-panel';
-import { ScrapbookPanel } from './scrapbook-panel';
-import { ClipPanel } from './clip-panel';
-import { EquipmentChoice, type ReplacementChoice } from '../equipment-choice';
+import { EquipmentChoice } from '../equipment-choice';
 import { avoidRepeatedSubmit } from '../screens/shell-actions';
-import type { ControllerRef, PanelId } from '../screens/types';
-import type { useClipExport } from '../screens/use-clip-export';
-import type { IncidentShelf } from './use-incidents';
-import type { ViewState } from '@/lib/game/controller';
+import type { DialogProps } from './panel-contents';
 
-const Album = lazy(() =>
-  import('../post/album').catch(() => ({ default: AlbumUnavailable })),
+const PanelContents = lazy(() =>
+  import('./panel-contents').catch(() => ({ default: MenuUnavailable })),
 );
 
-function AlbumUnavailable() {
+function MenuUnavailable() {
   return (
     <p role="alert">
-      Mail delayed. Check your connection and reload to open the stamp book.
-      Your stamps are safe.
+      This menu didn’t load. Check your connection and reload to try again.
     </p>
-  );
-}
-
-/** The state the dialog owns on behalf of whichever panel is showing. */
-export interface PanelState {
-  panel: PanelId;
-  open: boolean;
-  replacement: ReplacementChoice | null;
-  archive: IncidentShelf;
-  settingsTab: SettingsTab;
-  remap: RemapTarget;
-  portraits: Record<string, string>;
-  portraitError: string;
-}
-
-/** The writers and actions the panels call back into. */
-export interface PanelActions {
-  setPanel: (panel: PanelId) => void;
-  setReplacement: (choice: ReplacementChoice | null) => void;
-  setSettingsTab: (tab: SettingsTab) => void;
-  setRemap: (target: RemapTarget) => void;
-  retryPortraits: () => void;
-  surprise: () => void;
-  close: () => void;
-  finishClose: () => void;
-  open: (panel: PanelId) => void;
-  takeUpgrade: (id: string, replace?: string) => void;
-  replacementFocus: () => HTMLElement | null;
-}
-
-interface DialogProps {
-  view: ViewState;
-  state: PanelState;
-  actions: PanelActions;
-  clipExport: ReturnType<typeof useClipExport>;
-  controller: ControllerRef;
-}
-
-function ExportPanel({
-  clipExport,
-}: {
-  clipExport: ReturnType<typeof useClipExport>;
-}) {
-  return (
-    <ClipPanel
-      clip={clipExport.clip}
-      duration={clipExport.duration}
-      progress={clipExport.progress}
-      notice={clipExport.notice}
-      portrait={clipExport.portrait}
-      onPortrait={clipExport.setPortrait}
-      clipLength={clipExport.clipLength}
-      onClipLength={clipExport.setClipLength}
-      captions={clipExport.captions}
-      onCaptions={clipExport.setCaptions}
-      canChallenge={clipExport.canChallenge}
-      onChallenge={clipExport.challenge}
-      onCancel={clipExport.cancel}
-      onMakeClip={clipExport.makeClip}
-      onShareVideo={clipExport.shareVideo}
-      onSaveImage={clipExport.saveImage}
-    />
   );
 }
 
@@ -143,77 +68,9 @@ function RetireTour({ view, state, actions, controller }: DialogProps) {
   );
 }
 
-function CoursePicker({
-  state: { panel, open },
-  view,
-  actions,
-  controller,
-}: DialogProps) {
-  return (
-    <>
-      {panel === 'free' && (
-        <FreePlay
-          ready={view.ready && open}
-          onPlay={(world, ids) => {
-            actions.close();
-            void controller.current?.start(world, ids);
-          }}
-        />
-      )}
-      {panel === 'levels' && (
-        <LevelsPanel
-          ready={view.ready}
-          onSurprise={() => {
-            actions.close();
-            actions.surprise();
-          }}
-          onPlay={(world) => {
-            actions.close();
-            void controller.current?.start(world);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function Collection({
-  view,
-  state,
-  actions,
-  clipExport,
-  controller,
-}: DialogProps) {
-  if (state.panel === 'stamps')
-    return (
-      <Suspense fallback={<output>Sorting the post…</output>}>
-        <Album
-          view={view}
-          onBack={() => actions.open('scrapbook')}
-          onPlay={(world) => {
-            actions.close();
-            void controller.current?.start(world);
-          }}
-        />
-      </Suspense>
-    );
-  if (state.panel !== 'scrapbook') return null;
-  return (
-    <ScrapbookPanel
-      save={view.save}
-      onStamps={() => actions.open('stamps')}
-      archive={state.archive}
-      onSelectIncident={(recording) => {
-        clipExport.selectIncident(recording);
-        actions.setPanel('clip');
-      }}
-    />
-  );
-}
-
 /** Renders whichever panel the dialog currently holds. */
 function PanelBody(props: DialogProps) {
-  const { view, state, actions, clipExport, controller } = props;
+  const { view, state, actions, controller } = props;
   const { panel } = state;
   if (panel === 'help') return <HelpPanel save={view.save} />;
   return (
@@ -238,25 +95,14 @@ function PanelBody(props: DialogProps) {
           onChoose={actions.takeUpgrade}
         />
       )}
-      <CoursePicker {...props} />
-      {panel === 'upgrades' && <UpgradesPanel save={view.save} />}
-      {panel === 'settings' && (
-        <SettingsPanel
-          save={view.save}
-          wardrobe={view.wardrobe}
-          tab={state.settingsTab}
-          onSelectTab={actions.setSettingsTab}
-          remap={state.remap}
-          onRemap={actions.setRemap}
-          portraits={state.portraits}
-          portraitError={state.portraitError}
-          onRetryPortrait={actions.retryPortraits}
-          onScrapbook={() => actions.open('scrapbook')}
-          controller={controller}
-        />
-      )}
-      <Collection {...props} />
-      {panel === 'clip' && <ExportPanel clipExport={clipExport} />}
+      {panel &&
+        panel !== 'daily' &&
+        panel !== 'retire' &&
+        panel !== 'replacement' && (
+          <Suspense fallback={<output>Opening menu…</output>}>
+            <PanelContents {...props} />
+          </Suspense>
+        )}
     </div>
   );
 }

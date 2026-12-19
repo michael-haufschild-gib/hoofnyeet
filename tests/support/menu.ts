@@ -27,9 +27,9 @@ export function menu(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     cancelAnimationFrame: () => {},
   });
   const screens: ViewState[] = [];
-  const game = new GameController(document.createElement('canvas'), (view) =>
-    screens.push(view),
-  );
+  const game = new GameController(document.createElement('canvas'), {
+    onView: (view) => screens.push(view),
+  });
   const draw = (now: number) => {
     const next = frame;
     if (!next) assert.fail('missing animation request');

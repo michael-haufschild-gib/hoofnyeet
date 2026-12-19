@@ -4,6 +4,7 @@ import { runwayKeys, type KeyPair } from '@/lib/game/session/bindings';
 import type { PlayInput } from '@/lib/game/session/model';
 import type { GameState } from '@/lib/game/simulation';
 import type { SaveData } from '@/lib/game/storage';
+import type { Derived } from '../../screens/derive-view';
 import type { ControllerRef } from '../../screens/types';
 import { promptWord, readyAction } from './prompt';
 import { promptDock } from './dock';
@@ -53,19 +54,22 @@ function followPrompt(
  * left/right meanings even when the pointer is directly on the word. */
 export function FieldSignals({
   game,
+  goal,
   save,
   controller,
   source,
   pair,
 }: {
   game: GameState;
+  goal: Derived['goal'];
   save: SaveData;
   controller: ControllerRef;
   source?: PlayInput;
   pair?: KeyPair;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const action = readyAction(game);
+  // Touch keeps the renderer connected but never displays a key prompt.
+  const action = source === 'touch' ? undefined : readyAction(game, goal);
   const word = promptWord(action, save, source, {
     runway: runwayKeys(game),
     pair,

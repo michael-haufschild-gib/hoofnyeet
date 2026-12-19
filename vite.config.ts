@@ -6,13 +6,38 @@ import { defineConfig } from 'vite';
 import { versionCourseMedia } from './scripts/vite/course-media';
 import { rapierWasm } from './scripts/vite/rapier-wasm';
 import { legacyFocus } from './scripts/vite/legacy-focus';
+import { posterSources, titleDrawings } from './app/poster';
 
 // Vite defaults to recent engines. Keep these shared by production, served
 // TypeScript and the separate dependency optimizer used by the dev server.
 const target = ['chrome80', 'edge80', 'firefox78', 'safari14', 'ios14'];
 
 export default defineConfig({
-  plugins: [versionCourseMedia(), rapierWasm(), legacyFocus(), react()],
+  plugins: [
+    versionCourseMedia(),
+    rapierWasm(),
+    legacyFocus(),
+    react(),
+    {
+      name: 'preload-poster',
+      // Append after the viewport declaration so phones select the same
+      // width as the picture. Browsers without AVIF use the WebP source.
+      transformIndexHtml() {
+        return (['buttercup', 'wordmark'] as const).map((name) => ({
+          tag: 'link',
+          injectTo: 'head' as const,
+          attrs: {
+            rel: 'preload',
+            as: 'image',
+            type: 'image/avif',
+            imagesrcset: posterSources(name, 'avif'),
+            imagesizes: titleDrawings[name].sizes,
+            fetchpriority: 'high',
+          },
+        }));
+      },
+    },
+  ],
   build: {
     target,
     rolldownOptions: {
@@ -33,8 +58,25 @@ export default defineConfig({
               test: /[\\/]node_modules[\\/]/,
               priority: 40,
             },
-            { name: 'pixi', test: /[\\/]pixi\.js[\\/]lib[\\/]/ },
-            { name: 'rapier', test: /[\\/]@dimforge[\\/]/ },
+            // Combine the small shared game modules already needed by
+            // the title, leaving renderer, physics and menu code lazy.
+            {
+              name: 'opening',
+              tags: ['$initial'],
+              test: /[\\/]lib[\\/]game[\\/]/,
+              priority: 25,
+            },
+            // Pixi normally imports browserAll on demand. Eagerly merging
+            // those side effects registers a pointer ticker even when the
+            // renderer explicitly skips them and React owns all input.
+            {
+              name: 'pixi',
+              test: /[\\/]pixi\.js[\\/]lib[\\/](?!(?:events|accessibility|environment-browser)[\\/]|index\.mjs)/,
+            },
+            {
+              name: 'rapier',
+              test: /[\\/]@dimforge[\\/]|[\\/]lib[\\/]game[\\/]physics-loader\.ts$/,
+            },
           ],
         },
       },

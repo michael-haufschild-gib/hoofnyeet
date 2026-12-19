@@ -1,9 +1,18 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KEYS } from '../lib/game/session/bindings';
+import { DEFAULT_KEYS, runwayKeys } from '../lib/game/session/bindings';
 import { promptWord, readyAction } from '../app/arcade/in-field/prompt';
-import { createGame, jumpTarget } from '../lib/game/simulation';
+import {
+  act,
+  createGame,
+  jumpTarget,
+  stepGame,
+  type GameState,
+} from '../lib/game/simulation';
 import { boardingOrder, GATE } from '../lib/game/catalogue/crew';
+import { airLesson } from '../app/arcade/skill-progress';
+import { air } from '../app/arcade/flight-pads';
+import { eventObjective } from '../lib/game/catalogue/crowd-goals';
 import { initPhysics } from '../lib/game/crash';
 import { drop } from './support/landing';
 import { until, untilGold } from './support/encore';
@@ -22,6 +31,10 @@ void test('one command for the current device, including both default keyboard l
   );
   assert.equal(
     promptWord('primary', DEFAULT_KEYS, 'mouse', { runway: true }),
+    'Click right',
+  );
+  assert.equal(
+    promptWord('secondary', DEFAULT_KEYS, 'mouse', { runway: true }),
     'Click left',
   );
   assert.equal(promptWord('primary', DEFAULT_KEYS), 'Press ← / A');
@@ -78,7 +91,7 @@ void test('a chosen keyboard pair narrows the default hints without masking cust
       runway: true,
       pair: 'arrows',
     }),
-    'Click left',
+    'Click right',
   );
   assert.equal(
     promptWord('primary', DEFAULT_KEYS, 'touch', { pair: 'letters' }),
@@ -166,6 +179,27 @@ void test('only the actionable jump and rotation windows get an instruction over
   assert.equal(readyAction(s), undefined);
 });
 
+void test('a premature jump prompts the chosen Run key only while a rescue is possible', () => {
+  const s = createGame();
+  s.phase = 'runup';
+  s.reactive = true;
+  act(s, 'secondary');
+  const action = readyAction(s);
+  const runway = runwayKeys(s);
+  assert.equal(
+    promptWord(action, DEFAULT_KEYS, 'keyboard', { runway, pair: 'letters' }),
+    'Press D',
+  );
+  assert.equal(
+    promptWord(action, DEFAULT_KEYS, 'keyboard', { runway, pair: 'arrows' }),
+    'Press →',
+  );
+  assert.equal(readyAction({ ...s, paused: true }), undefined);
+  assert.equal(readyAction({ ...s, contentVersion: 9 }), undefined);
+  act(s, 'primary');
+  assert.equal(readyAction(s), undefined);
+});
+
 void test('an open bubble takes priority, then hands the prompt back to a ready roll', () => {
   const s = createGame();
   s.phase = 'flight';
@@ -178,6 +212,109 @@ void test('an open bubble takes priority, then hands the prompt back to a ready 
   assert.equal(readyAction(s), 'primary');
   s.crew.bubble = { at: 0.7, won: true };
   assert.equal(readyAction(s), 'secondary');
+});
+
+function whaleFlight(seed = 8630) {
+  const s = createGame();
+  s.contentVersion = 10;
+  s.phase = 'flight';
+  s.world = 'gut';
+  s.reactive = s.launched = true;
+  s.seed = seed;
+  s.y = -46;
+  s.vy = -252;
+  s.ability = 'honk';
+  s.equipment = ['beans', 'honk'];
+  s.bill = { opening: 'bubbles', apex: 'vortex', finale: 'surgery' };
+  s.crew = boardingOrder(s.world, seed);
+  return s;
+}
+
+function grandGoal(stage: number) {
+  return eventObjective({
+    mode: 'tour',
+    campaign: 'grand',
+    contentVersion: 10,
+    stage,
+  });
+}
+
+function bothReady(s: GameState) {
+  const pads = air(s);
+  assert.equal(pads.primary.hot, true);
+  assert.equal(pads.secondary.hot, true);
+  return pads;
+}
+
+void test('a required rider gets the keyboard and mouse hint until the seat is reserved', () => {
+  const s = whaleFlight();
+  const catchGoal = grandGoal(12);
+  const bossGoal = grandGoal(17);
+  assert.equal(readyAction(s, catchGoal), 'primary');
+  for (let i = 0; i < 6; i++) stepGame(s);
+  const pads = bothReady(s);
+  assert.equal(pads.primary.label, 'FART BOOST');
+  assert.equal(pads.secondary.label, 'EGG ROLL');
+  const action = readyAction(s, catchGoal);
+  assert.equal(promptWord(action, DEFAULT_KEYS), 'Press → / D');
+  assert.equal(promptWord(action, DEFAULT_KEYS, 'mouse'), 'Click right');
+  assert.equal(promptWord(action, DEFAULT_KEYS, 'touch'), undefined);
+  assert.equal(readyAction(s, bossGoal), 'secondary');
+  act(s, 'secondary');
+  assert.equal(s.crew?.reserved, 0);
+  assert.equal(readyAction(s, catchGoal), 'primary');
+  assert.equal(readyAction(s, bossGoal), 'primary');
+});
+
+void test('lift saves a short first spin without losing a reachable rider', () => {
+  const s = whaleFlight(8461);
+  const goal = grandGoal(12);
+  if (!s.crew) assert.fail('Expected a rider');
+  s.crew.gate = 2;
+  s.equipment = ['magnet', 'rubber', 'confetti', 'rocket', 'honk'];
+  s.mod.gravity = 1.03;
+  s.flaps = 3;
+  Object.assign(s, { phaseTime: 3.492, y: -174.238, vy: 145.168 });
+  assert.equal(airLesson(s, goal), 'both');
+  assert.equal(readyAction(s, goal), 'secondary');
+  Object.assign(s, { phaseTime: 3.592, y: -159.108, vy: 156.498 });
+  assert.equal(airLesson(s, goal), 'lift');
+  assert.equal(readyAction(s, goal), 'primary');
+  const dive = structuredClone(s);
+  Object.assign(dive, { phaseTime: 3.808, y: -122.44, vy: 181.047 });
+  assert.equal(airLesson(dive, goal), 'rider');
+  assert.equal(readyAction(dive, goal), 'secondary');
+  act(s, 'secondary');
+  for (let i = 0; i < 13; i++) stepGame(s);
+  assert.equal(airLesson(s, goal), 'lift');
+  const noWing = { ...s, flaps: 0 };
+  assert.equal(airLesson(noWing, goal), 'wind');
+  assert.equal(readyAction(noWing, goal), 'secondary');
+  act(s, 'primary');
+  assert.equal(airLesson(s, goal), undefined);
+  for (let i = 0; i < 150 && s.phase === 'flight'; i++) stepGame(s);
+  assert.equal(s.flips, 1);
+  assert.equal(s.crew.team.length, 1);
+});
+
+void test('optional catches and archived timed pops keep the wing prompt', () => {
+  const s = whaleFlight();
+  s.phaseTime = 0.92;
+  bothReady(s);
+  assert.equal(readyAction(s, grandGoal(0)), 'primary');
+  assert.equal(readyAction(s, grandGoal(6)), 'primary');
+  s.contentVersion = 9;
+  bothReady(s);
+  assert.equal(readyAction(s, grandGoal(12)), 'primary');
+});
+
+void test('a second rider stays optional after the required catch', () => {
+  const s = whaleFlight(4);
+  act(s, 'secondary');
+  for (let i = 0; i < 193; i++) stepGame(s);
+  assert.equal(s.crew?.team.length, 1);
+  bothReady(s);
+  assert.equal(readyAction(s, grandGoal(17)), 'primary');
 });
 
 void test('the bank only prompts a ready payout or a charged bounce, then clears before the boot', async (t) => {

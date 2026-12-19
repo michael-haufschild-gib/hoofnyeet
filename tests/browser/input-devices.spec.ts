@@ -25,11 +25,11 @@ test('native touch uses the two halves of the field while mouse buttons work on 
   await openGame(page);
   const { left, right } = await runUp(page);
   const touch = info.project.name.startsWith('phone');
-  if (touch) await page.touchscreen.tap(left.x, left.y);
-  else await page.mouse.click(right.x, right.y);
-  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
   if (touch) await page.touchscreen.tap(right.x, right.y);
   else await page.mouse.click(left.x, left.y, { button: 'right' });
+  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
+  if (touch) await page.touchscreen.tap(left.x, left.y);
+  else await page.mouse.click(right.x, right.y);
   const after = await page.evaluate(() => ({
     phase: window.__hoof.state.phase,
     taps: window.__hoof.state.taps,
@@ -47,8 +47,8 @@ test('one lost capture leaves the second assisted finger and physical keyboard w
   const { left, right } = await runUp(page);
   const session = await page.context().newCDPSession(page);
   const points = [
-    { ...left, id: 1 },
-    { x: left.x + 30, y: left.y, id: 2 },
+    { ...right, id: 1 },
+    { x: right.x + 30, y: right.y, id: 2 },
   ];
   try {
     await session.send('Input.dispatchTouchEvent', {
@@ -93,7 +93,7 @@ test('one lost capture leaves the second assisted finger and physical keyboard w
       type: 'touchMove',
       touchPoints: points.map((point) => ({
         ...point,
-        x: point.x + right.x - left.x,
+        x: point.x + left.x - right.x,
       })),
     });
     await session.send('Input.dispatchTouchEvent', {
@@ -136,7 +136,7 @@ test('a pen press on the right can release on the left without cancelling a held
     });
     expect(await page.evaluate(() => [...window.__hoof.held])).toEqual([
       'ArrowRight',
-      expect.stringMatching(/^field-\d+-secondary$/),
+      expect.stringMatching(/^field-\d+-primary$/),
     ]);
     await session.send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
@@ -301,4 +301,28 @@ test('a 15 Hz field publishes the first green jump frame without waiting on the 
   expect(green).toBe(true);
   await expect(pad).toHaveClass(/hot/);
   await expect(pad).toContainText('NOW!');
+});
+
+test('assigning Space on an active remap button consumes its release only once', async ({
+  page,
+}) => {
+  await openGame(page);
+  await page.getByRole('button', { name: 'Settings and hats' }).click();
+  const keys = page.locator('.remap-buttons button');
+  const primary = keys.first();
+  await primary.click();
+  await expect(primary).toHaveAttribute('aria-pressed', 'true');
+  // Key repeat, like a recent tap, can leave the native button active
+  // after the remap prompt takes the first Space press.
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await expect(primary).toContainText('· Space');
+  await expect(primary).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Space');
+  await expect(primary).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(primary).toContainText('· Space');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

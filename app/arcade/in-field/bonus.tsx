@@ -40,7 +40,7 @@ function Prize({ bonus, boss }: { bonus: Bonus; boss: boolean }) {
   if (!chase || chase.kind === 'earned')
     return (
       <span className="skill-tally">
-        {chase && boss && <b className="stamp-hit">+ Stamp!</b>}
+        {chase && boss && <b className="stamp-hit">Stamp pending</b>}
         <span>{points.toLocaleString('en-US')} pts</span>
       </span>
     );
@@ -96,7 +96,7 @@ export function AfterClear({
         {!boss &&
           chase &&
           (chase.kind === 'earned' ? (
-            <span className="stamp-hit">+ Stamp!</span>
+            <span className="stamp-hit">Stamp pending</span>
           ) : (
             <span>Bonus</span>
           ))}

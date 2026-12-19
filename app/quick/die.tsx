@@ -1,5 +1,8 @@
+import { memo } from 'react';
+import { avoidRepeatedSubmit } from '../screens/shell-actions';
+
 /** One loose eyeball doubles as the front pip. */
-export function LoadedDie() {
+export const LoadedDie = memo(function LoadedDie() {
   return (
     <svg
       viewBox="0 0 80 80"
@@ -61,7 +64,7 @@ export function LoadedDie() {
       </g>
     </svg>
   );
-}
+});
 
 /** Draw another course from the level list or the final scorecard. */
 export function SurpriseButton({
@@ -79,6 +82,7 @@ export function SurpriseButton({
       aria-label={quick ? 'Quick play' : 'Surprise me'}
       title="Random world, power and three new perks"
       disabled={disabled}
+      onKeyDown={avoidRepeatedSubmit}
       onClick={onClick}
     >
       <LoadedDie />

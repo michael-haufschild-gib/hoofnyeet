@@ -1,8 +1,10 @@
 import { RINGS } from '@/lib/game/catalogue/encores/banking';
 import type { ViewState } from '@/lib/game/session/model';
 import { Takeoff } from '../arcade/in-field/takeoff';
+import { seatStatus } from '@/lib/game/crew/flight';
 import { signature } from '@/lib/game/equipment/second';
-import { QuickReveal, hasDeal } from '../quick/gear';
+import { hasDeal } from '../quick/gear';
+import { QuickReveal } from '../quick/reveal';
 import { FriendArt } from '../arcade/sticker';
 import { SkillProgress } from '../arcade/skill-progress';
 import { AfterClear, bonusRound } from '../arcade/in-field/bonus';
@@ -133,14 +135,19 @@ function crewReadout(crashing: boolean, seats: number, calls = 0) {
   return { label: 'On call', count: seats, empty: 'On break' };
 }
 
+function flightSeats(game: GameState) {
+  const seat = seatStatus(game);
+  if (seat === 'short') return 'Out of reach';
+  return seat === 'reserved' ? 'Seat saved!' : 'Trick to catch';
+}
+
 function seating(game: GameState, crew: NonNullable<GameState['crew']>) {
   const strike = game.wreck?.show;
   const seats = strike?.waiting ?? crew.team;
   const tally = crewReadout(!!strike, seats.length, strike?.calls);
   if (strike?.bank) tally.label = seats.length ? 'Riders' : 'Sent';
   if (!strike && (game.contentVersion ?? 0) >= 10)
-    tally.empty =
-      crew.reserved === crew.gate ? 'Seat saved!' : 'Trick to catch';
+    tally.empty = flightSeats(game);
   return { seats, tally };
 }
 

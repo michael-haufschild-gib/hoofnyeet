@@ -1,12 +1,20 @@
 import { bankCue, canBank } from '@/lib/game/catalogue/encores/banking';
 import type { PlayInput } from '@/lib/game/session/model';
-import { jumpTarget, type Action, type GameState } from '@/lib/game/simulation';
+import {
+  canSaveJump,
+  jumpTarget,
+  type Action,
+  type GameState,
+} from '@/lib/game/simulation';
 import {
   keyLabel,
+  padSide,
   type Bindings,
   type KeyHint,
 } from '@/lib/game/session/bindings';
+import type { Derived } from '../../screens/derive-view';
 import { air } from '../flight-pads';
+import { guideAir } from '../skill-progress';
 import { fieldControls } from './commands';
 
 /** Ask for one action on the last input device. Touch uses the two pads. */
@@ -18,12 +26,14 @@ export function promptWord(
 ) {
   if (!action || source === 'touch') return;
   if (source === 'mouse')
-    return action === 'primary' ? 'Click left' : 'Click right';
+    return padSide(action, runway) === 'primary' ? 'Click left' : 'Click right';
   return 'Press ' + keyLabel(save, action, { runway, words: true, pair });
 }
 
-function airborne(game: GameState): Action | undefined {
+function airborne(game: GameState, goal: Derived['goal']): Action | undefined {
   const { primary, secondary } = air(game);
+  const priority = guideAir(game, goal, primary, secondary);
+  if (priority) return priority;
   if (primary.hot && !primary.disabled) return 'primary';
   if (secondary.hot && !secondary.disabled) return 'secondary';
   // A spare wing buys distance and adds style during a committed rotation.
@@ -57,10 +67,14 @@ function legacyAction(s: GameState): Action | undefined {
 }
 
 /** The same live windows as the controls, with one timely command at a time. */
-export function readyAction(game: GameState): Action | undefined {
+export function readyAction(
+  game: GameState,
+  goal: Derived['goal'] = null,
+): Action | undefined {
   if (game.paused || game.failed) return;
   if (game.phase === 'landing') return landed(game);
-  if (game.phase === 'flight') return airborne(game);
+  if (game.phase === 'flight') return airborne(game, goal);
+  if (canSaveJump(game)) return 'primary';
   if (game.phase !== 'runup') return;
   const jump = jumpTarget(game);
   if (jump.ready) return 'secondary';

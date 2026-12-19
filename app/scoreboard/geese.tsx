@@ -23,15 +23,24 @@ const STINK = [
   'My eyes farted!',
 ];
 
-function filthDare(jury: Verdict, primary: string, secondary: string) {
-  if (jury.wings > jury.farts) {
-    const more = shortOfTen(jury, 'farts');
-    if (more)
-      return `Filth · ${plural(more, 'fart')} shy of 10! ${secondary} on dirt.`;
-    if (jury.farts >= 3)
-      return `Filth · ${jury.farts} farts! ${secondary} on dirt. I smell God.`;
-    return `Filth · ${secondary} on dirt to FART. Both cheeks!`;
-  }
+function groundFilth(game: GameState, jury: Verdict, secondary: string) {
+  if (jury.bounces && !jury.farts)
+    return `Filth · ${secondary} again after ${signature(game)?.ground ?? 'BOOST'}. FART on me!`;
+  const more = shortOfTen(jury, 'farts');
+  if (more)
+    return `Filth · ${plural(more, 'fart')} shy of 10! ${secondary} on dirt.`;
+  if (jury.farts >= 3)
+    return `Filth · ${jury.farts} farts! ${secondary} on dirt. I smell God.`;
+  return `Filth · ${secondary} on dirt to FART. Both cheeks!`;
+}
+
+function filthDare(
+  game: GameState,
+  jury: Verdict,
+  primary: string,
+  secondary: string,
+) {
+  if (jury.wings > jury.farts) return groundFilth(game, jury, secondary);
   const more = shortOfTen(jury, 'wings');
   if (more)
     return `Filth · ${plural(more, 'tap')} shy of 10! ${primary} midair.`;
@@ -43,7 +52,7 @@ function filthDare(jury: Verdict, primary: string, secondary: string) {
 
 function wreckDare(jury: Verdict, primary: string, secondary: string) {
   if (!jury.punches)
-    return `Wreck · ${primary} on dirt to PUNCH. Right in the beak!`;
+    return `Wreck · ${primary} again after BOUNCE. PUNCH his beak!`;
   if (
     jury.switches < SWAP_LIMIT &&
     (jury.switches < jury.bounces || jury.bounces === RINGS.count)
@@ -78,7 +87,7 @@ export function juryAdvice(
         : 'Make me puke!';
     return `Spin · ${bark} ${secondary} midair for ${cue(game)}.`;
   }
-  if (lowest === filth) return filthDare(jury, primary, secondary);
+  if (lowest === filth) return filthDare(game, jury, primary, secondary);
   return wreckDare(jury, primary, secondary);
 }
 

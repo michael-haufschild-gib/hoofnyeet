@@ -102,3 +102,32 @@ declare global {
     };
   }
 }
+
+test('a missing optional menu leaves the title and its instructions usable', async ({
+  page,
+}) => {
+  const menu = /\/app\/quick\/free-play\.tsx\b/;
+  const optional = /\/lib\/game\/sharing\/(clip|scorecard|recorder)\.ts\b/;
+  const requested: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (menu.test(url) || optional.test(url)) requested.push(url);
+  });
+  await page.goto('/');
+  const quick = page.getByRole('button', { name: 'Quick play', exact: true });
+  await expect(quick).toBeEnabled();
+  expect(requested).toHaveLength(0);
+
+  await page.route(menu, (route) => route.abort());
+  const free = page.getByRole('button', { name: 'Free play', exact: true });
+  await free.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('reload');
+  await page.keyboard.press('Escape');
+  await expect(free).toBeFocused();
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  await expect(dialog.locator('.lesson')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(quick).toBeEnabled();
+});

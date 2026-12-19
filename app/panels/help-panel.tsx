@@ -16,16 +16,16 @@ export function HelpPanel({ save }: { save: SaveData }) {
       <fieldset className="home-controls" aria-label="How to play">
         <div className="guide-row guide-inputs">
           <span aria-hidden="true" />
-          <ControlHint action="primary" save={save} runway />
-          <ControlHint action="secondary" save={save} runway />
+          <ControlHint action="secondary" save={save} />
+          <ControlHint action="primary" save={save} />
         </div>
         <div className="guide-row">
           <span className="guide-phase">On track</span>
           <span className="guide-action">
-            <b>Run</b>
+            <b>Jump</b>
           </span>
           <span className="guide-action">
-            <b>Jump</b>
+            <b>Run</b>
           </span>
         </div>
         <div className="guide-row guide-after">

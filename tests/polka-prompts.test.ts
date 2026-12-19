@@ -9,7 +9,7 @@ import type { WorldId } from '../lib/game/content';
 import { createGame, STEP } from '../lib/game/simulation';
 import { controlPair } from '../app/arcade/pads';
 import { danceAward, danceCue, PolkaBow } from '../lib/game/crew/polka';
-import { inkTitle } from '../lib/game/crew/ink';
+import { inkTitle, StarPop } from '../lib/game/crew/ink';
 import { bowPose } from '../lib/game/crew/staging';
 import { spendKicks, until, wreck } from './support/encore';
 
@@ -200,6 +200,7 @@ void test('the spring reaches a distant guest without stretching the heart over 
   await initPhysics();
   const { wreck } = drop({ version: 10 });
   const bow = new PolkaBow();
+  const pop = new StarPop();
   const face = new CrashSkin();
   const hat = new Container();
   const layer = new Breakout();
@@ -233,9 +234,15 @@ void test('the spring reaches a distant guest without stretching the heart over 
       bodySprites: new Map([[frame.headId, face]]),
       crashHeadwear: { view: hat },
     };
-    layer.follow(cast, frame, false, bow.view);
-    assert.deepEqual(layer.renderLayerChildren, [bow.view, face, hat]);
-    layer.follow(cast, frame, true, bow.view);
+    layer.follow(cast, frame, false, { bow, pop });
+    assert.deepEqual(layer.renderLayerChildren, [
+      bow.view,
+      pop.view,
+      face,
+      hat,
+    ]);
+    layer.follow(cast, frame, true, { bow, pop });
+    assert.equal(pop.view.parentRenderLayer, null);
     assert.equal(bow.view.parentRenderLayer, null);
     guest.y = frame.focusY - 140;
     bow.draw(shot, frame, true);
@@ -244,6 +251,7 @@ void test('the spring reaches a distant guest without stretching the heart over 
     layer.detachAll();
     layer.destroy();
     bow.view.destroy({ children: true });
+    pop.view.destroy({ children: true });
     face.destroy({ children: true });
     hat.destroy();
     wreck.dispose();

@@ -60,8 +60,8 @@ test('the chicken jumps before the cast arrives and keeps its pose when the cour
   await page.keyboard.press('a');
   await page.keyboard.up('d');
   await expect(guide.locator('.guide-keyboard .guide-key')).toHaveText([
-    'D',
     'A',
+    'D',
   ]);
   await expect(guide.locator('.pad-map thead kbd')).toHaveText(['A', 'D']);
   await expect(guide.locator('[data-slot="dialog-description"]')).toContainText(
@@ -191,8 +191,8 @@ test('the loading controls fit above the fold in short landscape and tiny portra
   await expect(roles).toContainText('riders');
   await expect(roles).toContainText('BOUNCE');
   if (info.project.name.startsWith('phone')) {
-    await expect(guide.getByText('Hold left')).toBeVisible();
-    await expect(guide.getByText('Tap right')).toBeVisible();
+    await expect(guide.getByText('Hold right')).toBeVisible();
+    await expect(guide.getByText('Tap left')).toBeVisible();
   }
   const advertised = await roles.innerText();
 

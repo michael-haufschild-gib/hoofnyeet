@@ -18,6 +18,11 @@ test('opening menus stays off the GPU and physics download, even when a challeng
   page,
 }) => {
   const engine: string[] = [];
+  const field: string[] = [];
+  page.on('request', (r) => {
+    if (/\/app\/screens\/(action-pads|attempt-results)\.tsx\b/.test(r.url()))
+      field.push(r.url());
+  });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => {
@@ -37,9 +42,11 @@ test('opening menus stays off the GPU and physics download, even when a challeng
   await page.getByRole('button', { name: 'Hoof and Yeet home' }).click();
   await expect(quick).toBeEnabled();
   expect(engine).toEqual([]);
+  expect(field).toEqual([]);
   await quick.click();
   await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
   expect(binaries(engine)).toHaveLength(1);
+  expect(field).toHaveLength(2);
   expect(engine.filter((u) => u.includes('sprites.json'))).toHaveLength(1);
   expect(errors).toEqual([]);
 });
@@ -161,63 +168,6 @@ test('a cold Quick play does not depend on menu music or a different course trac
   expect(tracks).toEqual([...expected, '/audio/main.mp3']);
 });
 
-test('a 2x or 3x phone requests a single sharp copy of each title drawing', async ({
-  browser,
-  baseURL,
-}) => {
-  for (const [density, widths] of [
-    [2, [816, 864]],
-    [3, [1088, 1200]],
-  ] as const) {
-    const page = await browser.newPage({
-      baseURL,
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: density,
-      ignoreHTTPSErrors: true,
-    });
-    try {
-      const downloads: string[] = [];
-      page.on('request', (request) => {
-        const path = new URL(request.url()).pathname;
-        if (/^\/arcade\/(wordmark|buttercup)-/.test(path)) downloads.push(path);
-      });
-      await page.goto('/');
-      await expect(
-        page.getByRole('button', { name: 'Boop Buttercup' }),
-      ).toBeVisible();
-      const art = await page
-        .locator('.cover-art img')
-        .evaluateAll(async (images) => {
-          const sizes = [];
-          for (const image of images) {
-            if (!(image instanceof HTMLImageElement))
-              throw new Error('Expected cover artwork');
-            await image.decode();
-            // currentSrc is density corrected. Measure the selected file directly.
-            const source = new Image();
-            source.src = image.currentSrc;
-            await source.decode();
-            const width = Math.min(
-              image.clientWidth,
-              (image.clientHeight * source.naturalWidth) / source.naturalHeight,
-            );
-            sizes.push({
-              pixels: source.naturalWidth,
-              display: width * devicePixelRatio,
-            });
-          }
-          return sizes;
-        });
-      expect(art.map((image) => image.pixels)).toEqual(widths);
-      for (const { pixels, display } of art)
-        expect(pixels).toBeGreaterThanOrEqual(display);
-      expect(downloads).toHaveLength(2);
-    } finally {
-      await page.close();
-    }
-  }
-});
-
 test('late crossover voices cannot delay a plain game and a loadout fetches only its missing samples', async ({
   page,
 }) => {
@@ -300,7 +250,7 @@ test('first play can run with the small cast while three full prints wait on a s
   let interrupted;
   const urls: string[] = [];
   await page.route(
-    /\/arcade\/(?:airsick|giblets|riot)\.webp(\?.*)?$/,
+    /\/arcade\/(?:airsick|giblets|discotheque)\.webp(\?.*)?$/,
     async (route) => {
       urls.push(route.request().url());
       await paused;

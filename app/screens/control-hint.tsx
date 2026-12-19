@@ -3,6 +3,7 @@ import { relicById } from '@/lib/game/content';
 import type { RunState } from '@/lib/game/run';
 import {
   keyLabel,
+  padSide,
   type Bindings,
   type KeyPair,
 } from '@/lib/game/session/bindings';
@@ -38,31 +39,29 @@ export function ControlHint({
   save,
   pair,
   hold = false,
-  runway = false,
 }: {
   action: Action;
   hold?: boolean;
-  runway?: boolean;
   save: Bindings;
   pair?: KeyPair;
 }) {
   const primary = action === 'primary';
-  const left = hold ? 'Hold left' : 'Tap left';
+  const left = padSide(action, true) === 'primary';
   return (
     <span className="guide-input">
       <span className="guide-keyboard">
         <kbd className={`guide-key ${action}`}>
-          {keyLabel(save, action, { runway, pair })}
+          {keyLabel(save, action, { runway: true, pair })}
         </kbd>
         <span className="guide-mouse">
-          or {primary ? 'left click' : 'right click'}
+          or {left ? 'left click' : 'right click'}
         </span>
       </span>
       <span className="guide-touch">
         <span className={`guide-key ${action}`} aria-hidden="true">
           {primary ? <Zap size={18} /> : <ArrowUp size={18} />}
         </span>
-        <b>{primary ? left : 'Tap right'}</b>
+        <b>{left ? 'Tap left' : hold ? 'Hold right' : 'Tap right'}</b>
       </span>
     </span>
   );

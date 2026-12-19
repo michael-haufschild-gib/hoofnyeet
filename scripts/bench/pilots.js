@@ -126,7 +126,7 @@ export class TouchPlayer {
     this.game.pointerDown(pad[side], side, 'touch');
     const held =
       side === 'primary' && phase === 'runup' && this.pilot.player !== 'casual';
-    if (!held) this.game.pointerUp(pad[side]);
+    if (!held) this.game.releaseControl(pad[side]);
   }
 
   input = (frame) => {
@@ -134,7 +134,7 @@ export class TouchPlayer {
     const phase = current.game.phase;
     if (current !== this.view) {
       if (this.view?.game.phase === 'runup' && phase !== 'runup')
-        this.game.pointerUp(pad.primary);
+        this.game.releaseControl(pad.primary);
       this.view = current;
       this.pair = controls(current);
     }

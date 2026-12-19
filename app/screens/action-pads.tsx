@@ -1,13 +1,14 @@
-import { airLesson } from '../arcade/skill-progress';
+import { guideAir } from '../arcade/skill-progress';
 import type { Derived } from './derive-view';
 import { launchPercent } from '@/lib/game/catalogue/encores/runway';
 import { RINGS } from '@/lib/game/catalogue/encores/banking';
 import { padClock, PadClock } from '../arcade/in-field/pad-clock';
-import type { PointerEvent } from 'react';
+import { memo, useLayoutEffect, useRef, type PointerEvent } from 'react';
 import {
   buttonAction,
   capturePress,
   pointerInput,
+  pointerKey,
   mouseChord,
   releaseFieldPointer,
 } from '@/lib/game/session/session-input';
@@ -32,6 +33,7 @@ import {
 } from '../arcade/pads';
 import {
   keyLabel,
+  padSide,
   runwayKeys,
   type KeyPair,
 } from '@/lib/game/session/bindings';
@@ -79,8 +81,9 @@ function pressPad(
   e: PointerEvent<HTMLButtonElement>,
   controller: ControllerRef,
   action: Action,
+  runway: boolean,
 ) {
-  const press = buttonAction(e.button, action);
+  const press = buttonAction(e.button, action, runway);
   if (!press) return;
   e.preventDefault();
   if (!capturePress(e.currentTarget, e.pointerId)) {
@@ -88,31 +91,25 @@ function pressPad(
     return;
   }
   controller.current?.pointerDown(
-    `pad-${e.pointerId}-${press}`,
+    pointerKey('pad', e, press),
     press,
     pointerInput(e.pointerType),
   );
 }
 
-/** Pointer capture keeps a dragged thumb on the control where the tap started. */
-interface PadProps {
+/** Pass the sampled values directly so an unchanged pad can skip a render. */
+interface PadProps extends PadState {
+  group: GameState['phase'];
   action: Action;
-  state: PadState;
   keyCap: string;
   scale?: ReturnType<typeof padClock>;
   controller: ControllerRef;
   ability: GameState['ability'];
 }
 
-function PadFace({
-  action,
-  state,
-  keyCap,
-  scale,
-  controller,
-  ability,
-}: PadProps) {
-  const { label, detail, fill } = state;
+function PadFace(state: PadProps) {
+  const { action, keyCap, scale, controller, ability, label, detail, fill } =
+    state;
   return (
     <>
       {!state.alternatives && (
@@ -141,7 +138,12 @@ function PadFace({
           {state.icon === 'run' && 'Hold '}
           <kbd>{keyCap}</kbd>
         </span>
-        <small>or {action === 'primary' ? 'left click' : 'right click'}</small>
+        <small>
+          or{' '}
+          {padSide(action, state.group === 'runup') === 'primary'
+            ? 'left click'
+            : 'right click'}
+        </small>
       </span>
       {!scale && fill !== undefined && (
         <progress
@@ -155,15 +157,57 @@ function PadFace({
   );
 }
 
-function Pad(props: PadProps) {
-  const { action, state, scale, controller } = props;
-  const { label, hot, disabled } = state;
+function releaseKeys(pressed: Set<string>, held: ReadonlySet<string>) {
+  for (const id of pressed) if (!held.has(id)) pressed.delete(id);
+}
+
+// The browser's :active misses canvas touches and keyboard chords. Keep
+// only contacts that started on this move. On takeoff, release the picture
+// of RUN without releasing the player's key or pressing BITE for them.
+function observeContact(
+  c: ControllerRef['current'],
+  button: HTMLButtonElement | null,
+  action: Action,
+  group: GameState['phase'],
+) {
+  if (!c || !button) return;
+  // Only RUN may be held through the loading screen.
+  const loading = group === 'runup' && action === 'primary';
+  const pressed = new Set<string>(loading ? c.held : undefined);
+  const update = (key?: string) => {
+    if (key && !button.disabled) pressed.add(key);
+    else releaseKeys(pressed, c.held);
+    button.toggleAttribute('data-held', pressed.size > 0);
+  };
+  c.padContacts[action] = update;
+  update();
+  return () => {
+    delete c.padContacts[action];
+    button.removeAttribute('data-held');
+  };
+}
+
+function controlGroup(game: GameState) {
+  if (runwayKeys(game)) return 'runup';
+  return game.phase === 'compression' ? 'approach' : game.phase;
+}
+
+// Each press still reads the live controller, including after a long hold.
+const Pad = memo(function Pad(props: PadProps) {
+  const { action, scale, controller, label, hot, disabled, group } = props;
+  const runway = group === 'runup';
+  const contact = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(
+    () => observeContact(controller.current, contact.current, action, group),
+    [controller, action, group],
+  );
   const compact = label.length > 10;
   function release(e: PointerEvent<HTMLButtonElement>) {
     releaseFieldPointer(controller.current, e.pointerId, 'pad');
   }
   return (
     <button
+      ref={contact}
       className={`action-pad ${action} ${hot ? 'hot' : ''} ${compact ? 'compact' : ''}`}
       data-field-control=""
       tabIndex={0}
@@ -171,9 +215,9 @@ function Pad(props: PadProps) {
       disabled={disabled}
       aria-label={label}
       aria-describedby={action + '-detail'}
-      onPointerDown={(e) => pressPad(e, controller, action)}
+      onPointerDown={(e) => pressPad(e, controller, action, runway)}
       onPointerMove={(e) => {
-        if (action === 'primary') mouseChord(controller.current, 'pad', e);
+        mouseChord(controller.current, 'pad', e, runway);
       }}
       onPointerUp={release}
       onPointerCancel={() => controller.current?.cancelPointer()}
@@ -186,9 +230,7 @@ function Pad(props: PadProps) {
       <PadFace {...props} />
     </button>
   );
-}
-
-const airGoals = { rider: 'Goal · Catch a rider', spin: 'Goal · Spin once' };
+});
 
 /** Labels, input hints and charge are always derived from the same sampled tick. */
 export function ActionPads({
@@ -206,19 +248,12 @@ export function ActionPads({
   assisted: boolean;
   controller: ControllerRef;
 }) {
-  const keys = { runway: runwayKeys(game), pair };
+  const group = controlGroup(game);
+  const runway = group === 'runup';
   const clock = padClock(game);
-  const { primary, secondary } = controlPair(game, assisted, save.gentle);
-  if (
-    game.phase === 'flight' &&
-    goal &&
-    (game.contentVersion ?? 0) >= 10 &&
-    !game.flipActive &&
-    !secondary.disabled
-  ) {
-    const aim = airLesson(game, goal);
-    if (aim) secondary.detail = airGoals[aim];
-  }
+  const moves = controlPair(game, assisted, save.gentle);
+  const { primary, secondary } = moves;
+  if (game.phase === 'flight') guideAir(game, goal, primary, secondary);
   if (automaticFinish(game))
     return <Finish game={game} bounces={game.wreck?.show?.bounces ?? 0} />;
   if (game.jumpMiss && game.wreck)
@@ -233,20 +268,26 @@ export function ActionPads({
         </output>
       </section>
     );
+  // Keep both DOM nodes in place. A held thumb keeps capture while only
+  // the moves change from JUMP / RUN to BUCK / BITE and then to flight.
+  const left = padSide('primary', runway);
+  const right = padSide('secondary', runway);
   return (
     <section className="play-controls" aria-label="Game controls">
       <Pad
-        action="primary"
-        state={primary}
-        keyCap={keyLabel(save, 'primary', keys)}
+        action={left}
+        group={group}
+        {...moves[left]}
+        scale={clock}
+        keyCap={keyLabel(save, 'primary', { pair })}
         controller={controller}
         ability={game.ability}
       />
       <Pad
-        action="secondary"
-        state={secondary}
-        scale={clock}
-        keyCap={keyLabel(save, 'secondary', keys)}
+        action={right}
+        group={group}
+        {...moves[right]}
+        keyCap={keyLabel(save, 'secondary', { pair })}
         controller={controller}
         ability={game.ability}
       />

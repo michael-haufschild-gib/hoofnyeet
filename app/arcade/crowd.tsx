@@ -1,5 +1,4 @@
 import { LocalCast } from '../tour/feud';
-import { lessonTarget } from './skill-progress';
 import { Skull, Check } from 'lucide-react';
 import { worldById } from '@/lib/game/content';
 import { acceptsBounceTap } from '@/lib/game/catalogue/crowd-goals';
@@ -7,6 +6,15 @@ import { crowdProgress, type objective, type RunState } from '@/lib/game/run';
 import type { GameState } from '@/lib/game/simulation';
 
 type Goal = ReturnType<typeof objective>;
+
+/** V8 automatic guest sends make a bounce a guaranteed volunteer if
+ * the line is empty. The last act still requires a catch in the air. */
+export function lessonTarget(goal: Goal) {
+  if (!goal.boss || !goal.skill) return goal.skill?.label ?? '';
+  const hits = goal.bossHits === 1 ? '1 hit' : goal.bossHits + ' hits';
+  if (goal.badges === 3) return hits + ' · Catch a rider, BOUNCE twice';
+  return hits + (goal.crewSend ? ' · BOUNCE fires a rider' : ' · BOUNCE once');
+}
 
 const tasks = {
   catch: 'catch a friend in flight',

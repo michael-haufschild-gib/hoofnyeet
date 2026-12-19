@@ -7,24 +7,63 @@ export function courseMediaPath(path: string) {
   return __HOOF_COURSE_MEDIA__[path] ?? path;
 }
 
-/**
- * Limit one network or native wait to the same 20 seconds used for a sound.
- * Each operation has its own budget. A progressing course on a slow device
- * can take longer. Keep observing late failures, including native operations
- * such as WebGL initialisation that cannot themselves be cancelled.
- */
+const STALL = 20_000;
+
+/** A bounded set of parallel reads shares the connection. A mobile browser
+ * can finish a small script, two drawings and a song while the largest
+ * member is still arriving. Only successful deliveries extend another read. */
+export class LoadBatch {
+  private readonly waiting = new Set<() => void>();
+  private readonly joining = new Map<
+    () => void,
+    ReturnType<typeof setTimeout>
+  >();
+  private timer?: ReturnType<typeof setTimeout>;
+
+  // Late arrivals get their own full window without keeping a stalled
+  // sibling alive. On progress all remaining reads share one deadline.
+  watch(expire: () => void) {
+    const first = setTimeout(expire, STALL);
+    this.joining.set(expire, first);
+    return (completed: boolean) => {
+      if (this.joining.delete(expire)) clearTimeout(first);
+      else this.waiting.delete(expire);
+      if (completed) this.advance();
+      else if (!this.waiting.size) clearTimeout(this.timer);
+    };
+  }
+
+  private advance() {
+    for (const [expire, timer] of this.joining) {
+      clearTimeout(timer);
+      this.waiting.add(expire);
+    }
+    this.joining.clear();
+    clearTimeout(this.timer);
+    if (this.waiting.size)
+      this.timer = setTimeout(() => {
+        for (const expire of this.waiting) expire();
+        this.waiting.clear();
+      }, STALL);
+  }
+}
+
+/** Give isolated operations their own 20 seconds. Keep observing late
+ * failures even when a native operation cannot itself be cancelled. */
 export async function loadStep<T>(
   label: string,
   start: (signal: AbortSignal) => Promise<T>,
   parent?: AbortSignal,
+  batch?: LoadBatch,
 ) {
   if (parent?.aborted)
     throw new DOMException('Loading cancelled', 'AbortError');
   const operation = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let finish: ((completed: boolean) => void) | undefined;
   let cancel: (() => void) | undefined;
+  let completed = false;
   try {
-    return await new Promise<T>((resolve, reject) => {
+    const result = await new Promise<T>((resolve, reject) => {
       cancel = () => {
         reject(
           new DOMException(label + ' interrupted. Try again.', 'AbortError'),
@@ -32,14 +71,21 @@ export async function loadStep<T>(
         operation.abort();
       };
       parent?.addEventListener('abort', cancel, { once: true });
-      timer = setTimeout(() => {
+      const expire = () => {
         reject(new Error(label + ' timed out. Try again or reload this tab.'));
         operation.abort();
-      }, 20_000);
+      };
+      if (batch) finish = batch.watch(expire);
+      else {
+        const timer = setTimeout(expire, STALL);
+        finish = () => clearTimeout(timer);
+      }
       start(operation.signal).then(resolve, reject);
     });
+    completed = true;
+    return result;
   } finally {
-    clearTimeout(timer);
+    finish?.(completed);
     if (cancel) parent?.removeEventListener('abort', cancel);
   }
 }
@@ -58,18 +104,31 @@ export function nextTask() {
   });
 }
 
+/** Drop the fallback first so withdrawing a selected AVIF cannot start a WebP request. */
+export function releaseImage(image: HTMLImageElement) {
+  image.removeAttribute('src');
+  image.previousElementSibling?.removeAttribute('srcset');
+}
+
 /** Native HUD images also provide texture pixels on phones without ImageBitmap. */
 export async function decodedImage(
   path: string,
   signal: AbortSignal,
-  texture = false,
+  { anonymous, avif }: { anonymous?: boolean; avif?: string } = {},
 ) {
+  if (signal.aborted) throw new DOMException('Image cancelled', 'AbortError');
   const image = new Image();
   // HUD requests must match React's plain <img> so decoded pixels are reused.
-  if (texture) image.crossOrigin = 'anonymous';
+  if (anonymous) image.crossOrigin = 'anonymous';
+  if (avif) {
+    const source = document.createElement('source');
+    source.type = 'image/avif';
+    source.srcset = avif;
+    document.createElement('picture').append(source, image);
+  }
   const cancel = () => {
     image.onload = image.onerror = null;
-    image.removeAttribute('src');
+    releaseImage(image);
   };
   signal.addEventListener('abort', cancel, { once: true });
   try {
@@ -86,6 +145,9 @@ export async function decodedImage(
     }
     if (signal.aborted) throw new DOMException('Image cancelled', 'AbortError');
     return image;
+  } catch (error) {
+    if (!signal.aborted) releaseImage(image);
+    throw error;
   } finally {
     image.onload = image.onerror = null;
     signal.removeEventListener('abort', cancel);

@@ -76,13 +76,15 @@ function allowPreference<K extends PreferenceKey>(
   return true;
 }
 
-/**
- * Writes one setting, persists the save and republishes the view.
- *
- * A rejected choice leaves the save untouched. Changing either sound setting
- * also unlocks the audio context, because the change is itself the gesture the
- * browser wants.
- */
+/** One menu gesture edits both switches before either reaches the mixer. */
+export function toggleSound(c: GameSession) {
+  const enabled = !(c.save.music || c.save.effects);
+  const music = c.settings.edit(c.save, 'music', enabled);
+  c.save = c.settings.edit(music, 'effects', enabled);
+  commit(c, enabled);
+}
+
+/** A rejected choice leaves the save untouched. */
 export function applyPreference<K extends PreferenceKey>(
   c: GameSession,
   key: K,
@@ -90,11 +92,30 @@ export function applyPreference<K extends PreferenceKey>(
 ) {
   if (!allowPreference(c, key, value)) return;
   c.save = c.settings.edit(c.save, key, value);
+  commit(c, key === 'music' || key === 'effects' ? value === true : undefined);
+}
+
+function commit(c: GameSession, enabled?: boolean) {
   c.persist();
   c.syncPreferences();
   c.publish();
-  if ((key === 'music' || key === 'effects') && !c.state.paused)
-    void wakeSound(c);
+  if (enabled === undefined) return;
+  if (c.audio.muted) {
+    // A suspended device may still have a pending native wake. Its
+    // completion checks the switches again before playing anything.
+    if (c.audio.context && c.audio.context.state !== 'suspended')
+      c.audio.pause();
+    return;
+  }
+  if (
+    !enabled ||
+    c.state.paused ||
+    document.hidden ||
+    c.exporting ||
+    c.graphicsLost
+  )
+    return;
+  void wakeSound(c);
 }
 
 async function wakeSound(c: GameSession) {

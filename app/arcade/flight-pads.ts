@@ -18,14 +18,21 @@ import { pad } from './pad';
 
 function flapPad(game: GameState) {
   const pressure = bubbleCue(game);
-  if (pressure === 'now') return pad('flap', 'POP!', 'Free the teeth', true);
+  const verb = game.equipment.includes('beans') ? 'FART BOOST' : 'FLAP';
+  if (pressure === 'now')
+    return pad(
+      'flap',
+      openBoarding(game) ? verb : 'POP!',
+      'Free the teeth',
+      true,
+    );
   if (pressure === 'soon') return pad('flap', 'FLAP', 'Pop on green');
   const cue = diveCue(game);
   if (cue === 'now') return pad('flap', 'DIVE', 'Ride the fish!', true);
   const cooling = game.flapCooldown > 0;
   const primary = pad(
     'flap',
-    game.equipment.includes('beans') ? 'FART BOOST' : 'FLAP',
+    verb,
     cooling ? 'Recharging' : game.flaps + ' left',
     false,
     cooling,
@@ -67,7 +74,7 @@ function rollPrompt(
   until: number,
   duration: number,
 ) {
-  if (hot && openBoarding(game)) return 'Catch a rider';
+  if (hot && openBoarding(game)) return 'Spin to catch!';
   if (hot) return centreShot(game, until) ? 'Perfect now!' : 'Catch now!';
   if (openBoarding(game)) return 'Roll for style';
   return stillAloft(game, duration) ? 'Roll for style' : 'Risk a wipeout!';

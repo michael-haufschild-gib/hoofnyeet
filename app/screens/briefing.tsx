@@ -1,6 +1,6 @@
 import { holdRun } from '@/lib/game/session/gallop';
 import { avoidRepeatedSubmit } from './shell-actions';
-import { lessonTarget } from '../arcade/skill-progress';
+import { lessonTarget } from '../arcade/crowd';
 import { hasDeal, QuickLedger } from '../quick/gear';
 import { Check, Heart, MoveRight, Skull, Trophy } from 'lucide-react';
 import type { CSSProperties } from 'react';

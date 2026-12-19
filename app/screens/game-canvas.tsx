@@ -4,13 +4,13 @@ import {
   fieldAction,
   capturePress,
   pointerInput,
+  pointerKey,
   mouseChord,
   releaseFieldPointer,
 } from '@/lib/game/session/session-input';
+import { padSide, runwayKeys } from '@/lib/game/session/bindings';
 import { guestAction } from '@/lib/game/session/guest-action';
-import { Pause, Play } from 'lucide-react';
 import type { ControllerRef } from './types';
-import type { Derived } from './derive-view';
 
 function replayKey(
   e: KeyboardEvent<HTMLCanvasElement>,
@@ -44,13 +44,14 @@ function pickAction(
     );
     if (guest) return guest;
   }
-  return fieldAction(e, e.currentTarget, !!game.state.wreck?.show?.bank);
+  const side = fieldAction(e, e.currentTarget, !!game.state.wreck?.show?.bank);
+  return side && padSide(side, runwayKeys(game.state));
 }
 
 /**
  * The play field. Pointer capture is claimed on press so a drag off the canvas
  * still releases the control, and the context menu is suppressed because the
- * right button is the secondary action.
+ * right button presses the right pad.
  */
 export function GameCanvas({
   canvasRef,
@@ -90,42 +91,19 @@ export function GameCanvas({
           return;
         }
         game.pointerDown(
-          `field-${e.pointerId}-${action}`,
+          pointerKey('field', e, action),
           action,
           pointerInput(e.pointerType),
         );
       }}
-      onPointerMove={(e) => mouseChord(controller.current, 'field', e)}
+      onPointerMove={(e) => {
+        const game = controller.current;
+        if (game) mouseChord(game, 'field', e, runwayKeys(game.state));
+      }}
       onPointerUp={release}
       onPointerCancel={() => controller.current?.cancelPointer()}
       onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
     />
-  );
-}
-
-/** The event counter and pause control that sit over the top of the field. */
-export function ArenaTop({
-  derived,
-  onPause,
-}: {
-  derived: Derived;
-  onPause: () => void;
-}) {
-  const { game, playing } = derived;
-  return (
-    <div className="arena-top">
-      {playing && !derived.replay && (
-        <button
-          className="arena-pause"
-          data-field-control=""
-          tabIndex={0}
-          onClick={onPause}
-          aria-label={game.paused ? 'Resume game' : 'Pause game'}
-        >
-          {game.paused ? <Play size={18} /> : <Pause size={18} />}
-        </button>
-      )}
-    </div>
   );
 }

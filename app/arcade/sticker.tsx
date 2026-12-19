@@ -8,6 +8,7 @@ export type Friend = keyof typeof frames;
 export type StickerName =
   | 'trophy'
   | 'flags'
+  | 'hen'
   | 'calendar'
   | 'map'
   | 'hat'

@@ -53,9 +53,9 @@ export function alternateKey(keys: Bindings, action: Action) {
     : undefined;
 }
 
-// During the run-up, the right hand runs toward the spring and the left
-// jumps. After a guided jump the two hands match the two pads again.
-function keySide(action: Action, runway: boolean) {
+/** The simulation records RUN as primary and JUMP as secondary. Convert
+ * between those actions and fixed left/right positions on every device. */
+export function padSide(action: Action, runway = false) {
   if (!runway) return action;
   return action === 'primary' ? 'secondary' : 'primary';
 }
@@ -66,7 +66,8 @@ export function runwayKeys(game: Pick<GameState, 'phase' | 'launchSpan'>) {
   return (
     game.phase === 'runup' ||
     game.phase === 'countdown' ||
-    (game.phase === 'approach' && game.launchSpan === undefined)
+    ((game.phase === 'approach' || game.phase === 'compression') &&
+      game.launchSpan === undefined)
   );
 }
 
@@ -77,9 +78,9 @@ export function assignedAction(
   runway = false,
 ): Action | undefined {
   if (code === keys.primaryKey || code === alternateKey(keys, 'primary'))
-    return keySide('primary', runway);
+    return padSide('primary', runway);
   if (code === keys.secondaryKey || code === alternateKey(keys, 'secondary'))
-    return keySide('secondary', runway);
+    return padSide('secondary', runway);
   return;
 }
 
@@ -125,7 +126,7 @@ export function keyLabel(
   action: Action,
   { runway = false, pair, words }: KeyHint & { words?: boolean } = {},
 ) {
-  const side = keySide(action, runway);
+  const side = padSide(action, runway);
   const code = side === 'primary' ? keys.primaryKey : keys.secondaryKey;
   const letter = alternateKey(keys, side);
   const symbol = ARROW_LABELS[code] ?? code.replace(/^Key|^Digit/, '');

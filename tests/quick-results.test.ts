@@ -1,12 +1,15 @@
 import {
   airLesson,
   bounceCue,
-  lessonTarget,
+  missingSkill,
+  lessonAdvice,
   runwayGoal,
 } from '../app/arcade/skill-progress';
+import { lessonTarget } from '../app/arcade/crowd';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { plate, results, landing, words } from './support/scorecard';
+import { quiet, eggOn } from '../lib/game/catalogue/encores/antics';
 import { createGame, stepGame, TRACK } from '../lib/game/simulation';
 import {
   beginTrick,
@@ -59,6 +62,90 @@ void test('the runway calls for a real button, independent of the boss hit count
   assert.equal(task(8), 'RIDER + BOUNCE ×2');
 });
 
+void test('a rider on a botched trick still needs one finished spin', () => {
+  const { game, goal } = plate(6, false, 10);
+  game.reactive = true;
+  game.ability = 'honk';
+  assert.match(goal.skill?.hint ?? '', /full spin/i);
+  assert.equal(airLesson(game, goal), 'both');
+  assert.match(lessonAdvice(game, goal) ?? '', /EGG ROLL.*spin.*rider/i);
+  const rider = plate(6, true, 10).game;
+  assert.equal(airLesson(rider, goal), 'spin');
+  game.routine = completeTrick(
+    beginTrick(newRoutine(), { ...game, beans: false }),
+    {
+      x: 2491,
+      y: -40,
+      time: 0.9,
+      base: 100,
+    },
+  );
+  game.flips = 1;
+  assert.equal(airLesson(game, goal), 'rider');
+  game.crew = rider.crew;
+  assert.equal(airLesson(game, goal), undefined);
+});
+
+void test('a late spin that still caught the rider only asks for the spin again', () => {
+  const round = plate(6, true, 10);
+  const { game, goal } = round;
+  game.reactive = true;
+  game.ability = 'honk';
+  game.flipActive = true;
+  game.flipProgress = 0.86;
+  round.show.bank = { state: 'bust', turn: 2, pot: 0, untimed: true };
+  assert.equal(missingSkill(game, goal), 'Finish one spin');
+  assert.match(lessonAdvice(game, goal) ?? '', /EGG ROLL.*earl.*spin/i);
+  assert.match(words(results(round)), /EGG ROLL.*earl.*spin/i);
+  assert.match(words(landing(round)), /Missed spin.*EGG ROLL.*early/i);
+});
+
+void test('rider advice follows the reachable seat through a low dive and a rescue flap', () => {
+  const round = plate(8, false, 10);
+  const { game: s, goal } = round;
+  round.show.bank = { state: 'bust', turn: 2, pot: 0, untimed: true };
+  const crew = s.crew;
+  if (!crew) assert.fail('Missing seat');
+  const wreck = s.wreck;
+  s.wreck = null;
+  Object.assign(s, {
+    phase: 'flight',
+    reactive: true,
+    ability: 'dynamite',
+    phaseTime: 4.492,
+    y: -136,
+    vy: 210,
+  });
+  crew.gate = 2;
+  assert.equal(
+    airLesson(s, goal),
+    'rider',
+    'last legal catch is still advertised',
+  );
+  crew.gate++;
+  Object.assign(s, { phaseTime: 4.608, y: -114 });
+  assert.equal(
+    airLesson(s, goal),
+    undefined,
+    'the next passenger arrives below ground',
+  );
+  s.vy = -530;
+  assert.equal(
+    airLesson(s, goal),
+    'rider',
+    'a spare wing can buy enough air even before a bubble appears',
+  );
+  s.vy = 210;
+  crew.reserved = crew.gate;
+  s.phase = 'results';
+  s.wreck = wreck;
+  assert.match(lessonAdvice(s, goal) ?? '', /BLAST.*early.*rider/i);
+  assert.match(words(results(round)), /BLAST.*early.*rider/i);
+  assert.match(words(landing(round)), /Missed catch/i);
+  s.contentVersion = 9;
+  assert.match(lessonAdvice(s, goal) ?? '', /turns green/i);
+});
+
 void test('the lesson goes quiet when earned, paid, or out of reach', () => {
   const { game, goal, show } = plate(8, false, 10);
   assert.equal(airLesson(game, goal), 'rider');
@@ -79,6 +166,19 @@ void test('the lesson goes quiet when earned, paid, or out of reach', () => {
   show.perfect = show.bounces = 0;
   show.bank.state = 'bust';
   assert.equal(bounceCue(game, goal), undefined);
+});
+
+void test('another left tap while the next bounce charges is a punch', () => {
+  const round = plate(7, true, 10);
+  const { show, game, goal } = round;
+  show.bank = { state: 'bust', turn: 1, pot: 0, untimed: true };
+  show.perfect = show.bounces = 1;
+  show.antics = eggOn(quiet, 'primary', 0.29, true);
+  assert.doesNotMatch(lessonAdvice(game, goal) ?? '', /PUNCH/);
+  show.antics = eggOn(show.antics, 'primary', 0.8, false);
+  assert.match(words(results(round)), /PUNCH.*back .*BOUNCE/);
+  show.perfect = show.bounces = 2;
+  assert.equal(lessonAdvice(game, goal), undefined);
 });
 
 void test('a rival preview separates boss hits from required actions', () => {

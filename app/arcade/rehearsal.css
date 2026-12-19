@@ -146,7 +146,7 @@
     #ff8914 68%
   );
 }
-.rehearsal .jump-lesson {
+.rehearsal .first-run-action:last-child {
   background: #ffd335;
   box-shadow: inset 0 -5px #ff973e;
 }

@@ -1,22 +1,3 @@
-.loading-deal {
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-}
-.course-loading > .loading-deal {
-  display: none;
-}
-.loading-deal img {
-  width: clamp(32px, 10vh, 14vw);
-  max-width: 72px;
-  height: auto;
-}
-.loading-deal img:nth-child(odd) {
-  transform: rotate(-11deg);
-}
-.loading-deal img:nth-child(even) {
-  transform: rotate(9deg);
-}
 .quick-reveal {
   --tile: clamp(52px, min(17vw, 12vh), 104px);
   --ticket-border: clamp(2px, calc(var(--tile) * 0.05), 5px);
@@ -143,44 +124,8 @@
     transform: rotate(var(--rest));
   }
 }
-.draw-ledger {
-  margin-top: 12px;
-  display: grid;
-  gap: 6px;
-  color: var(--ink);
-  font:
-    800 13px/1.18 Nunito,
-    sans-serif;
-  text-align: left;
-}
-.draw-ledger > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.draw-ledger strong {
-  font: 400 1.13em/1 var(--display);
-}
-.draw-ledger p {
-  border-radius: 12px;
-  padding: 8px;
-  text-align: center;
-  background: var(--ink);
-  color: white;
-}
-.draw-ledger p strong {
-  color: #ffdf4c;
-  display: block;
-  margin-bottom: 2px;
-}
-.draw-ledger img {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  object-fit: contain;
-}
 .pause-card[data-slot='pause-content'].gear-card {
-  top: 50%;
+  top: calc(var(--screen-h) * 0.5);
   padding: clamp(14px, 3vh, 24px);
   max-height: calc(
     var(--screen-h) - 2 *
@@ -193,24 +138,6 @@
 }
 .gear-card [data-slot='dialog-title'] {
   font-size: clamp(25px, 5vh, 48px);
-}
-.route-gear {
-  max-width: 480px;
-  margin: 10px auto;
-  text-align: center;
-}
-.route-gear summary {
-  cursor: pointer;
-  font: 400 18px/1.2 var(--display);
-  color: var(--cream);
-  text-shadow: var(--poster-outline);
-}
-.route-gear .draw-ledger {
-  background: var(--cream);
-  padding: 12px;
-  border-radius: 18px;
-  border: 3px solid var(--ink);
-  text-shadow: none;
 }
 @media (min-width: 456px) and (max-height: 549px) {
   .pause-card[data-slot='pause-content'].gear-card {

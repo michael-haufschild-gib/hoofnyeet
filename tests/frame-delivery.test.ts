@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { newRun } from '../lib/game/run';
 import { advanceFrame, layoutChanged } from '../lib/game/session/frame-loop';
 import { restorePicture } from '../lib/game/session/session-input';
+import { jumpTarget, TRACK } from '../lib/game/simulation';
 import { arena, reach, miss } from './support/arena';
 
 for (const [version, stepCount] of [
@@ -36,6 +37,31 @@ for (const [version, stepCount] of [
     advanceFrame(game, game.last + 1);
     assert.equal(game.state.time, time);
     assert.equal(draw.mock.callCount(), stepCount + 1);
+  });
+
+for (const wait of ['pagehide', 'handoff'] as const)
+  void test(`resuming after ${wait} before the next frame leaves time to jump at the post`, async (t) => {
+    const { game } = await arena(t);
+    await game.launch();
+    reach(game, 'runup');
+    game.pointerDown('pad-1-primary', 'primary', 'touch');
+    const post = TRACK.trampoline - TRACK.width / 2;
+    for (let i = 0; i < 600 && game.state.x < post - 24; i++)
+      advanceFrame(game, game.last + 1000 / 60);
+    assert.equal(jumpTarget(game.state).ready, true);
+    const now = game.last;
+    if (wait === 'pagehide') {
+      window.dispatchEvent(new Event('pagehide'));
+      assert.equal(game.state.paused, true);
+      game.pause(false);
+    } else {
+      game.setExporting(true);
+      t.mock.method(performance, 'now', () => now + 5000);
+      game.setExporting(false);
+    }
+    advanceFrame(game, now + 5000 + 1000 / 60);
+    game.action('secondary');
+    assert.equal(game.state.phase, 'approach');
   });
 
 void test('hit stop holds the picture while audio and recording continue, then restores live controls', async (t) => {

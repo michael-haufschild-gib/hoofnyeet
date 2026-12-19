@@ -1,5 +1,4 @@
 import test from 'node:test';
-import { buildRecording } from '../lib/game/session/session-view';
 import assert from 'node:assert/strict';
 import {
   createGame,
@@ -10,7 +9,7 @@ import {
   type GameState,
 } from '../lib/game/simulation';
 import type { PonyOutfit } from '../lib/game/catalogue/cosmetics';
-import { recordPose } from '../lib/game/session/capture';
+import { buildRecording, recordPose } from '../lib/game/session/capture';
 import { INCIDENT_WINDOW } from '../lib/game/catalogue/escalation';
 import { replayFrame } from '../lib/game/replay';
 

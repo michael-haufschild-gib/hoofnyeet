@@ -150,3 +150,77 @@
     transform: rotate(-17deg);
   }
 }
+/* Before the field is ready, show the deal in loading and shared routes. */
+.loading-deal {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.course-loading > .loading-deal {
+  display: none;
+}
+.loading-deal img {
+  width: clamp(32px, 10vh, 14vw);
+  max-width: 72px;
+  height: auto;
+}
+.loading-deal img:nth-child(odd) {
+  transform: rotate(-11deg);
+}
+.loading-deal img:nth-child(even) {
+  transform: rotate(9deg);
+}
+.draw-ledger {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font:
+    800 13px/1.18 Nunito,
+    sans-serif;
+  text-align: left;
+}
+.draw-ledger > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.draw-ledger strong {
+  font: 400 1.13em/1 var(--display);
+}
+.draw-ledger p {
+  border-radius: 12px;
+  padding: 8px;
+  text-align: center;
+  background: var(--ink);
+  color: white;
+}
+.draw-ledger p strong {
+  color: #ffdf4c;
+  display: block;
+  margin-bottom: 2px;
+}
+.draw-ledger img {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.route-gear {
+  max-width: 480px;
+  margin: 10px auto;
+  text-align: center;
+}
+.route-gear summary {
+  cursor: pointer;
+  font: 400 18px/1.2 var(--display);
+  color: var(--cream);
+  text-shadow: var(--poster-outline);
+}
+.route-gear .draw-ledger {
+  background: var(--cream);
+  padding: 12px;
+  border-radius: 18px;
+  border: 3px solid var(--ink);
+  text-shadow: none;
+}

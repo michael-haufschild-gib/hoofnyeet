@@ -7,11 +7,9 @@ import {
   type RefObject,
 } from 'react';
 import { holdRun } from '@/lib/game/session/gallop';
+import { toggleSound } from '@/lib/game/session/session-preferences';
 import { Topbar } from './screens/topbar';
-import { Arena } from './screens/arena';
-import { PauseScreen } from './arcade/pause';
-import { ReplayDeck } from './arcade/replay-deck';
-import { ActionPads } from './screens/action-pads';
+import { Arena, type Field } from './screens/arena';
 import { useResultTaps } from './arcade/in-field/result-taps';
 import { CONTENT_VERSION } from '@/lib/game/content';
 import { LiveAnnouncer, TutorialDialog } from './screens/shell-chrome';
@@ -26,6 +24,7 @@ import { GameController, type ViewState } from '@/lib/game/controller';
 import { createGame } from '@/lib/game/simulation';
 import { defaultSave } from '@/lib/game/storage';
 import { registerGameTools } from '@/lib/game/webmcp';
+import { loadStep } from '@/lib/game/load-step';
 import { parseChallenge } from '@/lib/game/run';
 
 const initial: ViewState = {
@@ -74,10 +73,23 @@ function attachController(
   controller: ControllerRef,
   exportAbort: { current: AbortController | null },
   setView: (view: ViewState) => void,
+  setField: (field: Field) => void,
 ) {
   const preload =
     import.meta.env.DEV && Reflect.get(window, '__hoofPreload') === true;
-  const session = new GameController(canvas, setView, preload);
+  const session = new GameController(canvas, {
+    onView: setView,
+    preload,
+    async prepareField(code) {
+      const field = await loadStep(
+        'Course controls',
+        () => import('./arcade/in-field/stage'),
+        undefined,
+        code,
+      );
+      if (!session.disposed) setField(field);
+    },
+  });
   controller.current = session;
   const unregister = registerGameTools(session);
   if (import.meta.env.DEV) {
@@ -105,14 +117,16 @@ function showPause(view: ViewState) {
   );
 }
 
-/** Both channels follow the single sound button in the menu. */
-function toggleSound(controller: ControllerRef, save: ViewState['save']) {
-  const on = !(save.music || save.effects);
-  controller.current?.setPreference('music', on);
-  controller.current?.setPreference('effects', on);
+function showGuide(view: ViewState) {
+  return (
+    !view.graphicsLost &&
+    !view.error &&
+    (view.tutorial || !!view.preparation?.guide)
+  );
 }
 
 interface DialogProps {
+  field: Field | null;
   view: ViewState;
   derived: Derived;
   panels: PanelStateStore;
@@ -140,6 +154,7 @@ const Dialogs = memo(
 );
 
 function DialogLayer({
+  field,
   view,
   derived,
   panels,
@@ -150,8 +165,8 @@ function DialogLayer({
 }: DialogProps) {
   return (
     <>
-      {!panels.panel && showPause(view) && (
-        <PauseScreen
+      {field && !panels.panel && showPause(view) && (
+        <field.PauseScreen
           view={view}
           derived={derived}
           onResume={() => {
@@ -162,74 +177,44 @@ function DialogLayer({
           onHome={() => controller.current?.home()}
         />
       )}
-      <PanelDialog
-        view={view}
-        state={{
-          panel: panels.panel,
-          open: panels.open,
-          replacement: panels.replacement,
-          archive: panels.archive,
-          settingsTab: panels.tab,
-          remap: panels.remap,
-          portraits: portraits.portraits,
-          portraitError: portraits.error,
-        }}
-        actions={{ ...actions, retryPortraits: portraits.retry }}
-        clipExport={clipExport}
-        controller={controller}
-      />
-      <TutorialDialog
-        open={
-          !view.graphicsLost &&
-          !view.error &&
-          (view.tutorial || !!view.preparation?.guide)
-        }
-        preparation={view.preparation}
-        contentVersion={view.run?.contentVersion ?? CONTENT_VERSION}
-        kit={view.run ?? undefined}
-        keyboard={{
-          pair: view.keyPair,
-          choose: (pair) => controller.current?.practiceKeys(pair),
-        }}
-        onBack={() => controller.current?.home()}
-        save={view.save}
-        assisted={holdRun(view.run)}
-        onDismiss={() => {
-          controller.current?.dismissTutorial();
-          if (!view.preparation) actions.focus();
-        }}
-      />
+      {/* A panel stays mounted through its Base UI exit animation. */}
+      {panels.panel && (
+        <PanelDialog
+          view={view}
+          state={{
+            panel: panels.panel,
+            open: panels.open,
+            replacement: panels.replacement,
+            archive: panels.archive,
+            settingsTab: panels.tab,
+            remap: panels.remap,
+            portraits: portraits.portraits,
+            portraitError: portraits.error,
+          }}
+          actions={{ ...actions, retryPortraits: portraits.retry }}
+          clipExport={clipExport}
+          controller={controller}
+        />
+      )}
+      {showGuide(view) && (
+        <TutorialDialog
+          preparation={view.preparation}
+          contentVersion={view.run?.contentVersion ?? CONTENT_VERSION}
+          kit={view.run ?? undefined}
+          keyboard={{
+            pair: view.keyPair,
+            choose: (pair) => controller.current?.practiceKeys(pair),
+          }}
+          onBack={() => controller.current?.home()}
+          save={view.save}
+          assisted={holdRun(view.run)}
+          onDismiss={() => {
+            controller.current?.dismissTutorial();
+            if (!view.preparation) actions.focus();
+          }}
+        />
+      )}
     </>
-  );
-}
-
-function FieldControls({
-  view,
-  derived,
-  controller,
-}: {
-  view: ViewState;
-  derived: Derived;
-  controller: ControllerRef;
-}) {
-  if (view.playback)
-    return (
-      <ReplayDeck
-        controller={controller}
-        reading={view.playback}
-        paused={view.game.paused}
-      />
-    );
-  if (!derived.playing) return null;
-  return (
-    <ActionPads
-      game={derived.game}
-      goal={derived.goal}
-      save={view.save}
-      pair={view.keyPair}
-      assisted={holdRun(view.run)}
-      controller={controller}
-    />
   );
 }
 
@@ -251,39 +236,49 @@ function usePlayFocus(
   }, [screen, ready, playInput, panel, canvas]);
 }
 
-/**
- * The single page. It owns the controller, the view state the controller
- * publishes, and the panel state the dialogs read; every screen below it is a
- * pure function of those.
- */
-export default function Home() {
-  const [challengeWarning] = useState(challengeWarningFor);
+function useSession() {
   const canvas = useRef<HTMLCanvasElement>(null),
     controller = useRef<GameController | null>(null),
-    exportAbort = useRef<AbortController | null>(null),
-    shop = useRef<HTMLDivElement | null>(null),
-    replacementTrigger = useRef<HTMLButtonElement | null>(null);
-  const [view, setView] = useState(initial),
-    [shopping, setShopping] = useState(false);
-  const panels = usePanelState();
+    exportAbort = useRef<AbortController | null>(null);
+  const [field, setField] = useState<Field | null>(null);
+  const [view, setView] = useState(initial);
   const clipExport = useClipExport(controller, exportAbort);
-  const portraits = usePonyPortraits(
-    controller,
-    view,
-    panels.panel === 'settings' && panels.tab === 'wardrobe',
-  );
-
-  useEffect(() => {
-    if (shopping) shop.current?.scrollIntoView({ block: 'nearest' });
-  }, [shopping]);
   useEffect(() => {
     if (!canvas.current) return;
-    return attachController(canvas.current, controller, exportAbort, setView);
+    return attachController(
+      canvas.current,
+      controller,
+      exportAbort,
+      setView,
+      setField,
+    );
   }, []);
   const hudRef = useCallback((node: HTMLDivElement | null) => {
     controller.current?.observeHud(node);
   }, []);
 
+  const captionRef = useCallback((node: HTMLDivElement | null) => {
+    controller.current?.observeHud(node, 'caption');
+  }, []);
+
+  return { canvas, controller, field, view, hudRef, captionRef, clipExport };
+}
+
+/** The session publishes gameplay and this page owns navigation and dialogs. */
+export default function Home() {
+  const [challengeWarning] = useState(challengeWarningFor);
+  const { canvas, controller, field, view, hudRef, captionRef, clipExport } =
+    useSession();
+  const shop = useRef<HTMLDivElement | null>(null),
+    replacementTrigger = useRef<HTMLButtonElement | null>(null);
+  const [shopping, setShopping] = useState(false);
+  const panels = usePanelState();
+  const dressing = panels.panel === 'settings' && panels.tab === 'wardrobe';
+  const portraits = usePonyPortraits(controller, view, dressing);
+
+  useEffect(() => {
+    if (shopping) shop.current?.scrollIntoView({ block: 'nearest' });
+  }, [shopping]);
   usePlayFocus(view, panels, canvas);
 
   const derived = deriveView(view);
@@ -303,6 +298,7 @@ export default function Home() {
   return (
     <main
       className={pageClassName(view, derived.home, derived.playing)}
+      data-panel={panels.panel ?? undefined}
       {...resultTaps}
     >
       {!derived.playing && (
@@ -313,24 +309,36 @@ export default function Home() {
           onRecord={() => actions.open('scrapbook')}
           soundOn={!!(view.save.music || view.save.effects)}
           onHome={() => controller.current?.home()}
-          onToggleSound={() => toggleSound(controller, view.save)}
+          onToggleSound={() => {
+            if (controller.current) toggleSound(controller.current);
+          }}
           onSettings={() => actions.open('settings')}
         />
       )}
       <Arena
+        panelMounted={!!panels.panel}
+        field={field}
         view={view}
         derived={derived}
         controller={controller}
         canvasRef={canvas}
         hudRef={hudRef}
+        captionRef={captionRef}
         shopRef={shop}
         challengeWarning={challengeWarning}
         shopping={shopping}
         notice={clipExport.notice}
         actions={actions}
       />
-      <FieldControls view={view} derived={derived} controller={controller} />
+      {field && (
+        <field.FieldControls
+          view={view}
+          derived={derived}
+          controller={controller}
+        />
+      )}
       <Dialogs
+        field={field}
         view={view}
         derived={derived}
         panels={panels}

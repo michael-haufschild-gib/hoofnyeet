@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { GameSession } from '../lib/game/session/session-view';
+import { loadStep } from '../lib/game/load-step';
 import { beginRun } from '../lib/game/session/session-progress';
 import { GameRenderer } from '../lib/game/renderer';
 import { newRun } from '../lib/game/run';
@@ -22,14 +23,75 @@ function briefing(decode = () => Promise.resolve()) {
   Object.assign(globalThis, {
     document: { hidden: false, createElement: () => new EventTarget() },
     Image: Icon,
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
   });
   const canvas = document.createElement('canvas');
-  const session = new GameSession(canvas, () => {});
+  const session = new GameSession(canvas, { onView() {} });
   session.run = newRun('quick', 913);
   session.screen = 'briefing';
   const renderer = new GameRenderer(canvas, 1);
   return { session, renderer, released };
 }
+
+void test('only a delivered arena module extends a sibling, and a late module keeps its own window', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { session } = briefing();
+  const chunks = session.arenaCode;
+  const first = Promise.withResolvers<number>();
+  const blocked = () => Promise.withResolvers<number>().promise;
+  const signals: AbortSignal[] = [];
+  const wait = (signal: AbortSignal) => {
+    signals.push(signal);
+    return blocked();
+  };
+  const controls = loadStep('Controls', () => first.promise, undefined, chunks);
+  const code = assert.rejects(
+    loadStep('Arena', wait, undefined, chunks),
+    /Arena timed out/,
+  );
+  const solo = assert.rejects(loadStep('Icon', wait), /Icon timed out/);
+  t.mock.timers.tick(7_000);
+  first.resolve(42);
+  assert.equal(await controls, 42);
+  t.mock.timers.tick(13_000);
+  await solo;
+  assert.deepEqual(
+    signals.map((s) => s.aborted),
+    [false, true],
+  );
+  const late = assert.rejects(
+    loadStep('Physics', wait, undefined, chunks),
+    /Physics timed out/,
+  );
+  const cancel = new AbortController();
+  const abandoned = assert.rejects(
+    loadStep('Other', blocked, cancel.signal, chunks),
+    /interrupted/,
+  );
+  cancel.abort();
+  await abandoned;
+  await assert.rejects(
+    loadStep(
+      'Failed',
+      async () => {
+        throw new Error('offline');
+      },
+      undefined,
+      chunks,
+    ),
+    /offline/,
+  );
+  t.mock.timers.tick(6_999);
+  assert.equal(signals[0]?.aborted, false);
+  t.mock.timers.tick(1);
+  await code;
+  assert.equal(signals[0]?.aborted, true);
+  t.mock.timers.tick(12_999);
+  assert.equal(signals[2]?.aborted, false);
+  t.mock.timers.tick(1);
+  await late;
+});
 
 void test('a timed out HUD decode releases its image and cannot replace a working retry', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -101,6 +163,63 @@ void test('leaving the briefing releases pending waits even if physics never ans
   assert.equal(session.run?.attempt, 0);
 });
 
+void test('a Tour launch books its active ability and passives before control returns', async (t) => {
+  const { session } = briefing();
+  const run = (session.run = newRun('tour', 913));
+  run.passives = ['beans', 'piano'];
+  run.ability = 'dynamite';
+  const sound: typeof session.audio.prepareLevel = async () => {
+    throw new Error('Hold for sound');
+  };
+  const queue = t.mock.method(session.audio, 'prepareLevel', sound);
+  t.mock.method(
+    session,
+    'prepareRenderer',
+    () => Promise.withResolvers<GameRenderer>().promise,
+  );
+  t.mock.method(session, 'preparePhysics', async () => {});
+  await launchLevel(session, 'farm');
+  assert.deepEqual(queue.mock.calls[0]?.arguments[5], {
+    mode: 'tour',
+    equipment: ['beans', 'piano', 'dynamite'],
+  });
+  assert.equal(run.attempt, 0);
+});
+
+void test('a flurry of course files publishes just the latest percentage per paint and Back cancels it', async (t) => {
+  const { session } = briefing();
+  const view = t.mock.method(session.host, 'onView');
+  const frames = t.mock.method(globalThis, 'requestAnimationFrame');
+  const cancel = t.mock.method(globalThis, 'cancelAnimationFrame');
+  const arena = Promise.withResolvers<GameRenderer>();
+  const engine = Promise.withResolvers<void>();
+  t.mock.method(session, 'prepareRenderer', () => arena.promise);
+  t.mock.method(session, 'preparePhysics', () => engine.promise);
+  const sound: typeof session.audio.prepareLevel = async () => {};
+  const queue = t.mock.method(session.audio, 'prepareLevel', sound);
+  const waiting = launchLevel(session);
+  await nextTurn();
+  const advance = queue.mock.calls[0]?.arguments[2];
+  if (!advance) assert.fail('Missing audio queue');
+  for (let i = 1; i <= 64; i++) advance(i / 100);
+  assert.equal(view.mock.callCount(), 1);
+  assert.equal(frames.mock.callCount(), 1);
+  frames.mock.calls[0]?.arguments[0]?.(17);
+  assert.equal(view.mock.callCount(), 2);
+  const latest = view.mock.calls[1]?.arguments[0].preparation?.progress;
+  assert.ok(latest && Math.abs(latest - (0.04 + 0.38 * 0.64)) < 0.0001);
+  advance(0.641);
+  assert.equal(frames.mock.callCount(), 1);
+  advance(1);
+  assert.equal(frames.mock.callCount(), 2);
+  session.preparationId++;
+  session.releaseAttempt();
+  await waiting;
+  assert.equal(cancel.mock.calls.at(-1)?.arguments[0], 0);
+  frames.mock.calls[1]?.arguments[0]?.(33);
+  assert.equal(view.mock.callCount(), 2);
+});
+
 void test('an opaque loader rejection leaves a visible retry and never spends the attempt', async (t) => {
   const { session } = briefing();
   t.mock.method(session, 'prepareRenderer', () => Promise.reject(null));
@@ -113,9 +232,34 @@ void test('an opaque loader rejection leaves a visible retry and never spends th
   assert.equal(session.run?.attempt, 0);
 });
 
+void test('a ready picture cannot spend an attempt if the controls fail to load', async (t) => {
+  const controls = Promise.withResolvers<void>();
+  const { session, renderer } = briefing();
+  session.host.prepareField = (code) => {
+    assert.equal(code, session.arenaCode);
+    return controls.promise;
+  };
+  t.mock.method(session, 'prepareRenderer', async () => renderer);
+  t.mock.method(session, 'preparePhysics', async () => {});
+  t.mock.method(renderer, 'prepareLevel', async () => {});
+  t.mock.method(session.audio, 'prepareLevel', async () => {});
+  const waiting = launchLevel(session);
+  await nextTurn();
+  assert.equal(session.run?.attempt, 0);
+  assert.equal(session.screen, 'briefing');
+  controls.reject(new Error('Course controls unavailable'));
+  await waiting;
+  assert.equal(session.preparation?.failed, true);
+  assert.match(session.error, /controls unavailable/);
+  assert.equal(session.run?.attempt, 0);
+});
+
 void test('Quick starts both engine requests before opening sound in the same gesture', async (t) => {
   const { session, renderer } = briefing();
   const steps: string[] = [];
+  session.host.prepareField = async () => {
+    steps.push('controls');
+  };
   t.mock.method(session, 'prepareRenderer', async () => {
     steps.push('picture');
     return renderer;
@@ -134,6 +278,12 @@ void test('Quick starts both engine requests before opening sound in the same ge
   const synchronous = steps.slice();
   session.releaseAttempt();
   await launch;
-  assert.deepEqual(synchronous, ['picture', 'physics', 'context', 'samples']);
+  assert.deepEqual(synchronous, [
+    'picture',
+    'physics',
+    'controls',
+    'context',
+    'samples',
+  ]);
   assert.equal(session.run?.attempt, 0);
 });

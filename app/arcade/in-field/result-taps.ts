@@ -1,4 +1,9 @@
-import { useRef, type MouseEvent, type PointerEvent } from 'react';
+import {
+  useRef,
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+} from 'react';
 import type { Derived } from '../../screens/derive-view';
 
 // Two thumbs may trade places on every beat, including taps on the
@@ -9,14 +14,19 @@ const casualGap = 600;
 type Tap = { x: number; y: number; at: number; kind: string };
 
 interface Trail {
+  playTouch?: boolean;
+  resume?: Tap;
   other?: Tap;
   previous?: Tap;
   last?: Tap;
   continued?: number;
 }
 
-function near(p: Tap, e: PointerEvent) {
-  const radius = e.pointerType === 'mouse' ? 9 : 32;
+function near(
+  p: Tap,
+  e: PointerEvent,
+  radius = e.pointerType === 'mouse' ? 9 : 32,
+) {
   return (
     p.kind === e.pointerType &&
     Math.hypot(p.x - e.clientX, p.y - e.clientY) <= radius
@@ -94,7 +104,9 @@ function continuesBurst(trail: Trail, e: PointerEvent) {
 
 function button(e: MouseEvent) {
   if (e.target instanceof Element)
-    return e.target.closest('.verdict-stage button, .topbar button');
+    return e.target.closest(
+      '.verdict-stage button, .topbar button, [data-slot="pause-content"] button',
+    );
   return null;
 }
 
@@ -110,36 +122,77 @@ function guard(trail: Trail, e: PointerEvent) {
   e.stopPropagation();
 }
 
-/** The field and control strip are siblings. At their shared parent, keep a
- * burst of landing taps from spilling onto a button that appears underneath. */
-export function useResultTaps({
-  playing,
-  crashing,
-  replay,
-  game,
-  results,
-}: Derived) {
-  const trail = useRef<Trail>({});
-  if (playing && crashing && !replay && !game.paused)
-    return {
-      onPointerDownCapture: (e: PointerEvent) => remember(trail.current, e),
-    };
-  if (!results) return;
-  // A touch begun in play can send both mousedown and click to the new
-  // button. Even focus alone lets a held Space activate it on release.
-  function guardRelease(e: MouseEvent) {
-    if (!e.detail) {
-      // Keyboard and switch activation end the old gesture.
-      trail.current = {};
-      return;
-    }
-    if (!trail.current.last || !button(e)) return;
+// Either thumb can resume while the other stays down. Only an immediate
+// repeat at that spot on the field still belongs to the dialog.
+function fieldPress(
+  trail: Trail,
+  e: PointerEvent,
+  { game, crashing }: Derived,
+) {
+  const resume = trail.resume;
+  trail.resume = undefined;
+  if (game.paused) {
+    if (
+      e.pointerType === 'touch' &&
+      e.target instanceof Element &&
+      e.target.closest('[data-resume]')
+    )
+      trail.resume = contact(e);
+    return;
+  }
+  if (
+    resume &&
+    e.target instanceof HTMLCanvasElement &&
+    e.timeStamp - resume.at <= rapid &&
+    near(resume, e, 8)
+  ) {
     e.preventDefault();
     e.stopPropagation();
+  } else if (crashing) remember(trail, e);
+}
+
+// A compatibility click can land on Home in a new Pause dialog. WebKit
+// gives that click a mouse ID even when the press was a touch. Follow
+// the originating primary press until a new one arrives on the menu.
+function press(trail: Trail, e: PointerEvent, view: Derived) {
+  if (e.isPrimary)
+    trail.playTouch =
+      !view.results && !view.game.paused && e.pointerType === 'touch';
+  if (view.results) guard(trail, e);
+  else fieldPress(trail, e, view);
+}
+
+function guardRelease(
+  trail: RefObject<Trail>,
+  e: MouseEvent,
+  results: boolean,
+) {
+  if (!e.detail) {
+    // Keyboard and switch activation end the old gesture.
+    trail.current = {};
+    return;
   }
+  if (!trail.current.playTouch && !(results && trail.current.last)) return;
+  if (!button(e)) return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+/** Keep an interrupted touch with its original controls and a burst of
+ * landing taps off the buttons that replace the field. */
+export function useResultTaps(view: Derived) {
+  const trail = useRef<Trail>({});
+  if (!view.results && (!view.playing || view.replay)) return;
+  const release =
+    view.results || view.game.paused
+      ? (e: MouseEvent) => guardRelease(trail, e, view.results)
+      : undefined;
   return {
-    onPointerDownCapture: (e: PointerEvent) => guard(trail.current, e),
-    onMouseDownCapture: guardRelease,
-    onClickCapture: guardRelease,
+    onKeyDownCapture: () => {
+      trail.current.resume = undefined;
+    },
+    onPointerDownCapture: (e: PointerEvent) => press(trail.current, e, view),
+    onMouseDownCapture: release,
+    onClickCapture: release,
   };
 }

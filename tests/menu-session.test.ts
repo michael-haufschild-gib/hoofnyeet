@@ -115,6 +115,9 @@ async function nativeReplay(t: TestContext) {
   });
   game.replayIncident();
   game.seek(6);
+  context.advance(0.015);
+  await Promise.resolve();
+  assert.equal(context.state, 'suspended');
   game.pause(false);
   const wake = async (index = 0) => {
     const release = pending[index];

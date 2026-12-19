@@ -7,31 +7,15 @@ import './arcade/illustrations.css';
 import './arcade/title.css';
 import './arcade/title-layout.css';
 import './arcade/buttons.css';
-import './arcade/field.css';
-import './arcade/hud.css';
-import './arcade/pads.css';
-import './arcade/in-field/signals.css';
-import './arcade/in-field/bank.css';
-import './arcade/replay.css';
 import './arcade/lessons.css';
 import './arcade/rehearsal.css';
-import './scoreboard/results.css';
-import './scoreboard/boot-clue.css';
-import './scoreboard/interview.css';
 import './quick/choices.css';
-import './quick/reveal.css';
-import './scoreboard/verdict.css';
-import './scoreboard/short-results.css';
 import './tour/itinerary.css';
 import './tour/route.css';
 import './tour/pit.css';
 import './panels/shell.css';
 import './panels/browse.css';
-import './quick/free-play.css';
-import './panels/settings.css';
-import './panels/scrapbook.css';
 import './post/postmark.css';
-import './panels/studio.css';
 
 // iOS versions before dynamic viewport units include the address bar in
 // 100vh. Keep the pads in the visible area without following pinch zoom.

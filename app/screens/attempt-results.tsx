@@ -111,6 +111,7 @@ function MainAction({
   if (run.mode === 'quick')
     return (
       <button
+        onKeyDown={avoidRepeatedSubmit}
         className="start-button arcade-button"
         onClick={onAgain}
         aria-label="AGAIN"
@@ -126,6 +127,7 @@ function MainAction({
     return (
       <>
         <button
+          onKeyDown={avoidRepeatedSubmit}
           className="start-button arcade-button"
           aria-label="NEXT"
           aria-describedby={onKeep ? 'pick-perk' : undefined}
@@ -136,6 +138,7 @@ function MainAction({
         </button>
         {onKeep && (
           <button
+            onKeyDown={avoidRepeatedSubmit}
             className="arcade-button keep-kit"
             aria-label="KEEP KIT"
             aria-describedby="skip-pick"
@@ -151,13 +154,21 @@ function MainAction({
   }
   if (run.status === 'briefing') {
     return (
-      <button className="start-button arcade-button" onClick={onRetry}>
+      <button
+        onKeyDown={avoidRepeatedSubmit}
+        className="start-button arcade-button"
+        onClick={onRetry}
+      >
         TRY AGAIN <RotateCcw size={18} />
       </button>
     );
   }
   return (
-    <button className="start-button arcade-button" onClick={onAgain}>
+    <button
+      onKeyDown={avoidRepeatedSubmit}
+      className="start-button arcade-button"
+      onClick={onAgain}
+    >
       PLAY AGAIN <RotateCcw size={18} />
     </button>
   );
@@ -241,7 +252,6 @@ export function AttemptResults(props: ResultProps) {
           )}
         </div>
         <div
-          onKeyDown={avoidRepeatedSubmit}
           className={
             run.mode === 'quick' || keep
               ? 'result-main-actions quick-options'

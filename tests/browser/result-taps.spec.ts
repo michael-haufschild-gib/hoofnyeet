@@ -1,7 +1,13 @@
 import { expect, test, type Page } from './fixtures';
 import { earnedTour } from '../support/earned-tour';
 
-import { course, location, press, stage } from './result-field';
+import {
+  course,
+  location,
+  press,
+  scoreWithoutSpins,
+  stage,
+} from './result-field';
 
 // The same screen positions hit the pads during play and the two
 // outer links after the score appears.
@@ -15,6 +21,28 @@ async function lastBounce(page: Page, project: string) {
   await tap(left);
   return { errors, tap, left, right, next };
 }
+
+test('Quick Play shows the judges above both replay choices without a swipe', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { errors } = await scoreWithoutSpins(page);
+  await page.evaluate(async () => {
+    const c = window.__hoof;
+    if (!c.run) throw Error('Missing course');
+    c.run = { ...c.run, mode: 'quick', stage: 0, status: 'won' };
+    c.newGear = ['piano', 'acrobat'];
+    c.newStamps = ['farm:flight', 'farm:crash'];
+    c.publish();
+    await document.fonts.ready;
+  });
+  await expect(page.locator('.quick-options')).toBeVisible();
+  await expect(page.locator('.routine-summary')).toBeInViewport({
+    ratio: 0.99,
+  });
+  expect(errors).toEqual([]);
+});
 
 test('results keep touch links clear with a fresh stamp beside Replay', async ({
   page,

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { LoadedDie } from '../quick/die';
 import { SlidersHorizontal } from 'lucide-react';
 import { SkyCircus, TitleDrawing } from '../arcade/sky-circus';
@@ -22,13 +23,16 @@ interface TitleProps {
   onUpgrades: () => void;
 }
 
-function Logo() {
+const Poster = memo(function Poster({ onCall }: Pick<TitleProps, 'onCall'>) {
   return (
-    <h1 className="arcade-logo">
-      <TitleDrawing name="wordmark" />
-    </h1>
+    <>
+      <h1 className="arcade-logo">
+        <TitleDrawing name="wordmark" />
+      </h1>
+      <SkyCircus onCall={onCall} />
+    </>
   );
-}
+});
 
 function PlayButtons(props: TitleProps) {
   const { ready } = props;
@@ -127,8 +131,7 @@ export function TitleScreen(props: TitleProps) {
   return (
     <div className="tour-home">
       <div className="cover-art">
-        <Logo />
-        <SkyCircus onCall={props.onCall} />
+        <Poster onCall={props.onCall} />
         <PlayButtons {...props} />
         <Destinations {...props} />
       </div>

@@ -35,7 +35,9 @@ export async function arena(t: TestContext, run = newRun('tour', 127)) {
     },
   });
   await initPhysics();
-  const game = new GameController(document.createElement('canvas'), () => {});
+  const game = new GameController(document.createElement('canvas'), {
+    onView() {},
+  });
   t.after(() => game.dispose());
   game.run = run;
   game.screen = 'briefing';

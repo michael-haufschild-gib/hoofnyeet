@@ -2,7 +2,7 @@ import { quickKit } from './catalogue/quick-play';
 import { recordPose } from './session/capture';
 import { ride } from './session/gallop';
 import { applyCrashFrame, createGame, type Action } from './simulation';
-import type { PlayInput, PointerKey, ViewState } from './session/model';
+import type { GameHost, PlayInput, PointerKey } from './session/model';
 import { Playhead } from './playback/player';
 import { createTimeline, landmarkTime } from './playback/timeline';
 import { copyData } from './data/copy';
@@ -21,7 +21,7 @@ import {
   type RunState,
 } from './run';
 import { GameSession } from './session/session-view';
-import { bindSession } from './session/session-input';
+import { bindSession, holdControl } from './session/session-input';
 import { applyPreference } from './session/session-preferences';
 import type { PreferenceKey } from './session/tab-settings';
 import {
@@ -30,7 +30,7 @@ import {
   startChallengeLink,
 } from './session/session-progress';
 import { launchLevel, preparePreview } from './session/level-preparation';
-import { advanceFrame, drainEvents, layoutChanged } from './session/frame-loop';
+import * as loop from './session/frame-loop';
 
 export type { Recording, Screen, ViewState } from './session/model';
 
@@ -42,13 +42,10 @@ const REPLAY_AUDIO_GRACE_MS = 250;
 export class GameController extends GameSession {
   private readonly observer: ResizeObserver;
   private readonly unbind: () => void;
+  private idleTimer?: ReturnType<typeof setTimeout>;
   private replayWake?: { pending: boolean; firstFrame?: number };
-  constructor(
-    canvas: HTMLCanvasElement,
-    onView: (v: ViewState) => void,
-    preload = false,
-  ) {
-    super(canvas, onView);
+  constructor(canvas: HTMLCanvasElement, host: GameHost) {
+    super(canvas, host);
     try {
       this.storage = window.localStorage;
     } catch {
@@ -57,15 +54,13 @@ export class GameController extends GameSession {
     }
     this.restoreSave();
     this.observer = new ResizeObserver(() => {
-      layoutChanged(this, 'arena');
+      loop.layoutChanged(this, 'arena');
       this.wake();
     });
     this.observer.observe(canvas.parentElement ?? canvas);
-    this.caption = canvas.parentElement?.querySelector('.ticker') ?? null;
-    if (this.caption) this.observer.observe(this.caption);
     this.unbind = bindSession(this, canvas);
     startChallengeLink(this, window.location.search);
-    if (preload) void preparePreview(this);
+    if (host.preload) void preparePreview(this);
     else this.publish();
   }
 
@@ -145,9 +140,11 @@ export class GameController extends GameSession {
     this.preparation = null;
     this.error = '';
     this.ready = true;
+    if (this.screen === 'game') this.audio.reset();
     this.state = createGame(this.state.round);
     this.clearInputs();
     this.clock.reset();
+    this.last = 0;
     this.releaseAttempt();
     if (this.graphics?.ready) this.graphics.reset();
     this.screen = 'home';
@@ -259,22 +256,21 @@ export class GameController extends GameSession {
       return;
     }
     if (this.screen !== 'game' || this.state.phase === 'replay') return;
+    loop.finishWaiting(this);
     this.pictureTime = undefined;
     void this.audio.unlock();
     if (this.state.phase === 'landing' && this.crash) {
       this.crash.action(action);
       applyCrashFrame(this.state, this.crash.snapshot());
     } else ride(this, action, source);
-    drainEvents(this);
+    loop.drainEvents(this);
     recordPose(this);
     this.publish();
   }
 
   /** Presses a control, ignoring a pointer already held down. */
   pointerDown(id: PointerKey, action: Action, source: PlayInput = 'mouse') {
-    if (this.held.has(id)) return;
-    this.held.add(id);
-    this.action(action, false, source);
+    if (holdControl(this, id, action)) this.action(action, false, source);
   }
 
   /** Treats a cancelled gesture as leaving the game, which pauses it. */
@@ -351,15 +347,14 @@ export class GameController extends GameSession {
   // Hold only a replay. Live attempts must stay playable without sound.
   // Each gesture owns its latch, so a previous completion cannot open it.
   private resumeSound() {
-    const previous = this.audio.context;
+    const starting = !this.audio.context;
     const ready = this.audio.unlock();
     this.replayWake = undefined;
     if (!this.playback) return;
     this.last = 0;
     if (!this.audio.context) return;
     // A launch without audio may acquire its first device on Replay.
-    if (this.audio.context !== previous)
-      this.audio.seekMusic(this.playback.speed);
+    if (starting) this.audio.seekMusic(this.playback.speed);
     if (!this.audio.music && !this.audio.effects) return;
     const wake = { pending: true };
     this.replayWake = wake;
@@ -413,44 +408,36 @@ export class GameController extends GameSession {
     this.publish();
   }
 
-  /** Watches the HUD so the camera can keep the pony clear of it. */
-  observeHud(element: Element | null) {
-    if (this.hud) this.observer.unobserve(this.hud);
-    this.hud = element;
+  /** Both edges of the playfield arrive with the course controls. */
+  observeHud(element: Element | null, edge: 'hud' | 'caption' = 'hud') {
+    const previous = this[edge];
+    if (previous) this.observer.unobserve(previous);
+    this[edge] = element;
     if (element) this.observer.observe(element);
-    layoutChanged(this, 'hud');
+    loop.layoutChanged(this, 'hud');
     this.wake();
   }
 
   /** Hands the frame loop to an external driver, such as a capture harness. */
   setExporting(active: boolean) {
-    this.exporting = active;
-    this.pictureTime = undefined;
-    if (!active) this.wake();
+    loop.setExternalClock(this, active);
+    this.wake();
     if (active || this.state.paused || document.hidden || this.graphicsLost)
       this.audio.pause();
     else void this.audio.unlock();
   }
 
-  /** Menus need no render loop. A view or layout change wakes a frozen frame. */
-  private wake() {
-    if (this.raf || this.disposed || this.graphicsLost || !this.graphics?.ready)
-      return;
-    if (this.exporting && !this.resizePending) return;
-    if (
-      this.screen !== 'game' &&
-      this.screen !== 'results' &&
-      !this.resizePending
-    )
-      return;
-    this.raf = requestAnimationFrame(this.frame);
+  /** Input and invalidations always pre-empt an idle timer. */
+  private wake(defer = false) {
+    if (this.idleTimer !== undefined) clearTimeout(this.idleTimer);
+    this.idleTimer = loop.scheduleFrame(this, this.frame, defer);
   }
 
   /** Draw once after an invalidation, otherwise follow the active simulation. */
   private frame = (now: number) => {
     this.raf = 0;
-    if (!this.waitingForSound(now)) advanceFrame(this, now);
-    if (this.screen === 'game' && !this.state.paused) this.wake();
+    if (!this.waitingForSound(now)) loop.advanceFrame(this, now);
+    if (this.screen === 'game' && !this.state.paused) this.wake(true);
     else this.last = 0;
   };
 
@@ -469,6 +456,7 @@ export class GameController extends GameSession {
     this.preparationId++;
     this.disposed = true;
     this.abilityIcons.clear();
+    clearTimeout(this.idleTimer);
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.unbind();

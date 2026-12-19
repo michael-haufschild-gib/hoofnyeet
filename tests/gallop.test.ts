@@ -327,7 +327,7 @@ void test('the live effect owner routes run inputs behind the rig on the recorde
         new Texture({ source: new TextureSource({ width: 32, height: 32 }) }),
     },
   });
-  const owner = new ImpactEffects(app, {});
+  const owner = new ImpactEffects(app.renderer, {});
   const world = app.stage;
   world.addChild(owner.backdrop, owner.container);
   t.after(() => world.destroy({ children: true }));

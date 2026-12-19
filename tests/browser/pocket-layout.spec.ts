@@ -35,8 +35,9 @@ async function greenJump(page: Page) {
   const speed = 281;
   const x = jumpTarget({ speed, x: 0 }).center;
   await page.evaluate(
-    ({ run, speed, x }) => {
+    async ({ run, speed, x }) => {
       const game = window.__hoof;
+      await game.prepareField();
       game.setExporting(true);
       game.save.reduced = true;
       game.run = run;
@@ -129,6 +130,35 @@ test('the pause card and its controls fit short landscape phones without horizon
         card.getByRole('button', { name, exact: true }),
       ).toBeInViewport({ ratio: 1 });
     }
+  }
+});
+
+test('a borrowed Quick kit keeps Pause and Home above mobile browser bars', async ({
+  page,
+}) => {
+  await menu(page);
+  await page.getByRole('button', { name: 'Quick play', exact: true }).click();
+  await page.getByRole('button', { name: 'Pause game' }).click();
+  const card = page.getByRole('dialog', { name: 'Paused.' });
+  await expect(
+    card.getByRole('region', { name: 'Borrowed gear' }),
+  ).toBeVisible();
+  await expect(card.getByRole('button', { name: 'RESUME' })).toBeFocused();
+  const home = card.getByRole('button', { name: 'Home', exact: true });
+  await expect(home).toHaveAccessibleDescription('');
+  for (const [width, height, visible] of [
+    [568, 320, 215],
+    [320, 568, 450],
+    [667, 375, 267],
+  ] as const) {
+    await mobileHeight(page, width, height, visible);
+    const bounds = await card.evaluate((node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return { top, bottom };
+    });
+    expect(bounds.top, width + 'px').toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom, width + 'px').toBeLessThanOrEqual(visible);
+    await expect(home).toBeInViewport({ ratio: 1 });
   }
 });
 

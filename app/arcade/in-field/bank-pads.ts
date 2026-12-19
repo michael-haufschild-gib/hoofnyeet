@@ -2,6 +2,7 @@ import type { signature } from '@/lib/game/equipment/second';
 import { pad, type PadState } from '../pad';
 import {
   bankCue,
+  bounceFires,
   canBank,
   lastBoost,
   type Bank,
@@ -11,8 +12,10 @@ import {
 function leftDetail(bank: Bank, ready: boolean) {
   if (bank.state !== 'live')
     return bank.state === 'banked' ? 'Final boost' : 'Here comes the shoe';
-  if (ready) return bank.turn + 1 + ' / ' + RINGS.count + ' · Perfect!';
-  return 'Recharging';
+  if (!ready) return 'Recharging';
+  if (!bank.untimed) return 'Ring ' + (bank.turn + 1) + ' / ' + RINGS.count;
+  const cue = bounceFires(bank) ? '+ BOOST!' : bank.pot ? 'Stack it!' : 'Go!';
+  return bank.turn + ' / ' + RINGS.count + ' · ' + cue;
 }
 
 function rightDetail(bank: Bank, time: number) {
@@ -59,7 +62,7 @@ function floorPads(
     pad(
       move ? 'special' : 'boost',
       move?.ground ?? 'BOOST',
-      move?.crash ?? rightDetail(bank, time),
+      rightDetail(bank, time),
       true,
     ),
     gentle

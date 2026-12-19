@@ -1,13 +1,9 @@
-import { bounceCue, runwayGoal } from '../arcade/skill-progress';
-import type { Derived } from './derive-view';
-import { feud, LocalCast } from '../tour/feud';
 import { useEffect, useRef } from 'react';
 import { HOME_TEAM } from '@/lib/game/catalogue/crew';
 import { hasDeal } from '../quick/gear';
 import { items, type RunState } from '@/lib/game/run';
 import { relicArt, worldById, type WorldId } from '@/lib/game/content';
 import { FriendArt, Sticker } from '../arcade/sticker';
-import type { GameState } from '@/lib/game/simulation';
 
 /** The same four pictures will be on the countdown. They can arrive
  * independently and never hold up the play button. */
@@ -98,7 +94,8 @@ export function ErrorPanel({
 }) {
   const retry = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    retry.current?.focus({ preventScroll: true });
+    // Let an exiting dialog restore its trigger before focusing recovery.
+    queueMicrotask(() => retry.current?.focus({ preventScroll: true }));
   }, []);
   return (
     <div className="error-screen">
@@ -126,55 +123,6 @@ export function ErrorPanel({
           </button>
         )}
       </div>
-    </div>
-  );
-}
-
-function crashLine(game: GameState, goal: Derived['goal']) {
-  if (game.phase !== 'landing') return;
-  if (game.failed) return game.failureReason;
-  return (goal && bounceCue(game, goal)) ?? game.wreck?.caption;
-}
-
-function atTheStart(game: GameState) {
-  return (
-    game.phase === 'countdown' ||
-    game.phase === 'runup' ||
-    game.phase === 'approach' ||
-    game.phase === 'compression'
-  );
-}
-
-/** The same strip tees up the local joke on the track, leaves the
- * whole screen to the rider in flight and delivers it on impact. */
-export function Ticker({
-  game,
-  showing,
-  run,
-  goal,
-}: {
-  game: GameState;
-  showing: boolean;
-  goal: Derived['goal'];
-  run: RunState | null;
-}) {
-  const story = showing && atTheStart(game) ? feud(run, game.world) : undefined;
-  const mission = run && run.contentVersion >= 10 ? goal : null;
-  const caption = showing
-    ? (story?.line ?? crashLine(game, mission))
-    : undefined;
-  return (
-    <div
-      className={`ticker ${caption ? 'has-commentary' : ''}`}
-      data-start={story ? '' : undefined}
-    >
-      {story && <LocalCast world={game.world} rival={story.rival} />}
-      <div className="play-caption" aria-live="polite" aria-atomic="true">
-        {caption}
-      </div>
-      {story && goal && (
-        <span className="runway-goal">{runwayGoal(game, goal)}</span>
-      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { LoadBatch } from '../load-step';
 import type { KeyPair } from './bindings';
 import type { StampId } from '../catalogue/mastery';
 import type { Playhead } from '../playback/player';
@@ -7,11 +8,20 @@ import type { WorldId } from '../content';
 import type { SaveData } from '../storage';
 import type { RunState } from '../run';
 
+/** A window and a headless rehearsal both consume views. Only the window
+ * needs to fetch its controls before the first attempt can start. */
+export interface GameHost {
+  onView: (view: ViewState) => void;
+  prepareField?: (code: LoadBatch) => Promise<void>;
+  preload?: boolean;
+}
+
 /** Source of the actual gallop or jump gesture. Never recorded in a clip. */
 export type PlayInput = 'keyboard' | 'mouse' | 'touch';
 
 /** Captured input includes its control surface, browser pointer and action. */
-export type PointerKey = `${'pad' | 'field'}-${number}-${Action}`;
+export type PointerKey =
+  `${'pad' | 'field'}-${number}-${'' | 'right-'}${Action}`;
 
 /** The interface surface currently on screen. */
 export type Screen = 'home' | 'briefing' | 'game' | 'results' | 'pitstop';

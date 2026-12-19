@@ -347,7 +347,8 @@
     font-size: 13px;
   }
 }
-.result-main-actions .arcade-button {
+/* Let paired .quick-options buttons keep their width-based type size. */
+.result-main-actions > button {
   width: 100%;
   font-size: clamp(23px, 3.7vh, 38px);
 }
@@ -358,8 +359,7 @@
 }
 .result-links {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  font: 400 clamp(18px, 1.8vw, 24px)/1 var(--display);
 }
 .result-links button {
   min-height: 42px;
@@ -369,9 +369,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5em;
   box-shadow: 0 2.5px var(--ink);
-  font: 400 clamp(18px, 1.8vw, 24px)/1 var(--display);
 }
 .result-links svg {
   width: 1em;
@@ -472,7 +470,7 @@
   .result-stats b {
     font-size: 20px;
   }
-  .result-main-actions .arcade-button {
+  .result-main-actions > button {
     font-size: 21px;
     min-height: 46px;
   }
@@ -554,7 +552,7 @@
   .result-distance {
     font-size: 39px;
   }
-  .result-main-actions .arcade-button {
+  .result-main-actions > button {
     min-height: 40px;
     font-size: 18px;
   }

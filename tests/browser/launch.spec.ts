@@ -1,5 +1,6 @@
 import { expect, openArena, test } from './fixtures';
 import { nativeActions, quickCountdown } from './inputs';
+import { location } from './result-field';
 
 for (const first of ['JUMP', 'RUN']) {
   test(`two thumbs launch together with ${first} touching down first`, async ({
@@ -16,7 +17,9 @@ for (const first of ['JUMP', 'RUN']) {
         return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: i + 1 };
       }),
     );
-    if (first === 'JUMP') fingers.reverse();
+    await expect(pads.first()).toHaveAccessibleName('JUMP');
+    await expect(pads.last()).toHaveAccessibleName('RUN');
+    if (first === 'RUN') fingers.reverse();
     const session = await page.context().newCDPSession(page);
     try {
       await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
@@ -27,7 +30,7 @@ for (const first of ['JUMP', 'RUN']) {
       if (first === 'JUMP')
         await page.waitForFunction(() => window.__hoof.state.phaseTime > 0.06);
       const other = await pads
-        .nth(first === 'JUMP' ? 0 : 1)
+        .nth(first === 'JUMP' ? 1 : 0)
         .evaluate((pad) => ({
           name: pad.getAttribute('aria-label'),
           enabled: !pad.matches(':disabled'),
@@ -150,4 +153,76 @@ test('two thumbs stay live from RUN to the real wings without a launch meter', a
   expect(result.words).toMatch(/\w/);
   expect(result.words).not.toMatch(/BULLSEYE|EARLY|LATE|%/);
   expect(errors).toEqual([]);
+});
+
+test('Pause and Resume wait for a second thumb to lift inside while Run stays held', async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== 'phone-landscape',
+    'Requires native CDP touch',
+  );
+  const errors = await openArena(page);
+  await page.evaluate(async () => window.__hoof.start('farm'));
+  await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
+  await page.evaluate(() => window.__hoof.setExporting(true));
+  const session = await page.context().newCDPSession(page);
+  const run = { ...(await location(page, /^RUN$/)), id: 1 };
+  const pause = { ...(await location(page, /^Pause game$/)), id: 2 };
+  const away = { ...pause, x: pause.x - 60 };
+  const inside = { ...pause, id: 3, x: pause.x - 4 };
+  const state = () =>
+    page.evaluate(() => {
+      const c = window.__hoof;
+      return { paused: c.state.paused, held: c.held.size, taps: c.state.taps };
+    });
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    ...touchPoints: (typeof run)[]
+  ) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  try {
+    await send('touchStart', pause);
+    await send('touchCancel');
+    expect(await state()).toEqual({ paused: false, held: 0, taps: 0 });
+    await send('touchStart', run);
+    await send('touchStart', run, pause);
+    await send('touchMove', run, away);
+    await send('touchEnd', away);
+    expect(await state()).toEqual({ paused: false, held: 1, taps: 1 });
+    await send('touchStart', run, inside);
+    expect(await state()).toEqual({ paused: false, held: 1, taps: 1 });
+    const drift = { ...inside, y: inside.y + 5 };
+    await send('touchMove', run, drift);
+    await send('touchEnd', drift);
+    expect(await state()).toEqual({ paused: true, held: 0, taps: 1 });
+    await expect(page.locator('[data-resume]')).toBeFocused();
+    const resume = { ...(await location(page, /^RESUME$/)), id: 4 };
+    const outside = { ...resume, y: resume.y + 60 };
+    await send('touchStart', run, resume);
+    await send('touchMove', run, outside);
+    await send('touchEnd', outside);
+    expect(await state()).toEqual({ paused: true, held: 0, taps: 1 });
+    const back = { ...resume, id: 5 };
+    await send('touchStart', run, back);
+    expect(await state()).toEqual({ paused: true, held: 0, taps: 1 });
+    await send('touchEnd', back);
+    expect(await state()).toEqual({ paused: false, held: 0, taps: 1 });
+
+    // A second tap at Resume's old spot would hit the left half of the field.
+    const repeat = { ...resume, id: 6 };
+    await send('touchStart', run, repeat);
+    await send('touchEnd', repeat);
+    expect(await page.evaluate(() => window.__hoof.state.phase)).toBe('runup');
+    await send('touchEnd');
+    await page.touchscreen.tap(pause.x, pause.y);
+    await expect(page.locator('[data-resume]')).toBeFocused();
+    await send('touchStart', resume);
+    await send('touchCancel');
+    expect(await state()).toEqual({ paused: true, held: 0, taps: 1 });
+    await page.locator('[data-resume]').tap();
+    expect(await state()).toEqual({ paused: false, held: 0, taps: 1 });
+    expect(errors).toEqual([]);
+  } finally {
+    await session.detach();
+  }
 });

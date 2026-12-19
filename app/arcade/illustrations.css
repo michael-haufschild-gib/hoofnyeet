@@ -8,6 +8,12 @@
   pointer-events: none;
   background: url('/arcade/arcade-icons.webp') no-repeat 0 0 / 300% 300%;
 }
+.sticker {
+  background-image: image-set(
+    url('/arcade/arcade-icons.avif') type('image/avif'),
+    url('/arcade/arcade-icons.webp') type('image/webp')
+  );
+}
 .ring-prop {
   width: 1em;
   height: 1em;
@@ -33,6 +39,9 @@
 .sticker-flags {
   background-position: 50% 0;
 }
+.sticker-hen {
+  background-position: 100% 0;
+}
 .sticker-calendar {
   background-position: 0 50%;
 }
@@ -53,6 +62,10 @@
 }
 .crew-sticker {
   background-image: url('/arcade/crew.webp');
+  background-image: image-set(
+    url('/arcade/crew.avif') type('image/avif'),
+    url('/arcade/crew.webp') type('image/webp')
+  );
   background-size: 300% 200%;
 }
 .crew-porkchop {
@@ -131,6 +144,12 @@
   font-size: calc(var(--u) * 5);
 }
 
+/* Keep the cover at its current pose through a dialog's exit. A visitor
+ * already in flight can land and leave while the cover is obscured. */
+.game-page[data-panel] .sky-scene > :not(.sky-surprise) * {
+  animation-play-state: paused;
+}
+
 .sky-scene .boop {
   display: block;
   width: 100%;
@@ -147,7 +166,7 @@
   height: auto;
   display: block;
   transform-origin: 48% 55%;
-  animation: sails 3.6s ease-in-out infinite;
+  animation: sails 3.6s ease-in-out 4 forwards;
 }
 
 .sky-wind {
@@ -189,15 +208,15 @@
 }
 
 .loose-hen i {
-  animation: scatter 4.2s ease-in-out -1.6s infinite;
+  animation: scatter 4.2s ease-in-out -1.6s 4 forwards;
 }
 
 .loose-shoe i {
-  animation: scatter 3.8s ease-in-out -0.3s infinite;
+  animation: scatter 3.8s ease-in-out -0.3s 4 forwards;
 }
 
 .loose-carrot i {
-  animation: scatter 4.7s ease-in-out -2.8s infinite;
+  animation: scatter 4.7s ease-in-out -2.8s 4 forwards;
 }
 
 /* Four-point sparks are cut from a single fill, with a cream centre. */
@@ -228,7 +247,7 @@
     36% 35%
   );
   transform: rotate(12deg);
-  animation: glint 3.7s ease-in-out infinite;
+  animation: glint 3.7s ease-in-out 4 forwards;
 }
 
 .sky-stars i:nth-child(1) {

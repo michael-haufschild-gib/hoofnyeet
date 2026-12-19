@@ -23,6 +23,7 @@ export async function preparePreview(c: GameSession) {
         .prepareRenderer()
         .then((renderer) => renderer.loadWorld('farm', 'preview')),
       c.preparePhysics(),
+      c.prepareField(),
     ]);
     c.ready = true;
   } catch (error) {
@@ -94,6 +95,51 @@ async function practiceLanding(
   c.landingPrepared = true;
 }
 
+function courseProgress(
+  c: GameSession,
+  preparation: NonNullable<GameSession['preparation']>,
+  active: () => boolean,
+  signal: AbortSignal,
+) {
+  const completion: [number, number, number, number] = [0, 0, 0, 0];
+  let paint: number | undefined;
+  const flush = () => {
+    paint = undefined;
+    if (active()) c.publish();
+  };
+  const progress = (part: number, value: number) => {
+    if (!active()) return;
+    completion[part] = value;
+    const before = Math.round(100 * preparation.progress);
+    preparation.progress =
+      completion[0] * 0.48 +
+      completion[1] * 0.38 +
+      completion[2] * 0.04 +
+      completion[3] * 0.1;
+    // Cached files can finish in one turn. Keep exact progress available
+    // for guide input, but copy the run at most once per visible change.
+    if (
+      paint !== undefined ||
+      before === Math.round(100 * preparation.progress)
+    )
+      return;
+    paint = requestAnimationFrame(flush);
+  };
+  // Back releases this attempt immediately. The shared renderer and physics
+  // may still finish and be reused by the next launch.
+  const cancelled = new Promise<void>((resolve) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (paint !== undefined) cancelAnimationFrame(paint);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+  return { progress, cancelled };
+}
+
 /**
  * Loads artwork, audio and the ability icon for one course together, reporting
  * a blended 0 to 1 through the session's preparation state.
@@ -117,30 +163,22 @@ async function prepareCourse(
     !c.disposed &&
     c.run === run &&
     c.preparation === preparation;
-  const completion: [number, number, number, number] = [0, 0, 0, 0];
-  const progress = (part: number, value: number) => {
-    if (!active()) return;
-    completion[part] = value;
-    preparation.progress =
-      completion[0] * 0.48 +
-      completion[1] * 0.38 +
-      completion[2] * 0.04 +
-      completion[3] * 0.1;
-    c.publish();
-  };
-  // Back releases this attempt immediately. The shared renderer and physics
-  // may still finish and be reused by the next launch.
-  const cancelled = new Promise<void>((resolve) => {
-    signal.addEventListener('abort', () => resolve(), { once: true });
-  });
+  const { progress, cancelled } = courseProgress(
+    c,
+    preparation,
+    active,
+    signal,
+  );
   // Kick off both imports before the synchronous audio device open. Never
   // await a request first. The original tap must also unlock the context.
   const equipment = items(run);
   const kit = { ability, bill, equipment };
   const drawing = c.prepareRenderer(kit);
   const physics = c.preparePhysics();
+  const controls = c.prepareField();
   void c.audio.unlock();
   const loading = Promise.all([
+    controls,
     drawing.then((renderer) => {
       if (!active()) return;
       progress(0, 0.25);
@@ -164,7 +202,7 @@ async function prepareCourse(
       (p) => progress(1, p),
       signal,
       bill,
-      run.mode === 'quick' ? equipment : undefined,
+      { mode: run.mode, equipment },
     ),
     prepareAbilityIcon(c, ability, signal).then(() => progress(2, 1)),
   ]);

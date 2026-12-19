@@ -1,3 +1,6 @@
+import { copyData } from '../data/copy';
+import { replayLeadIn } from '../replay';
+import type { Recording } from './model';
 import { INCIDENT_WINDOW } from '../catalogue/escalation';
 import type { PonyOutfit } from '../catalogue/cosmetics';
 import type { GameState } from '../game-state';
@@ -69,4 +72,42 @@ export function recordPose(c: {
   while (frames[1] && frames[1].time < recordTime - INCIDENT_WINDOW)
     frames.shift();
   if (frames.length > FRAME_LIMIT) frames.shift();
+}
+
+interface CaptureSource {
+  state: GameState;
+  frames: Recording['frames'];
+  recordedEvents: Recording['events'];
+  attemptAppearance?: Recording['appearance'];
+  renderer: NonNullable<Recording['appearance']>;
+}
+
+/** Copy the graph once, preserving shared gear, tricks, crew and cues. */
+export function buildRecording(c: CaptureSource): Recording {
+  return copyData(recordedCut(c));
+}
+
+/** Re-fire effects that were alive before the retained window opened. */
+export function recordedCut(c: CaptureSource): Recording {
+  const { frames } = c;
+  const start = frames[0]?.time ?? 0;
+  return {
+    contentVersion: c.state.contentVersion,
+    appearance: c.attemptAppearance
+      ? { ...c.attemptAppearance }
+      : {
+          hat: c.renderer.hat,
+          ponyId: c.renderer.ponyId,
+          gentle: c.renderer.gentle,
+          reduced: c.renderer.reduced,
+        },
+    frames,
+    events: [
+      ...replayLeadIn(c.recordedEvents, frames, start),
+      ...c.recordedEvents.filter(
+        (e) => e.time !== undefined && e.time >= start,
+      ),
+    ],
+    duration: (frames[frames.length - 1]?.time ?? 0) - start,
+  };
 }

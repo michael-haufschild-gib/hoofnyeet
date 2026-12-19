@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useState,
   type CSSProperties,
   type KeyboardEvent,
@@ -17,6 +18,8 @@ import {
   capturePress,
   isReservedKey,
   mouseChord,
+  pointerKey,
+  releaseFieldPointer,
 } from '@/lib/game/session/session-input';
 import type { Action } from '@/lib/game/game-state';
 import type { SaveData } from '@/lib/game/storage';
@@ -62,31 +65,27 @@ function keyAction(
 /** Both keys and the two real mouse buttons work here before any drawing
  * surface exists. A keyboard click from assistive software has no pointer. */
 function padEvents(action: Action, press: Press, bird: Rehearsal) {
+  const buttons = {
+    held: bird.held,
+    pointerDown: (key: string, hit: Action) => press(hit, key),
+    releaseControl: (key: string) => bird.held.delete(key),
+  };
   const release = (e: PointerEvent<HTMLButtonElement>) =>
-    bird.held.delete('pad-' + e.pointerId + '-primary');
+    releaseFieldPointer(buttons, e.pointerId, 'pad');
   return {
     onPointerDown(e: PointerEvent<HTMLButtonElement>) {
-      const hit = buttonAction(e.button, action);
+      const hit = buttonAction(e.button, action, true);
       if (!hit) return;
       e.preventDefault();
       press(
         hit,
         capturePress(e.currentTarget, e.pointerId)
-          ? 'pad-' + e.pointerId + '-' + hit
+          ? pointerKey('pad', e, hit)
           : undefined,
       );
     },
     onPointerMove(e: PointerEvent<HTMLButtonElement>) {
-      if (action !== 'primary' || e.button !== 2) return;
-      mouseChord(
-        {
-          held: bird.held,
-          pointerDown: (_key, hit) => press(hit),
-          pointerUp: (key) => bird.held.delete(key),
-        },
-        'pad',
-        e,
-      );
+      mouseChord(buttons, 'pad', e, true);
     },
     onPointerUp: release,
     onPointerCancel: release,
@@ -176,18 +175,18 @@ function PracticePad({
       <Sticker name={jump ? 'rocket' : 'shoe'} />
       <b>{practiceLabel(pad, actor.contentVersion)}</b>
       <ControlHint
-        runway
         action={action}
         pair={keyboard.pair}
         save={save}
-        hold={actor.contentVersion >= 10 && pad.assisted}
+        hold={!jump && pad.assisted}
       />
       {actor.contentVersion < 10 && (
         <span className="old-flight">
           <span className="guide-run-key">
-            {keyLabel(save, action, { pair: keyboard.pair })} ·{' '}
+            {keyLabel(save, action, { runway: true, pair: keyboard.pair })}{' '}
+            ·{' '}
           </span>
-          {jump ? (
+          {!jump ? (
             <>
               <strong>Roll</strong> to recruit
             </>
@@ -258,6 +257,34 @@ export function ChickenRun({
   contentVersion: number;
 }) {
   const { actor, pose, press } = useChicken(save, assisted, contentVersion);
+  // Rehearsal frames only move the bird. Keep bindings, hints and their
+  // event handlers until the player changes a key or the lesson changes.
+  const controls = useMemo(
+    () => (
+      <>
+        <div className="first-run-actions">
+          <PracticePad
+            actor={actor}
+            keyboard={keyboard}
+            save={save}
+            press={press}
+            pad={{ assisted, action: 'secondary' }}
+          />
+          <PracticePad
+            actor={actor}
+            keyboard={keyboard}
+            save={save}
+            press={press}
+            pad={{ assisted, action: 'primary' }}
+          />
+        </div>
+        {pose.guided && (
+          <AfterJump kit={kit} save={save} pair={keyboard.pair} />
+        )}
+      </>
+    ),
+    [actor, assisted, keyboard, kit, pose.guided, press, save],
+  );
   const { x, y, result } = pose;
   const miss = result === 'early' || result === 'late';
   const reduced = save.reduced;
@@ -286,23 +313,7 @@ export function ChickenRun({
         </span>
         <output data-side={captionSide(pose)}>{verdict(pose)}</output>
       </div>
-      <div className="first-run-actions">
-        <PracticePad
-          actor={actor}
-          keyboard={keyboard}
-          save={save}
-          press={press}
-          pad={{ assisted, action: 'primary' }}
-        />
-        <PracticePad
-          actor={actor}
-          keyboard={keyboard}
-          save={save}
-          press={press}
-          pad={{ assisted, action: 'secondary' }}
-        />
-      </div>
-      {pose.guided && <AfterJump kit={kit} save={save} pair={keyboard.pair} />}
+      {controls}
     </div>
   );
 }

@@ -239,8 +239,8 @@ test('Help explains both directions and scrolls with keys on short desktop scree
   await page.keyboard.press('Enter');
   const body = page.locator('.dialog-body');
   await expect(body.locator('.guide-inputs kbd')).toHaveText([
-    '→ / D',
     '← / A',
+    '→ / D',
   ]);
   await expect(body.locator('.guide-after kbd')).toHaveText(['← / A', '→ / D']);
   await expect(body.locator('.guide-pause')).toContainText('Esc or P');

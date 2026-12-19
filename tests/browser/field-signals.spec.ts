@@ -81,7 +81,7 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
     const secondary = side === 'secondary';
     const expected =
       device === 'mouse'
-        ? secondary
+        ? secondary !== runway
           ? 'Click right'
           : 'Click left'
         : secondary !== runway
@@ -106,13 +106,13 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
     expect(pos.pass).toBe('CANVAS');
   }
   if (touch) await page.locator('.action-pad.primary').tap();
-  else if (device === 'mouse') await field.click();
+  else if (device === 'mouse') await field.click({ button: 'right' });
   else await page.keyboard.press('ArrowRight');
   await signal('primary', true);
   await compose(page, 'jump');
   await signal('secondary', true);
   if (touch) await page.locator('.action-pad.secondary').tap();
-  else if (device === 'mouse') await field.click({ button: 'right' });
+  else if (device === 'mouse') await field.click({ button: 'left' });
   else await page.keyboard.press('ArrowLeft');
   expect(
     await page.evaluate(() => [

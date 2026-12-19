@@ -20,13 +20,18 @@ import { polkaCue } from '@/lib/game/catalogue/encores/polka';
 import { stitchCue } from '@/lib/game/catalogue/encores/surgery';
 import { pinballCue } from '@/lib/game/catalogue/encores/pinball';
 import { relicById } from '@/lib/game/content';
-import { canSaveJump, jumpTarget, type GameState } from '@/lib/game/simulation';
+import {
+  canQueueRun,
+  canSaveJump,
+  jumpTarget,
+  type GameState,
+} from '@/lib/game/simulation';
 import type { CrashFrame } from '@/lib/game/crash/frame';
 
 function jumpHint(ready: boolean, guided: boolean, taps: number) {
   if (ready) return 'NOW!';
   if (!guided) return 'Aim for gold';
-  return taps ? 'Let it rip!' : 'Run first';
+  return taps ? 'Let it rip!' : 'Run for power';
 }
 
 function runup(game: GameState, assisted: boolean) {
@@ -45,7 +50,7 @@ function runup(game: GameState, assisted: boolean) {
     'RUN',
     press,
     active && !!game.firstRun,
-    !active && !game.firstRun,
+    !active && !canQueueRun(game),
   );
   const secondary = pad(
     'jump',

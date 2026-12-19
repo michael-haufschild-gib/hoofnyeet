@@ -9,7 +9,7 @@ test('a scorecard prints the final world headline, distance, style, havoc and to
   page,
 }, info) => {
   const cards = await page.evaluate(async () => {
-    const path = '/lib/game/sharing.ts';
+    const path = '/lib/game/session/incident-output.ts';
     const { incidentCard } = await import(path);
     const c = window.__hoof;
     c.setExporting(true);

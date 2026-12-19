@@ -42,8 +42,9 @@ void test('each real kit teaches the same two positions through takeoff, riders 
 
 void test('an assisted first thumb can tap to start or hold to keep running', () => {
   const line = guide('ghost');
-  assert.match(line, /Tap or hold.*Hold left.*Tap right/);
-  assert.doesNotMatch(line, /Tap left/);
+  assert.match(line, /Jump any time ← \/ A or left click Tap left/);
+  assert.match(line, /Tap or hold Run → \/ D or right click Hold right/);
+  assert.doesNotMatch(line, /Hold left|Tap right/);
 });
 
 void test('a bean-loaded pony explains the actual wing move', () => {
@@ -55,7 +56,8 @@ void test('a bean-loaded pony explains the actual wing move', () => {
 void test('the older chicken still explains the green launch and original air controls', () => {
   for (const version of [7, 8, 9]) {
     const line = guide('ghost', version);
-    assert.match(line, /Flap for lift.*Jump on green.*Roll to recruit/);
+    assert.match(line, /Jump on green.*Tap left.*Flap for lift/);
+    assert.match(line, /Hold to run.*Hold right.*Roll to recruit/);
     assert.doesNotMatch(line, /BUCK|BITE|PHASE/);
   }
 });
@@ -94,6 +96,19 @@ void test('a filthy run gets a tally and an action specific to the weak side', (
   assert.doesNotMatch(quiet, /0 farts|Left in the air/);
   const fart = juryAdvice(game, { ...verdict, wings: 12, farts: 1 }, keys);
   assert.match(fart, /Press V.*FART/);
+  const spent = { ...verdict, farts: 0 };
+  assert.match(
+    juryAdvice(game, spent, keys),
+    /Press V again after HAUNT.*FART/,
+  );
+  assert.match(
+    juryAdvice({ ...game, ability: 'spring' }, spent),
+    /Tap right again after POGO.*FART/,
+  );
+  assert.match(
+    juryAdvice(game, { ...spent, bounces: 0 }),
+    /Tap right on dirt to FART/,
+  );
 });
 
 void test('a Wreck dare distinguishes unpaid swaps from room to improve', () => {
@@ -113,7 +128,10 @@ void test('a Wreck dare distinguishes unpaid swaps from room to improve', () => 
     /6\/14 swaps.*Press Q.*Press V/,
   );
   const noPunch = { ...busy, bounces: 4, punches: 0 };
-  assert.match(juryAdvice(game, noPunch, keys), /Press Q.*PUNCH/);
+  assert.match(
+    juryAdvice(game, noPunch, keys),
+    /Press Q again after BOUNCE.*PUNCH/,
+  );
 });
 
 void test('near tens name the shortfall in the same moves the jury pays for', () => {

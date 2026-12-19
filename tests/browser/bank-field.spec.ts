@@ -178,15 +178,23 @@ async function moveRows(page: Page) {
     rows.map((row) => {
       const icon = row.querySelector('.pad-icon')?.getBoundingClientRect();
       const pad = row.closest('button')?.getBoundingClientRect();
+      const note = row.parentElement?.querySelector('small');
+      const inside = (r: DOMRect) =>
+        pad &&
+        r.left >= pad.left &&
+        r.right <= pad.right &&
+        r.top >= pad.top &&
+        r.bottom <= pad.bottom;
       const rect = row.getBoundingClientRect();
       const visible =
-        pad &&
         icon &&
         icon.width > 0 &&
-        rect.left >= pad.left &&
-        rect.right <= pad.right &&
-        rect.top >= pad.top &&
-        rect.bottom <= pad.bottom;
+        inside(rect) &&
+        note &&
+        getComputedStyle(note).clipPath === 'none' &&
+        note.offsetHeight >= 10 &&
+        note.offsetWidth >= 40 &&
+        inside(note.getBoundingClientRect());
       return {
         name: row.textContent,
         selected: row.getAttribute('data-selected') === 'true',
@@ -220,13 +228,15 @@ test('both verbs stay put through real taps, including after the tenth bounce un
     'FART',
   ]);
   await receipt(page, touch, '0/10 bounces');
-  await page.screenshot({ path: info.outputPath('ready.png') });
+  await expect(left.locator('.pad-label small')).toHaveText('0 / 10 · Go!');
   await press(left);
   await expect(left).toHaveAccessibleName('PUNCH');
   await expect(left).toHaveAccessibleDescription('Uppercut!');
   await pose(page, 'spend');
   await expect(right).toHaveAccessibleName(name);
-  await page.screenshot({ path: info.outputPath('earned.png') });
+  await expect(right.locator('.pad-label small')).toHaveText(
+    /\+[\d,]+ & speed/,
+  );
   const earned = await moveRows(page);
   expect(earned).toEqual(
     ready.map((row) => ({ ...row, selected: !row.selected })),
@@ -249,6 +259,11 @@ test('both verbs stay put through real taps, including after the tenth bounce un
   ).toEqual([1, 1, 1, 1]);
   for (let i = 1; i < 10; i++) {
     await pose(page, 'charge');
+    if (i === 5 || i === 9) {
+      const fire = i + ' / 10 · + BOOST!';
+      await expect(left).toHaveAccessibleDescription(fire);
+      await expect(left.locator('.pad-label small')).toHaveText(fire);
+    }
     await press(left);
   }
   await expect(left).toHaveAccessibleName('PUNCH');

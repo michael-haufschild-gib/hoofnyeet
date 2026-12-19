@@ -30,7 +30,6 @@ function queuedRun(
 
 /** The first-run guide, shown once until the player dismisses it. */
 export function TutorialDialog({
-  open,
   save,
   assisted,
   onDismiss,
@@ -40,7 +39,6 @@ export function TutorialDialog({
   kit,
   keyboard,
 }: {
-  open: boolean;
   contentVersion: number;
   kit?: GuideKit;
   keyboard: GuideKeyboard;
@@ -55,7 +53,7 @@ export function TutorialDialog({
   const waiting = queued ? 'Starting soon' : 'Play when ready';
   return (
     <Dialog
-      open={open}
+      open
       disablePointerDismissal
       onOpenChange={(next) => {
         if (!next) close();

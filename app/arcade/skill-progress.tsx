@@ -1,45 +1,66 @@
 import { bankCue } from '@/lib/game/catalogue/encores/banking';
 import { delivery } from './in-field/bonus';
+import type { PadState } from './pad';
+import { openBoarding, seatStatus, spinRescue } from '@/lib/game/crew/flight';
 import { signature } from '@/lib/game/equipment/second';
 import { Skull } from 'lucide-react';
-import { crowdProgress, skillProgress } from '@/lib/game/catalogue/crowd-goals';
+import {
+  completedSpin,
+  crowdProgress,
+  skillProgress,
+} from '@/lib/game/catalogue/crowd-goals';
 import type { GameState } from '@/lib/game/game-state';
 import type { objective } from '@/lib/game/run';
 
 type Goal = ReturnType<typeof objective>;
 
-/** V8 automatic guest sends make a bounce a guaranteed volunteer if
- * the line is empty. The last act still requires a catch in the air. */
-export function lessonTarget(goal: Goal) {
-  if (!goal.boss || !goal.skill) return goal.skill?.label ?? '';
-  const hits = goal.bossHits === 1 ? '1 hit' : goal.bossHits + ' hits';
-  if (goal.badges === 3) return hits + ' · Catch a rider, BOUNCE twice';
-  return hits + (goal.crewSend ? ' · BOUNCE fires a rider' : ' · BOUNCE once');
+function requiresSpin(goal: Goal) {
+  const kind = goal.skill?.kind;
+  return kind === 'roll' || kind === 'catch-roll';
+}
+
+function airMove(game: GameState) {
+  return signature(game)?.air ?? 'ROLL';
 }
 
 /** One short aim next to the local joke. The full tally lives in Pause. */
 export function runwayGoal(game: GameState, goal: Goal) {
   const lesson = goal.skill;
   if (!lesson) return goal.distance + ' m';
-  if (lesson.kind === 'roll' || lesson.kind === 'catch-roll') {
-    const air = signature(game)?.air ?? 'ROLL';
+  if (requiresSpin(goal)) {
+    const air = airMove(game);
     return air + (lesson.kind === 'roll' ? ' ×1' : ' + RIDER');
   }
   return (goal.badges === 3 ? 'RIDER + ' : '') + 'BOUNCE ×' + lesson.need;
 }
 
+function missingSpin(game: GameState, goal: Goal) {
+  return requiresSpin(goal) && !completedSpin(game);
+}
+
+function interruptedSpin(game: GameState) {
+  return game.flipActive && openBoarding(game);
+}
+
+function missingPair(game: GameState) {
+  if (game.crew?.team.length) return 'Finish one spin';
+  if (completedSpin(game)) return 'Catch a rider in flight';
+  return;
+}
+
 function nextSkill(game: GameState, goal: Goal) {
   const { done, count, need, label } = skillProgress(game, goal);
-  if (!done) {
-    if (goal.skill?.kind === 'perfect')
-      return (
-        need - count + ' more ' + (need - count === 1 ? 'bounce' : 'bounces')
-      );
-    return label;
+  if (done) {
+    const crowd = crowdProgress(game, goal.badges);
+    return !crowd.called && goal.crewSend ? 'Bounce to send a rider' : '';
   }
-  const crowd = crowdProgress(game, goal.badges);
-  if (!crowd.called && goal.crewSend) return 'Bounce to send a rider';
-  return '';
+  if (goal.skill?.kind === 'perfect')
+    return (
+      need - count + ' more ' + (need - count === 1 ? 'bounce' : 'bounces')
+    );
+  if (goal.skill?.kind === 'catch-roll' && openBoarding(game))
+    return missingPair(game) ?? label;
+  return label;
 }
 
 /** Keep the one thing to practise next ahead of the other numbers. */
@@ -78,34 +99,95 @@ export function bounceCue(game: GameState, goal: Goal) {
     : 'BOUNCE ×1. THE FLOOR LIKES IT ROUGH.';
 }
 
+function needsRider(game: GameState, goal: Goal) {
+  return (
+    (goal.skill?.kind === 'catch-roll' || goal.badges === 3) &&
+    !game.crew?.team.length
+  );
+}
+
+function airTarget(rider: boolean, spin: boolean) {
+  if (spin) return rider ? 'both' : 'spin';
+  return rider ? 'rider' : undefined;
+}
+
 /** Next air action still needed by this event, even after a messy spin. */
 export function airLesson(game: GameState, goal: Goal) {
-  if (
-    game.phase === 'flight' &&
-    game.crew &&
-    game.crew.gate === game.crew.reserved
-  )
-    return;
-  const kind = goal.skill?.kind;
-  if ((kind === 'catch-roll' || goal.badges === 3) && !game.crew?.team.length)
-    return 'rider';
-  if (
-    (kind === 'roll' || kind === 'catch-roll') &&
-    !skillProgress(game, goal).done
-  )
-    return 'spin';
+  const seat = seatStatus(game);
+  const catchNeeded = needsRider(game, goal);
+  const spinNeeded = missingSpin(game, goal);
+  const rescue = spinNeeded ? spinRescue(game) : undefined;
+  if (rescue === 'wind' || rescue === 'lift') return rescue;
+  if (seat === 'reserved' || (catchNeeded && seat === 'short')) return;
+  return airTarget(catchNeeded, spinNeeded && rescue !== 'short');
+}
+
+const airGoals = {
+  both: 'Goal · Spin + catch',
+  rider: 'Goal · Catch a rider',
+  spin: 'Goal · Spin once',
+};
+
+function goalHint(game: GameState, goal: Goal, aim: keyof typeof airGoals) {
+  if (aim === 'rider' && missingSpin(game, goal)) return 'Rider only!';
+  return airGoals[aim];
+}
+
+function offerLift(game: GameState, primary: PadState, secondary: PadState) {
+  primary.hot = true;
+  primary.detail = game.flipActive ? 'Save the spin!' : 'Lift to spin!';
+  if (secondary.hot && secondary.friend) secondary.detail = 'Catch a rider';
+}
+
+/** The same live rescue takes priority on touch, mouse and keyboard.
+ * Still offer a catch when a full revolution no longer fits. */
+export function guideAir(
+  game: GameState,
+  goal: Goal | null | undefined,
+  primary: PadState,
+  secondary: PadState,
+) {
+  if (!goal || !openBoarding(game) || secondary.disabled) return;
+  const aim = airLesson(game, goal);
+  if (!aim) return;
+  if (aim === 'lift') {
+    offerLift(game, primary, secondary);
+    return 'primary';
+  }
+  if (aim === 'wind') {
+    secondary.hot = true;
+    secondary.detail = 'Finish the spin!';
+    return 'secondary';
+  }
+  if (!game.flipActive) secondary.detail = goalHint(game, goal, aim);
+  if (aim !== 'spin' && secondary.hot && secondary.friend) return 'secondary';
   return;
 }
 
 function flightCue(game: GameState, goal: Goal) {
   const aim = airLesson(game, goal);
-  const air = signature(game)?.air ?? 'ROLL';
-  if (aim === 'rider')
-    return (game.contentVersion ?? 0) >= 10
-      ? air + ' in flight to snag a rider. Even a wipeout counts.'
-      : air + ' when the rider turns green. Even a wipeout counts.';
-  if (aim) return air + ' in flight. One spin sticks, even if you eat shit.';
-  return;
+  const air = airMove(game);
+  if (!aim) return;
+  if (aim === 'spin')
+    return interruptedSpin(game)
+      ? air + ' earlier. The floor ate your spin.'
+      : air + ' in flight. One spin sticks, even if you eat shit.';
+  if (seatStatus(game) === 'missed') {
+    return aim === 'both'
+      ? air + ' early in flight. Spin once and steal a rider.'
+      : air + ' early in flight. The floor got your rider first.';
+  }
+  if (aim === 'both')
+    return air + ' in flight. Finish a spin and steal a rider.';
+  return (game.contentVersion ?? 0) >= 10
+    ? air + ' in flight to snag a rider. Even a wipeout counts.'
+    : air + ' when the rider turns green. Even a wipeout counts.';
+}
+
+function bounceAdvice(game: GameState) {
+  if (game.wreck?.show?.antics?.punches)
+    return 'PUNCH turns back into BOUNCE. Keep pounding!';
+  return 'Keep hitting BOUNCE. Every hit counts.';
 }
 
 /** First missing action for a live, untimed event. Keep verdicts and
@@ -116,7 +198,7 @@ export function lessonAdvice(game: GameState, goal?: Goal | null) {
   if (air) return air;
   if (goal.boss && game.bossHits < goal.bossHits)
     return 'BOUNCE to fling riders at the boss. We aim for the crotch.';
-  if (nextSkill(game, goal)) return 'Keep hitting BOUNCE. Every hit counts.';
+  if (nextSkill(game, goal)) return bounceAdvice(game);
   if (game.havoc < goal.havoc)
     return 'BOUNCE for havoc. Take the scenery with you.';
   if (game.distance < goal.distance) {
@@ -160,16 +242,31 @@ function skillLabel(
     return count + '/' + need + (need === 1 ? ' bounce' : ' bounces');
   const air = signature(game)?.air;
   if (done || !air || kind === 'bounce') return label;
-  if (!game.wreck) return air + (kind === 'roll' ? ' to spin' : ' + rider');
-  const missed =
-    kind === 'catch-roll' && !game.crew?.team.length ? 'catch' : 'spin';
-  return 'Missed ' + missed + ' · Retry ' + air + ' in flight';
+  return flightTask(game, air, kind === 'catch-roll');
+}
+
+function flightTask(game: GameState, air: string, paired: boolean) {
+  const catchNeeded = paired && !game.crew?.team.length;
+  const seat = catchNeeded && seatStatus(game);
+  if (seat === 'short') return 'Rider out of reach';
+  if (seat === 'missed') return 'Missed catch · Try ' + air + ' early';
+  if (game.wreck && !catchNeeded && interruptedSpin(game))
+    return 'Missed spin · Try ' + air + ' early';
+  if (!game.wreck) return air + (catchNeeded ? ' + rider' : ' to spin');
+  return (
+    'Missed ' +
+    (catchNeeded ? 'catch' : 'spin') +
+    ' · Retry ' +
+    air +
+    ' in flight'
+  );
 }
 
 function Catch({ game, caught }: { game: GameState; caught: boolean }) {
   if (caught) return <span className="goal-met">✓ Catch</span>;
   if (game.wreck) return <span>Missed catch</span>;
-  const air = signature(game)?.air ?? 'ROLL';
+  if (seatStatus(game) === 'short') return <span>Rider out of reach</span>;
+  const air = airMove(game);
   return <b className="catch-first">{air} → Catch</b>;
 }
 

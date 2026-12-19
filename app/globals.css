@@ -1,8 +1,9 @@
 @import 'tailwindcss' source(none);
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-/* Only the four primitives composed by this game contribute utilities. */
-@source './';
+/* Game screens use authored classes and sr-only. Scanning their text
+   also emits utilities for unrelated words such as "start" and "end". */
+@source inline('sr-only');
 @source '../components/ui/{button,collapsible,dialog,switch}.tsx';
 @custom-variant dark (&:is(.dark *));
 @theme inline {
@@ -16,7 +17,6 @@
   --color-popover-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --font-sans: 'Nunito', sans-serif;
   --radius-lg: 1rem;
 }
 @font-face {
@@ -82,7 +82,17 @@
   --input: #9a5b70;
   --radius: 1rem;
   --screen-h: 100vh;
-  --meadow: url('/arcade/pasture-1672.webp');
+  --meadow-webp: url('/arcade/pasture-1672.webp');
+  --meadow-avif: url('/arcade/pasture-1672.avif');
+  --meadow: var(--meadow-webp);
+}
+@supports (background-image: image-set('field.avif' type('image/avif'))) {
+  :root {
+    --meadow: image-set(
+      var(--meadow-avif) type('image/avif'),
+      var(--meadow-webp) type('image/webp')
+    );
+  }
 }
 @supports (height: 100dvh) {
   :root {
@@ -91,18 +101,26 @@
 }
 @media (max-width: 760px) and (max-height: 925px) {
   :root {
-    --meadow: url('/arcade/pasture-960.webp');
+    --meadow-webp: url('/arcade/pasture-960.webp');
+    --meadow-avif: url('/arcade/pasture-960.avif');
   }
 }
 body {
   margin: 0;
   color: var(--ink);
   font:
-    700 16px/1.35 'Nunito',
-    ui-rounded,
+    700 16px/1.35 ui-rounded,
     sans-serif;
   background: #14b6ef;
   -webkit-font-smoothing: antialiased;
+}
+/* The title sets its own faces. Inheriting Nunito on empty containers
+   also makes WebKit fetch the two weights with no visible text. */
+.game-page:not(.is-home),
+.course-loading,
+.error-screen,
+noscript {
+  font-family: 'Nunito', ui-rounded, sans-serif;
 }
 html,
 body,

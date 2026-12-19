@@ -87,7 +87,11 @@ void test('landed, airborne, paid and paused poses never leave stale prompts', a
   s.phaseTime = soapWindow(s) + 0.17;
   s.flaps = 2;
   const flight = fieldControls(s, false);
-  assert.equal(flight?.left?.verb, 'POP!');
+  assert.equal(flight?.left?.verb, 'FLAP');
+  assert.equal(
+    fieldControls({ ...s, contentVersion: 9 }, false)?.left?.verb,
+    'POP!',
+  );
   assert.equal(flight?.left?.state, 'ready');
   s.flapCooldown = 0.69;
   assert.equal(fieldControls(s, false)?.left, undefined);

@@ -8,13 +8,14 @@ import {
   createGame,
   jumpTarget,
   type GameState,
+  type Action,
   type Hat,
 } from '../simulation';
-import { replayLeadIn } from '../replay';
+import { buildRecording, recordedCut } from './capture';
 import type {
   PlayInput,
-  PointerKey,
   Recording,
+  GameHost,
   ViewState,
   Screen,
 } from './model';
@@ -28,7 +29,7 @@ import {
 import { checkpoint, reconcileProgress } from './checkpoints';
 import { TabSettings } from './tab-settings';
 import { HorseAudio } from '../audio';
-import { loadStep } from '../load-step';
+import { LoadBatch, loadStep } from '../load-step';
 import type { CourseKit, GameRenderer } from '../renderer';
 import type { StampId } from '../catalogue/mastery';
 import type { Playhead } from '../playback/player';
@@ -73,6 +74,7 @@ export class GameSession {
   playInput?: PlayInput;
   keyPair?: ViewState['keyPair'];
   held = new Set<string>();
+  readonly padContacts: Partial<Record<Action, (key?: string) => void>> = {};
   storage: Storage | undefined;
   protected readonly saved: SaveSnapshot = {};
   readonly settings = new TabSettings();
@@ -98,13 +100,14 @@ export class GameSession {
   graphics?: GameRenderer;
   physics?: typeof CrashWorld;
   landingPrepared = false;
+  readonly arenaCode = new LoadBatch();
   private drawing?: Promise<GameRenderer>;
   readonly canvas: HTMLCanvasElement;
-  private readonly onView: (v: ViewState) => void;
+  readonly host: GameHost;
 
-  constructor(canvas: HTMLCanvasElement, onView: (v: ViewState) => void) {
+  constructor(canvas: HTMLCanvasElement, host: GameHost) {
     this.canvas = canvas;
-    this.onView = onView;
+    this.host = host;
   }
 
   /** The live render surface. Only course and replay code require it. */
@@ -123,10 +126,10 @@ export class GameSession {
     if (this.disposed) throw new Error('Arena closed.');
     // Share scene assembly, not the chosen course. A failed backdrop must not
     // block a replacement course or a wardrobe preview after Back.
-    const active = launch && launch === this.preparation;
+    const world = launch === this.preparation ? launch?.world : undefined;
     await Promise.all([
-      graphics.load(active ? this.preparing?.signal : undefined, kit?.bill),
-      active ? graphics.loadWorld(launch.world, kit) : undefined,
+      graphics.load(world, this.preparing?.signal, kit),
+      world && graphics.loadWorld(world, kit),
     ]);
     if (this.disposed) throw new Error('Arena closed.');
     this.resizePending = true;
@@ -137,6 +140,8 @@ export class GameSession {
     const { GameRenderer } = await loadStep(
       'Arena code',
       () => import('../renderer'),
+      undefined,
+      this.arenaCode,
     );
     if (this.disposed) throw new Error('Arena closed.');
     const graphics = (this.graphics ??= new GameRenderer(this.canvas));
@@ -144,13 +149,29 @@ export class GameSession {
     return graphics;
   }
 
+  /** Start the controls alongside the renderer, including the preview
+   * requested inside the controller constructor. */
+  prepareField() {
+    return this.host.prepareField?.(this.arenaCode);
+  }
+
   /** Load the collision engine only for a playable course. */
   async preparePhysics() {
     if (this.physics) return;
-    const { CrashWorld, initPhysics } = await loadStep(
-      'Collision engine',
-      () => import('../crash'),
-    );
+    const [{ CrashWorld, initPhysics }] = await Promise.all([
+      loadStep(
+        'Collision engine',
+        () => import('../crash'),
+        undefined,
+        this.arenaCode,
+      ),
+      loadStep(
+        'Collision engine',
+        () => import('../physics-loader'),
+        undefined,
+        this.arenaCode,
+      ).then(({ startSolver }) => (this.disposed ? undefined : startSolver())),
+    ]);
     if (this.disposed) return;
     await initPhysics();
     if (!this.disposed) this.physics = CrashWorld;
@@ -253,15 +274,21 @@ export class GameSession {
     this.publish();
   }
 
-  /** Releases one held pointer. */
-  pointerUp(id: PointerKey) {
-    this.held.delete(id);
+  /** Key releases do not need a full game snapshot. Refresh only the two pads. */
+  releaseControl(key: string) {
+    if (this.held.delete(key)) this.refreshContacts();
+  }
+
+  private refreshContacts() {
+    this.padContacts.primary?.();
+    this.padContacts.secondary?.();
   }
 
   /** Forgets every held control, so nothing repeats across a screen change. */
   clearInputs() {
     this.held.clear();
-    if (this.state.firstRun === 'queued') this.state.firstRun = 'waiting';
+    this.refreshContacts();
+    delete this.state.runOnGo;
   }
 
   /** Return to the unchanged results, even from a paused or scrubbed frame. */
@@ -312,7 +339,7 @@ export class GameSession {
   publish() {
     if (this.screen !== 'game' || this.state.paused)
       this.graphics?.streamCompany(false);
-    this.onView(viewState(this));
+    this.host.onView(viewState(this));
   }
 
   /** Flat reading of the live simulation, for the browser suite. */
@@ -390,40 +417,5 @@ function sessionSnapshot(c: GameSession) {
     fps: Math.round(c.fps),
     audio: c.audio.context?.state ?? 'locked',
     run: c.run,
-  };
-}
-
-type CaptureSource = Pick<
-  GameSession,
-  'frames' | 'recordedEvents' | 'state' | 'attemptAppearance'
-> & { renderer: NonNullable<Recording['appearance']> };
-
-/** Copy the graph once, preserving shared gear, tricks, crew and cues. */
-export function buildRecording(c: CaptureSource): Recording {
-  return copyData(recordedCut(c));
-}
-
-/** Re-fire effects that were alive before the retained window opened. */
-function recordedCut(c: CaptureSource): Recording {
-  const { frames } = c;
-  const start = frames[0]?.time ?? 0;
-  return {
-    contentVersion: c.state.contentVersion,
-    appearance: c.attemptAppearance
-      ? { ...c.attemptAppearance }
-      : {
-          hat: c.renderer.hat,
-          ponyId: c.renderer.ponyId,
-          gentle: c.renderer.gentle,
-          reduced: c.renderer.reduced,
-        },
-    frames,
-    events: [
-      ...replayLeadIn(c.recordedEvents, frames, start),
-      ...c.recordedEvents.filter(
-        (e) => e.time !== undefined && e.time >= start,
-      ),
-    ],
-    duration: (frames[frames.length - 1]?.time ?? 0) - start,
   };
 }

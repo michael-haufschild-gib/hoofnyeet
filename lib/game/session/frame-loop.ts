@@ -149,8 +149,23 @@ function playbackFrame(c: GameSession, dt: number) {
   return c.playback.sample;
 }
 
+// Publish GO once. While the player reads the pads, only the painted
+// horse and music move. A queued RUN must still reach gallop on its tick.
+function waiting(c: GameSession) {
+  const s = c.state;
+  return (
+    s.phase === 'runup' &&
+    s.firstRun === 'waiting' &&
+    !s.runOnGo &&
+    c.ready &&
+    !c.playback &&
+    !s.hitStop &&
+    !s.events.length
+  );
+}
+
 function publishFrame(c: GameSession, now: number, changed: boolean) {
-  if (!changed && now - c.lastPublish < 66) return;
+  if (!changed && (waiting(c) || now - c.lastPublish < 66)) return;
   c.publish();
   c.lastPublish = now;
 }
@@ -203,6 +218,96 @@ function presentStill(c: GameSession) {
   if (c.screen === 'results') paintCurrent(c, c.state, 0);
 }
 
+// Let the initial count and pad transition finish at native cadence.
+const GO_MS = 350;
+// Ask just before the third refresh of a 60 Hz panel. The eventual paint
+// still belongs to the browser's animation frame on every display.
+const IDLE_MS = 46;
+
+function settled(c: GameSession) {
+  return waiting(c) && !c.state.paused && c.last - c.lastPublish >= GO_MS;
+}
+
+// Waiting is the sole runup pose with a constant pace, no displacement,
+// no events and no recording. Fold whole ticks together and let the real
+// clock keep its fraction, including a possible carry into the next step.
+function waitAtStart(c: GameSession, dt: number, rate = sceneRate(c.state)) {
+  const s = c.state;
+  const span = STEP / rate;
+  const whole = Math.floor(dt / span);
+  let ticks = whole;
+  s.time += whole * STEP;
+  c.clock.advance(s, dt - whole * span, () => ticks++, sceneRate);
+  c.previousSimTime = s.time;
+  c.recordTick += ticks;
+  c.recordTime += ticks * span;
+  stampScore(s, c.recordTime);
+}
+
+// A direct frame driver or early wake can call before the next pose is
+// due. Accrue the clock, but redraw early only for an invalidated picture.
+function presentWaiting(c: GameSession, dt: number) {
+  const rate = sceneRate(c.state);
+  waitAtStart(c, dt, rate);
+  const age =
+    c.pictureTime === undefined
+      ? undefined
+      : (c.state.time - c.pictureTime) / rate;
+  if (age !== undefined && age + STEP / rate < IDLE_MS / 1000) return;
+  paintCurrent(c, c.state, age ?? dt);
+  c.audio.tick(c.state);
+}
+
+// The gesture timestamp can be newer than the current callback's vsync.
+function elapsedSeconds(c: GameSession, now: number) {
+  const elapsed = c.last ? Math.max(0, (now - c.last) / 1000) : 1 / 60;
+  c.last = Math.max(c.last, now);
+  return elapsed;
+}
+
+/** A press may arrive between idle pictures. Stamp its tap or jump at the
+ * gesture and never charge the preceding wait to the first moving stride. */
+export function finishWaiting(c: GameSession) {
+  if (!settled(c) || c.exporting) return;
+  const now = performance.now();
+  if (now > c.last) waitAtStart(c, Math.min(0.1, elapsedSeconds(c, now)));
+}
+
+/** Resume from the handoff, even if no paint ran under the other driver.
+ * A same-turn handoff can still invalidate a stationary pose between ticks. */
+export function setExternalClock(c: GameSession, active: boolean) {
+  if (c.exporting && !active && c.last) c.last = performance.now();
+  c.exporting = active;
+  c.pictureTime = undefined;
+}
+
+function needsFrame(c: GameSession) {
+  if (c.raf || c.disposed || c.graphicsLost || !c.graphics?.ready) return false;
+  return (
+    c.resizePending ||
+    (!c.exporting && (c.screen === 'game' || c.screen === 'results'))
+  );
+}
+
+/** Menus request only explicit invalidations. Once GO has settled, a
+ * cancellable timer yields display refreshes between poses of the idle paw. */
+export function scheduleFrame(
+  c: GameSession,
+  draw: FrameRequestCallback,
+  defer = false,
+) {
+  // Resume can beat the paused paint. Drop the timestamp even if a frame
+  // is already queued, or hidden time can carry a runner past the post.
+  if (c.state.paused) c.last = 0;
+  if (!needsFrame(c)) return;
+  if (defer && settled(c)) {
+    const delay = c.last + IDLE_MS - performance.now();
+    if (delay > 0) return setTimeout(() => scheduleFrame(c, draw), delay);
+  }
+  c.raf = requestAnimationFrame(draw);
+  return undefined;
+}
+
 /**
  * One animation frame, at `now` milliseconds of RAF timestamp.
  *
@@ -215,11 +320,11 @@ export function advanceFrame(c: GameSession, now: number) {
   if (c.resizePending) syncViewport(c);
   if (c.exporting) return;
   if (c.screen !== 'game') return presentStill(c);
-  const elapsed = c.last ? (now - c.last) / 1000 : 1 / 60;
+  const elapsed = elapsedSeconds(c, now);
   const dt = Math.min(0.1, elapsed);
-  c.last = now;
-  if (c.renderer.observeFrame(elapsed, !c.state.paused))
+  if (c.renderer.observeFrame(elapsed, !c.state.paused && !waiting(c)))
     c.pictureTime = undefined;
+  if (settled(c)) return presentWaiting(c, dt);
   if (!c.state.paused || c.pictureTime !== c.state.time)
     presentFrame(c, now, dt);
 }

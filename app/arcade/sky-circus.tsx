@@ -1,33 +1,23 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { FriendArt, Sticker, type Friend } from './sticker';
-
-const drawings = {
-  buttercup: {
-    widths: [640, 864, 1200],
-    width: 1200,
-    height: 958,
-    alt: '',
-    sizes: '(orientation: portrait) min(86vw, 41vh), min(50vw, 86vh)',
-  },
-  wordmark: {
-    widths: [608, 816, 1088],
-    width: 1088,
-    height: 837,
-    alt: 'Hoof & Yeet',
-    sizes: '(orientation: portrait) min(81vw, 37vh), min(40vw, 69vh)',
-  },
-};
+import { titleDrawings, posterSources } from '../poster';
 
 /** Keep both formats on source elements. In a client-rendered picture,
  * WebKit can fetch an img's fallback before React attaches its sources. */
-export function TitleDrawing({ name }: { name: keyof typeof drawings }) {
-  const { widths, width, height, alt, sizes } = drawings[name];
-  const files = (format: string) =>
-    widths.map((w) => `/arcade/${name}-${w}.${format} ${w}w`).join(', ');
+export function TitleDrawing({ name }: { name: keyof typeof titleDrawings }) {
+  const { width, height, alt, sizes } = titleDrawings[name];
   return (
     <picture>
-      <source type="image/avif" srcSet={files('avif')} sizes={sizes} />
-      <source type="image/webp" srcSet={files('webp')} sizes={sizes} />
+      <source
+        type="image/avif"
+        srcSet={posterSources(name, 'avif')}
+        sizes={sizes}
+      />
+      <source
+        type="image/webp"
+        srcSet={posterSources(name, 'webp')}
+        sizes={sizes}
+      />
       <img
         width={width}
         height={height}
@@ -74,29 +64,65 @@ function Wind() {
 /** A small secret. Each boop flings the next recruit along a gravity arc. */
 function Visitor({ count }: { count: number }) {
   const visitor = CAST[(count - 1) % CAST.length];
-  if (!visitor) return null;
+  const flight = useRef<HTMLSpanElement>(null);
+  const [landed, setLanded] = useState(false);
+  useLayoutEffect(() => {
+    // A motion setting can cancel the throw or suppress it entirely.
+    // Retire it in either case so it cannot fly on the next settings change.
+    if (!flight.current?.getAnimations) return;
+    const lob = flight.current.getAnimations()[0];
+    let here = true;
+    const land = () => {
+      if (here) setLanded(true);
+    };
+    void (lob?.finished ?? Promise.resolve()).then(land, land);
+    return () => {
+      here = false;
+    };
+  }, []);
+  if (!visitor || landed) return null;
   return (
     <span className="sky-surprise" aria-hidden="true">
       <b>{visitor.shout}</b>
-      <span className="sky-throw">
+      <span className="sky-throw" ref={flight}>
         <span className="sky-hop">
-          <FriendArt id={visitor.id} />
+          {visitor.id === 'eggatha' ? (
+            <Sticker name="hen" />
+          ) : (
+            <FriendArt id={visitor.id} />
+          )}
         </span>
       </span>
     </span>
   );
 }
 
+// Let the sky settle after its opening loops. A tap can restart a resting
+// layer without interrupting a moving one or replaying a previous throw.
+function stir(motion: Animation) {
+  if (motion.playState !== 'finished') return;
+  const timing = motion.effect?.getTiming();
+  if (!timing || (timing.iterations ?? 1) <= 1) return;
+  // Scatter starts mid-swing. Pick it up at the matching full turn.
+  // Stars already start at rest and keep their staggered delays.
+  motion.currentTime =
+    'animationName' in motion && motion.animationName === 'scatter'
+      ? Number(timing.duration) + (timing.delay ?? 0)
+      : 0;
+}
+
 /** A poster with independent wind, loose gear and a button disguised as a pony. */
 export function SkyCircus({ onCall }: { onCall: (friend: Friend) => void }) {
+  const scene = useRef<HTMLDivElement>(null);
   const [count, setCount] = useState(0);
   function tap() {
     const next = CAST[count % CAST.length];
     if (next) onCall(next.id);
+    scene.current?.getAnimations?.({ subtree: true }).forEach(stir);
     setCount(count + 1);
   }
   return (
-    <div className="sky-scene">
+    <div className="sky-scene" ref={scene}>
       <Wind />
       <div className="loose-carrot">
         <Sticker name="carrot" />
@@ -105,7 +131,7 @@ export function SkyCircus({ onCall }: { onCall: (friend: Friend) => void }) {
         <Sticker name="shoe" />
       </div>
       <div className="loose-hen">
-        <FriendArt id="eggatha" />
+        <Sticker name="hen" />
       </div>
       <div className="sky-stars" aria-hidden="true">
         <i />

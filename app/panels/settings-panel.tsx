@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { keyLabel, type Binding } from '@/lib/game/session/bindings';
 import { remapIntent } from '@/lib/game/session/session-input';
 import { BookOpen, ChevronRight } from 'lucide-react';
@@ -143,6 +143,26 @@ function RulesTab({
 
 const actions = { primaryKey: 'primary', secondaryKey: 'secondary' } as const;
 
+/** A tap can leave the button active until Space is released. Remember
+ * who took that press even if the prompt has closed before keyup. */
+function useRemapKeys(save: SaveData, binding: Binding, listening: boolean) {
+  const capturedSpace = useRef(false);
+  function press(e: KeyboardEvent) {
+    const intent = listening
+      ? remapIntent(save, binding, e.nativeEvent)
+      : 'pass';
+    if (e.code === 'Space' && !e.repeat)
+      capturedSpace.current = intent !== 'pass';
+    return intent;
+  }
+  function release(e: KeyboardEvent) {
+    if (e.code !== 'Space' || !capturedSpace.current) return;
+    capturedSpace.current = false;
+    e.preventDefault();
+  }
+  return { press, release };
+}
+
 /** One key binding, which listens for the next keypress once armed. */
 function RemapButton({
   save,
@@ -163,6 +183,7 @@ function RemapButton({
   const listening = remap === binding;
   const hint = 'PRESS A KEY · ESC TO CANCEL';
   const [prompt, setPrompt] = useState(hint);
+  const keys = useRemapKeys(save, binding, listening);
   return (
     <button
       aria-pressed={listening}
@@ -172,9 +193,9 @@ function RemapButton({
         onRemap(listening ? null : binding);
       }}
       onBlur={() => onRemap(null)}
+      onKeyUp={keys.release}
       onKeyDown={(e) => {
-        if (!listening) return;
-        const intent = remapIntent(save, binding, e.nativeEvent);
+        const intent = keys.press(e);
         if (intent === 'pass') return;
         e.preventDefault();
         e.stopPropagation();

@@ -1,4 +1,5 @@
-import type { RefObject } from 'react';
+import { useCallback, type RefObject } from 'react';
+import type { Friend } from '../arcade/sticker';
 import { TitleScreen } from './title-screen';
 import { Briefing } from './briefing';
 import { PitStop } from './pit-stop';
@@ -6,6 +7,12 @@ import type { ControllerRef, ShellActions } from './types';
 import type { Derived } from './derive-view';
 import { savedRun } from '@/lib/game/session/checkpoints';
 import type { ViewState } from '@/lib/game/controller';
+
+function callFriend(controller: ControllerRef, friend: Friend) {
+  const audio = controller.current?.audio;
+  if (!audio || (!audio.music && !audio.effects)) return;
+  void audio.unlock().then(() => audio.titleBoop(friend));
+}
 
 function HomeScreen({
   view,
@@ -20,6 +27,10 @@ function HomeScreen({
   dailyBest: Derived['dailyBest'];
   actions: ShellActions;
 }) {
+  const call = useCallback(
+    (friend: Friend) => callFriend(controller, friend),
+    [controller],
+  );
   return (
     <TitleScreen
       save={view.save}
@@ -36,11 +47,7 @@ function HomeScreen({
       onNewTour={() => actions.start('tour')}
       onQuickPlay={actions.surprise}
       onFreePlay={() => actions.open('free')}
-      onCall={(friend) => {
-        const audio = controller.current?.audio;
-        if (!audio || (!audio.music && !audio.effects)) return;
-        void audio.unlock().then(() => audio.titleBoop(friend));
-      }}
+      onCall={call}
       onDaily={() => {
         if (savedRun(view.save, 'daily')) actions.open('daily');
         else actions.start('daily');
