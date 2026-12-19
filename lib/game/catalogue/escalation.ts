@@ -52,7 +52,6 @@ export const CARNAGE_SOUNDS = [
   'organ-windup',
   'bouquet-chomp',
   'soul-reject',
-  'gore-ignite',
 ] as const;
 
 /**
@@ -74,6 +73,15 @@ export interface ContactLoad {
   stain?: { u: number; v: number; size: number };
   /** Supported terminal strike, including a boot through a pile of props. */
   boot?: true;
+}
+
+/** Visual weight only. The first fall tops out near 6.85 m/s, below
+ * even a medium machinery hit. Let the intact spine, face and spray
+ * react to that shorter range. Sideways speed still drives the skid. */
+export function impactWeight(load: ContactLoad): ContactLoad['grade'] {
+  if (!load.rig || load.grade !== 1) return load.grade;
+  if (load.speed >= 6.25) return 3;
+  return load.speed >= 4.2 ? 2 : 1;
 }
 
 /** These are semantic, recorded incidents, not renderer callbacks. Positions

@@ -7,7 +7,7 @@ import { Rehearsal } from '../lib/game/crew/chicken';
 import { flightFace } from '../lib/game/equipment/expressions';
 import { newRun } from '../lib/game/run';
 import { advanceFrame } from '../lib/game/session/frame-loop';
-import { PHYSICS, STEP, TRACK } from '../lib/game/simulation';
+import { createGame, PHYSICS, STEP, TRACK } from '../lib/game/simulation';
 import { arena, reach } from './support/arena';
 
 async function fresh(t: TestContext, version = 10) {
@@ -20,6 +20,34 @@ async function fresh(t: TestContext, version = 10) {
   const frame = (ms: number) => advanceFrame(game, game.last + ms);
   return { game, run, frame, s: game.state };
 }
+
+void test('the waiting pony swishes her tail twice and stamps as the snort breaks her poker face', () => {
+  const s = {
+    ...createGame(),
+    phase: 'runup' as const,
+    firstRun: 'waiting' as const,
+  };
+  const pose = (at: number) => ponyPose(s, at);
+  const look = (time: number) => flightFace({ ...s, time });
+  assert.equal(look(2.25), 'deadpanFace');
+  assert.equal(look(2.99), 'shadesFace');
+  assert.ok(pose(3.25).tailAngle - pose(3.46).tailAngle > 0.72);
+  const hoof = (at: number) => pose(at).legs[1] ?? 0;
+  assert.ok(hoof(3.6) - hoof(3.7) > 0.36);
+  assert.equal(look(3.68), 'trumpetFace');
+  assert.ok(pose(3.68).headAngle < -0.23);
+  assert.equal(look(3.68 + 4.2), 'deadpanFace');
+  assert.equal(look(3.68 + 8.4), 'trumpetFace');
+  for (const seam of [2.62, 4.02, 4.2]) {
+    const before = pose(seam - 1e-5);
+    const after = pose(seam + 1e-5);
+    assert.ok(Math.abs(after.headY - before.headY) < 0.01);
+    assert.ok(Math.abs(after.bodyAngle - before.bodyAngle) < 0.01);
+  }
+  const sprint = { ...s, taps: 1, firstRun: undefined, time: 3.68 };
+  assert.equal(flightFace(sprint), 'clenchFace');
+  assert.notDeepEqual(ponyPose(sprint, 3.68), pose(3.68));
+});
 
 void test('waiting after the first guide animates the horse but cannot cost a try or burn through the opening gag', async (t) => {
   const { game, s, frame, run } = await fresh(t);
@@ -34,7 +62,16 @@ void test('waiting after the first guide animates the horse but cannot cost a tr
     frame(100);
     moods.add(flightFace(s));
   }
-  assert.deepEqual(moods, new Set(['deadpanFace', 'puffFace', 'clenchFace']));
+  assert.deepEqual(
+    moods,
+    new Set([
+      'deadpanFace',
+      'puffFace',
+      'clenchFace',
+      'shadesFace',
+      'trumpetFace',
+    ]),
+  );
   assert.equal(s.phase, 'runup');
   assert.equal(s.phaseTime, 0);
   assert.equal(s.taps, 0);
@@ -79,7 +116,7 @@ void test('a first RUN during the count fires once on GO, then respects normal h
     assert.equal(controls.primary.disabled, false);
     assert.equal(controls.secondary.disabled, true);
     game.pointerDown('pad-1-primary', 'primary', 'touch');
-    if (!held) game.pointerUp('pad-1-primary');
+    if (!held) game.releaseControl('pad-1-primary');
     game.action('primary', true);
     game.action('secondary', false, 'keyboard');
     assert.equal(game.playInput, 'touch');
@@ -170,7 +207,7 @@ void test('a fresh binding can take over a held RUN, and repeating it after an e
   game.action('primary', true, 'keyboard');
   assert.equal(s.flaps, s.maxFlaps);
   assert.equal(s.taps, taps);
-  game.pointerUp('pad-7-primary');
+  game.releaseControl('pad-7-primary');
   assert.equal(game.held.size, 0);
 });
 
@@ -199,8 +236,8 @@ void test('a second thumb can RUN on the way down, then only new presses buck or
   assert.equal(s.taps, 1);
   assert.equal(Boolean(s.vault), false);
   assert.equal(game.held.size, 2);
-  game.pointerUp('pad-2-primary');
-  game.pointerUp('pad-1-secondary');
+  game.releaseControl('pad-2-primary');
+  game.releaseControl('pad-1-secondary');
   game.pointerDown('pad-3-primary', 'primary', 'touch');
   game.pointerDown('pad-4-secondary', 'secondary', 'touch');
   reach(game, 'flight');
@@ -210,6 +247,34 @@ void test('a second thumb can RUN on the way down, then only new presses buck or
   assert.equal(s.taps, 1);
   assert.equal(s.quality, 1);
   assert.equal(run.insurance, 3);
+});
+
+void test('returning Quick accepts one right-pad stride before GO and cancels cleanly back to a trot', async (t) => {
+  for (const cancelled of [false, true]) {
+    const { game } = await arena(t, newRun('quick', 127));
+    await game.launch();
+    const s = game.state;
+    assert.equal(s.phase, 'countdown');
+    assert.equal(s.firstRun, undefined);
+    const pair = controlPair(s, true);
+    assert.equal(pair.primary.disabled, false, 'right RUN accepts a hold');
+    assert.equal(pair.secondary.disabled, true, 'JUMP waits for GO');
+    game.pointerDown('pad-1-primary', 'primary', 'touch');
+    game.releaseControl('pad-1-primary');
+    game.action('primary', false, 'keyboard');
+    assert.equal(s.taps, 0);
+    assert.equal(s.x, TRACK.start);
+    if (cancelled) {
+      game.pause(true);
+      assert.equal(controlPair(s, true).primary.disabled, true);
+      game.pause(false);
+    }
+    reach(game, 'runup');
+    advanceFrame(game, game.last + 100);
+    assert.ok(s.x > TRACK.start);
+    assert.equal(s.taps, cancelled ? 0 : 1);
+    assert.equal(s.firstRun, undefined);
+  }
 });
 
 void test('the old countdown and the automatic trot are intact for prior course links and repeat Quick plays', async (t) => {

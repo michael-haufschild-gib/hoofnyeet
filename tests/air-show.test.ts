@@ -59,6 +59,7 @@ function show() {
       y: p.y,
       w: p.width,
       a: p.rotation,
+      alpha: p.alpha,
     }));
   }
   function advance(ticks: number) {
@@ -162,4 +163,51 @@ void test('both vault props stay on the moving pony, fork the jaws and retract e
   advance(52);
   assert.deepEqual(picture(), []);
   air.dispose();
+});
+
+void test('a second snap lets the flying molar finish its arc through takeoff', (t) => {
+  const { s, stage, advance, air, picture } = show();
+  t.after(() => air.dispose());
+  Object.assign(s, {
+    phase: 'compression',
+    launchSpan: 970,
+    launched: false,
+    crew: undefined,
+    quality: 1,
+  });
+  const teeth = (state = s) =>
+    picture(state).filter((p) => p.key === 'madMolar' || p.key === 'holyMolar');
+  act(s, 'secondary');
+  advance(38);
+  const [first] = teeth();
+  if (!first) assert.fail('Missing first tooth');
+  assert.equal(first.alpha, 1);
+  act(s, 'secondary');
+  assert.deepEqual(teeth(), [first], 'keep the airborne tooth on a new bite');
+  advance(10);
+  act(s, 'secondary');
+  advance(10);
+  assert.equal(s.phase, 'flight');
+  const held = { ...s, sceneTime: s.time, time: 99, paused: true };
+  const pair = teeth();
+  assert.equal(pair.length, 2, 'two true snaps, one repeat tap');
+  const older = pair.find((p) => p.x > first.x);
+  assert.ok(
+    older && older.alpha < first.alpha,
+    'the older tooth flies on and fades',
+  );
+  stage.budget.density = 0.34;
+  stage.gentle = true;
+  assert.deepEqual(
+    teeth().map((p) => p.key),
+    ['holyMolar', 'holyMolar'],
+  );
+  stage.reduced = true;
+  assert.deepEqual(teeth(), []);
+  stage.gentle = stage.reduced = false;
+  advance(15);
+  assert.equal(teeth().length, 1);
+  advance(40);
+  assert.deepEqual(teeth(), []);
+  assert.deepEqual(teeth(held), pair, 'seek back across both throws');
 });

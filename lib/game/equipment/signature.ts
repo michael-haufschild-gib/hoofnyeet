@@ -87,7 +87,14 @@ export function clout(rig: Rig, opening: boolean) {
   stage.focus.setAngvel(-9, true);
   reward(rig, 'cod', 0, strength);
   log.gore('impact', at.x * SCALE, at.y * SCALE, 1.5, stage.focus.handle);
-  log.emit('kick', undefined, undefined, 0.92, 0.025);
+  log.emit(
+    'kick',
+    undefined,
+    undefined,
+    0.92,
+    0.025,
+    opening ? undefined : 'move',
+  );
   return 17 * strength;
 }
 

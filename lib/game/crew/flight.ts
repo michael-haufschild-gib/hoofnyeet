@@ -11,6 +11,7 @@ import {
 } from '../catalogue/crew';
 import { spiralEntry } from '../routine';
 import { smitten } from '../equipment/air';
+import { spinVelocity } from '../equipment/stunts';
 import { say, PHYSICS, STEP, type GameState } from '../game-state';
 
 /** Gates are judged before touchdown. A roll can score on the landing tick. */
@@ -24,10 +25,13 @@ function beforeCrossing(seconds: number) {
  * both input hints have to agree about what can be caught.
  */
 export function stillAloft(s: GameState, seconds: number) {
-  const ticks = beforeCrossing(seconds);
+  return aboveGround(s, beforeCrossing(seconds), s.vy);
+}
+
+function aboveGround(s: GameState, ticks: number, vy: number) {
   if (!ticks) return true;
   const gravity = PHYSICS.gravity * s.mod.gravity;
-  const descent = STEP * ticks * (s.vy + (gravity * STEP * (ticks + 1)) / 2);
+  const descent = STEP * ticks * (vy + (gravity * STEP * (ticks + 1)) / 2);
   return s.y + descent < 0;
 }
 
@@ -58,6 +62,19 @@ export function openBoarding(s: GameState) {
   return s.reactive && s.launched && (s.contentVersion ?? 0) >= 10;
 }
 
+/** A reservation can start before the incoming guest is visible, but
+ * landing first still loses the seat. A flap may put it back in reach. */
+export function seatStatus(s: GameState) {
+  const c = s.crew;
+  if (!c || !openBoarding(s)) return;
+  const reserved = c.gate === c.reserved;
+  if (s.phase === 'flight') {
+    if (!stillAloft(s, untilGate(c.gate, s.phaseTime))) return 'short';
+    if (reserved) return 'reserved';
+  } else if (reserved && !c.team.length) return 'missed';
+  return;
+}
+
 /** The pad and animation read the same offer without exposing the old dial. */
 export function rollOffer(s: GameState, until: number) {
   if (openBoarding(s))
@@ -86,9 +103,33 @@ export function commitRoll(s: GameState) {
   s.crew = { ...s.crew, early: { gate: s.crew.gate, at: s.phaseTime } };
 }
 
+const tucked = 1.38;
+
 /** A second tap makes the horse tuck tighter until this rotation closes. */
 export function rollRate(s: GameState) {
-  return s.airAct?.queued ? 1.38 : 1;
+  return s.airAct?.queued ? tucked : 1;
+}
+
+// Touchdown still credits its final rotation. At the normal rate the
+// 102nd addition falls just short of one, so that turn needs tick 103.
+function finishesTurn(s: GameState, rate: number, wing = false) {
+  const remaining = s.flipActive ? 1 - s.flipProgress : 1;
+  const seconds = (remaining * PHYSICS.flipTime * s.mod.flip) / rate;
+  const ticks = Math.floor(seconds / STEP + 1e-8);
+  return aboveGround(s, ticks, spinVelocity(s, wing));
+}
+
+/** A rider can still board on a turn that the floor cuts short. Offer a
+ * rescue only while the available move can finish that same spin. */
+export function spinRescue(s: GameState) {
+  if (s.phase !== 'flight' || !openBoarding(s)) return;
+  const rate = rollRate(s);
+  if (finishesTurn(s, rate)) return;
+  if (s.flaps > 0 && s.flapCooldown <= 0 && finishesTurn(s, rate, true))
+    return 'lift';
+  if (s.flipActive && !s.airAct?.queued && finishesTurn(s, tucked))
+    return 'wind';
+  return 'short';
 }
 
 /** Recruitment sees the spin before advanceFlip runs on the crossing tick. */
@@ -205,19 +246,15 @@ export function checkRecruitment(s: GameState, touchdown = false) {
   s.crew = crew;
   if (before === crew || !crew.last) return;
   s.crew = eyeRoll(s, crew);
-  announceGuest(s, before.streak, crew.last, crew.streak);
+  announceGuest(s, crew.last, crew.streak);
 }
 
-function announceGuest(
-  s: GameState,
-  previous: number,
-  guest: Recruitment,
-  streak: number,
-) {
+function announceGuest(s: GameState, guest: Recruitment, streak: number) {
   const { points, friend, stampede } = guest;
   const origin = { kind: 'crew' as const, x: s.x, y: s.y - 60 };
   if (!points) {
-    if (previous >= 2) s.events.push({ ...origin, sound: 'fumble' });
+    if ((guest.lostStreak ?? 0) >= 2)
+      s.events.push({ ...origin, sound: 'fumble' });
     return;
   }
   smitten(s);

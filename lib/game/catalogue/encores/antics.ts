@@ -15,6 +15,9 @@ export interface Antics {
   gasAt: number;
   punches: number;
   farts: number;
+  /** Fresh free presses, including squeezes of a gag already on screen. */
+  punchTaps?: number;
+  fartTaps?: number;
   /** Launch times are independent of taps that squeeze a stunt in progress. */
   gloveAt: number;
   devilAt: number;
@@ -53,6 +56,7 @@ export function eggOn(
   if (paid) return next;
   if (left) {
     next.punchAt = time;
+    next.punchTaps = (a.punchTaps ?? a.punches) + 1;
     if (time - a.gloveAt >= 0.37) {
       next.gloveAt = time;
       next.punches++;
@@ -60,6 +64,7 @@ export function eggOn(
     return next;
   }
   next.gasAt = time;
+  next.fartTaps = (a.fartTaps ?? a.farts) + 1;
   if (time - a.devilAt >= 0.51) {
     next.devilAt = time;
     next.farts++;

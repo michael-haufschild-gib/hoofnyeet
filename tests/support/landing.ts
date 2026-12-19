@@ -33,6 +33,7 @@ type Options = {
   speed?: number;
   seed?: number;
   finale?: Playbill['finale'];
+  impact?: Pick<GameState, 'vx' | 'vy' | 'disaster'>;
 };
 
 export function drop({
@@ -47,6 +48,7 @@ export function drop({
   speed,
   seed = 490,
   finale = 'carriage',
+  impact,
 }: Options = {}) {
   const state = createGame();
   let crew = boardingOrder(world, seed);
@@ -71,12 +73,29 @@ export function drop({
     flightDistance: 404,
     vx: 810,
     vy: 690,
+    ...impact,
     ability,
     equipment,
     mod: modifiers(equipment, world),
     bill: { opening: 'solar', apex: 'vortex', finale },
   });
   return { wreck: new CrashWorld(state), state };
+}
+
+/** A Carnival arrival rounded to the stage pixel. The moving machine
+ * can roll Buttercup backwards while the odometer stays at zero. */
+export function underMachine(world: 'carnival' | 'afterlife' = 'carnival') {
+  return drop({
+    version: 10,
+    world,
+    seed: 5753,
+    quality: 1,
+    speed: 308.8,
+    passives: ['wings', 'magnet', 'ghostly', 'salvage'],
+    boss: true,
+    finale: 'billiards',
+    impact: { vx: 1106, vy: 242, disaster: 2 },
+  });
 }
 
 /** Gallop to the middle or edge of the bed, or trot without pressing Run. */

@@ -13,6 +13,8 @@ export interface Vault {
   biteAt: number;
   heelAt: number;
   snapAt: number;
+  /** One earlier snap can still have a tooth in flight. */
+  priorSnapAt?: number;
 }
 
 /** The primary button records the gag that played on this press. */

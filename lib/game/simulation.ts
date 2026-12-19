@@ -47,6 +47,11 @@ export type {
   Phase,
 } from './game-state';
 
+/** A tap or a held Run can book the first stride on a current course. */
+export function canQueueRun(s: GameState) {
+  return s.phase === 'countdown' && (s.contentVersion ?? 0) >= 10;
+}
+
 /** A thumb can supply the missing RUN for the whole early hop.
  * Close to the post, even a zero-tap jump is already guided. */
 export function canSaveJump(s: GameState) {
@@ -75,22 +80,31 @@ function leap(s: GameState) {
   s.vy = PHYSICS.jump;
 }
 
-/** Mashing builds run-up speed; the other control commits to the jump. */
-function actRunup(s: GameState, action: Action) {
-  if (s.phase === 'countdown') {
-    if (action === 'primary') s.firstRun = 'queued';
-    return;
-  }
+function leaveGate(s: GameState) {
+  if (s.runOnGo) delete s.runOnGo;
   // Cue the opening shot exactly once, on the player's first move.
   if (s.firstRun) {
+    if (s.startLine) s.startLine = { ...s.startLine, move: s.time };
     delete s.firstRun;
     forecast(s);
   }
+}
+
+/** Mashing builds run-up speed; the other control commits to the jump. */
+function actRunup(s: GameState, action: Action) {
+  if (s.phase === 'countdown') {
+    if (action === 'primary') s.runOnGo = true;
+    return;
+  }
+  leaveGate(s);
   if (action === 'primary') {
     s.speed = Math.min(PHYSICS.maxSpeed, s.speed + PHYSICS.tapBoost);
     s.taps++;
     event(s, 'tap');
-    if (s.phase === 'approach') guide(s);
+    if (s.phase === 'approach') {
+      s.savedHop = { at: s.phaseTime, vx: s.vx, vy: s.vy };
+      guide(s);
+    }
     return;
   }
   if (s.phase !== 'runup') return;
@@ -111,7 +125,7 @@ export function act(s: GameState, action: Action, repeated = false) {
     if (action === 'primary') startGame(s);
     return;
   }
-  if (s.phase === 'runup' || s.firstRun || canSaveJump(s))
+  if (s.phase === 'runup' || canQueueRun(s) || canSaveJump(s))
     return actRunup(s, action);
   if (vaultActive(s)) return actVault(s, action);
   if (s.phase === 'flight') actFlight(s, action);
@@ -126,6 +140,7 @@ function stepCountdown(s: GameState) {
   }
   if (s.phaseTime >= 2.16) {
     phase(s, 'runup');
+    if (s.firstRun && !s.runOnGo) s.startLine = { go: s.time };
     say(s, 'MASH FOR GLORY!', 1.1);
   }
 }
@@ -141,6 +156,7 @@ function stepRunup(s: GameState, dt: number) {
 
 /** Records a clean trampoline strike, scoring it by distance from centre. */
 function landOnTrampoline(s: GameState, crossing: number) {
+  delete s.savedHop;
   s.x = crossing;
   s.y = TRACK.surface;
   s.vy = 0;

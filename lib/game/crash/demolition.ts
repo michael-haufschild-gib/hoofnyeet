@@ -25,7 +25,7 @@ export class Demolition {
    * Explodes at a world pixel position: nearby scenery is thrown outward and
    * lit, the wreck rides the blast down-track, and anything close is scorched.
    */
-  burst(x: number, y: number, power = 10) {
+  burst(x: number, y: number, power = 10, source?: 'move') {
     const focus = this.stage.focus.translation();
     const reach = Math.hypot(focus.x - x / SCALE, focus.y - y / SCALE);
     this.scatter(x, y, power);
@@ -40,7 +40,7 @@ export class Demolition {
     this.charScorch(x, y);
     if (this.stage.has('confetti')) this.log.gore('confetti', x, y, 1.5);
     this.log.flash = 1;
-    this.log.emit('explosion', x, y, 0.8, 0.065);
+    this.log.emit('explosion', x, y, 0.8, 0.065, source);
   }
   private scatter(x: number, y: number, power: number) {
     for (const p of this.stage.pieces.values()) {
@@ -106,7 +106,7 @@ export class Demolition {
       this.stage.head.setLinvel(p.body.linvel(), true);
     }
     this.stage.retire(p);
-    this.burst(x, y, 15);
+    this.burst(x, y, 15, p.moveBlast ? 'move' : undefined);
   }
   /** Blows up every piece whose fuse has run out on this tick. */
   detonateDue() {

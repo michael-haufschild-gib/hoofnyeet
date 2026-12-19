@@ -1,5 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Catastrophe } from '../catalogue/catastrophes';
+import { BOSS_FLINCH } from '../catalogue/crowd-goals';
+import { floorOnly } from './pieces';
 import { CRASH_DURATION } from '../catalogue/escalation';
 import { fitArt } from '../art/geometry';
 import {
@@ -23,6 +25,7 @@ import { SCALE, type CrashStage, type Piece } from './stage';
  * with it. Ages are seconds since the machine's own arrival beat.
  */
 export class HazardDirector {
+  boss?: Piece;
   private mechanisms: {
     piece: Piece;
     anchorX: number;
@@ -51,6 +54,7 @@ export class HazardDirector {
   }
   /** Drops a machine whose body has been removed from the world. */
   forget(piece: Piece) {
+    if (piece === this.boss) this.boss = undefined;
     this.mechanisms = this.mechanisms.filter(({ piece: p }) => p !== piece);
   }
   /** A buckled drive comes off its bracket. Once the machine leaves this
@@ -215,10 +219,29 @@ export class HazardDirector {
     this.log.mark('shredder-burst');
     this.demolition.burst(pos.x * SCALE, pos.y * SCALE, 18);
   }
-  /** Walks every boss along its authored path for one tick of `dt` seconds. */
+  /** The last guest knocks the machine off its rails. Its corpse takes the
+   * fall while the halo flies up. A paid boost can now clear the wreckage. */
   updateBosses(dt: number) {
-    for (const p of this.stage.pieces.values())
-      if (p.boss) this.driveBoss(p, dt);
+    const boss = this.boss;
+    if (!boss) return;
+    const hit = this.log.bossHit;
+    if (
+      (this.s.contentVersion ?? 0) >= 10 &&
+      hit?.hits === this.log.bossTarget &&
+      this.stage.elapsed - hit.at >= BOSS_FLINCH
+    ) {
+      this.boss = undefined;
+      floorOnly(boss);
+      boss.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      // Allow for the outside corner of a 190px machine spinning toward
+      // the road. Predict its contact instead of sinking a corner into it.
+      boss.body.setSoftCcdPrediction(6 / SCALE);
+      boss.body.setLinearDamping(0.52);
+      boss.body.setLinvel({ x: -5, y: -8 }, true);
+      boss.body.setAngvel(-4.2, true);
+      return;
+    }
+    this.driveBoss(boss, dt);
   }
   private driveBoss(boss: Piece, dt: number) {
     const at = bossPose(this.s.world, this.stage.elapsed, boss);

@@ -107,6 +107,7 @@ function stain(h: Hit) {
  * hoof two fields back cannot drown out a head-on hit or spray the lens. */
 export class ContactPass {
   private next?: Hit;
+  private landing?: Hit;
   private lastAt = -1;
   private lastGrade = 0;
   private glassAt = -3;
@@ -155,6 +156,7 @@ export class ContactPass {
       this.stage.elapsed - this.lastAt < 0.245
     )
       return;
+    if (hit.load.rig) this.landing ??= hit;
     if (!this.next || hit.priority > this.next.priority) this.next = hit;
   }
 
@@ -165,10 +167,18 @@ export class ContactPass {
     return victim.body === this.stage.focus ? load.grade : 0;
   }
 
+  // The first hoof carries the whole pony. Match its fall against the
+  // winning blow without letting the head's bonus amplify a speck of jam.
+  private takeHit() {
+    const { next, landing } = this;
+    if (!next) return;
+    this.landing = this.next = undefined;
+    return landing && landing.load.speed > next.load.speed ? landing : next;
+  }
+
   flush(log: CarnageLog) {
-    const pick = this.next;
+    const pick = this.takeHit();
     if (!pick) return;
-    this.next = undefined;
     const { victim, prop, load, x, y } = pick;
     const now = this.stage.elapsed;
     this.lastAt = now;

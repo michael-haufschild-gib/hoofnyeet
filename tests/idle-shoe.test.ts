@@ -7,7 +7,7 @@ import { sceneRate } from '../lib/game/data/motion-clock';
 import { SCALE } from '../lib/game/crash/stage';
 import { STEP } from '../lib/game/simulation';
 import { until } from './support/encore';
-import { drop } from './support/landing';
+import { drop, underMachine } from './support/landing';
 
 const launch = { speed: 270, quality: 0.94, version: 10 };
 
@@ -249,4 +249,84 @@ void test('when the possessed bomb goes off mid-drop the same boot follows the h
   assert.equal(frame.show?.stomp?.strike?.points, 1500);
   assert.equal(frame.settled, true);
   assert.equal(w.drain().filter((e) => e.sound === 'stomp').length, 1);
+});
+
+void test('automatic kicks against a moving piano cannot keep an idle run alive', async (t) => {
+  await initPhysics();
+  const { wreck: w } = underMachine();
+  t.after(() => w.dispose());
+  until(w, 3.55);
+  const trapped = w.snapshot();
+  assert.equal(trapped.bossHits, 1);
+  assert.equal(trapped.show?.stomp, undefined);
+  until(w, 4.4);
+  const boot = w.snapshot().show?.stomp;
+  assert.ok(
+    boot && boot.at > 3.55 && boot.at < 4.4,
+    'the piano carried the idle rider backwards',
+  );
+  until(w, 6);
+  const end = w.snapshot();
+  assert.equal(end.settled, true);
+  assert.equal(end.show?.stomp?.strike?.points, 0);
+  assert.equal(end.bossHits, 1);
+  assert.equal(end.show?.bank?.boosts?.length ?? 0, 0);
+  assert.equal(w.drain().filter((e) => e.sound === 'stomp').length, 1);
+});
+
+void test('a late punchline buys another full wait and a real bounce still clears the piano', async (t) => {
+  await initPhysics();
+  const { wreck: w } = underMachine();
+  t.after(() => w.dispose());
+  until(w, 3.42);
+  w.action('secondary');
+  until(w, 5.22);
+  const before = w.snapshot();
+  assert.equal(before.show?.stomp, undefined);
+  assert.equal(before.show?.antics?.farts, 1);
+  w.action('primary');
+  until(w, 6.5);
+  const after = w.snapshot();
+  assert.equal(after.bossHits, 2);
+  assert.equal(after.show?.stomp, undefined);
+  assert.ok(after.focusX > before.focusX + 300);
+});
+
+function pushRight(w: CrashWorld) {
+  for (let i = 0; i < 600; i++) {
+    if (i >= 16 && (i - 16) % 27 === 0) w.action('secondary');
+    w.step(STEP);
+  }
+}
+
+void test('a descending Reaper closes the gap before a dive could clear it', async (t) => {
+  await initPhysics();
+  const { wreck: w } = underMachine('afterlife');
+  t.after(() => w.dispose());
+  pushRight(w);
+  const escaped = w.snapshot();
+  assert.ok(escaped.focusX > w.origin + 800, 'pinned under the scythe');
+  assert.equal(escaped.bossHits, 1);
+  assert.equal(escaped.show?.bank?.turn, 0);
+});
+
+void test('farting steers a jam under the piano but only a rider earns the second hit', async (t) => {
+  await initPhysics();
+  const { wreck: w } = underMachine();
+  t.after(() => w.dispose());
+  pushRight(w);
+  const clear = w.snapshot();
+  const bank = clear.show?.bank;
+  assert.ok(clear.focusX > w.origin + 800, 'the active horse is still pinned');
+  assert.equal(clear.bossHits, 1);
+  assert.equal(clear.show?.stomp, undefined);
+  assert.equal(bank?.turn, 0);
+  assert.equal(bank?.pot, 0);
+  assert.equal(bank?.paid ?? 0, 0);
+  assert.equal(bank?.boosts?.length ?? 0, 0);
+  w.action('primary');
+  until(w, 6);
+  const delivered = w.snapshot();
+  assert.equal(delivered.bossHits, 2);
+  assert.equal(delivered.show?.bounces, 1);
 });

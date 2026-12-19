@@ -202,7 +202,7 @@ export function hatById(id: Hat) {
 }
 /**
  * Public URL of a hat's artwork. Unlockable extras live in the costumes bundle
- * and load on demand; the rest come from the preloaded sprite bundle.
+ * and use a glint pass. Standard headwear uses the original sprite files.
  */
 export function hatAsset(id: Hat) {
   const hat = hatById(id);

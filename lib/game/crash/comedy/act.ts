@@ -234,8 +234,19 @@ export class Act {
     );
   }
 
-  sound(id: AudioId | GeneratedId, pos = this.mark, volume = 0.78, freeze = 0) {
-    this.log.emit(id, pos.x, pos.y, volume, freeze);
+  sound(
+    id: AudioId | GeneratedId,
+    pos = this.mark,
+    volume = 0.78,
+    freeze = 0,
+    source?: 'move',
+  ) {
+    this.log.emit(id, pos.x, pos.y, volume, freeze, source);
+  }
+
+  /** The paid move owns its cue even when the hit comes on a later tick. */
+  moveSound(id: AudioId, pos = this.mark) {
+    this.sound(id, pos, 0.78, 0, 'move');
   }
 
   blood(pos: Spot, target?: Piece, power = 2) {

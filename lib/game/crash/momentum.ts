@@ -8,18 +8,12 @@ import {
 import {
   STOMP_READY,
   stompReady,
+  sharedOffer,
+  pairedCharges,
   type CrashShow,
 } from '../catalogue/crash-show';
 import type { Action, GameState } from '../simulation';
-import {
-  checkDeadline,
-  wager,
-  ringAt,
-  RINGS,
-  bankSettled,
-  brakeAt,
-  lastBoost,
-} from '../catalogue/encores/banking';
+import * as banking from '../catalogue/encores/banking';
 import { callCrew, rebound } from './crew';
 import { beginStomp, stepStomp } from './stomp';
 import { Stillness } from './comedy/stillness';
@@ -52,6 +46,7 @@ export class Momentum {
   nerve?: OpticNerve;
   private swing?: RAPIER.ImpulseJoint;
   private sutures?: Sutures;
+  private offer?: ReturnType<typeof sharedOffer>;
   constructor(
     private s: GameState,
     private stage: CrashStage,
@@ -71,7 +66,7 @@ export class Momentum {
       this.nerve = new OpticNerve(
         this.stage,
         this.log,
-        show?.bank ? ringAt(2) + RINGS.green : 2,
+        show?.bank ? banking.ringAt(2) + banking.RINGS.green : 2,
       );
   }
   /** A legal kick propels the whole rig and winds any prize still attached. */
@@ -118,10 +113,22 @@ export class Momentum {
   /** In a wager, one clean press sends the lead and one passenger flying.
    * Judge the original ring before advancing the immutable scorecard. */
   bet(show: CrashShow, action: Action): CrashShow {
+    const at = this.stage.elapsed;
+    const offer = this.offer;
+    if (offer?.at === at) {
+      if (show.antics?.last === action) return show;
+      this.offer = undefined;
+      const next = this.press(offer.show, action);
+      return pairedCharges(offer, show, next, action);
+    }
+    this.offer = sharedOffer(show, at);
+    return this.press(show, action);
+  }
+  private press(show: CrashShow, action: Action) {
     const crew = this.s.crew;
     if (!show.bank || !crew) return show;
     const now = this.stage.elapsed;
-    const bank = wager(show.bank, now, action, show);
+    const bank = banking.wager(show.bank, now, action, show);
     if (bank === show.bank) return show;
     const triggered = show.bank.boosts !== bank.boosts;
     const link = this.thrust.rhythm
@@ -155,33 +162,23 @@ export class Momentum {
   }
 
   private pay(bank: NonNullable<CrashShow['bank']>, link?: Link) {
-    const paid = lastBoost(bank);
+    const paid = banking.lastBoost(bank);
     if (!paid) return;
     this.grabs.breakFree();
     const push = this.abilities.kit.pay(paid, bank.boosts?.length ?? 1);
-    this.boostUntil = this.thrust.ignite(
-      this.stage,
-      this.log,
-      paid,
-      push,
-      link,
-    );
+    const { stage, log } = this;
+    this.boostUntil = this.thrust.ignite(stage, log, paid, push, link);
   }
   private escort(show: CrashShow) {
+    const { stage, log, s } = this;
     this.grabs.breakFree();
     this.nerve?.wind();
     this.puff();
     if (show.surgery) show = this.stitch(show);
-    if (show.pinball) show = flip(show, this.stage.elapsed, this.log);
+    if (show.pinball) show = flip(show, stage.elapsed, log);
     if (show.waiting.length)
-      show = callCrew(
-        show,
-        this.stage,
-        this.log,
-        this.s,
-        this.stage.elapsed - this.abilities.at,
-      );
-    if (show.bounces === 1 && this.stage.has('ghostly')) this.haunt();
+      show = callCrew(show, stage, log, s, stage.elapsed - this.abilities.at);
+    if (show.bounces === 1 && stage.has('ghostly')) this.haunt();
     return show;
   }
 
@@ -215,7 +212,7 @@ export class Momentum {
   /** An airborne wreck can be done once the last decision has played out. */
   finished(show?: CrashShow) {
     return show?.bank
-      ? bankSettled(
+      ? banking.bankSettled(
           show.bank,
           this.stage.elapsed,
           show.stomp,
@@ -236,7 +233,7 @@ export class Momentum {
       !this.retired &&
       (this.s.contentVersion ?? 0) >= 9 &&
       spent &&
-      (idle || now >= brakeAt(bank))
+      (idle || now >= banking.brakeAt(bank))
     ) {
       this.retired = true;
       this.boostUntil = -1;
@@ -254,7 +251,7 @@ export class Momentum {
     before: NonNullable<CrashShow['bank']>,
     idle = false,
   ) {
-    const bank = checkDeadline(
+    const bank = banking.checkDeadline(
       before,
       this.stage.elapsed,
       show,

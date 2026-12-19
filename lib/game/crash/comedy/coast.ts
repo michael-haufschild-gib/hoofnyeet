@@ -1,7 +1,34 @@
 import { rollingPace, runOut } from '../../catalogue/encores/link';
 import { carry, launchPower } from '../../catalogue/encores/runway';
 import type { GameState } from '../../game-state';
-import type { CrashStage } from '../stage';
+import { CHEAP_SHOT_SPAN } from '../../catalogue/encores/antics';
+import { SCALE, type CrashStage } from '../stage';
+import { blockingBoss } from './stillness';
+
+const SHOVE_INTERVAL = 0.19;
+
+// The demon can steer an existing shove through the gap under a hanging
+// machine. Never drive a rider down from above or interrupt a paid launch.
+function canDive(stage: CrashStage, devilAt: number) {
+  if (
+    stage.elapsed - devilAt >= CHEAP_SHOT_SPAN.devil ||
+    stage.elapsed < stage.boostUntil
+  )
+    return false;
+  const boss = blockingBoss(stage);
+  const lead = stage.pieces.get(stage.focus.handle);
+  if (!boss || !lead) return false;
+  const wall = boss.body.translation();
+  // Leave room for the plunge and the next push along the road. A
+  // descending blade can close a torso-sized gap between those kicks.
+  const descent = Math.max(0, boss.body.linvel().y) * SHOVE_INTERVAL * 2;
+  const at = lead.body.translation();
+  return (
+    at.x < wall.x &&
+    (at.y - wall.y) * SCALE > -boss.h / 2 &&
+    -(wall.y + descent) * SCALE >= boss.h / 2 + lead.h
+  );
+}
 
 /** A running tumble with a separate clock for a genuinely jammed rig.
  * A squash can rob us of speed for a few frames, but the next turn should
@@ -19,7 +46,7 @@ export class Coast {
     this.progressive = (s.contentVersion ?? 0) >= 10;
   }
 
-  step(stage: CrashStage, dt: number, finish: boolean) {
+  step(stage: CrashStage, dt: number, finish: boolean, devilAt = -Infinity) {
     const lead = stage.focus;
     const p = lead.translation();
     const v = lead.linvel();
@@ -35,7 +62,7 @@ export class Coast {
     }
 
     this.measure(p.x, dt);
-    const stalled = this.stalled > 0.19;
+    const stalled = this.stalled > SHOVE_INTERVAL;
     const pace = this.pace(stage.elapsed);
     const grip = this.progressive ? 27 + this.speed : 92 + 2.7 * this.speed;
     const push = Math.min(Math.max(0, pace - v.x), dt * grip);
@@ -44,6 +71,7 @@ export class Coast {
       this.tumble(
         stage,
         this.progressive ? Math.min(9, pace) : Math.max(12, pace),
+        canDive(stage, devilAt),
       );
       return true;
     }
@@ -76,7 +104,7 @@ export class Coast {
     }
   }
 
-  private tumble(stage: CrashStage, pace: number) {
+  private tumble(stage: CrashStage, pace: number, dive: boolean) {
     // Clear the actual obstacle. Preserve a late launch and leave the thing
     // that stopped us behind, where the player can see the collision.
     const body = stage.focus;
@@ -90,8 +118,9 @@ export class Coast {
         x: Math.max(v.x, pace),
         // High pile-ups should spit us forward *and down* through the
         // props. Re-launching here can strand the lead on a high shelf.
-        y:
-          at.y < -4.7
+        y: dive
+          ? Math.max(v.y, 16)
+          : at.y < -4.7
             ? Math.max(v.y, 8)
             : Math.min(v.y, -9 - (this.kicks % 3) * 2.25),
       },

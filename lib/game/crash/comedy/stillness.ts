@@ -1,6 +1,25 @@
 import { ROLLOUT_RATE } from '../../catalogue/encores/link';
 import type { Antics } from '../../catalogue/encores/antics';
-import type { CrashStage } from '../stage';
+import type { CrashStage, Piece } from '../stage';
+
+const WAIT = 1.3 * ROLLOUT_RATE;
+
+/** Return the machine physically holding the driver. A broad-phase
+ * overlap alone cannot pin the horse or redirect a jam-clearing kick. */
+export function blockingBoss({ focus, pieces, world }: CrashStage) {
+  if (!focus.numColliders()) return undefined;
+  const driver = focus.collider(0);
+  let held: Piece | undefined;
+  world.contactPairsWith(driver, (other) => {
+    const body = other.parent();
+    const piece = body && pieces.get(body.handle);
+    if (!piece?.boss || !piece.body.isKinematic()) return;
+    world.contactPair(driver, other, (pair) => {
+      if (pair.numSolverContacts()) held = piece;
+    });
+  });
+  return held;
+}
 
 /** A jam can show plenty of velocity against a wall. Measure where the
  * driver got to after physics, even when perched high above the floor. */
@@ -10,10 +29,33 @@ export class Stillness {
   private y = 0;
   private since = 0;
   private near = 0;
+  private front = 0;
+  private advanced = 0;
+  private probeAt = 0;
+  private pinnedAt = -Infinity;
+
+  // Listen only after half a wait without a press or six pixels of
+  // forward progress. Require repeated contact across separate shoves.
+  private pinned(stage: CrashStage, x: number, pressed: number) {
+    const now = stage.elapsed;
+    if (stage.focus !== this.driver || x > this.front + 0.15) {
+      this.front = x;
+      this.advanced = now;
+    }
+    const stalled = now - Math.max(pressed, this.advanced);
+    if (stalled < WAIT / 2 || now < this.probeAt) return false;
+    this.probeAt = now + 0.16;
+    if (!blockingBoss(stage)) return false;
+    const repeated = now - this.pinnedAt <= 0.5;
+    this.pinnedAt = now;
+    return repeated && stalled >= WAIT;
+  }
 
   idle(stage: CrashStage, hands: Antics) {
     const driver = stage.focus;
     const { x, y } = driver.translation();
+    const pressed = Math.max(hands.leftAt, hands.rightAt);
+    if (this.pinned(stage, x, pressed)) return true;
     const dx = Math.abs(x - this.x);
     const dy = Math.abs(y - this.y);
     // A fixed anchor ignores the rattle of the pile but catches a slow roll.
@@ -34,9 +76,6 @@ export class Stillness {
     }
     this.near = stage.elapsed;
     // About 1.3 seconds of play. Both the full-price and free moves count.
-    return (
-      stage.elapsed - Math.max(this.since, hands.leftAt, hands.rightAt) >=
-      1.3 * ROLLOUT_RATE
-    );
+    return stage.elapsed - Math.max(this.since, pressed) >= WAIT;
   }
 }

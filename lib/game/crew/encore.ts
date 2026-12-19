@@ -9,7 +9,7 @@ import { lastBoost, boostSpan, type Bank } from '../catalogue/encores/banking';
 import { CREW } from '../catalogue/crew';
 import { stitchCue } from '../catalogue/encores/surgery';
 import type { CrashFrame } from '../catalogue/wreck';
-import { INK, inkTitle, sticker, StarPop } from './ink';
+import { aimingRing, INK, inkTitle, sticker, StarPop } from './ink';
 import { besideFace } from './sightlines';
 import type { ArcadeShot } from './staging';
 import { danceAward, danceCue, PolkaBow } from './polka';
@@ -17,19 +17,6 @@ import { danceAward, danceCue, PolkaBow } from './polka';
 /** Screen radius shared by the timing ring and the player's locator tab. */
 export function reboundRadius(width: number, zoom: number, loupe = 0) {
   return Math.max(35, loupe + 7, Math.min(74 * zoom, 118, width * 0.22));
-}
-
-function aimingRing() {
-  const art = new Graphics({ label: 'rebound-ring' });
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI * 0.5;
-    art
-      .arc(0, 0, 60, a + 0.13, a + 1.41)
-      .stroke({ color: INK.plum, width: 8, cap: 'round' })
-      .arc(0, 0, 60, a + 0.13, a + 1.41)
-      .stroke({ color: 0xffffff, width: 4, cap: 'round' });
-  }
-  return art;
 }
 
 function reboundTitle(grade: 'early' | 'good' | 'perfect') {
@@ -73,7 +60,7 @@ export class Encore {
   private readonly pulse = new Graphics()
     .circle(0, 0, 60)
     .stroke({ color: 0xffffff, width: 2.5, alpha: 0.7 });
-  private readonly pop = new StarPop();
+  readonly pop = new StarPop();
   private tabAbove = false;
   private tableEdge = 0;
   private tabLeft = 0;
@@ -296,8 +283,22 @@ export class Encore {
       this.drawRing(shot, wreck.time, beat, radius, reduced);
     const press = bank.last;
     const since = press ? wreck.time - press.at : Infinity;
-    if (!reduced && press?.points && since < 0.55)
-      this.pop.draw(shot, since, 0.55, press.grade === 'perfect', density);
+    if (!reduced && press?.points && since < 0.55) {
+      // When the jaw drives, start the stars around its silhouette.
+      // StarPop reserves at least half of the flight for the outward burst.
+      const face = wreck.headId === wreck.focusId && shot.face;
+      const start = face
+        ? Math.max(face.right - face.left, face.bottom - face.top)
+        : 0;
+      this.pop.draw(
+        shot,
+        since,
+        0.55,
+        press.grade === 'perfect',
+        density,
+        start,
+      );
+    }
     const boost = this.burn(shot, bank, wreck, radius, reduced);
     if (!shot.live) this.verdict(shot, radius, boost, press, since);
   }

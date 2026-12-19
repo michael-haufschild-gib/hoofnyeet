@@ -6,6 +6,7 @@ import { drop } from './support/landing';
 import { until } from './support/encore';
 import { readyAction } from '../app/arcade/in-field/prompt';
 import { padClock } from '../app/arcade/in-field/pad-clock';
+import { controlPair } from '../app/arcade/pads';
 
 void test('a bounce stays ready, is always perfect and never shows an aiming rail', async (t) => {
   await initPhysics();
@@ -19,6 +20,8 @@ void test('a bounce stays ready, is always perfect and never shows an aiming rai
     const before = state.wreck.show?.bank;
     if (!before) assert.fail('Expected a live bank');
     assert.equal(before.untimed, true);
+    const detail = controlPair(state, true).primary.detail;
+    assert.equal(detail.split('/')[0]?.trim(), String(index));
     assert.equal(padClock(state), undefined);
     assert.equal(readyAction(state), 'primary');
     assert.equal(bankCue(before, wreck.elapsed)?.perfect, true);
@@ -26,6 +29,9 @@ void test('a bounce stays ready, is always perfect and never shows an aiming rai
     const shot = wreck.snapshot().show;
     assert.equal(shot?.bounces, index + 1);
     assert.equal(shot?.perfect, index + 1);
+    const fired = shot?.bank?.boosts !== before.boosts;
+    assert.equal(detail.endsWith('+ BOOST!'), fired, detail);
+    if (!fired) assert.ok(detail.endsWith(before.pot ? 'Stack it!' : 'Go!'));
     assert.equal(shot?.bank?.last?.grade, 'perfect');
     assert.equal(shot?.bank?.lost, undefined);
     if (index === 0) {

@@ -89,6 +89,9 @@ void test('the first crash hits once, then every required boss bounce fires a gu
       if (act === 1) checkDefeat(arena, id, host, true);
       until(arena, sent.time + 0.17);
       arena.action('secondary');
+      const machine = arena.pieces.get(host);
+      if (!machine) assert.fail('Missing boss after delivery');
+      assert.equal(machine.body.isKinematic(), act === 2, id);
       const boosted = arena.snapshot().show?.bank;
       assert.equal(boosted?.state, 'live', id);
       assert.ok((boosted?.paid ?? 0) > 0, id);
@@ -105,6 +108,11 @@ void test('the first crash hits once, then every required boss bounce fires a gu
       if (act === 2) checkDefeat(arena, id, host, true);
       until(arena, sent.time + 2);
       const end = arena.snapshot();
+      assert.ok(machine.body.isDynamic(), id);
+      assert.ok(!machine.body.collider(0).isSensor(), id);
+      const wreckage = machine.body.collider(0).collisionGroups();
+      const rider = arena.focus.collider(0).collisionGroups();
+      assert.equal(wreckage & (rider >>> 16), 0, id);
       assert.equal(end.bossHits, goal.bossHits, id);
       assert.equal(
         end.carnage?.cues.filter((c) => c.kind === 'boss').length,
@@ -129,6 +137,8 @@ void test('saved v8 and v9 finales reserve only the last hit for a rider', async
       const sent = arena.snapshot();
       assert.equal(sent.show?.lastCall?.bossId, host);
       assert.equal(sent.bossHits, 3);
+      until(arena, sent.time + 0.5);
+      assert.ok(arena.pieces.get(host)?.body.isKinematic());
     } finally {
       arena.dispose();
     }

@@ -14,7 +14,7 @@ import { Director } from '../comedy/director';
 import { LastLaugh } from '../comedy/pile';
 import type { CrashStage, Piece } from '../stage';
 import type { CarnageLog } from '../log';
-import { brakeAt } from '../../catalogue/encores/banking';
+import { brakeAt, lastBoost } from '../../catalogue/encores/banking';
 import type { CrashShow } from '../../catalogue/crash-show';
 
 /** The live tumble, the rolling bill and the automatic curtain call share
@@ -51,10 +51,10 @@ export class Avalanche {
   /** The bank owns every paid impulse. Fill the gaps without creating
    * counterfeit bounces or touching the thermals of a paid rocket. */
   react(previous: CrashShow, show: CrashShow, key: Action) {
-    const bank = previous.bank;
-    if (key === 'secondary' && bank && show.bank?.boosts !== bank.boosts)
-      this.play(bank.chain ?? 1);
-    const old = previous.antics;
+    const bank = show.bank;
+    if (key === 'secondary' && bank && bank.boosts !== previous.bank?.boosts)
+      this.play(lastBoost(bank)?.chain ?? 1);
+    const old = show.antics;
     if (!old || show.stomp) return show;
     const { stage, log } = this.theatre;
     const antics = eggOn(old, key, stage.elapsed, previous !== show);
@@ -90,7 +90,10 @@ export class Avalanche {
     calls.tick(stage.elapsed, dt);
     const brake = brakeAt(show.bank);
     const finish = !!show.stomp || stage.elapsed >= brake;
-    if (!show.stomp && this.motion.step(stage, dt, finish)) {
+    if (
+      !show.stomp &&
+      this.motion.step(stage, dt, finish, show.antics?.devilAt)
+    ) {
       after.clearLine();
       breakJam(this.theatre, hazards);
     }

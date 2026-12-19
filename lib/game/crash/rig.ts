@@ -10,12 +10,14 @@ import {
   GROUND_Y,
   LEG_HIPS,
   LEG_SIZE,
+  LONG_NECK,
   PONY_BODY_Y,
 } from '../art/geometry';
 import { KITS, isKitWorld } from '../catalogue/kits';
 import { bossPose } from '../catalogue/machinery';
 import type { GameState } from '../simulation';
 import { nextTask } from '../load-step';
+import { startSolver } from '../physics-loader';
 import { createPiece } from './pieces';
 import { SCALE, type CrashStage } from './stage';
 
@@ -95,7 +97,7 @@ let initPromise: Promise<void> | undefined;
  * Await it before constructing a `CrashWorld`.
  */
 export function initPhysics() {
-  return (initPromise ??= RAPIER.init()
+  return (initPromise ??= startSolver()
     .then(practiceContacts)
     .catch((error) => {
       initPromise = undefined;
@@ -191,20 +193,18 @@ export function createRigJoint(
  */
 export function buildPony(stage: CrashStage) {
   const torso = stage.spawn('torso', 0, PONY_BODY_Y, 108, 75, true).body;
+  const joint = stage.has('long')
+    ? LONG_NECK
+    : { x: 35, y: -20, dx: 12, dy: -7 };
   const head = stage.spawn(
     'surprisedHead',
-    stage.has('long') ? 85 : 47,
-    stage.has('long') ? -130 : -84,
+    joint.x + joint.dx,
+    PONY_BODY_Y + joint.y + joint.dy,
     71,
     87,
     true,
   ).body;
-  stage.connect(
-    torso,
-    head,
-    { x: stage.has('long') ? 65 : 35, y: stage.has('long') ? -60 : -20 },
-    { x: stage.has('long') ? -20 : -12, y: stage.has('long') ? 13 : 7 },
-  );
+  stage.connect(torso, head, joint, { x: -joint.dx, y: -joint.dy });
   for (let i = 0; i < 4; i++) {
     const leg = stage.spawn(
       'straightLeg',
@@ -313,6 +313,7 @@ function buildBoss(stage: CrashStage, s: GameState) {
   boss.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
   const at = bossPose(s.world, 0, boss);
   boss.body.setTranslation({ x: at.x / SCALE, y: at.y / SCALE }, true);
+  return boss;
 }
 
 /**
@@ -326,7 +327,7 @@ export function buildScenery(stage: CrashStage, s: GameState) {
   buildFlock(stage);
   buildHats(stage);
   buildEyes(stage, vx, vy);
-  buildBoss(stage, s);
+  return buildBoss(stage, s);
 }
 
 /** Collect the connected rig, excluding the temporary joint to a hazard. */

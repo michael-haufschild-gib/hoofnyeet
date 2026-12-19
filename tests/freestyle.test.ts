@@ -153,6 +153,7 @@ void test('no stop meter and no wrong timing directions on a live launch', () =>
     assert.equal(padClock(game), undefined);
     assert.equal(pads.secondary.fill, undefined);
     assert.doesNotMatch(pads.secondary.detail, /gold|aim|needle/i);
+    if (x === 90) assert.match(pads.secondary.detail, /speed|power|range/i);
   }
   game.contentVersion = 9;
   assert.ok(padClock(game));
@@ -173,6 +174,7 @@ void test('every visible rider offers a v10 trick from the start with no moving 
   assert.equal(secondary.friend, 'honcho');
   assert.equal(secondary.fill, undefined);
   assert.match(secondary.detail, /catch/i);
+  assert.match(secondary.detail, /spin/i);
   assert.equal(
     controlPair({ ...game, contentVersion: 9 }, false).secondary.hot,
     false,

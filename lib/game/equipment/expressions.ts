@@ -1,8 +1,10 @@
 import { vaultPulse } from '../acts/vault';
+import { passengerTake } from '../crew/reactions';
 import type { GameState } from '../game-state';
 import { STOMP_WINDUP, type LastStomp } from '../catalogue/crash-show';
 import { lastBoost } from '../catalogue/encores/banking';
-import type { CarnageCue } from '../catalogue/escalation';
+import { PAW_TIME, tauntProgress } from '../catalogue/encores/runway';
+import { impactWeight, type CarnageCue } from '../catalogue/escalation';
 import type { CrashFrame } from '../catalogue/wreck';
 
 // The wound is permanent. Each row can still stare, grit and howl.
@@ -28,6 +30,12 @@ export const EXPRESSIONS = [
   'furyFace',
   'deadpanFace',
   ...wounds.flat(),
+  'winkFace',
+  'trumpetFace',
+  'smittenFace',
+  'aghastFace',
+  'roarFace',
+  'purseFace',
 ] as const;
 
 type Mood = (typeof EXPRESSIONS)[number];
@@ -95,7 +103,9 @@ function bruise(w: CrashFrame, gentle: boolean) {
   if (!hit || !c) return;
   const age = w.time - hit.at;
   if (!c.rig && age > 0.44) return;
-  return grimace(c.grade, age, gentle);
+  // Earlier films have no running injury total and play the recorded grade.
+  const weight = w.carnage?.trauma === undefined ? c.grade : impactWeight(c);
+  return grimace(weight, age, gentle);
 }
 
 function jawHit(w: CrashFrame, cues: CarnageCue[]) {
@@ -154,12 +164,12 @@ function jetOrBounce(w: CrashFrame) {
 
 function flinch(w: CrashFrame) {
   const hit = jawHit(w, w.carnage?.cues ?? []);
-  const grade = hit?.contact?.grade;
-  if (!hit || !grade) return 0;
+  if (!hit?.contact) return 0;
+  const weight = impactWeight(hit.contact);
   const age = w.time - hit.at;
-  if (age > 0.22 + grade * 0.06) return 0;
-  if (grade === 3) return age < 0.15 ? 2 : 1;
-  return grade === 2 ? 1 : 0;
+  if (age > 0.22 + weight * 0.06) return 0;
+  if (weight === 3) return age < 0.15 ? 2 : 1;
+  return weight === 2 ? 1 : 0;
 }
 
 /** A fresh bounce can interrupt a burning boost. Sample both receipts
@@ -191,7 +201,10 @@ function cleanFace(w: CrashFrame, gentle: boolean, live: boolean) {
 }
 
 function impatient(time: number): Mood {
-  const beat = time % 4.2;
+  const t = tauntProgress(time);
+  if (t !== undefined && t >= 0.08)
+    return t < 0.7 ? 'shadesFace' : 'trumpetFace';
+  const beat = time % PAW_TIME;
   if (beat < 0.6) return 'puffFace';
   return beat < 1.1 ? 'clenchFace' : 'deadpanFace';
 }
@@ -221,10 +234,9 @@ function airborne(s: GameState): Mood {
 // Hold the mouth through an overlapping roll. At ordinary flight speed
 // this gives a honk almost a third of a second, even on a slow phone.
 function airFace(s: GameState): Mood {
-  const pass = s.crew?.last;
+  const take = passengerTake(s);
+  if (take) return take.face;
   const at = s.airAct?.wingAt ?? s.crew?.honkAt ?? -10;
-  if (pass?.points && pass.at >= at && s.phaseTime - pass.at < 0.58)
-    return pass.perfect ? 'shadesFace' : 'grinFace';
   const age = s.phaseTime - at;
   const wing = s.airAct?.wing ?? 'honk';
   if (age < 0.48) return mouth[wing];

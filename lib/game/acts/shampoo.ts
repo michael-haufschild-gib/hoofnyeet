@@ -1,3 +1,4 @@
+import { openBoarding } from '../crew/flight';
 import type { GameState } from '../game-state';
 
 /** The whale empties its lungs at one of three points in the launch.
@@ -6,22 +7,26 @@ export function soapWindow(s: GameState) {
   return 0.36 + ((s.seed >>> 1) % 3) * 0.34;
 }
 
-/** The first flap during the breath bursts the film. Give the smallest
- * 15 Hz screen eight full refreshes to make the shot. */
+/** The whale leaves on cue even when the player is still busy spinning. */
+export const BREATH = 0.57;
+
+/** Today's first wing gets the entire gust. Retire the prompt with the
+ * whale so the next act can offer its own action. Older rides keep the
+ * timed breath that determined their original speed. */
 export function bubbleCue(s: GameState) {
   if (s.bill?.opening !== 'bubbles' || !s.crew || s.crew.bubble) return;
   if (s.phase !== 'flight' || !s.flaps || s.flapCooldown > 0) return;
   const since = s.phaseTime - soapWindow(s);
-  if (since > 0.57) return;
+  if (openBoarding(s)) return since > BREATH ? 'stored' : 'now';
+  if (since > BREATH) return;
   return since >= 0 ? 'now' : 'soon';
 }
 
-/** Consume only a real wing, exactly once. The ordinary flap is still live
- * on both sides of the window. A good release also carries a gust. */
+/** Spend one real wing. An early miss belongs only to legacy flights. */
 export function popBubble(s: GameState) {
   const cue = bubbleCue(s);
   if (!s.crew || !cue || !s.reactive) return;
-  const won = cue === 'now';
+  const won = cue !== 'soon';
   s.crew = { ...s.crew, bubble: { at: s.phaseTime, won } };
   if (won) {
     s.vx += 94;

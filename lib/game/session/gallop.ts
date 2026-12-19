@@ -39,7 +39,7 @@ export function gallop(c: Runner) {
   if (state.phase !== 'runup' || state.paused) return;
   // A single first press can arrive before GO. Stamp it here too, so a
   // held finger waits a full stride before it starts to repeat.
-  if (state.firstRun !== 'queued') {
+  if (!state.runOnGo) {
     if (!held.size || state.time - c.lastGallop < 17.5 * STEP) return;
     if (!holdingRun(c)) return;
   }

@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { automaticFinish, controlPair } from '../app/arcade/pads';
 import { initPhysics } from '../lib/game/crash';
 import { STEP } from '../lib/game/simulation';
-import { brakeAt } from '../lib/game/catalogue/encores/banking';
+import { brakeAt, ringAt } from '../lib/game/catalogue/encores/banking';
 import { crashFace } from '../lib/game/equipment/expressions';
 import { until } from './support/encore';
 import { drop } from './support/landing';
@@ -25,6 +25,8 @@ void test('between bounces both controls work without inventing charge or steali
   assert.equal(controlPair(state, false, true).secondary.icon, 'angel');
   assert.equal(controls().secondary.label, 'FART');
   assert.equal(controls().primary.label, 'BOUNCE');
+  assert.match(controls().primary.detail, /^0 ?\/ ?10/);
+  assert.doesNotMatch(controls().primary.detail, /perfect/i);
   const birth = w.snapshot().show;
   w.action('secondary');
   const first = w.snapshot().show;
@@ -54,6 +56,8 @@ void test('between bounces both controls work without inventing charge or steali
   assert.equal(controls().secondary.hot, true);
   const quiet = controlPair(state, false, true).secondary;
   assert.equal(quiet.icon, 'special');
+  assert.match(quiet.detail, /1,500.*speed/i);
+  assert.equal(quiet.detail, controls().secondary.detail);
   assert.equal(quiet.alternatives?.[1].icon, 'angel');
   assert.equal(controls().secondary.alternatives?.[1].icon, 'fart');
   w.action('secondary');
@@ -157,5 +161,147 @@ void test('older attempts keep charged-only controls and never generate cheap sh
     assert.equal(paid?.antics, undefined);
     assert.equal(controls().primary.disabled, true);
     assert.equal(controls().secondary.disabled, true);
+  }
+});
+
+void test('both lit pads spend only the old POGO and keep the promised bounce in either press order', async (t) => {
+  await initPhysics();
+  const orders = [
+    ['primary', 'secondary'],
+    ['secondary', 'primary'],
+  ] as const;
+  for (const [first, second] of orders) {
+    const { w, controls } = ring(t);
+    w.action('primary');
+    until(w, 332 * STEP);
+    const offer = controls();
+    assert.equal(offer.primary.label, 'BOUNCE');
+    assert.equal(offer.secondary.label, 'POGO');
+    assert.match(offer.secondary.detail, /1,500/);
+    const before = w.snapshot().show;
+    w.drain();
+    w.action(first);
+    const one = w.snapshot().show;
+    if (first === 'primary') assert.equal(one?.bank?.pot, 4500);
+    else assert.equal(one?.bank?.paid, 1500);
+    w.action(first);
+    w.action(second);
+    const paired = w.snapshot().show;
+    assert.deepEqual(paired?.bank?.boosts, [
+      { at: w.elapsed, points: 1500, chain: 1, bounces: 1, perfect: 1 },
+    ]);
+    assert.equal(paired?.bank?.paid, 1500);
+    assert.equal(paired?.bank?.pot, 3000);
+    assert.equal(paired?.bank?.last?.points, 3000);
+    assert.equal(paired?.bank?.chain, 1);
+    assert.equal(paired?.bounces, 2);
+    assert.equal(paired?.calls, 2);
+    assert.equal(paired?.antics?.farts, 0);
+    assert.equal(paired?.antics?.switches, 2);
+    assert.equal(paired?.link?.fired, undefined);
+    assert.equal(controls().secondary.label, 'FART');
+    const sounds = w.drain();
+    assert.deepEqual(
+      sounds.filter((e) => e.sound === 'pig-turbo').map((e) => e.value),
+      [1500],
+    );
+    assert.equal(sounds.filter((e) => e.sound === 'boing').length, 1);
+    assert.equal(sounds.filter((e) => e.sound === 'whoop').length, 1);
+    assert.ok(!sounds.some((e) => e.sound === 'hell-burp'));
+    w.action(first);
+    w.action(second);
+    assert.equal(w.snapshot().show, paired);
+    assert.equal(w.drain().length, 0);
+    assert.equal(before?.bank?.pot, 1500);
+    assert.equal(before?.bank?.paid, undefined);
+    assert.equal(one?.bank?.pot, first === 'primary' ? 4500 : 0);
+    until(w, 351 * STEP);
+    assert.equal(controls().secondary.label, 'FART');
+    until(w, 352 * STEP);
+    const recharged = controls().secondary;
+    assert.equal(recharged.label, 'POGO');
+    assert.match(recharged.detail, /3,000/);
+    w.action('secondary');
+    assert.equal(w.snapshot().show?.bank?.paid, 4500);
+    assert.equal(w.snapshot().show?.bank?.pot, 0);
+  }
+});
+
+void test('a two-thumb spend keeps the old link, chain bonuses and every previous payment', async (t) => {
+  await initPhysics();
+  for (const press of ['LR', 'RL']) {
+    const { wreck: w } = drop({
+      version: 10,
+      catches: 0,
+      passives: ['auditor', 'valve', 'rat'],
+    });
+    t.after(() => w.dispose());
+    w.action('primary');
+    until(w, 0.2);
+    w.action('secondary');
+    for (const at of [2.2, 3.4, 5.2]) {
+      until(w, at);
+      w.action('primary');
+    }
+    until(w, 5.65);
+    const before = w.snapshot();
+    assert.equal(before.show?.bank?.pot, 6000);
+    w.drain();
+    for (const hand of press + press)
+      w.action(hand === 'L' ? 'primary' : 'secondary');
+    const after = w.snapshot();
+    assert.deepEqual(
+      after.show?.bank?.boosts?.map((b) => [b.points, b.chain, b.bounces]),
+      [
+        [1000, 1, 1],
+        [6000, 3, 4],
+      ],
+    );
+    assert.equal(after.show?.bank?.paid, 7000);
+    assert.equal(after.show?.bank?.pot, 4000);
+    assert.equal(after.show?.link?.streak, 1);
+    assert.equal(after.show?.link?.fired, undefined);
+    assert.equal(after.havoc - before.havoc, 8000);
+    assert.deepEqual(
+      after.gearCues
+        ?.slice(before.gearCues?.length)
+        .map((c) => [c.item, c.points]),
+      [
+        ['auditor', 400],
+        ['valve', 1500],
+      ],
+    );
+    assert.equal(w.drain().filter((e) => e.sound === 'coin').length, 1);
+  }
+});
+
+void test('the next tick, a first bounce and both automatic jets keep their original fresh-fuel lock', async (t) => {
+  await initPhysics();
+  const { w, controls } = ring(t);
+  w.action('primary');
+  w.action('secondary');
+  assert.equal(w.snapshot().show?.bank?.paid, undefined);
+  assert.equal(w.snapshot().show?.antics?.farts, 1);
+  until(w, ringAt(1));
+  w.action('primary');
+  w.step(STEP);
+  assert.equal(controls().secondary.label, 'FART');
+  w.action('secondary');
+  assert.equal(w.snapshot().show?.bank?.pot, 4500);
+  assert.equal(w.snapshot().show?.bank?.paid, undefined);
+  for (let i = 2; i < 10; i++) {
+    until(w, ringAt(i));
+    w.drain();
+    w.action('primary');
+    if (i !== 5 && i !== 9) continue;
+    const auto = w.snapshot().show?.bank;
+    assert.equal(auto?.pot, 0);
+    assert.equal(auto?.boosts?.at(-1)?.bounces, i + 1);
+    w.action('secondary');
+    w.action('secondary');
+    assert.equal(w.snapshot().show?.bank, auto);
+    const sounds = w.drain();
+    assert.equal(sounds.filter((e) => e.sound === 'pig-turbo').length, 1);
+    assert.equal(sounds.filter((e) => e.sound === 'boing').length, 0);
   }
 });

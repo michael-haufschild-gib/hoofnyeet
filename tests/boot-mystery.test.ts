@@ -129,8 +129,9 @@ void test('only the cluck and last reveal book one distinct result sting each, n
     const files = levelAudio(game.world, game.boss, undefined, game.bill);
     const expected =
       stage === 5 ? 'boot-cluck' : stage === 17 ? 'hen-riot' : 'win';
-    for (const id of ['boot-cluck', 'hen-riot'] as const) {
+    for (const id of ['win', 'boot-cluck', 'hen-riot'] as const) {
       assert.equal(files.includes(id), id === expected);
+      if (id === 'win') continue;
       assert.equal(
         soundPlan(game.world, files).discard.includes(id),
         id !== expected,

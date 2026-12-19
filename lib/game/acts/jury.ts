@@ -1,4 +1,5 @@
 import type { FlightCrew } from '../catalogue/crew';
+import { quiet } from '../catalogue/encores/antics';
 import type { CrashFrame } from '../catalogue/wreck';
 import type { Routine } from '../routine';
 import type { AirAct, Cameo, Trio, Verdict } from './receipts';
@@ -76,7 +77,9 @@ function spin(rolls: number, riders: number) {
 
 function filth(wings: number, farts: number) {
   const spit = Math.min(14, wings * 14) + Math.min(21, wings * 3) + wings;
-  const stink = Math.min(14, farts * 14) + Math.min(12, farts * 2) + farts;
+  // After sixteen free presses the goose pays by the pair, at any pace.
+  const taps = Math.min(farts, Math.ceil((farts + 16) / 2));
+  const stink = Math.min(14, farts * 14) + Math.min(12, farts * 2) + taps;
   return cap(spit + stink);
 }
 
@@ -119,21 +122,46 @@ function kicks(marks: Trio, previous: Verdict | undefined, time: number): Trio {
   return [at(0), at(1), at(2)];
 }
 
-// One beak at the edge of the screen. Simultaneous taps can change
-// several grades, but never flicker between faces on adjacent frames.
-function speak(at: Trio, time: number, last?: Cameo): Cameo | undefined {
-  if (last && time - last.since < 0.74) return last;
+const SOLO_HOLD = 0.74;
+/** Seconds after touchdown when a new grade may call back a solo goose. */
+export const JURY_EXIT = 4.7;
+
+/** Give the freshest other paddle one turn after the current solo.
+ * Use the recorded marks so the handoff needs no further input or frame history.
+ * Ties keep the same seating priority as loudest, including same-tick taps. */
+export function soloAt(jury: Verdict, time: number): Cameo | undefined {
+  const lead = jury.cameo;
+  if (!lead || time < lead.since + SOLO_HOLD) return lead;
+  const first = lead.seat === 1 ? 0 : 1;
+  const other = lead.seat === 2 ? 0 : 2;
+  const seat = jury.at[other] > jury.at[first] ? other : first;
+  if (jury.at[seat] < lead.since) return lead;
+  return { seat, since: lead.since + SOLO_HOLD };
+}
+
+function speak(at: Trio, time: number, r: Routine): Cameo | undefined {
+  const previous = r.jury;
   const seat = loudest(at);
-  if (at[seat] !== time || last?.seat === seat) return last;
+  if (at[seat] !== time) return previous?.cameo;
+  const exit = (r.verdictAt ?? Infinity) + JURY_EXIT;
+  // A mark shown by the full panel cannot hold the first solo after it leaves.
+  if (previous?.cameo && (time < exit || previous.cameo.since >= exit)) {
+    const last = soloAt(previous, time);
+    if (last && time < last.since + SOLO_HOLD) return last;
+  }
   return { seat, since: time };
 }
 
-function grade(s: JuryFacts, rolls: number, previous?: Verdict): Verdict {
+function grade(s: JuryFacts, r: Routine): Verdict {
+  const { completed: rolls, jury: previous } = r;
   const riders = s.crew?.team.length ?? 0;
   const wings = s.airAct?.wings ?? 0;
   const show = s.wreck?.show;
   const bounces = show?.bounces ?? 0;
-  const { punches = 0, farts = 0, switches = 0 } = show?.antics ?? {};
+  const hands = show?.antics ?? quiet;
+  const punches = hands.punchTaps ?? hands.punches;
+  const farts = hands.fartTaps ?? hands.farts;
+  const switches = hands.switches;
   const marks: Trio = [
     spin(rolls, riders),
     filth(wings, farts),
@@ -153,7 +181,7 @@ function grade(s: JuryFacts, rolls: number, previous?: Verdict): Verdict {
     switches,
     marks,
     at,
-    cameo: speak(at, s.time, previous?.cameo),
+    cameo: speak(at, s.time, r),
     hungry: chewing ? previous.hungry : loudest(marks),
     paid: 0,
   };
@@ -164,7 +192,7 @@ function grade(s: JuryFacts, rolls: number, previous?: Verdict): Verdict {
 export function scoreJury(s: JuryFacts) {
   const r = s.routine;
   if (!r || !s.reactive || !s.launched || (s.contentVersion ?? 0) < 10) return;
-  const jury = grade(s, r.completed, r.jury);
+  const jury = grade(s, r);
   if (s.wreck?.show?.stomp || s.wreck?.settled) {
     jury.paid = jury.marks.reduce((n, mark) => n + judgeTip(mark), 0);
     s.style += jury.paid - (r.jury?.paid ?? 0);

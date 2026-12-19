@@ -117,7 +117,7 @@ export class CrashWorld implements CrashStage {
       this.head = rig.head;
       orientRig(this, s);
       this.controlled = this.torso;
-      buildScenery(this, s);
+      this.hazards.boss = buildScenery(this, s);
       if (quick || s.jumpMiss) {
         this.kicks = 0;
         this.abilities.use();

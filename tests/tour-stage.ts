@@ -48,6 +48,12 @@ export function theatre(t: TestContext, id: KitWorld) {
     pool.ribbon.bind(pool),
   );
   const ink = [front, back, encore.behind, pool.tissue, pool.drawings];
+  const strokes = () =>
+    ink.reduce(
+      (n, g) =>
+        n + (g instanceof Graphics ? g.context.instructions.length : g.strokes),
+      0,
+    );
   const shape = { part: kit.boss, ...fitArt(kit.boss, 190, 180) };
   const origin = bossPose(id, 2, shape);
   const arrival: CarnageCue = {
@@ -162,6 +168,7 @@ export function theatre(t: TestContext, id: KitWorld) {
     front,
     back,
     ink,
+    strokes,
     options,
     kit,
     arrival,

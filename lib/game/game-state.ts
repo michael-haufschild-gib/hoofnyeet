@@ -7,16 +7,10 @@ import {
 export { LANDINGS, chooseLanding, type LandingId };
 import type { FlightCrew } from './catalogue/crew';
 import { CRASH_DURATION } from './catalogue/escalation';
-import {
-  CONTENT_VERSION,
-  modifiers,
-  type Ability,
-  type Modifiers,
-  type WorldId,
-} from './content';
+import { CONTENT_VERSION, modifiers } from './content';
+import type { Ability, Modifiers, WorldId } from './content';
 import type { CrashFrame } from './catalogue/wreck';
 export type { Hat } from './catalogue/cosmetics';
-import type { PonyOutfit } from './catalogue/cosmetics';
 import type { AirAct, Vault } from './acts/receipts';
 import { scoreJury } from './acts/jury';
 import { newRoutine, finishRoutine, type Routine } from './routine';
@@ -71,6 +65,7 @@ export const PHYSICS = {
   gravity: 110,
   flightLiftScale: 0.25,
   flapLift: 47.5,
+  udderLift: 18,
   ringLift: 16.25,
   jetstreamAltitude: -320,
   jetstreamBoost: 45,
@@ -150,6 +145,8 @@ export interface GameEvent {
   };
   carnage?: import('./catalogue/escalation').CarnageCue;
   sound?: string;
+  /** An equipped move owns this cue, even if scenery uses the same recording. */
+  move?: true;
   /** The actor or a solver contact owns the picture for this sound. */
   foley?: true;
   freeze?: number;
@@ -170,7 +167,7 @@ export interface GameState {
   /** Immutable interaction receipts; absent in older recordings. */
   combinations?: import('./catalogue/combinations').CombinationCue[];
   /** Present on recorded frames; outfit changes never rewrite earlier footage. */
-  outfit?: PonyOutfit;
+  outfit?: import('./catalogue/cosmetics').PonyOutfit;
   contentVersion?: number;
   world: WorldId;
   gearCues?: readonly import('./equipment/cues').GearCue[];
@@ -207,6 +204,8 @@ export interface GameState {
   takeoffError?: number;
   /** Horizontal distance of a guided leap, used for the pose and arrival. */
   launchSpan?: number;
+  /** Approach time and incoming velocity at a mid-jump RUN. */
+  savedHop?: { at: number; vx: number; vy: number };
   launched: boolean;
   flaps: number;
   flapCooldown: number;
@@ -229,8 +228,12 @@ export interface GameState {
   flightDistance: number;
   maxHeight: number;
   rings: number[];
-  /** First lesson and limited tries wait for input. A tap before GO buys one stride. */
-  firstRun?: 'waiting' | 'queued';
+  /** First lesson and limited tries wait for the player's first move. */
+  firstRun?: 'waiting';
+  /** A tap before GO buys a single stride, even on an automatic start. */
+  runOnGo?: boolean;
+  /** Scene times of GO and the press that interrupts the waiting pose. */
+  startLine?: { go: number; move?: number };
   taps: number;
   landing: LandingId;
   impactRotation: number;
@@ -322,7 +325,10 @@ export function startGame(s: GameState) {
   delete s.airAct;
   delete s.vault;
   delete s.launchSpan;
+  delete s.savedHop;
   delete s.firstRun;
+  delete s.runOnGo;
+  delete s.startLine;
   s.phase = 'countdown';
 }
 /**
@@ -333,8 +339,13 @@ export function startGame(s: GameState) {
 export function phase(s: GameState, next: Phase) {
   s.phase = next;
   s.phaseTime = 0;
+  if (next === 'compression' || next === 'landing') delete s.startLine;
   if (next === 'flight' || next === 'landing') delete s.musicStart;
 }
+function modernRun(s: Partial<Pick<GameState, 'reactive' | 'contentVersion'>>) {
+  return !!s.reactive && (s.contentVersion ?? 0) >= 10;
+}
+
 /**
  * Queues one gameplay event for the renderer and audio to drain this frame.
  * Exported for the stepping module rather than for callers outside it.
@@ -342,13 +353,7 @@ export function phase(s: GameState, next: Phase) {
 export function event(s: GameState, kind: GameEvent['kind'], value?: number) {
   const beat: GameEvent = { kind, x: s.x, y: s.y, value };
   if (kind === 'glide') beat.sound = 'wind';
-  if (
-    kind === 'land' &&
-    !s.failed &&
-    s.reactive &&
-    (s.contentVersion ?? 0) >= 10
-  )
-    beat.foley = true;
+  if (kind === 'land' && !s.failed && modernRun(s)) beat.foley = true;
   s.events.push(beat);
 }
 /**
@@ -374,7 +379,7 @@ export function jumpTarget(
   s: Pick<GameState, 'speed' | 'x'> &
     Partial<Pick<GameState, 'reactive' | 'contentVersion'>>,
 ) {
-  const guided = !!s.reactive && (s.contentVersion ?? 0) >= 10;
+  const guided = modernRun(s);
   const center = TRACK.trampoline - s.speed * AIR_TIME;
   const post = TRACK.trampoline - TRACK.width / 2;
   const start = guided

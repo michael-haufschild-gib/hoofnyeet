@@ -1,7 +1,7 @@
 import { signature } from '../equipment/second';
 import { ActLayer } from '../effects/act-layer';
 import { RollDial } from './roll-dial';
-import { Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Sprite, Texture } from 'pixi.js';
 import {
   arrivingFriend,
   CREW,
@@ -18,7 +18,7 @@ import {
   inkTitle,
   sticker,
   colorStreak,
-  bubbleRing,
+  GuestBubble,
 } from './ink';
 import {
   centreShot,
@@ -39,8 +39,7 @@ function pickupName(receipt: Recruitment) {
 }
 
 function rider() {
-  const sprite = new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
-  return sprite;
+  return new Sprite({ texture: Texture.EMPTY, anchor: 0.5 });
 }
 
 /**
@@ -51,7 +50,7 @@ function rider() {
 export class Parade {
   readonly wake = new ActLayer({ label: 'riding-shotgun' });
   readonly front = new ActLayer({ label: 'incoming-friend' });
-  readonly bubble = new Container();
+  readonly bubble = new GuestBubble();
   readonly dial = new RollDial();
   action?: 'primary' | 'secondary';
   readonly cue = inkTitle('ROLL!', 28);
@@ -60,11 +59,6 @@ export class Parade {
     sprite: rider(),
     prop: rider(),
   }));
-  private readonly frame = bubbleRing();
-  private readonly circle = new Graphics()
-    .circle(0, 0, 59)
-    .stroke({ color: 0xffffff, width: 3, alpha: 0.85 });
-  private readonly guest = rider();
   private readonly ribbon = colorStreak();
   private readonly reward = inkTitle('', 36);
   private readonly pop = new StarPop();
@@ -77,10 +71,11 @@ export class Parade {
     this.wake.addChild(this.ribbon);
     for (const { prop } of this.riders) this.wake.addChild(prop);
     for (const { sprite } of this.riders) this.wake.addChild(sprite);
-    this.bubble.addChild(this.circle, this.frame, this.guest, this.dial);
+    // Keep the burst behind Buttercup so her reaction reads through the stars.
+    this.wake.addChild(this.pop.view);
+    this.bubble.addChild(this.dial);
     this.front.addChild(
       this.skipper.view,
-      this.pop.view,
       this.reward,
       this.note,
       this.bubble,
@@ -109,26 +104,9 @@ export class Parade {
     return 'GOT IT!';
   }
 
-  private poseGuest(
-    t: ReturnType<typeof flightTarget>,
-    crew: FlightCrew,
-    onTarget: boolean,
-    reduced: boolean,
-  ) {
-    const friend = arrivingFriend(crew);
-    this.bubble.alpha = t.alpha;
-    this.bubble.position.set(t.x, t.y);
-    this.bubble.scale.set(t.size / 100);
-    this.guest.texture = this.art[friend] ?? Texture.EMPTY;
-    this.guest.rotation = t.angle;
-    this.guest.setSize(94, 94);
-    this.guest.scale.x = -Math.abs(this.guest.scale.x);
-    const frameColor = t.open ? INK.lime : INK.cream;
-    const cueColor = onTarget ? INK.lemon : frameColor;
-    this.frame.tint = frameColor;
-    this.circle.tint = t.open ? cueColor : CREW[friend].color;
-    this.circle.scale.set(reduced ? 1 : 1 + 0.55 * (1 - t.progress));
-    return cueColor;
+  private reservation(s: GameState, crew: FlightCrew, open: boolean) {
+    if (!open || crew.reserved !== crew.gate) return;
+    return s.phaseTime - (s.airAct?.turnAt ?? -1);
   }
 
   private touchAction(s: GameState, until: number) {
@@ -165,13 +143,21 @@ export class Parade {
     this.bubble.visible = t.visible;
     this.dial.visible = t.visible && !open && deliberate(s) && !s.flipActive;
     this.action = open && t.visible ? this.touchAction(s, until) : undefined;
-    this.circle.visible = !this.dial.visible;
+    this.bubble.ring.visible = !this.dial.visible;
     if (this.dial.visible) this.dial.draw(until, PHYSICS.flipTime * s.mod.flip);
     this.cue.visible = false;
     if (!t.visible) return false;
     this.board(t.boarding);
     const onTarget = t.open && centreShot(s, until);
-    const color = this.poseGuest(t, crew, onTarget, reduced);
+    const friend = arrivingFriend(crew);
+    const color = this.bubble.draw(
+      t,
+      this.art[friend],
+      CREW[friend].color,
+      onTarget,
+      this.reservation(s, crew, open),
+      reduced,
+    );
     if (!shot.live)
       this.targetWords(shot, s, t, crew.gate, until, color, reduced);
     return t.boarding;
@@ -287,7 +273,15 @@ export class Parade {
     if (!receipt?.points) return;
     const age = s.phaseTime - receipt.at;
     if (age < 0 || age > 0.82) return;
-    if (!reduced) this.pop.draw(shot, age, 0.76, receipt.stampede, density);
+    if (!reduced)
+      this.pop.draw(
+        shot,
+        age,
+        0.76,
+        receipt.stampede,
+        density,
+        66 * (shot.subjectZoom ?? shot.zoom),
+      );
     if (shot.live) return;
     this.catchLabel(shot, receipt, age, reduced);
   }

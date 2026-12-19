@@ -1,4 +1,5 @@
 import type { GameState } from '../game-state';
+import { smoothStep } from '../weather/clock';
 import type { Action, Vault } from './receipts';
 
 const idle: Vault = {
@@ -30,6 +31,14 @@ function strike(s: GameState, boot: boolean) {
   });
 }
 
+function bite(v: Vault, at: number, hit: boolean): Vault {
+  const next = { ...v, bites: v.bites + 1, biteAt: at };
+  if (!hit) return next;
+  if (v.bites) next.priorSnapAt = v.snapAt;
+  next.snapAt = at;
+  return next;
+}
+
 /** Keep both poses alive across mattress contact and launch. Consume no
  * flight charges. Store each update on its own immutable timeline sample. */
 export function actVault(s: GameState, action: Action) {
@@ -40,7 +49,7 @@ export function actVault(s: GameState, action: Action) {
   const hit = t - (boot ? v.heelAt : v.snapAt) >= 0.31;
   s.vault = boot
     ? { ...v, bucks: v.bucks + 1, buckAt: t, heelAt: hit ? t : v.heelAt }
-    : { ...v, bites: v.bites + 1, biteAt: t, snapAt: hit ? t : v.snapAt };
+    : bite(v, t, hit);
   if (hit) strike(s, boot);
 }
 
@@ -60,6 +69,11 @@ export function vaultLaunch(s: GameState) {
 /** Bank the same kinetic energy on the ground. */
 export function vaultCarry(v?: Vault) {
   return v ? 0.16 * shove(v.bucks) + 0.12 * shove(v.bites) : 0;
+}
+
+/** Spine jaw and brass dentures close together on the first accepted snap. */
+export function biteOpening(age: number) {
+  return 1 - smoothStep(0.105, 0.185, age);
 }
 
 /** Drives the boot and jaw bones from the scene clock, including replays.

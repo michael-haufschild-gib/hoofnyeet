@@ -1,6 +1,7 @@
-import type { Antics } from './encores/antics';
-import type { Link } from './encores/link';
-import { bankCue, type Bank } from './encores/banking';
+import type { Action } from '../acts/receipts';
+import { eggOn, type Antics } from './encores/antics';
+import { jumpLink, type Link } from './encores/link';
+import { bankCue, bounceFires, canBank, type Bank } from './encores/banking';
 import type { Playbill } from '../acts/casting';
 import type { CrewId, FlightCrew } from './crew';
 
@@ -179,6 +180,47 @@ export interface CrashShow {
   duet?: Duet;
   surgery?: StitchUp;
   pinball?: Pinball;
+}
+
+/** A second thumb can claim the same offer. Automatic jets already
+ * consume the entire stack and older courses have separate controls. */
+export function sharedOffer(show: CrashShow, at: number) {
+  const { bank, antics } = show;
+  if (!antics || !bank?.untimed || bounceFires(bank)) return;
+  if (canBank(bank, at) && bankCue(bank, at)?.ready)
+    return { at, show, antics };
+  return;
+}
+
+/** Both presses have already acted on the rig. Keep the bounce's full
+ * stake, pay only the earlier fuel and start the next chain with one.
+ * Count the other hand first so dispatch order cannot cost a switch. */
+export function pairedCharges(
+  offer: NonNullable<ReturnType<typeof sharedOffer>>,
+  first: CrashShow,
+  second: CrashShow,
+  key: Action,
+): CrashShow {
+  const left = key === 'primary';
+  const bounce = left ? second : first;
+  const power = left ? first : second;
+  const { bank } = bounce;
+  if (!bank?.last || !power.bank) throw new Error('Missing paired charge');
+  const last = offer.antics.last ?? 'primary';
+  const other = last === 'primary' ? 'secondary' : 'primary';
+  const hands = eggOn(offer.antics, other, offer.at, true);
+  return {
+    ...bounce,
+    bank: {
+      ...bank,
+      paid: power.bank.paid,
+      boosts: power.bank.boosts,
+      pot: bank.last.points,
+      chain: 1,
+    },
+    link: jumpLink(power.link, offer.at, !!bounce.link?.caught),
+    antics: eggOn(hands, last, offer.at, true),
+  };
 }
 
 /** A finisher must never consume a kick, a delivery, or a delayed release. */

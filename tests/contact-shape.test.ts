@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh, Texture } from 'pixi.js';
 import { stage } from './support/marker';
+import { buckle, strain } from '../lib/game/renderer/wreck/strain';
 import type { ContactLoad, CarnageCue } from '../lib/game/catalogue/escalation';
 
 function squash(grade: ContactLoad['grade'] = 3, nx = 0, ny = 1, slide = 12) {
@@ -126,4 +127,71 @@ void test('the baler keeps a bloody print on its own struck side until it fades 
   target.x -= 20;
   at(0.44);
   assert.deepEqual(spot(), left);
+});
+
+void test('friction releases with the pressure of a passing scrape or boot', () => {
+  for (const boot of [false, true]) {
+    const { w, cue } = squash(boot ? 3 : 1, 0, 1, 23);
+    const head = w.bodies.find((b) => b.id === w.headId);
+    if (!head || !cue.contact) assert.fail('Missing cheek or impact');
+    if (boot) cue.contact.boot = true;
+    const edge = boot ? 148 : 195;
+    w.time = cue.at + 0.096;
+    cue.y = head.y;
+    // Inner corner of the printed cheek on a 115 px face.
+    const uv = new Float32Array([5 / 6, 5 / 6]);
+    const shift = (distance: number) => {
+      cue.x = head.x + distance;
+      const pose = strain(w, head);
+      if (!pose) return 0;
+      const xy = new Float32Array(2);
+      buckle(xy, uv, 115, 115, pose);
+      const [x = 0, y = 0] = xy;
+      return Math.hypot(x - 1 / 3, y - 1 / 3) * 115;
+    };
+    const near = shift(42);
+    assert.ok(near > 15, 'retain the punch at close range');
+    assert.equal(shift(edge), 0);
+    assert.ok(shift(edge - 3.4) < 0.5, 'no last-frame tug at the rim');
+    assert.equal(shift(42), near, 'rewinding restores the bend');
+  }
+});
+
+void test('a distant transferred load cannot erase a direct blow', () => {
+  const { w, cue } = squash(3, 0, 1, 22);
+  const head = w.bodies.find((b) => b.id === w.headId);
+  if (!head || !w.carnage) assert.fail('Missing cheek or impact');
+  const direct: CarnageCue = {
+    ...cue,
+    id: 'jaw',
+    bodyId: head.id,
+    at: cue.at - 10 / 120,
+    x: head.x + 40,
+    y: head.y,
+    contact: { nx: 1, ny: 0, grade: 2, speed: 19, slide: -18 },
+  };
+  w.time = cue.at + 1 / 120;
+  w.carnage.cues = [direct];
+  const first = strain(w, head);
+  if (!first) assert.fail('Missing direct blow');
+  cue.y = head.y;
+  cue.x = head.x + 194.9;
+  w.carnage.cues = [direct, cue];
+  const both = strain(w, head);
+  if (!both) assert.fail('Missing overlap');
+  for (const key of ['x', 'y', 'k', 'drag', 'dx', 'dy'] as const)
+    assert.ok(Math.abs(first[key] - both[key]) < 0.001, key);
+  cue.x = head.x + 195;
+  assert.deepEqual(strain(w, head), first);
+
+  // A later sweep can still be compressing the cheek when an old
+  // recoil ends. Expiring the empty pose must not turn the new one.
+  direct.at = cue.at - 0.4;
+  cue.x = head.x + 138;
+  w.time = cue.at + 0.0699;
+  const before = strain(w, head);
+  w.time += 0.0002;
+  const after = strain(w, head);
+  if (!before || !after) assert.fail('Missing sweep');
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 0.001);
 });

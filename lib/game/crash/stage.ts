@@ -26,6 +26,7 @@ export interface Piece {
   /** Rapier returns a detached vector before the solver resolves contact. */
   arrival?: RAPIER.Vector;
   detonateAt?: number;
+  moveBlast?: true;
   protected?: boolean;
   injury?: number;
   charred?: boolean;

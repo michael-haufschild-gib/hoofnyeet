@@ -73,6 +73,13 @@ export function createPiece(
   };
 }
 
+/** A spent prop can bounce off the road but never snag the rig or score. */
+export function floorOnly(piece: Piece) {
+  const collider = piece.body.collider(0);
+  collider.setCollisionGroups(0x00040008);
+  collider.setActiveEvents(RAPIER.ActiveEvents.NONE);
+}
+
 /** Update the collider and the paint together so a swap never leaves a stale silhouette. */
 export function changePieceArt(
   piece: Piece,

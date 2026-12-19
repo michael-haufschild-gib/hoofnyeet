@@ -16,7 +16,7 @@ const vault: Power = (a, level) => {
   const bed = a.toss('drum', at, 108, [-9, -3, 8]);
   bed.body.collider(0).setRestitution(0.96);
   a.paint('trampoline', at, 0.57, 114, [bed]);
-  a.sound('boing');
+  a.moveSound('boing');
 };
 
 const catapult: Power = (a, level) => {
@@ -33,7 +33,7 @@ const catapult: Power = (a, level) => {
     a.hit(p, (at) => a.paint('clatter', at, 0.48, 92));
   }
   a.toss('helmet', a.at(-72, -54), 70, [-8, -10, -3]);
-  a.sound('eject');
+  a.moveSound('eject');
 };
 
 const flock: Power = (a, level) => {
@@ -56,7 +56,7 @@ const flock: Power = (a, level) => {
     );
     member.activated = true;
   }
-  a.sound('honk');
+  a.moveSound('honk');
 };
 
 const raise: Power = (a, level) => {
@@ -72,13 +72,19 @@ const raise: Power = (a, level) => {
     -0.2,
   ]);
   a.paint('spectres', mark, 0.82, 201, [spirit]);
-  a.sound('ghost');
+  a.moveSound('ghost');
 };
 
 /** A fixed point of attraction, also used by the visiting lecturer. */
-export function singularity(a: Act, mark: Spot, radius: number, life: number) {
+export function singularity(
+  a: Act,
+  mark: Spot,
+  radius: number,
+  life: number,
+  source?: 'move',
+) {
   a.paint('gravity', mark, life + 0.28, radius);
-  a.sound('blackhole', mark, 0.68);
+  a.sound('blackhole', mark, 0.68, 0, source);
   a.during(life, (age, dt) => {
     a.nearby(mark, radius * 1.86, (p, dx, dy, distance) => {
       const v = p.body.linvel();
@@ -102,7 +108,7 @@ const inhale: Power = (a, level) => {
   const p = a.lead(0.2);
   p.y = Math.min(-119, p.y);
   const r = 179 + level * 46;
-  singularity(a, p, r, 0.49);
+  singularity(a, p, r, 0.49, 'move');
   a.toss('eye', shift(p, -139, -115), 83, [7, -5, 8]);
   a.toss('officeGoose', shift(p, 129, -96), 124, [-6, -8, -4]);
 };
@@ -120,6 +126,8 @@ const explode: Power = (a, level) => {
     );
     p.activated = true;
     p.detonateAt = a.stage.elapsed + 0.083 * i;
+    // The first bang answers the button. The rest stay in the debris mix.
+    if (i === 1) p.moveBlast = true;
   }
 };
 
@@ -134,7 +142,7 @@ const chew: Power = (a, level) => {
   a.hit(bite, (at, p) => {
     a.blood(at, p, 1.38);
     a.paint('mince', at, 0.64, 136);
-    a.sound('teethchomp', at);
+    a.moveSound('teethchomp', at);
     a.toss('bone', shift(at, 12, -110), 78, [8, -14, 11]);
     if (!p || p.horse || p.boss || p.protected || p.body === a.stage.focus)
       return;
@@ -159,7 +167,7 @@ const duplicate: Power = (a, level) => {
     copies.push(piece);
   }
   a.paint('copies', a.mark, 0.52, 103, copies);
-  a.sound('stamp');
+  a.moveSound('stamp');
 };
 
 const flush: Power = (a, level) => {
@@ -169,7 +177,7 @@ const flush: Power = (a, level) => {
   a.nearby(mark, 350, (p, dx) => fling(p, dx / 13, -21, 7));
   a.toss('swimring', shift(mark, 42, -58), 124, [13, -17, -5]);
   a.toss('quack', shift(mark, 172, -113), 104, [4, -27, 6]);
-  a.sound('water');
+  a.moveSound('water');
 };
 
 const dance: Power = (a, level) => {
@@ -183,7 +191,7 @@ const dance: Power = (a, level) => {
   a.nearby(a.lead(0.1), 325 + 80 * level, (p, dx) => {
     if (p !== ball) fling(p, 24, -10, dx > 0 ? 19 : -17);
   });
-  a.sound('rib-xylophone');
+  a.moveSound('rib-xylophone');
 };
 
 const yank: Power = (a, level) => {
@@ -197,7 +205,7 @@ const yank: Power = (a, level) => {
     fling(treat, -17, -6, 16);
     launch(a, 4 + level * 3.2, 7);
     a.paint('nosebleed', at, 0.55, 125);
-    a.sound('squish', at);
+    a.moveSound('squish', at);
   });
 };
 

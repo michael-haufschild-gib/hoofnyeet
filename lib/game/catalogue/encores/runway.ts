@@ -11,6 +11,11 @@ type Takeoff = Pick<GameState, 'quality' | 'speed' | 'vault'>;
 /** World units between stride beats. Shared by the four-hoof gallop and audio. */
 export const HOOFBEAT = 34;
 
+/** The four feet cycle by distance, including when a cut opens mid-run. */
+export function hoofPosition(x: number) {
+  return Math.max(0, x - TRACK.start) / HOOFBEAT;
+}
+
 /** A hoof-width of gold in the middle of the board. No frame-perfect
  * bullseye required. The two sides of the stripe have identical physics. */
 export const GOLD_QUALITY = 0.87;
@@ -47,4 +52,13 @@ export function launchPercent(s: Takeoff) {
 /** Ground speed in Rapier metres per second. */
 export function carry(power: number) {
   return 12 + 20 * power;
+}
+
+/** One loop of Buttercup pawing the dirt before the first RUN. */
+export const PAW_TIME = 4.2;
+
+/** Every other time she plants her front hoof, she shows off, then snorts. */
+export function tauntProgress(time: number) {
+  const beat = ((time % (2 * PAW_TIME)) - 2.62) / 1.4;
+  return beat >= 0 && beat < 1 ? beat : undefined;
 }

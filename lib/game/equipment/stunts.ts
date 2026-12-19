@@ -2,7 +2,11 @@ import { PHYSICS, type GameState } from '../game-state';
 import type { Ability } from '../catalogue/relics';
 import { signature } from './second';
 
-type Performance = (s: GameState, strength: number) => void;
+type Launch = Pick<
+  GameState,
+  'vx' | 'vy' | 'flapPose' | 'y' | 'crew' | 'flips' | 'rings'
+>;
+type Performance = (s: Launch, strength: number) => void;
 
 // Changing the flight path does not change the guest's catch window.
 // A capped, diminishing lift rules out permanent flight from one button.
@@ -61,13 +65,46 @@ const actions: Record<Ability, Performance> = {
   },
 };
 
+function strength(flips: number) {
+  return 1 / (1 + Math.max(0, flips - 1) * 0.52);
+}
+
+/** Ask the equipped move for its own lift, without spending it, copying
+ * the whole game, or applying it twice to a rotation already in flight. */
+export function spinVelocity(s: GameState, wing: boolean) {
+  let vy = s.vy;
+  if (wing) {
+    if (s.equipment.includes('udder')) vy -= PHYSICS.udderLift;
+    vy -= PHYSICS.flapLift * s.mod.flap;
+  }
+  if (s.flipActive || !signature(s)) return vy;
+  const { y, crew, flips, rings } = s;
+  const pose = {
+    y,
+    crew,
+    flips,
+    rings,
+    vx: s.vx,
+    vy,
+    flapPose: wing ? 1 : s.flapPose,
+  };
+  actions[s.ability](pose, strength(flips));
+  return pose.vy;
+}
+
 /** Spend an airborne move. Apply its velocity change and post its sound once. */
 export function launchStunt(s: GameState) {
   const move = signature(s);
   if (!move) return;
-  const strength = 1 / (1 + Math.max(0, s.flips - 1) * 0.52);
-  actions[s.ability](s, strength);
-  s.events.push({ kind: 'crew', x: s.x, y: s.y, sound: move.cue, value: 0.56 });
+  actions[s.ability](s, strength(s.flips));
+  s.events.push({
+    kind: 'crew',
+    x: s.x,
+    y: s.y,
+    sound: move.cue,
+    value: 0.56,
+    move: true,
+  });
 }
 
 /** Use the existing trick clock to keep passenger and style judging exact.

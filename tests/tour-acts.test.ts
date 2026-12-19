@@ -121,7 +121,14 @@ void test('the bass shakes eyes loose, the yolk draws two femurs, and corn outru
 
 void test('both new acts stay out of the centre at 15 Hz, including their air arcs and recoil', (t) => {
   for (const id of venues.slice(6)) {
-    const { actors, draw, kit, arrival, options, ink } = theatre(t, id);
+    const {
+      actors,
+      draw,
+      kit,
+      arrival,
+      options,
+      strokes: count,
+    } = theatre(t, id);
     const local = new Set<string>(Object.values(kit));
     for (const seed of [4, 31, 91]) {
       arrival.seed = seed;
@@ -138,10 +145,7 @@ void test('both new acts stay out of the centre at 15 Hz, including their air ar
               cast.length <= (quiet ? 8 : show === 'guest' ? 11 : 20),
               id + ' crowded the stage',
             );
-            const strokes = ink.reduce(
-              (n, g) => n + g.context.instructions.length,
-              0,
-            );
+            const strokes = count();
             assert.ok(
               strokes <= 34,
               id + ' overpainted ' + strokes + ' strokes',

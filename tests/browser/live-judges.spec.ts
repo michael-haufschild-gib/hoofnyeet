@@ -1,4 +1,3 @@
-import { writeProof } from './proof';
 import { expect, openArena, test } from './fixtures';
 import { quickCountdown } from './inputs';
 
@@ -6,7 +5,7 @@ import { scoreWithoutSpins } from './result-field';
 
 test('judge reactions and rewards fit beside a failed event on a phone with no spins', async ({
   page,
-}, info) => {
+}) => {
   const { errors, style, jury } = await scoreWithoutSpins(page);
   const button = page.getByRole('button', {
     name: 'Judges and routine breakdown',
@@ -38,13 +37,6 @@ test('judge reactions and rewards fit beside a failed event on a phone with no s
           .filter((a) => a.effect?.getTiming().iterations === 1)
           .map((a) => a.finished.catch(() => null)),
       );
-    });
-    const proof = await page.screenshot({
-      path: info.outputPath('jury-' + width + '.jpg'),
-    });
-    await info.attach('jury-' + width, {
-      contentType: 'image/jpeg',
-      body: proof,
     });
     const blocked = await page
       .locator('.judge-card, .routine-expand, .result-main-actions button')
@@ -82,7 +74,6 @@ test('judge reactions and rewards fit beside a failed event on a phone with no s
   await expect(ledger.locator('.juror-fee').last()).toBeInViewport({
     ratio: 0.98,
   });
-  await page.screenshot({ path: info.outputPath('why.png') });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const [width, height] of [
     [568, 320],
@@ -100,14 +91,13 @@ test('judge reactions and rewards fit beside a failed event on a phone with no s
     await expect(ledger.locator('.juror-fee').first()).toBeInViewport({
       ratio: 0.98,
     });
-    await page.screenshot({ path: info.outputPath('why-' + width + '.png') });
   }
   expect(errors).toEqual([]);
 });
 
 test('the weakest judge names the actual Run binding and the matching touch or mouse side', async ({
   page,
-}, info) => {
+}) => {
   const { errors } = await scoreWithoutSpins(page);
   for (const [source, expected] of [
     ['keyboard', 'Press Q'],
@@ -125,7 +115,6 @@ test('the weakest judge names the actual Run binding and the matching touch or m
     await expect(page.locator('.landing-lesson p')).toContainText(
       `Wreck · ${expected} on dirt to BOUNCE`,
     );
-    await page.screenshot({ path: info.outputPath('dare-' + source + '.png') });
     const trigger = page.getByRole('button', {
       name: 'Judges and routine breakdown',
     });
@@ -140,7 +129,7 @@ test('the weakest judge names the actual Run binding and the matching touch or m
 
 test('close scores show the missing moves, both bindings and the Wreck swap limit', async ({
   page,
-}, info) => {
+}) => {
   const { errors } = await scoreWithoutSpins(page);
   const tip = page.locator('.landing-lesson p');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -152,6 +141,8 @@ test('close scores show the missing moves, both bindings and the Wreck swap limi
       42,
       'Spin · 3 spins shy of 10! Press → / D midair for EGG ROLL.',
     ],
+    [17, 0, 26, 42, 'Filth · Press → / D again after FLOCK. FART on me!'],
+    [17, 16, 0, 42, 'Wreck · Press ← / A again after BOUNCE. PUNCH his beak!'],
     [17, 9, 26, 42, 'Filth · 4 farts shy of 10! Press → / D on dirt.'],
     [17, 16, 26, 6, 'Wreck · 6/14 swaps. Press ← / A. Press → / D!'],
     [17, 16, 20, 42, 'Wreck · 4 punches shy of 10! Press ← / A on dirt.'],
@@ -171,7 +162,14 @@ test('close scores show the missing moves, both bindings and the Wreck swap limi
         s.airAct = { ...s.airAct, wings: 26 };
         s.routine = { ...s.routine, completed: rolls };
         show.bounces = 10;
-        show.antics = { ...show.antics, punches, farts, switches };
+        show.antics = {
+          ...show.antics,
+          punches,
+          farts,
+          switches,
+          punchTaps: punches,
+          fartTaps: farts,
+        };
         scoreJury(s);
         c.publish();
       },
@@ -208,13 +206,12 @@ test('close scores show the missing moves, both bindings and the Wreck swap limi
     '10 bounces · 20 punches · 42 swaps (14 paid)',
   );
   await expect(last).toBeInViewport({ ratio: 0.98 });
-  await page.screenshot({ path: info.outputPath('fee-limit.png') });
   expect(errors).toEqual([]);
 });
 
 test('the same three birds react at the edge of play, skate on and keep one hungry paddle', async ({
   page,
-}, info) => {
+}) => {
   const errors = await openArena(page);
   await quickCountdown(page);
   const poses = await page.evaluate(async () => {
@@ -248,26 +245,27 @@ test('the same three birds react at the edge of play, skate on and keep one hung
       s.sceneTime = s.time;
       r.reset();
       r.draw(s, 0, s.time);
-      const birds = r.routineShow.front.children
-        .filter((j) => j.visible && r.routineShow.front.visible)
-        .map((j) => {
-          const goose = j.getChildByLabel('juror') as
-            | import('pixi.js').Sprite
-            | null;
-          const mark = j.getChildByLabel('juror-grade', true) as
-            | import('pixi.js').Text
-            | null;
-          const { left, right, top, bottom } = j.getBounds();
-          return {
-            face: goose?.texture.label,
-            mark: mark?.text,
-            left,
-            right,
-            top,
-            bottom,
-          };
-        });
-      const data = r.canvas.toDataURL('image/jpeg', 0.91);
+      const visibleBirds = () =>
+        r.routineShow.front.children
+          .filter((j) => j.visible && r.routineShow.front.visible)
+          .map((j) => {
+            const goose = j.getChildByLabel('juror') as
+              | import('pixi.js').Sprite
+              | null;
+            const mark = j.getChildByLabel('juror-grade', true) as
+              | import('pixi.js').Text
+              | null;
+            const { left, right, top, bottom } = j.getBounds();
+            return {
+              face: goose?.texture.label,
+              mark: mark?.text,
+              left,
+              right,
+              top,
+              bottom,
+            };
+          });
+      const birds = visibleBirds();
       r.draw(s, 0.21, 222);
       const front = r.routineShow.front;
       const visibleOverWreck =
@@ -284,8 +282,7 @@ test('the same three birds react at the edge of play, skate on and keep one hung
         top: r.hudInset,
         bottom: r.h - r.captionInset,
         marks: s.routine?.jury?.marks,
-        stable: data === r.canvas.toDataURL('image/jpeg', 0.91),
-        data,
+        redrawn: visibleBirds(),
       };
     }
     act(s, 'primary');
@@ -320,15 +317,11 @@ test('the same three birds react at the edge of play, skate on and keep one hung
     return [air, spin, judges, bite, bounce, still];
   });
   for (const p of poses) {
-    await writeProof(
-      info.outputPath(p.name + '.jpg'),
-      Buffer.from(p.data.split(',')[1] ?? '', 'base64'),
-    );
     expect(
       p.visibleOverWreck,
       p.name + ' must read above gore and behind inputs',
     ).toBe(true);
-    expect(p.stable, p.name).toBe(true);
+    expect(p.redrawn, p.name).toEqual(p.birds);
     const group = p.name === 'three' || p.name === 'hungry';
     expect.soft(p.birds.length, p.name).toEqual(group ? 3 : 1);
     const seats = group

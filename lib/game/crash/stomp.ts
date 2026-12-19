@@ -7,14 +7,20 @@ import {
 } from '../catalogue/crash-show';
 import { GROUND_Y } from '../art/geometry';
 import { CARRIAGE_FINISH } from '../catalogue/encores/banking';
+import { floorOnly } from './pieces';
 import type { CarnageLog } from './log';
 import { SCALE, underSole, type CrashStage } from './stage';
 
 type Rig = Map<number, RAPIER.RigidBody>;
 
+interface Footing extends RAPIER.Vector {
+  bodyId: number;
+  propId?: number;
+}
+
 interface Support {
   body: RAPIER.RigidBody;
-  contact?: RAPIER.Vector;
+  contact?: Footing;
 }
 
 /** Tuck upward for a split second, close to the apex for the best score. */
@@ -109,8 +115,17 @@ function queueSupports(
     const next = other.parent();
     if (!next || queue.has(next.handle)) return;
     const point = lowerContact(stage, collider, other);
-    if (point)
-      queue.set(next.handle, { body: next, contact: contact ?? point });
+    if (!point) return;
+    // Keep the pair touching the pony all the way down a stack of props.
+    queue.set(next.handle, {
+      body: next,
+      contact: contact ?? {
+        x: point.x,
+        y: point.y,
+        bodyId: body.handle,
+        propId: stage.pieces.get(next.handle)?.body.handle,
+      },
+    });
   });
 }
 
@@ -163,17 +178,57 @@ function hats(stage: CrashStage, hit: RAPIER.Vector, energy: number) {
       32,
     );
     hat.scored = true;
-    const collider = hat.body.collider(0);
-    collider.setCollisionGroups(0x00040008);
-    collider.setActiveEvents(RAPIER.ActiveEvents.NONE);
+    floorOnly(hat);
     hat.body.setLinvel({ x: side * (5 + i), y: -7 - i - 4 * energy }, true);
     hat.body.setAngvel(side * (8 + i), true);
   }
 }
 
-function land(
+// A fresh solver load already paid damage and may have earned a glass
+// hit. Give it the boot at its exact support before this tick is published.
+function stamp(
   stage: CrashStage,
   log: CarnageLog,
+  hit: Footing,
+  energy: number,
+) {
+  const body = stage.focus.handle;
+  const x = hit.x * SCALE;
+  const y = hit.y * SCALE;
+  const power = 2.1 + 0.45 * energy;
+  const solved = log.carnage.find(
+    (c) =>
+      c.at === stage.elapsed &&
+      c.contact &&
+      c.bodyId === body &&
+      hit.bodyId === body &&
+      c.propId === hit.propId,
+  );
+  const cue = solved ?? log.gore('impact', x, y, power, body);
+  cue.contact = {
+    nx: 0,
+    ny: 1,
+    slide: 0,
+    ...cue.contact,
+    grade: 3,
+    speed: Math.max(cue.contact?.speed ?? 0, 30 + 12 * energy),
+    boot: true,
+  };
+  if (!solved) return;
+  cue.x = stage.origin + x;
+  cue.y = y;
+  cue.power = Math.max(power, cue.power);
+  // The wet sound already carries a copy. Leave it the only jolt.
+  const wet = log.events.find((event) => event.carnage?.id === cue.id);
+  if (wet) {
+    wet.x = cue.x;
+    wet.y = cue.y;
+    wet.carnage = { ...cue };
+  }
+}
+
+function land(
+  stage: CrashStage,
   stomp: LastStomp,
   rig: Rig,
   hit: RAPIER.Vector,
@@ -189,7 +244,6 @@ function land(
   stage.stir();
   scatter(stage, rig, hit, energy);
   hats(stage, hit, energy);
-  log.wallop(x, y, energy);
   return { at: stage.elapsed, x: stage.origin + x, y, energy, points };
 }
 
@@ -253,7 +307,7 @@ export function stepStomp(
     if (show.antics) grip(stage, false);
     return show;
   }
-  const finish = settleSole(stage, log, show, stomp);
+  const finish = settleSole(stage, log, show, stomp, version);
   if (version === 10 && finish.stomp?.strike) flatten(stage);
   return finish;
 }
@@ -263,6 +317,7 @@ function settleSole(
   log: CarnageLog,
   show: CrashShow,
   stomp: LastStomp,
+  version: number | undefined,
 ): CrashShow {
   const rig = stage.connectedBodies();
   const hit = support(stage, rig);
@@ -271,7 +326,9 @@ function settleSole(
     return show;
   }
   if (show.antics) grip(stage, true);
-  const strike = land(stage, log, stomp, rig, hit);
+  const strike = land(stage, stomp, rig, hit);
+  if ((version ?? 0) >= 10) stamp(stage, log, hit, strike.energy);
+  log.emit('wallop', hit.x * SCALE, hit.y * SCALE, 0.95, 0.07);
   if (!show.bank) log.havoc += strike.points;
   return { ...show, stomp: { ...stomp, strike } };
 }

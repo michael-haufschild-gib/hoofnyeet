@@ -101,6 +101,16 @@ export const KITS = {
   },
 } as const;
 
+/** Cut order in fans.png. Each visitor can cheer at more than one venue. */
+export const TRACKSIDE_FANS = [
+  'cow',
+  'gummy',
+  'seal',
+  'clerk',
+  'mouse',
+  'guard',
+] as const;
+
 /** Courses with their own six-cell atlas. */
 export type KitWorld = keyof typeof KITS;
 /** Local passenger on a course with its own atlas. */
@@ -113,7 +123,7 @@ export function isKitWorld(world: WorldId): world is KitWorld {
   return Object.prototype.hasOwnProperty.call(KITS, world);
 }
 
-/** Original courses use the common atlases only. */
+/** Original courses have no six-cell guest kit. */
 export function kitFor(world: WorldId) {
   return isKitWorld(world) ? KITS[world] : undefined;
 }

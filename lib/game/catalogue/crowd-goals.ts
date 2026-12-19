@@ -46,7 +46,7 @@ const hitchhiker: Lesson = {
   kind: 'catch-roll',
   need: 1,
   label: 'Trick + rider',
-  hint: 'Use your air trick to pick up a rider. Keep spinning if you like.',
+  hint: 'Finish one full spin and pick up a rider. One trick can do both.',
 };
 
 const perfect: Lesson = {
@@ -74,6 +74,9 @@ const lessons = [
   pair,
   pair,
 ];
+
+/** Hold the final flinch before the portrait changes and the motor cuts out. */
+export const BOSS_FLINCH = 0.12;
 
 /** Both the physical defeat and the briefing use this contact quota. */
 export function bossContactTarget(act: number, contentVersion?: number) {
@@ -128,11 +131,16 @@ type Attempt =
     >
   | GameState;
 
+/** One complete turn stays earned even if the next one ends in a wipeout. */
+export function completedSpin(game: GameState) {
+  return !!game.flips && !!game.routine?.completed;
+}
+
 /** Live poses and recordings use only receipts present at the sampled time. */
 function measured(game: GameState, kind: Lesson['kind']) {
   if (kind === 'bounce') return game.wreck?.show?.bounces ?? 0;
   if (kind === 'perfect') return game.wreck?.show?.perfect ?? 0;
-  if (!game.flips || !game.routine?.completed) return 0;
+  if (!completedSpin(game)) return 0;
   return Number(kind === 'roll' || !!game.crew?.team.length);
 }
 

@@ -1,4 +1,4 @@
-import type { GameState } from '../game-state';
+import { PHYSICS, type GameState } from '../game-state';
 import { trigger } from './cues';
 
 /** Accurate launches squeeze the hive against the trampoline. */
@@ -22,7 +22,7 @@ export function sneeze(s: GameState) {
     trigger(s, 'pepper', s.time);
   }
   if (s.equipment.includes('udder')) {
-    s.vy -= 18;
+    s.vy -= PHYSICS.udderLift;
     trigger(s, 'udder', s.time);
   }
 }

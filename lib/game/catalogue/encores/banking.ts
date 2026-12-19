@@ -247,6 +247,12 @@ export function burningBoost(bank: Bank) {
     : current;
 }
 
+/** On the interval and the final bounce, all stacked fuel fires at once. */
+export function bounceFires(bank: Bank) {
+  const next = bank.turn + 1;
+  return next === RINGS.interval || next === RINGS.count;
+}
+
 /** An action either changes the receipt once or returns the original reference. */
 export function wager(
   bank: Bank,
@@ -277,10 +283,9 @@ export function wager(
       rider: show.waiting.length > 0,
     },
   };
-  if (turn === RINGS.interval) return boost(win, time, show, 'bounce');
-  return turn === RINGS.count
-    ? close(boost(win, time, show, 'bounce'), 'banked', time)
-    : win;
+  if (!bounceFires(bank)) return win;
+  const paid = boost(win, time, show, 'bounce');
+  return turn === RINGS.count ? close(paid, 'banked', time) : paid;
 }
 
 /** Briefly hold the verdict, leaving a clear approach to the next ring. */

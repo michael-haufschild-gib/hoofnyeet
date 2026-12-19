@@ -164,6 +164,8 @@ export function untilGate(index: number, time: number) {
 
 /** The outcome of one pass. `at` is in flight seconds, never wall time. */
 export interface Recruitment {
+  /** The actual streak broken by a miss, including repeated guests. */
+  lostStreak?: number;
   friend: CrewId;
   at: number;
   points: number;
@@ -320,12 +322,19 @@ export function passGate(
 ): FlightCrew {
   const until = untilGate(crew.gate, time);
   if (until > 1e-8) return crew;
-  const catchable = until >= -GATE.grace && crew.early?.gate !== crew.gate;
-  if (catchable) {
+  // A reservation belongs to the visible seat that took the press.
+  // The next physics tick can already be outside the grace period.
+  if (crew.early?.gate === crew.gate) return missed(crew, time);
+  if (crew.reserved === crew.gate)
+    return recruit(crew, time, rolling ? progress : 0);
+  if (until >= -GATE.grace) {
     if (rolling) return recruit(crew, time, progress);
-    if (crew.reserved === crew.gate) return recruit(crew, time, 0);
     if (!touchdown) return crew;
   }
+  return missed(crew, time);
+}
+
+function missed(crew: FlightCrew, time: number): FlightCrew {
   return {
     ...crew,
     gate: crew.gate + 1,
@@ -334,6 +343,7 @@ export function passGate(
     last: {
       at: time,
       friend: arrivingFriend(crew),
+      ...(crew.streak && { lostStreak: crew.streak }),
       points: 0,
       perfect: false,
       honked: false,

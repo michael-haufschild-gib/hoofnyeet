@@ -9,10 +9,8 @@ import { anatomy, sole, theatre, venues } from './tour-stage';
 
 void test('no local actor sinks under the track and overlapping acts stay inside the existing pool', (t) => {
   for (const id of venues) {
-    const { kit, actors, draw, arrival, defeat, pool, ink, options } = theatre(
-      t,
-      id,
-    );
+    const { kit, actors, draw, arrival, defeat, pool, strokes, options } =
+      theatre(t, id);
     const owned = new Set<string>(Object.values(kit));
     const live = new Set<string>();
     let peak = 0,
@@ -23,10 +21,7 @@ void test('no local actor sinks under the track and overlapping acts stay inside
       for (let i = 0; i < 93; i++) {
         draw('all', i / 15);
         peak = Math.max(peak, pool.visible);
-        lines = Math.max(
-          lines,
-          ink.reduce((sum, g) => sum + g.context.instructions.length, 0),
-        );
+        lines = Math.max(lines, strokes());
         for (const actor of actors()) {
           if (!owned.has(actor.texture.label ?? '')) continue;
           const [name] = actor.label.split('-');
@@ -127,10 +122,8 @@ void test('puddings leave the beak at separate beats and a sneeze never recaptur
 
 void test('boss reversals survive seeks, preserve cue receipts and stay in the existing pool on either palette', (t) => {
   for (const id of venues) {
-    const { draw, actors, options, picture, defeat, ink, pool } = theatre(
-      t,
-      id,
-    );
+    const { draw, actors, options, picture, defeat, ink, pool, strokes } =
+      theatre(t, id);
     for (const seed of [1, 4, 31]) {
       defeat.seed = seed;
       const receipt = structuredClone(defeat);
@@ -171,7 +164,7 @@ void test('boss reversals survive seeks, preserve cue receipts and stay in the e
         assert.deepEqual(picture(), payoff, id + ' replay mismatch');
         draw('boss', 6);
         assert.equal(pool.visible, 0);
-        assert.ok(ink.every((g) => g.context.instructions.length === 0));
+        assert.equal(strokes(), 0);
         assert.deepEqual(defeat, receipt);
       }
     }

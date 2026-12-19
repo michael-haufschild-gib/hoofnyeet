@@ -301,8 +301,9 @@ export class CarnageLog {
     y = this.stage.focus.translation().y * SCALE,
     value = 1,
     freeze = 0,
+    source?: 'move',
   ) {
-    this.events.push({
+    const event: GameEvent = {
       kind: 'crunch',
       sound,
       id: `${this.s.round}-wreck-${this.serial++}`,
@@ -311,7 +312,9 @@ export class CarnageLog {
       y,
       value,
       freeze,
-    });
+    };
+    if (source === 'move') event.move = true;
+    this.events.push(event);
   }
   /**
    * Records a visual cue at a world pixel position for the renderer to replay,
@@ -384,23 +387,6 @@ export class CarnageLog {
       piece.body.handle,
     );
     this.cueSound(cue, force > 12 ? 'blood-bag' : 'bone-pop');
-  }
-  /** Only the supported strike of the actual boot can flatten the whole
-   * pile. Keep the same one wallop, stun and score as any other finish. */
-  wallop(x: number, y: number, energy: number) {
-    if ((this.s.contentVersion ?? 0) >= 10) {
-      const body = this.stage.focus;
-      const cue = this.gore('impact', x, y, 2.1 + 0.45 * energy, body.handle);
-      cue.contact = {
-        grade: 3,
-        nx: 0,
-        ny: 1,
-        speed: 30 + 12 * energy,
-        slide: 0,
-        boot: true,
-      };
-    }
-    this.emit('wallop', x, y, 0.95, 0.07);
   }
   /** Puts a verdict on screen and holds it against overwrites for 1.4 s. */
   announce(text: string) {
