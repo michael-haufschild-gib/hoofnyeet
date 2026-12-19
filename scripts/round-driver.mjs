@@ -37,7 +37,10 @@ function landing({ primary, secondary, now }, timing) {
 function nextInput(pads, timing) {
   const { primary, secondary } = pads;
   if (secondary.label === 'JUMP') return approach(pads, timing);
-  if (primary.label === 'BOUNCE') return landing(pads, timing);
+  // Between charges the left pad offers PUNCH. The right pad still
+  // spends the last bounce and must count as a ground power.
+  if (primary.label === 'BOUNCE' || primary.label === 'PUNCH')
+    return landing(pads, timing);
   if (secondary.enabled && secondary.hot) return 'trick';
   if (!primary.enabled) return;
   if (primary.hot || ['FLAP', 'FART BOOST'].includes(primary.label))
@@ -58,7 +61,7 @@ export async function driveRound(page, tap) {
       const { label } = left ? pads.primary : pads.secondary;
       actions[action] = (actions[action] ?? 0) + 1;
       presses[label] = (presses[label] ?? 0) + 1;
-      await tap(left);
+      await tap(left, pads.secondary.label === 'JUMP');
     }
     await page.waitForTimeout(60);
   }

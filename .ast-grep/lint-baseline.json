@@ -81,11 +81,6 @@
   },
   {
     "rule": "no-non-null-assertion",
-    "file": "lib/game/effects/slapstick/carnage-effects.ts",
-    "count": 1
-  },
-  {
-    "rule": "no-non-null-assertion",
     "file": "lib/game/effects/slapstick/carnage-landing-acts.ts",
     "count": 1
   },
@@ -157,7 +152,7 @@
   {
     "rule": "no-raw-string-id",
     "file": "lib/game/effects/perk-effects.ts",
-    "count": 4
+    "count": 1
   },
   {
     "rule": "no-raw-string-id",
@@ -227,7 +222,7 @@
   {
     "rule": "no-type-assertion",
     "file": "lib/game/storage.ts",
-    "count": 5
+    "count": 3
   },
   {
     "rule": "no-type-assertion",

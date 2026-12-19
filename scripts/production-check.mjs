@@ -87,11 +87,12 @@ try {
         }),
       )
     : null;
-  const tap = async (primary) => {
+  const tap = async (primary, run) => {
     if (pads) {
       const point = pads[primary ? 0 : 1];
       await page.touchscreen.tap(point.x, point.y);
-    } else await page.keyboard.press(primary ? 'Space' : 'ArrowUp');
+    } else
+      await page.keyboard.press(primary !== run ? 'ArrowLeft' : 'ArrowRight');
   };
   await page.evaluate(() => {
     window.__frameMeasurement = {

@@ -1,20 +1,19 @@
 // nice -n 19 node --import tsx scripts/play-balance.mjs [pool] [rule] [seed] [--rows]
 // Pools are starter, full or all. Rules are standard, one-flap or all.
-// The low three seed bits pick a pair of worlds for each act.
+// The 27-seed cycle visits every combination of three destination pairs.
 // Each observation plays a whole attempt from a cloned Grand Tour briefing.
 // Hz limits visual feedback and input sampling. Physics always runs at 120 Hz.
 import assert from 'node:assert/strict';
-import { Repertoire } from '../lib/game/acts/casting.ts';
-import { CONTENT_VERSION, WORLDS, relicArt } from '../lib/game/content.ts';
-import { initPhysics, CrashWorld } from '../lib/game/crash.ts';
+import { openSession, launch, playFrames } from './bench/session.js';
+import { CONTENT_VERSION, WORLDS } from '../lib/game/content.ts';
+import { initPhysics } from '../lib/game/crash.ts';
 import { skillProgress } from '../lib/game/catalogue/crowd-goals.ts';
-import { selectPairs } from '../lib/game/campaign.ts';
+import { pairsForSeed, selectPairs } from '../lib/game/campaign.ts';
 import { heapSize, landingInput } from './bench/landing.js';
 import { GATE } from '../lib/game/catalogue/crew.ts';
 import { pickupTime } from '../lib/game/crew/flight.ts';
 import * as runApi from '../lib/game/run.ts';
-import { advanceFrame, drainEvents } from '../lib/game/session/frame-loop.ts';
-import { launchLevel } from '../lib/game/session/level-preparation.ts';
+import { drainEvents } from '../lib/game/session/frame-loop.ts';
 import * as sim from '../lib/game/simulation.ts';
 import { defaultSave } from '../lib/game/storage.ts';
 
@@ -38,13 +37,6 @@ const pilots = [
   ['idle', 60],
 ];
 
-// Use the actual loader, assist, recording, hit stop and crash loop. Only
-// browser surfaces are inert. The experiment drives every animation frame.
-globalThis.document = { hidden: false };
-globalThis.requestAnimationFrame = () => 0;
-const silent = () => {};
-const media = { reset: silent, event: silent, prepareLevel: silent };
-
 // Peak bodies in the whole wreck and within a 300px square around the camera target.
 function trackBodies(c, wreck) {
   if (!wreck) return;
@@ -62,55 +54,20 @@ function trackBodies(c, wreck) {
 }
 
 function clockFor(c) {
-  const clock = sim.createClock();
+  const clock = c.clock;
   return {
     reset: () => clock.reset(),
-    advance: (s, dt, onTick) =>
-      clock.advance(s, dt, () => {
-        onTick();
-        trackBodies(c, s.wreck);
-      }),
+    advance: (s, dt, onTick, pace) =>
+      clock.advance(
+        s,
+        dt,
+        (span) => {
+          onTick(span);
+          trackBodies(c, s.wreck);
+        },
+        pace,
+      ),
   };
-}
-
-async function booth(run, world, mode, hz) {
-  const holding = mode === 'hold';
-  const c = {
-    mode,
-    hz,
-    run,
-    bodies: 0,
-    pile: 0,
-    fps: hz,
-    lastPublish: 0,
-    refreshProgress: () => true,
-    presses: Number(holding),
-    last: 1000,
-    ready: true,
-    physics: CrashWorld,
-    preparePhysics: async () => {},
-    async prepareRenderer() {
-      return this.renderer;
-    },
-    state: sim.createGame(),
-    save: { ...defaultSave(), controlsSeen: true, unlocked: run.pool },
-    repertoire: new Repertoire(),
-    abilityIcons: new Map([[relicArt(run.ability), true]]),
-    renderer: { ...media, draw: silent, observeFrame: silent },
-    audio: { ...media, tick: silent, unlock: silent, prepareComedy: silent },
-    preparationId: 0,
-    clearInputs: silent,
-    held: new Set(),
-    persist: silent,
-    publish: silent,
-  };
-  c.clock = clockFor(c);
-  await launchLevel(c, world);
-  assert.equal(c.screen, 'game', c.error || world);
-  // Keep the incident archive and career untouched. Score each clone below.
-  c.savedRound = c.state.round;
-  if (holding) c.held.add(c.save.primaryKey);
-  return c;
 }
 
 function tap(c, key) {
@@ -126,7 +83,9 @@ function tap(c, key) {
 // the middle of the bed, so leave a reaction margin at the trailing edge.
 function approach(c) {
   const s = c.state;
-  if (
+  // The slowest Tour start is one RUN press, then a hands-off trot.
+  if (c.mode === 'trot' && s.firstRun) tap(c, 'primary');
+  else if (
     c.mode !== 'hold' &&
     c.mode !== 'trot' &&
     s.phaseTime + 1e-8 >= s.taps / 5
@@ -254,18 +213,29 @@ function report(c) {
 }
 
 async function play(run, world, mode, hz) {
-  const c = await booth(run, world, mode, hz);
+  const { game: c, latest } = openSession(run);
+  const holding = mode === 'hold';
+  Object.assign(c, { mode, hz, bodies: 0, pile: 0, presses: Number(holding) });
+  c.save.unlocked = run.pool;
+  c.save.controlsSeen = true;
+  c.clock = clockFor(c);
   try {
-    for (let frame = 1; frame <= hz * 90; frame++) {
+    await launch(c, world, hz);
+    // Keep the incident archive and career untouched. Score each clone below.
+    c.savedRound = c.state.round;
+    if (holding) c.held.add(c.save.primaryKey);
+    const seconds = playFrames(c, hz, (frame) => {
+      latest();
       control(c, frame);
-      advanceFrame(c, 1000 + (frame * 1000) / hz);
-      if (c.state.phase === 'results') return report(c);
-    }
-    throw new Error(
-      'Unsettled ' + [run.seed, run.stage, world, mode, hz].join('/'),
+    });
+    // Only a partial solver tick may be left in the presentation clock.
+    assert.ok(
+      Math.abs(c.recordTime - seconds) <= sim.STEP + 1e-8,
+      [world, mode, hz, c.recordTime, seconds].join('/'),
     );
+    return report(c);
   } finally {
-    c.crash?.dispose();
+    c.dispose();
   }
 }
 
@@ -326,7 +296,7 @@ function comparison(rows, a, b, metric) {
 
 async function tour(pool, rule, seed) {
   let run = runApi.newRun('tour', seed, false, '', rule, 'grand');
-  selectPairs(run, seed & 7);
+  selectPairs(run, pairsForSeed(run.seed, run.contentVersion));
   if (pool === 'starter') run.pool = defaultSave().unlocked;
   const rows = [];
   while (run.status !== 'won') run = await course(run, rows);

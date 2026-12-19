@@ -5,11 +5,6 @@
     "count": 3
   },
   {
-    "file": "app/performance.tsx",
-    "code": "TS2532",
-    "count": 1
-  },
-  {
     "file": "lib/game/art/geometry.ts",
     "code": "TS18048",
     "count": 4
@@ -130,11 +125,6 @@
     "count": 1
   },
   {
-    "file": "lib/game/effects/motion/jury-motion.ts",
-    "code": "TS2532",
-    "count": 3
-  },
-  {
     "file": "lib/game/effects/nuclear.ts",
     "code": "TS1294",
     "count": 1
@@ -142,12 +132,7 @@
   {
     "file": "lib/game/effects/perk-effects.ts",
     "code": "TS2345",
-    "count": 3
-  },
-  {
-    "file": "lib/game/effects/perk-effects.ts",
-    "code": "TS2532",
-    "count": 2
+    "count": 1
   },
   {
     "file": "lib/game/effects/rocket-exhaust.ts",
@@ -190,21 +175,6 @@
     "count": 1
   },
   {
-    "file": "lib/game/effects/shows/routine-show.ts",
-    "code": "TS18048",
-    "count": 12
-  },
-  {
-    "file": "lib/game/effects/shows/routine-show.ts",
-    "code": "TS2322",
-    "count": 1
-  },
-  {
-    "file": "lib/game/effects/shows/routine-show.ts",
-    "code": "TS2345",
-    "count": 3
-  },
-  {
     "file": "lib/game/effects/shows/spectator-show.ts",
     "code": "TS1294",
     "count": 2
@@ -237,7 +207,7 @@
   {
     "file": "lib/game/renderer/pony-rig.ts",
     "code": "TS18048",
-    "count": 18
+    "count": 12
   },
   {
     "file": "lib/game/renderer/pony-rig.ts",
@@ -256,11 +226,6 @@
   },
   {
     "file": "lib/game/renderer/wreck-layer.ts",
-    "code": "TS2345",
-    "count": 1
-  },
-  {
-    "file": "lib/game/simulation.ts",
     "code": "TS2345",
     "count": 1
   },

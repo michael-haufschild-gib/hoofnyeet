@@ -1,15 +1,11 @@
 [
   {
     "file": "lib/game/controller.ts",
-    "lines": 383
+    "lines": 363
   },
   {
     "file": "lib/game/crash.ts",
-    "lines": 359
-  },
-  {
-    "file": "lib/game/effects/perk-effects.ts",
-    "lines": 434
+    "lines": 353
   },
   {
     "file": "lib/game/effects/shows/boss-scenes.ts",
@@ -28,12 +24,8 @@
     "lines": 402
   },
   {
-    "file": "lib/game/effects/shows/routine-show.ts",
-    "lines": 407
-  },
-  {
     "file": "lib/game/effects/shows/spectator-show.ts",
-    "lines": 474
+    "lines": 473
   },
   {
     "file": "lib/game/run.ts",
@@ -41,7 +33,7 @@
   },
   {
     "file": "lib/game/storage.ts",
-    "lines": 425
+    "lines": 367
   },
   {
     "file": "lint-rules/test-quality-rules.js",

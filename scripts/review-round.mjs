@@ -31,14 +31,14 @@ try {
   await page.locator('canvas').focus();
   const captured = new Set();
   const frames = [];
-  const tap = async (primary) => {
+  const tap = async (primary, run = false) => {
     if (touch) {
       const pad = page.locator(
         `.action-pad.${primary ? 'primary' : 'secondary'}`,
       );
       const box = await pad.boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-    } else await page.keyboard.press(primary ? 'Space' : 'ArrowUp');
+    } else await page.keyboard.press(primary !== run ? 'a' : 'd');
   };
   for (let tick = 0; tick < 650; tick++) {
     const s = await page.evaluate(() => {
@@ -52,7 +52,7 @@ try {
         speed: c.state.vx,
       };
     });
-    if (s.phase === 'runup') await tap(!s.jump.ready);
+    if (s.phase === 'runup') await tap(!s.jump.ready, true);
     else if (s.phase === 'flight') {
       if (s.flaps > 0 && s.y > -630) await tap(true);
       if (tick % 4 === 0) await tap(false);
