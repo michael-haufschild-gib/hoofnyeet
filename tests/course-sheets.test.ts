@@ -36,7 +36,7 @@ function sprite(textures: Record<string, Texture>, key: string) {
   return found;
 }
 
-void test('a live run and an export share seven sprite and carnage sources without replacing packed frames at course load', async (t) => {
+void test('a live run and export share four sources for the full cast before the Moon borrows a helmet', async (t) => {
   const requests: string[] = [];
   let decoded = 0;
   let closed = 0;
@@ -70,9 +70,11 @@ void test('a live run and an export share seven sprite and carnage sources witho
   await Promise.all([loadBackdrop(live, 'farm'), loadBackdrop(clip, 'farm')]);
   const originals = Object.values(manifest);
   const originalsFetched = requests.filter((path) => originals.includes(path));
-  const textures = Object.keys(manifest).map((key) =>
-    sprite(live.textures, key),
-  );
+  const dome = 'astronaut-helmet';
+  assert.equal(live.textures[dome], undefined);
+  const textures = Object.keys(manifest)
+    .filter((key) => key !== dome)
+    .map((key) => sprite(live.textures, key));
   const sources = new Set(textures.map((texture) => texture.source));
   const uploads: number[] = [];
   await live.uploads.warm(
@@ -85,17 +87,15 @@ void test('a live run and an export share seven sprite and carnage sources witho
     },
     textures,
   );
-  assert.equal(sources.size, 7);
-  assert.deepEqual(uploads, [7]);
+  assert.equal(sources.size, 4);
+  assert.deepEqual(uploads, [4]);
   assert.deepEqual(originalsFetched.sort(), [
-    '/art/carnage/brain.webp',
-    '/art/carnage/heart.webp',
     '/art/sprites/head.webp',
     '/art/sprites/torso.webp',
   ]);
   assert.equal(
     requests.filter((path) => path.startsWith('/arcade/props-')).length,
-    3,
+    2,
   );
   assert.equal(
     requests.filter((path) => path === '/art/sprites.json').length,
@@ -108,6 +108,8 @@ void test('a live run and an export share seven sprite and carnage sources witho
   const splash = sprite(live.textures, 'splat');
   assert.equal(splash, screen.splat);
   assert.notEqual(splash, clip.textures.splat);
+  await Promise.all([loadBackdrop(live, 'moon'), loadBackdrop(clip, 'moon')]);
+  assert.equal(requests.filter((url) => url === sprites[dome]).length, 1);
   for (const [key, path] of Object.entries(manifest)) {
     const { width, height } = await sharp('public' + path).metadata();
     const texture = sprite(live.textures, key);
@@ -176,12 +178,14 @@ function cleanGutter(
   }
 }
 
+// Transparent edges can supply the gutter. Never overlap a WebP chroma
+// block, even when both neighbours already have two clear pixels.
 function separate(a: Cell, b: Cell) {
   return (
-    a.left + a.width + 4 <= b.left ||
-    b.left + b.width + 4 <= a.left ||
-    a.top + a.height + 4 <= b.top ||
-    b.top + b.height + 4 <= a.top
+    a.left + a.width <= b.left ||
+    b.left + b.width <= a.left ||
+    a.top + a.height <= b.top ||
+    b.top + b.height <= a.top
   );
 }
 
@@ -230,6 +234,7 @@ void test('power of two sheets keep clear gutters and lower transfer and decoded
         previous.every((other) => separate(rect, other)),
         key,
       );
+      assert.equal((rect.left | rect.top) % 2, 0, key + ' chroma grid');
       cleanGutter(key, rect, data, info);
       if (isSprite) paintedContacts(key, rect, data, info.width);
       previous.push(rect);
@@ -241,8 +246,9 @@ void test('power of two sheets keep clear gutters and lower transfer and decoded
   assert.deepEqual(dimensions, [
     [1024, 1024, 4],
     [1024, 1024, 4],
-    [512, 256, 4],
   ]);
+  assert.equal(packed.size, 61);
+  assert.ok(bytes < 480 * 1024, bytes + ' shared prop bytes');
   const standalone: string[] = [];
   let originalBytes = 0;
   let originalArea = 0;
@@ -256,7 +262,7 @@ void test('power of two sheets keep clear gutters and lower transfer and decoded
     bytes += length;
     area += width * height;
   }
-  assert.deepEqual(standalone.sort(), ['brain', 'head', 'heart', 'torso']);
+  assert.deepEqual(standalone.sort(), ['astronaut-helmet', 'head', 'torso']);
   assert.ok(bytes <= originalBytes * 0.4, bytes + ' sprite bytes');
   assert.ok(area <= originalArea * 0.55, area + ' decoded pixels');
 });

@@ -1,6 +1,5 @@
-// Draw long runs of detail at build time. The renderer repeats the six strips
-// out of the same sheet as the crowd, without extra vector paths or filters.
 import sharp from 'sharp';
+import { tourRails } from './tour-rails.mjs';
 
 function repeat(total, paint) {
   return Array.from({ length: total }, (_, i) => paint(i)).join('');
@@ -192,33 +191,11 @@ const parks = {
   afterlife: pool,
 };
 
-async function railTile(park) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="128" viewBox="0 0 1024 64">
-    ${park()}
-  </svg>`;
-  return sharp(Buffer.from(svg)).resize(1024, 64).png().toBuffer();
-}
-
-/** A single small atlas owns the six courses' moving audience and rail. */
-export async function packStands(names, tiles) {
-  const frames = {};
-  const layers = tiles.map(({ input }, i) => {
-    const left = 8 + i * 168;
-    frames[names[i]] = { left, top: 0, width: 128, height: 128 };
-    return { input, left, top: 0 };
-  });
-  for (const [i, [id, park]] of Object.entries(parks).entries()) {
-    const top = 128 + i * 64;
-    layers.push({ input: await railTile(park), left: 0, top });
-    frames[id + 'Rail'] = { left: 0, top, width: 1024, height: 64 };
-  }
-  const sheet = sharp({
-    create: {
-      width: 1024,
-      height: 512,
-      channels: 4,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    },
-  });
-  return { image: sheet.composite(layers), frames };
+/** Draw at twice the display resolution. Touring rails use round joins. */
+export function railTile(id) {
+  const park = parks[id] ?? tourRails[id];
+  const join = parks[id] ? 'miter' : 'round';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="128"
+    viewBox="0 0 1024 64" stroke-linejoin="${join}">${park()}</svg>`;
+  return sharp(Buffer.from(svg)).resize(1024, 64);
 }

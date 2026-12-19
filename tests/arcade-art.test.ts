@@ -9,7 +9,7 @@ import cargo from '../lib/game/art/cargo-frames.json';
 import crew from '../lib/game/art/crew-frames.json';
 import dentures from '../lib/game/art/gnashers-frames.json';
 import weather from '../lib/game/art/weather-frames.json';
-import fans from '../lib/game/art/fans-frames.json';
+import { TRACKSIDE_FANS } from '../lib/game/catalogue/kits';
 import { artGeometry } from '../lib/game/art/geometry';
 
 type Frame = { left: number; top: number; width: number; height: number };
@@ -82,10 +82,14 @@ void test('the singer, gestures, musical note and four moving carriage parts sha
 
 const atlases = { crew, cargo };
 
-async function checkAtlas(sheet: keyof typeof atlases) {
+async function checkAtlas(sheet: keyof typeof atlases, format = 'webp') {
   const frames = atlases[sheet];
-  const atlas = sharp('public/arcade/' + sheet + '.webp');
+  const atlas = sharp('public/arcade/' + sheet + '.' + format);
   const { width, height } = await atlas.metadata();
+  // AVIF compresses alpha too. Allow four levels of rounding on the
+  // antialiased contour and require half opacity within one texel.
+  const gutter = format === 'avif' ? 1 : 0;
+  const contact = format === 'avif' ? 116 : 120;
   const used = new Set<string>();
   for (const [id, rect] of Object.entries(frames)) {
     const pixels = await atlas
@@ -105,7 +109,10 @@ async function checkAtlas(sheet: keyof typeof atlases) {
     for (let y = 0; y < rect.height; y++) {
       for (let x = 0; x < rect.width; x++) {
         if (x < 4 || y < 4 || x >= rect.width - 4 || y >= rect.height - 4)
-          assert.equal(pixels[x + y * rect.width], 0, `${id} at ${x},${y}`);
+          assert.ok(
+            pixels.readUInt8(x + y * rect.width) <= gutter,
+            `${id} at ${x},${y}`,
+          );
       }
     }
     for (const [u, v] of geometry.hull) {
@@ -113,8 +120,16 @@ async function checkAtlas(sheet: keyof typeof atlases) {
         assert.fail(id + ' has an incomplete contact');
       const x = Math.round(u * rect.width);
       const y = Math.round(v * rect.height);
+      const index = x + y * rect.width;
+      if (format === 'avif') {
+        const neighbors = [-rect.width, -1, 0, 1, rect.width];
+        assert.ok(
+          neighbors.some((n) => pixels.readUInt8(index + n) >= 128),
+          id,
+        );
+      }
       assert.ok(
-        (pixels[x + y * rect.width] ?? 0) > 120,
+        pixels.readUInt8(index) > contact,
         `${id} has an invisible contact at ${x},${y}`,
       );
     }
@@ -141,60 +156,69 @@ void test('all course previews use the same opaque 3:2 backdrop as the camera', 
 
 void test('crew atlas keeps clean gutters and body hulls in contact with each sprite', async () => {
   assert.deepEqual(await checkAtlas('crew'), [768, 512]);
+  assert.deepEqual(await checkAtlas('crew', 'avif'), [768, 512]);
 });
 
 void test('cargo atlas keeps clean gutters and body hulls in contact with each sprite', async () => {
   assert.deepEqual(await checkAtlas('cargo'), [480, 320]);
 });
 
-void test('each park has a continuous trackside rail and six cheering fans share one small sheet', async () => {
-  const file = 'public/arcade/fans.webp';
-  const sheet = sharp(file);
-  const { width, height } = await sheet.metadata();
-  assert.deepEqual([width, height], [1024, 512]);
-  assert.ok((await fs.stat(file)).size < 100 * 1024);
-  const entries = Object.entries(fans);
+void test('the six original parks each keep a continuous rail and six separate fans within the old sheet budget', async () => {
   const courses = Object.keys(REGULARS);
-  assert.equal(entries.length, courses.length * 2);
-  for (const course of courses) assert.ok(course + 'Rail' in fans);
-  for (const [id, frame] of entries) {
-    const fan = id.endsWith('Fan');
-    const row = sheet.clone().extract(frame);
-    const data = await row.extractChannel(3).raw().toBuffer();
-    const edge = frame.width * 3;
+  const files = [
+    ...TRACKSIDE_FANS.map((name) => 'fan-' + name),
+    ...courses.map((course) => 'rail-' + course),
+  ];
+  assert.equal(new Set(files).size, courses.length * 2);
+  let bytes = 0;
+  for (const id of files) {
+    const file = 'public/arcade/' + id + '.webp';
+    bytes += (await fs.stat(file)).size;
+    const { data, info } = await sharp(file)
+      .extractChannel(3)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, height } = info;
+    const edge = width * 3;
     assert.equal(data.subarray(0, edge).some(Boolean), false, id);
     assert.equal(data.subarray(-edge).some(Boolean), false, id);
     assert.ok(data.filter((a) => a > 120).length > data.length * 0.15, id);
-    if (fan) continue;
-    assert.deepEqual([frame.width, frame.height], [1024, 64]);
-    for (let y = 0; y < frame.height; y++) {
-      const start = y * frame.width;
+    const fan = id.startsWith('fan-');
+    assert.deepEqual([width, height], fan ? [128, 128] : [1024, 64]);
+    for (let y = 0; y < height; y++) {
+      const start = y * width;
       const first = data[start] ?? -1;
-      const last = data[start + frame.width - 1] ?? -1;
+      const last = data[start + width - 1] ?? -1;
       assert.ok(Math.abs(first - last) <= 1, 'seam on ' + id + ' row ' + y);
+      if (fan) assert.equal(first + last, 0, id);
     }
   }
+  assert.ok(bytes < 100 * 1024, String(bytes));
 });
 
-void test('compact title sheets and responsive artwork fit the small-screen download budget', async () => {
+void test('the poster fits one menu sheet and one meadow without the six-animal cast', async () => {
   const resources = [
     'buttercup-640',
     'wordmark-608',
     'pasture-960',
     'arcade-icons',
-    'crew',
   ];
-  let bytes = 0;
-  let decoded = 0;
-  for (const name of resources) {
-    const path = `public/arcade/${name}.webp`;
-    const meta = await sharp(path).metadata();
-    assert.equal(meta.hasAlpha, !name.startsWith('pasture'), name);
-    decoded += meta.width * meta.height * 4;
-    bytes += (await fs.stat(path)).size;
+  for (const [type, limit] of [
+    ['webp', 300],
+    ['avif', 215],
+  ] as const) {
+    let bytes = 0;
+    let decoded = 0;
+    for (const name of resources) {
+      const path = `public/arcade/${name}.${type}`;
+      const meta = await sharp(path).metadata();
+      assert.equal(meta.hasAlpha, !name.startsWith('pasture'), name);
+      decoded += meta.width * meta.height * 4;
+      bytes += (await fs.stat(path)).size;
+    }
+    assert.ok(decoded < 5.5 * 1024 * 1024, `${decoded} decoded title bytes`);
+    assert.ok(bytes < limit * 1024, `${bytes} compressed title bytes`);
   }
-  assert.ok(decoded < 8 * 1024 * 1024, `${decoded} decoded title bytes`);
-  assert.ok(bytes < 440 * 1024, `${bytes} compressed title bytes`);
 });
 
 void test('every finishing boot meets the ground on the same line with no crop bleed', async () => {
@@ -257,23 +281,55 @@ void test('each pony has four distinct curtain calls with clean, transparent edg
   assert.equal(portraits.size, 16);
 });
 
-void test('every AVIF title drawing keeps its WebP fallback dimensions and alpha in a smaller file', async () => {
+void test('the alternate cast and faces preserve over 99.9% of their WebP silhouettes', async () => {
+  for (const name of ['faces', 'crew']) {
+    const alpha = (format: string) =>
+      sharp(`public/arcade/${name}.${format}`)
+        .extractChannel(3)
+        .raw()
+        .toBuffer();
+    const webp = await alpha('webp');
+    const avif = await alpha('avif');
+    let union = 0,
+      intersection = 0,
+      peak = 0;
+    for (const [i, a] of webp.entries()) {
+      const b = avif.readUInt8(i);
+      peak = Math.max(peak, Math.abs(a - b));
+      if (a >= 128 || b >= 128) union++;
+      if (a >= 128 && b >= 128) intersection++;
+    }
+    assert.ok(peak <= 18, name + ' alpha difference ' + peak);
+    assert.ok(
+      intersection / union > 0.999,
+      name + ' silhouette overlap ' + intersection / union,
+    );
+  }
+});
+
+void test('every AVIF drawing keeps its WebP fallback dimensions and alpha in a smaller file', async () => {
   for (const [name, widths] of [
     ['wordmark', [608, 816, 1088]],
     ['buttercup', [640, 864, 1200]],
+    ['pasture', [960, 1672]],
+    ['arcade-icons', [480]],
+    ['faces', [576]],
+    ['crew', [768]],
   ] as const) {
     for (const width of widths) {
-      const path = `public/arcade/${name}-${width}`;
+      const path =
+        'public/arcade/' + (widths.length === 1 ? name : name + '-' + width);
       const webp = await fs.readFile(path + '.webp');
       const avif = await fs.readFile(path + '.avif');
       const { height } = await sharp(webp).metadata();
       const image = await sharp(avif).metadata();
       assert.equal(image.width, width);
       assert.equal(image.height, height);
-      assert.equal(image.hasAlpha, true);
+      assert.equal(image.hasAlpha, name !== 'pasture');
       assert.equal(image.mediaType, 'image/avif');
       assert.equal(image.compression, 'av1');
-      assert.ok(avif.length < webp.length, path);
+      const budget = name === 'faces' || name === 'crew' ? 0.8 : 1;
+      assert.ok(avif.length < webp.length * budget, path);
     }
   }
 });

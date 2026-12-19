@@ -4,11 +4,8 @@ import sharp from 'sharp';
 import { stat, readFile } from 'node:fs/promises';
 import { evidence } from '../app/panels/scrapbook-panel';
 import { DISASTER_COUNT, WORLDS } from '../lib/game/content';
-import {
-  guestSheets,
-  sheets,
-  requiredSprites,
-} from '../lib/game/renderer/atlas';
+import { requiredSprites } from '../lib/game/data/sprite-list';
+import { guestSheets, sheets } from '../lib/game/renderer/atlas';
 import { artGeometry } from '../lib/game/art/geometry';
 import { KITS } from '../lib/game/catalogue/kits';
 

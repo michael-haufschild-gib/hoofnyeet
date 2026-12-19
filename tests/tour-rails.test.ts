@@ -6,25 +6,25 @@ import { KITS } from '../lib/game/catalogue/kits';
 import { guestSheets } from '../lib/game/renderer/atlas';
 
 void test('all twelve guest rails loop behind the gallop without borrowing neighbouring rows', async () => {
-  const packed = await readFile('public/arcade/tour-rails.webp');
-  const atlas = sharp(packed);
-  const { width, height } = await atlas.metadata();
-  const frames = guestSheets['tour-rails'];
-  assert.ok(packed.length < 48 * 1024);
+  let bytes = 0;
   const courses = Object.keys(KITS);
   assert.equal(courses.length, 12);
-  assert.deepEqual([width, height], [1024, 64 * courses.length]);
   const profiles = new Set<string>();
   for (const [index, world] of courses.entries()) {
-    const frame = frames[world + 'Rail'];
+    const packed = await readFile('public/arcade/rail-' + world + '.webp');
+    bytes += packed.length;
+    const atlas = sharp(packed);
+    const { width, height } = await atlas.metadata();
+    assert.deepEqual([width, height], [1024, 64]);
+    const frame = guestSheets[`rail-${world}`]?.[world + 'Rail'];
     if (!frame) assert.fail('No stand for ' + world);
     assert.deepEqual(frame, {
       left: 0,
-      top: index * 64,
+      top: 0,
       width: 1024,
       height: 64,
     });
-    const pixels = await atlas.clone().extract(frame).raw().toBuffer();
+    const pixels = await atlas.raw().toBuffer();
     const row = pixels.filter((_, index) => index % 4 === 3);
     const profile: number[] = [];
     for (let y = 0; y < frame.height; y++) {
@@ -56,4 +56,5 @@ void test('all twelve guest rails loop behind the gallop without borrowing neigh
     profiles.add(profile.join(','));
   }
   assert.equal(profiles.size, courses.length);
+  assert.ok(bytes < 48 * 1024, String(bytes));
 });

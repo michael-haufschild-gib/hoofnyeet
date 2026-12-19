@@ -21,21 +21,24 @@ function card(picture, id) {
 
 /** The level browser can show every venue at once. The scrapbook can
  * show every souvenir. Neither needs to decode a full stage or outfit. */
-export async function courseCards() {
+export async function packKitsAndCards(pack) {
   await mkdir(directory, { recursive: true });
   for (const [id, image] of Object.entries(originals)) {
     await card('public/' + image + '.webp', id);
   }
   for (const [id, kit] of Object.entries(KITS)) {
     await card('assets/source-art/arcade/' + id + '.png', id);
-    for (const [key, col, row] of [
-      [kit.prop, 1, 0],
-      [kit.cargo, 0, 1],
-    ]) {
-      await sharp('public/arcade/kit-' + id + '.webp')
-        .extract({ left: col * 224, top: row * 224, width: 224, height: 224 })
+    const cells = await pack('kit-' + id, 224, 80);
+    for (const [index, key] of Object.values(kit).entries()) {
+      if (key !== kit.prop && key !== kit.cargo) continue;
+      await sharp(cells[index].input)
         .resize(152)
-        .webp({ quality: 77, effort: 5 })
+        .webp({
+          quality: 77,
+          alphaQuality: 73,
+          effort: 5,
+          smartSubsample: true,
+        })
         .toFile(directory + '/' + key + '.webp');
     }
   }

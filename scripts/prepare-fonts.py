@@ -4,19 +4,26 @@
 # ///
 """Run with uv run scripts/prepare-fonts.py after changing a local font.
 
-Use WOFF2 as a lossless wrapper. Preserve all scripts, shaping, names,
-notices and glyphs, including letters outside the current UI.
+Keep every glyph, script, metric and shaping pair. Omit PostScript glyph
+labels from the web copies. Font names, credits and notices stay intact.
 """
 
 from io import BytesIO
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.woff2 import compress
+from fontTools.ttLib.woff2 import WOFF2FlavorData
 
 
 def unwrapped(font: TTFont, tag: str) -> bytes:
+    if tag == "glyf":
+        # Canonicalize repeated point flags. The WOFF2 transform can store
+        # the same contour as separate runs in the display face.
+        font["glyf"].ensureDecompiled()
     data = bytearray(font.getTableData(tag))
+    if tag == "post":
+        # Only the type and optional list of internal glyph names differ.
+        return data[4:32]
     if tag == "head":
         # WOFF2 recomputes checkSumAdjustment and sets the compressed flag.
         data[8:12] = bytes(4)
@@ -26,8 +33,14 @@ def unwrapped(font: TTFont, tag: str) -> bytes:
 
 def encode(source: Path) -> bytes:
     result = BytesIO()
-    compress(source, result, transform_tables=set())
-    with TTFont(source, lazy=True) as original, TTFont(result, lazy=True) as web:
+    with TTFont(source, lazy=True, recalcTimestamp=False, recalcBBoxes=False) as font:
+        font["post"].formatType = 3.0
+        font.flavor = "woff2"
+        font.flavorData = WOFF2FlavorData(transformedTables={"glyf", "loca", "hmtx"})
+        font.save(result)
+    with TTFont(source, lazy=True, recalcBBoxes=False) as original, TTFont(
+        result, lazy=True, recalcBBoxes=False
+    ) as web:
         if set(original.reader.keys()) != set(web.reader.keys()):
             raise ValueError(f"Changed table list in {source.name}")
         for tag in original.reader.keys():

@@ -4,38 +4,32 @@ import fs from 'node:fs/promises';
 import sharp from 'sharp';
 import { WORLDS } from '../lib/game/content.ts';
 import { COMPANY } from '../lib/game/catalogue/encores/company.ts';
-import { KITS } from '../lib/game/catalogue/kits.ts';
+import { KITS, TRACKSIDE_FANS } from '../lib/game/catalogue/kits.ts';
 import { unkeyBlue } from './art/chroma.mjs';
 import { cuts } from './art/arcade-cells.mjs';
 import { RELICS } from '../lib/game/catalogue/relics.ts';
 import './art/weather.mjs';
-import { understudies } from './art/understudies.mjs';
+import { packCompany } from './art/understudies.mjs';
 import { packBandwagon } from './art/bandwagon.mjs';
 import { packGnashers } from './art/gnashers.mjs';
 import { hatSheet } from './art/hat-sheet.mjs';
 import { packPost } from './art/postage.mjs';
-import { courseCards } from './art/course-cards.mjs';
-import { tourRails } from './art/tour-rails.mjs';
-import { packStands } from './art/trackside.mjs';
+import { packKitsAndCards } from './art/course-cards.mjs';
+import { railTile } from './art/trackside.mjs';
 
 const source = (part) => `assets/source-art/arcade/${part}.png`;
 const runtime = 'public/arcade';
 const transparent = { r: 0, g: 0, b: 0, alpha: 0 };
 const crew = ['eggatha', 'porkchop', 'flaps', 'honcho', 'moonique', 'quack'];
 
-const fans = [
-  'cowFan',
-  'gummyFan',
-  'sealFan',
-  'clerkFan',
-  'mouseFan',
-  'guardFan',
-];
 const cargo = ['panicEgg', 'frosty', 'beachBall', 'stamp', 'wedge', 'soap'];
 
 async function encode(image, file, quality, alphaQuality = 92) {
+  // Sharpened chroma puts blue specks in the ink along Buttercup’s
+  // helmet. Keep the smooth edge and give the heads more luma detail.
+  const smartSubsample = file !== 'faces';
   return image
-    .webp({ quality, effort: 5, smartSubsample: true, alphaQuality })
+    .webp({ quality, effort: 5, smartSubsample, alphaQuality })
     .toFile(`${runtime}/${file}.webp`);
 }
 
@@ -51,13 +45,13 @@ async function crop(image) {
 
 // Full chroma preserves the colored outlines. One thread avoids extra
 // tile boundaries and produces the same files on different core counts.
-async function titleAVIF(art, name) {
+async function encodeAVIF(art, name, quality) {
   const threads = sharp.concurrency();
   try {
     sharp.concurrency(1);
     await art
       .clone()
-      .avif({ quality: 80, effort: 6, chromaSubsampling: '4:4:4' })
+      .avif({ quality, effort: 6, chromaSubsampling: '4:4:4' })
       .toFile(`${runtime}/${name}.avif`);
   } finally {
     sharp.concurrency(threads);
@@ -73,7 +67,7 @@ async function keyArt(name, widths, quality) {
     // at phone density. Keep the small and original exports untouched.
     if (width > widths[0] && width < widths.at(-1))
       art.sharpen({ sigma: 0.57, m1: 0.85, m2: 1.0 });
-    if (name !== 'pasture') await titleAVIF(art, `${name}-${width}`);
+    await encodeAVIF(art, `${name}-${width}`, name === 'pasture' ? 64 : 80);
     await encode(art, `${name}-${width}`, quality);
   }
 }
@@ -169,6 +163,20 @@ async function tilesFor(sheet, cell) {
   return tiles;
 }
 
+// Preserve both the contact mask (>120) and the half-opacity outline.
+// The jury needs finer alpha steps around its small feathers.
+function gridAlpha(sheet) {
+  if (sheet === 'kit-jury') return 77;
+  if (
+    sheet.startsWith('kit-') ||
+    Object.hasOwn(COMPANY, sheet) ||
+    sheet === 'broadside' ||
+    sheet === 'cargo'
+  )
+    return 73;
+  return 92;
+}
+
 async function pack(sheet, cell, quality = 90) {
   const tiles = await tilesFor(sheet, cell);
   const create = {
@@ -184,8 +192,18 @@ async function pack(sheet, cell, quality = 90) {
         tiles.push({ ...tile, top: tile.top + create.height });
       create.height += cell * cuts(row).length;
     }
+    // The six reaction heads are already cut on the same 192px grid.
+    tiles.push({ input: source('reactions'), left: 0, top: create.height });
+    create.height += 2 * cell;
   }
-  await encode(sharp({ create }).composite(tiles), sheet, quality);
+  const title = sheet === 'arcade-icons';
+  // Only Eggatha appears on the poster. Give her the unused gamepad cell
+  // so the other five animals can wait until the player calls for them.
+  if (title) tiles[2].input = (await tilesFor('crew', cell))[0].input;
+  const atlas = sharp({ create }).composite(tiles);
+  if (title || sheet === 'crew') await encodeAVIF(atlas, sheet, 72);
+  if (sheet === 'faces') await encodeAVIF(atlas, sheet, 68);
+  await encode(atlas, sheet, quality, gridAlpha(sheet));
   return tiles;
 }
 
@@ -222,18 +240,13 @@ async function opponents(worlds) {
 }
 
 await fs.mkdir(runtime, { recursive: true });
-await tourRails()
-  .webp({ lossless: true, effort: 5 })
-  .toFile(runtime + '/tour-rails.webp');
 // The theatre of operations and each of the four rooms behind the screen
 // are requested independently. A game draws at most one room.
 await pack('broadside', 224, 80);
-await pack('faces', 192, 79);
-for (const [id, spec] of Object.entries(COMPANY)) await pack(id, spec.size, 81);
-await understudies(runtime);
+await pack('faces', 192, 85);
+await packCompany(runtime, pack);
 await pack('kit-surgery', 256, 80);
 await pack('kit-solar', 224, 80);
-for (const id of Object.keys(KITS)) await pack('kit-' + id, 224, 80);
 await pack('kit-bubbles', 224, 80);
 await pack('kit-cinema', 192, 80);
 await pack('kit-saucer', 192, 80);
@@ -286,12 +299,16 @@ await catalogue('crew', crew, 256);
 await catalogue('cargo', cargo, 160);
 await packGnashers();
 await packBandwagon();
-const gallery = await packStands(fans, await tilesFor('fans', 128));
-await encode(gallery.image, 'fans', 78);
-await fs.writeFile(
-  'lib/game/art/fans-frames.json',
-  JSON.stringify(gallery.frames, null, 2) + '\n',
-);
+// One repeated rail per course. Keep the small visiting fans reusable.
+for (const { id } of WORLDS) {
+  await railTile(id)
+    .webp({ lossless: true, effort: 5 })
+    .toFile(`${runtime}/rail-${id}.webp`);
+}
+const fans = await tilesFor('fans', 128);
+if (fans.length !== TRACKSIDE_FANS.length) throw new Error('Check fans');
+for (const [i, name] of TRACKSIDE_FANS.entries())
+  await encode(sharp(fans[i].input), 'fan-' + name, 80, 100);
 
 const reactions = ['cup', 'dizzy', 'cool', 'doughnut'];
 // Only one portrait is requested, once its player takes a bow.
@@ -323,6 +340,6 @@ for (const [page, sheet] of ['boot-parade', 'boot-havoc'].entries()) {
     await encode(sharp(source(name)).resize(1368), name, 76);
   }
 }
-await courseCards();
+await packKitsAndCards(pack);
 await hatSheet();
 await packPost();

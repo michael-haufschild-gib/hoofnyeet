@@ -7,6 +7,7 @@ test('the page, live game and export share one image request per common illustra
 }) => {
   const paths = [
     'crew',
+    'faces',
     'kit-dental',
     'kit-heckle',
     'kit-jury',
@@ -14,12 +15,25 @@ test('the page, live game and export share one image request per common illustra
     'kit-revenge',
     'gear/spring',
   ].map((name) => '/arcade/' + name + '.webp');
+  const modern = paths.map((path) =>
+    path.replace(/(crew|faces)\.webp$/, '$1.avif'),
+  );
   const requests: string[] = [];
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
-    if (paths.includes(path)) requests.push(path);
+    if (paths.includes(path) || modern.includes(path)) requests.push(path);
   });
   const errors = await openArena(page);
+  // Start with the page's actual CSS choice, then acquire the same sheet
+  // through both graphics contexts. Disposal must not fetch a fallback.
+  await page.evaluate(() => {
+    const badge = document.createElement('span');
+    badge.className = 'crew-sticker crew-porkchop';
+    document.body.append(badge);
+  });
+  await expect
+    .poll(() => requests.some((p) => p.includes('/crew.')))
+    .toBe(true);
   const result = await page.evaluate(async (files) => {
     const path = '/lib/game/renderer/asset-loading.ts';
     const {
@@ -31,12 +45,13 @@ test('the page, live game and export share one image request per common illustra
     const film = new ArenaArtwork();
     const pictures = await Promise.all(
       files.map(async (file) => {
-        const icon = new Image();
-        icon.src = file;
+        const sheet = /\/(crew|faces)\.webp$/.test(file);
+        const icon = sheet ? null : new Image();
+        if (icon) icon.src = file;
         const [a, b] = await Promise.all([
           live.load(file),
           film.load(file),
-          icon.decode(),
+          icon?.decode(),
         ]);
         if (a !== b) throw new Error('Duplicate texture ' + file);
         const pixels: HTMLImageElement | ImageBitmap = a.source.resource;
@@ -55,12 +70,14 @@ test('the page, live game and export share one image request per common illustra
       available,
       detached: pictures.every(
         ({ pixels }) =>
-          pixels instanceof HTMLImageElement && !pixels.hasAttribute('src'),
+          pixels instanceof HTMLImageElement &&
+          !pixels.hasAttribute('src') &&
+          !pixels.previousElementSibling?.hasAttribute('srcset'),
       ),
-      intact: pictures.every(({ icon }) => icon.naturalWidth > 0),
+      intact: pictures.every(({ icon }) => !icon || icon.naturalWidth > 0),
     };
   }, paths);
-  expect(requests.sort()).toEqual(paths.sort());
+  expect(requests.sort()).toEqual(modern.sort());
   expect(result).toEqual({ available: true, detached: true, intact: true });
   expect(errors).toEqual([]);
 });

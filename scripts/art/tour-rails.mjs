@@ -1,6 +1,3 @@
-import sharp from 'sharp';
-import { KITS } from '../../lib/game/catalogue/kits.ts';
-
 // Horizontal bands cross both seams. Keep posts, lights and other interruptions
 // inside the repeat, and leave the top of the strip open for the fans’ faces.
 function ribbon(y, height, fill) {
@@ -312,7 +309,7 @@ function uranus() {
   ].join('');
 }
 
-const rails = {
+export const tourRails = {
   reef,
   feast,
   jurassic,
@@ -326,14 +323,3 @@ const rails = {
   hatchery,
   uranus,
 };
-
-/** One double-resolution SVG downsample, indexed in the same order as the atlas. */
-export function tourRails() {
-  const rows = Object.keys(KITS)
-    .map((id, i) => `<g transform="translate(0 ${i * 64})">${rails[id]()}</g>`)
-    .join('');
-  const height = Object.keys(KITS).length * 64;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="${height * 2}"
-    viewBox="0 0 1024 ${height}" stroke-linejoin="round">${rows}</svg>`;
-  return sharp(Buffer.from(svg)).resize(1024, height);
-}

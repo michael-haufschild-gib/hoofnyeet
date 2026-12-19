@@ -11,7 +11,6 @@ const gutter = 2;
 // contour at every physics contact, including the cheese and crate corners.
 const limits = new Map([
   ['surprisedHead', 320],
-  ['astronaut-helmet', 320],
   ['offended-head', 288],
   ['ghost-portal-ring', 256],
   ['cube', 256],
@@ -36,75 +35,99 @@ const limits = new Map([
   ['party-cone', 192],
 ]);
 
-// Bottom-left packing with 94% occupancy. Keep the seven spray materials
-// together on the first sheet so they can share a particle draw. Each line
-// is a named placement, in order from the atlas builder.
+// Keep the seven spray materials together on sheet one. The placement
+// order resolves to the same coordinates on every deterministic rebuild.
 const placement = [
   [
+    'skeletal-hind-leg',
     'ghost',
-    'cheese',
-    'straightLeg',
-    'astronaut-helmet',
-    'surprisedHead',
-    'offended-head',
-    'cube',
     'tooth',
-    'skeleton',
-    'ghost-portal-ring',
-    'officeGoose',
-    'reaper',
-    'rescue',
-    'tail',
     'jam',
+    'sausage',
+    'drum',
     'jaws',
-    'magnetic-horseshoe',
-    'splat',
-    'skin',
-    'droplet',
-    'bonepile',
-    'eye',
+    'skeleton',
+    'bouquet',
+    'cube',
+    'crown',
+    'skeletal-hind-leg-flailing',
+    'wings',
+    'heart',
+    'officeGoose',
     'swimring',
-    'eyeball-right',
+    'splat',
+    'reaper',
+    'tail',
+    'cabinet',
+    'brain',
+    'straightLeg',
+    'baler',
+    'grave',
+    'ghost-head',
+    'turnstile',
+    'eye',
+    'cheese',
+    'donut',
+    'skeletal-front-leg-bent',
+    'droplet',
     'bone',
+    'goose',
   ],
   [
-    'crate',
-    'crown',
-    'sheep',
-    'ufo',
-    'baler',
-    'piano',
-    'bouquet',
-    'teeth',
-    'donut',
-    'cabinet',
-    'wing-left',
-    'glove',
-    'skeletal-front-leg-bent',
-    'jetpack',
-    'turnstile',
-    'skeletal-hind-leg',
-    'helmet',
-    'skeletal-hind-leg-flailing',
-    'goose',
     'tnt',
-    'grave',
-    'party-cone',
-    'pastry',
-    'ghost-head',
-    'skeletal-front-leg-straight',
-    'drum',
-    'wings',
+    'surprisedHead',
+    'wing-left',
+    'sheep',
+    'offended-head',
+    'rescue',
+    'glove',
+    'magnetic-horseshoe',
+    'skin',
     'barrel',
-    'bentLeg',
+    'eyeball-right',
+    'teeth',
+    'party-cone',
+    'wing-right',
+    'ufo',
+    'bonepile',
+    'hay',
     'eyeball-up',
+    'skeletal-front-leg-straight',
+    'piano',
+    'jetpack',
+    'skeletal-torso',
+    'bentLeg',
+    'ghost-portal-ring',
+    'crate',
+    'helmet',
+    'pastry',
+    'bean-propulsion-cloud',
   ],
-  ['hay', 'bean-propulsion-cloud', 'skeletal-torso', 'wing-right', 'sausage'],
 ];
 
-// Even starts keep adjacent sprites out of one another's WebP chroma cells.
-function padded(length) {
-  return Math.ceil(length / 2) * 2 + gutter * 2;
+// Keep each WebP chroma block inside one cell. An existing transparent
+// border can supply part or all of the gutter without copying it twice.
+function even(length) {
+  return Math.ceil(length / 2) * 2;
+}
+
+// Keep two clear pixels between the paint and each cell boundary.
+// Neighbours may touch only across the fully transparent part.
+function inset(data, width, height) {
+  let left = 0,
+    right = 0,
+    top = 0,
+    bottom = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!coverage(data[4 * (y * width + x) + 3])) continue;
+      left = Math.max(left, gutter - x);
+      top = Math.max(top, gutter - y);
+      right = Math.max(right, gutter - (width - x - 1));
+      bottom = Math.max(bottom, gutter - (height - y - 1));
+    }
+  }
+  return { dx: even(left), dy: even(top), right, bottom };
 }
 
 // Keep logical dimensions from the individual files for sockets and old clips.
@@ -126,12 +149,15 @@ async function decode(key, file) {
     .raw()
     .toBuffer({ resolveWithObject: true });
   const { width, height } = info;
+  const { dx, dy, right, bottom } = inset(data, width, height);
   return {
     key,
     data,
     rect: { width, height, logicalWidth, logicalHeight },
-    w: padded(width),
-    h: padded(height),
+    dx,
+    dy,
+    w: even(dx + width + right),
+    h: even(dy + height + bottom),
   };
 }
 
@@ -153,9 +179,9 @@ function place({ cells, width, height }, item) {
   const { w, h } = item;
   const starts = [0, ...cells.map((cell) => cell.bottom)].sort((a, b) => a - b);
   for (const y of starts) {
-    if (y + h > height) break;
+    if (y + h > height - gutter * 2) break;
     const x = firstGap(cells, y, item);
-    if (x + w > width) continue;
+    if (x + w > width - gutter * 2) continue;
     cells.push({ x, y, right: x + w, bottom: y + h, item });
     return true;
   }
@@ -169,7 +195,6 @@ async function buildSheets() {
   const sheets = [
     { width: 1024, height: 1024, cells: [] },
     { width: 1024, height: 1024, cells: [] },
-    { width: 512, height: 256, cells: [] },
   ];
   for (const [index, keys] of placement.entries()) {
     for (const key of keys) {
@@ -189,16 +214,18 @@ async function buildSheets() {
 function coverage(value) {
   if (value <= 4) return 0;
   if (value >= 249) return 253;
-  const level = Math.round(value / 8) * 8;
-  return value < 128 ? Math.min(127, level) : level;
+  // Nine input levels share one output, centred four from each end.
+  // Start a new band at 128 so tracing the silhouette never shifts it.
+  if (value < 128) return Math.round(value / 9) * 9;
+  return Math.min(248, 132 + Math.floor((value - 128) / 9) * 9);
 }
 
 async function writeSheet({ cells, width, height }) {
   const pixels = Buffer.alloc(width * height * 4);
   const frames = {};
   for (const { x, y, item } of cells) {
-    const left = x + gutter;
-    const top = y + gutter;
+    const left = x + gutter + item.dx;
+    const top = y + gutter + item.dy;
     const stride = item.rect.width * 4;
     for (let row = 0; row < item.rect.height; row++) {
       const offset = ((top + row) * width + left) * 4;
@@ -208,7 +235,13 @@ async function writeSheet({ cells, width, height }) {
   }
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = coverage(pixels[i]);
   const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } })
-    .webp({ quality: 80, alphaQuality: 100, smartSubsample: true, effort: 6 })
+    .webp({
+      quality: 80,
+      alphaQuality: 100,
+      smartSubsample: true,
+      smartDeblock: true,
+      effort: 6,
+    })
     .toBuffer();
   // A cache can keep the last release's bytes. Bind each table to its pixels.
   const name =
