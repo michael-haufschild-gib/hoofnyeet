@@ -4,7 +4,6 @@ import {
   Mesh,
   MeshSimple,
   Rectangle,
-  Shader,
   Texture,
   type Renderer,
 } from 'pixi.js';
@@ -13,7 +12,12 @@ import type { ImpactShot } from './impact-caption';
 import { nuclearPose, skyline } from './motion/nuclear-motion';
 import { serveFallout } from './motion/fallout';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './shaders/scene-mesh';
-import { proceduralProgram } from './shaders/procedural-program';
+import { warmTexture } from './shaders/texture-print';
+import {
+  proceduralProgram,
+  SceneShader,
+  selectProgram,
+} from './shaders/procedural-program';
 
 const FRAGMENT = `
 in vec2 vUV;
@@ -133,7 +137,7 @@ export class NuclearEffects {
   private glow = new Mesh({
     geometry: this.geometry,
     label: 'nuclear-heat-rays',
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT),
       resources: {
         nuclear: {
@@ -191,6 +195,7 @@ export class NuclearEffects {
     // Draw their actual pipeline to a tiny temporary target before gameplay.
     // This is isolated visual sampling: no game event, audio or physics runs.
     try {
+      selectProgram(renderer, this.glow.shader);
       this.update(
         [
           {
@@ -209,12 +214,11 @@ export class NuclearEffects {
         false,
         1,
       );
-      const target = renderer.generateTexture({
+      warmTexture(renderer, {
         target: this.view,
         frame: new Rectangle(-800, -900, 1600, 1200),
         resolution: 0.04,
       });
-      target.destroy(true);
       this.prepared = true;
     } finally {
       this.reset();

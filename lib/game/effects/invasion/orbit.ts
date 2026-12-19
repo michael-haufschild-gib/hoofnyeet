@@ -1,6 +1,6 @@
-import { Mesh, MeshGeometry, Shader, type Texture } from 'pixi.js';
+import { Mesh, MeshGeometry, type Texture } from 'pixi.js';
 import { smoothStep } from '../../weather/clock';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { atlasBox, SCENE_MESH_VERTEX } from '../shaders/scene-mesh';
 import type { Supper } from './supper';
 
@@ -227,7 +227,7 @@ export function planet(art: Texture) {
   const view = new Mesh({
     label: 'saturn',
     geometry: rim(),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl,
       resources: {
         uPlanet: art.source,

@@ -79,7 +79,10 @@ void test('a slow connection still plays every gag, shares pending art and retri
   const live = r.prepareCompany(),
     clip = r.prepareCompany();
   assert.equal(r.textures.captain, pilot);
-  assert.ok(paths.length > 0 && paths.length <= 3);
+  assert.deepEqual(
+    new Set(paths),
+    new Set(['airsick', 'discotheque', 'giblets'].map(path)),
+  );
   wait.resolve();
   const [retained, both] = await Promise.all([live, clip]);
   assert.deepEqual(

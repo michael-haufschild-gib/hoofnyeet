@@ -1,5 +1,5 @@
-import { Mesh, Shader } from 'pixi.js';
-import { proceduralProgram } from './procedural-program';
+import { Mesh } from 'pixi.js';
+import { proceduralProgram, SceneShader } from './procedural-program';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
 
 // Work in multiples of the spill diameter, not device pixels. A twenty-pixel
@@ -81,7 +81,7 @@ export class Plasma {
   readonly view = new Mesh({
     label: 'plasma',
     geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, RAY),
       resources: {
         plasma: {

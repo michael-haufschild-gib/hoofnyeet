@@ -1,5 +1,6 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { LEG_HIPS } from '../../art/geometry';
+import { ActLayer } from '../act-layer';
 import { ease } from '../motion/easing';
 import { Inspection, RibCage } from './chest';
 import { Skull } from './eyes';
@@ -47,7 +48,7 @@ function collarbone(collar: Sprite, head: Sprite) {
  * with scene seconds since the strike, or a negative age outside the gag.
  */
 export class Radiograph {
-  readonly view = new Container({
+  readonly view = new ActLayer({
     label: 'radiograph',
     visible: false,
     eventMode: 'none',
@@ -92,13 +93,10 @@ export class Radiograph {
   draw(r: XraySubject, age: number) {
     const root = this.view;
     const pony = r.pony;
-    root.visible = pony.visible && age >= 0 && age < 1.27;
-    if (!root.visible) return;
+    if (!pony.visible || !(age >= 0 && age < 1.27)) return root.park();
     const { head, torso, tail } = r.ponyParts;
-    if (!head || !torso || !tail) {
-      root.visible = false;
-      return;
-    }
+    if (!head || !torso || !tail) return root.park();
+    root.show();
     root.position.copyFrom(pony.position);
     root.rotation = pony.rotation;
     root.scale.copyFrom(pony.scale);

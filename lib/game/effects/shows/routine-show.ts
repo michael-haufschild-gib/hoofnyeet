@@ -1,10 +1,10 @@
-import { Container, Graphics, type Texture } from 'pixi.js';
-import { GEESE, judged } from '../../acts/jury';
+import { Graphics, type Texture } from 'pixi.js';
+import { ActLayer } from '../act-layer';
+import { GEESE, judged, JURY_EXIT } from '../../acts/jury';
 import {
   buildJudge,
   judgeCameo,
   JURY_ENTRANCE,
-  JURY_EXIT,
   juryLayout,
   seatJudge,
   type Judge,
@@ -27,15 +27,18 @@ function paintArcs(
   reduced: boolean,
   density: number,
 ) {
-  for (const [i, arc] of arcs.entries()) {
-    arc.visible = active && !reduced && i < Math.ceil(12 * density);
+  const count = active && !reduced ? Math.ceil(12 * density) : 0;
+  const lift = Math.sin(p * Math.PI);
+  const alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.65;
+  for (let i = 0; i < arcs.length; i++) {
+    const arc = arcs[i];
+    if (!arc) continue;
+    arc.visible = i < count;
+    if (!arc.visible) continue;
     arc.tint = tint;
     arc.rotation = (i / 12) * Math.PI * 2 + p * Math.PI * 2;
-    arc.scale.set(
-      1 + Math.sin(p * Math.PI) * 0.28,
-      0.5 + Math.sin(p * Math.PI) * 0.4,
-    );
-    arc.alpha = Math.sin(Math.min(1, p) * Math.PI) * 0.65;
+    arc.scale.set(1 + lift * 0.28, 0.5 + lift * 0.4);
+    arc.alpha = alpha;
   }
 }
 
@@ -49,17 +52,23 @@ function paintSparks(
   reduced: boolean,
   density: number,
 ) {
-  for (const [i, spark] of sparks.entries()) {
-    spark.visible = celebrate && i < Math.ceil((reduced ? 4 : 12) * density);
+  const count = celebrate ? Math.ceil((reduced ? 4 : 12) * density) : 0;
+  const radius = 45 + age * (reduced ? 20 : 110);
+  const fade = Math.max(0, 1 - age / 0.7);
+  const spin = reduced ? 0 : age * 3;
+  for (let i = 0; i < sparks.length; i++) {
+    const spark = sparks[i];
+    if (!spark) continue;
+    spark.visible = i < count;
+    if (!spark.visible) continue;
     const a = i * 2.39996;
-    const radius = 45 + age * (reduced ? 20 : 110);
     spark.position.set(
       Math.cos(a) * radius,
       Math.sin(a) * radius * 0.6 - age * 25,
     );
-    spark.rotation = reduced ? a : a + age * 3;
-    spark.scale.set(Math.max(0, 1 - age / 0.7));
-    spark.alpha = Math.max(0, 1 - age / 0.7);
+    spark.rotation = a + spin;
+    spark.scale.set(fade);
+    spark.alpha = fade;
     spark.tint = tint;
   }
 }
@@ -205,8 +214,8 @@ function restJudges(wreck: GameState['wreck'], r: Routine, age: number) {
 
 /** A fixed ribbon/spark/jury rig sampled entirely from recorded routine state. */
 export class RoutineShow {
-  readonly behind = new Container({ label: 'skating-ribbons' });
-  readonly front = new Container({ label: 'skating-jury' });
+  readonly behind = new ActLayer({ label: 'skating-ribbons' });
+  readonly front = new ActLayer({ label: 'skating-jury' });
   private arcs: Graphics[] = [];
   private sparks: Graphics[] = [];
   private judges: Judge[] = [];
@@ -241,48 +250,46 @@ export class RoutineShow {
     const latest = r.elements[r.elements.length - 1];
     const age = latest ? time - latest.at : 10;
     const celebrate = latest?.clean && age >= 0 && age < 0.7;
-    if (!active && !celebrate) return;
-    this.behind.visible = true;
-    const kind = active?.trick ?? latest!.trick;
+    const origin = active ? s : latest;
+    const kind = active?.trick ?? latest?.trick;
+    if (!origin || !kind || ((!active || reduced) && !celebrate))
+      return this.behind.park();
+    this.behind.show();
     const tint = TRICKS[kind].color;
-    this.behind.position.set(
-      active ? s.x : latest!.x,
-      (active ? s.y : latest!.y) - 48,
-    );
+    this.behind.position.set(origin.x, origin.y - 48);
     const p = active ? s.flipProgress : Math.min(1, age / 0.7);
     paintArcs(this.arcs, tint, p, !!active, reduced, density);
     paintSparks(this.sparks, tint, age, !!celebrate, reduced, density);
   }
   update(s: GameState, time: number, frame: JuryShot) {
-    this.reset();
     const r = s.routine;
-    if (!r || s.phase === 'title') return;
-    const { reduced, gentle, budget } = frame;
-    this.trail(r, s, time, reduced, budget.density);
+    if (!r || s.phase === 'title') return this.reset();
+    this.trail(r, s, time, frame.reduced, frame.budget.density);
+    if (!this.panel(s.wreck, r, time, frame)) return this.front.park();
+    this.front.show();
     this.front.position.copyFrom(frame.world);
     this.front.scale.set(frame.zoom);
+  }
+  private panel(
+    wreck: GameState['wreck'],
+    r: Routine,
+    time: number,
+    frame: JuryShot,
+  ) {
     const age = r.verdictAt === null ? -1 : time - r.verdictAt;
-    if (restJudges(s.wreck, r, age)) return;
-    if (!judged(r) || !s.wreck || age < 0.45 || age >= JURY_EXIT) {
-      if (r.jury)
-        this.front.visible = judgeCameo(
-          this.judges,
-          r.jury,
-          time,
-          frame,
-          !!s.wreck,
-        );
-      return;
-    }
-    this.front.visible = true;
+    if (restJudges(wreck, r, age)) return false;
+    if (!judged(r) || !wreck || age < 0.45 || age >= JURY_EXIT)
+      return !!r.jury && judgeCameo(this.judges, r.jury, time, frame, !!wreck);
+    const { reduced, gentle, budget } = frame;
     const scores = routineJudges(r);
     const reaction = juryReaction(r, age);
-    const layout = juryLayout(s.wreck.focusX, frame, age, !!r.jury);
+    const layout = juryLayout(wreck.focusX, frame, age, !!r.jury);
     for (const judge of this.judges) {
       const i = judge.goose.seat;
       seatJudge(judge, scores[i], age, time, reduced, layout, r.jury);
       reactJudge(judge, i, reaction, age, reduced, budget.density, gentle);
     }
+    return true;
   }
   restoreGraphics() {
     for (const judge of this.judges) {
@@ -291,8 +298,7 @@ export class RoutineShow {
     }
   }
   reset() {
-    this.behind.visible = this.front.visible = false;
-    for (const arc of this.arcs) arc.visible = false;
-    for (const spark of this.sparks) spark.visible = false;
+    this.behind.park();
+    this.front.park();
   }
 }

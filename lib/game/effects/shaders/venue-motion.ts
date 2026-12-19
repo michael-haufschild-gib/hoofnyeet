@@ -29,9 +29,15 @@ vec2 landmarks(float i,float beat){
     return place(mark(.212,.151),vec2(h*.079),beat*2.,.95,pulse);
   }
   if(uWorld<14.5){
-    if(i<.5)return place(mark(.782,.62),uPrint.zw*vec2(.118,.146),0.,1.,cycle(61.));
+    // Keep .01 outside the spill and searchlight masks in heist().
+    if(i<.5){
+      float y=.5+.5*vUV.y;
+      vUV.x=.213-.36*y+vUV.x*(.492+.17*y);
+      return place(mark(.782,.62),uPrint.zw*vec2(.118,.146),0.,1.,cycle(61.));
+    }
     // Pivot each searchlight at the foot of its beam, on the skyline.
     vec2 tower=i<1.5?mark(.364,.595):mark(.12,.614);
+    vUV.x*=.05+.432*(1.-vUV.y);
     vUV.y-=1.;
     vec2 xy=place(tower,h*vec2(.152,.491),.39*sin(beat*6.+i*2.),.94,pulse);
     vUV.y+=1.;

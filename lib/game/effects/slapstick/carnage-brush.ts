@@ -1,5 +1,6 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { trimSpritePool } from '../act-layer';
+import { Tissue } from './tissue';
 import { GROUND_Y } from '../../art/geometry';
 
 /** Outline stroke shared by every illustrated carnage prop. */
@@ -52,7 +53,7 @@ function gentleKey(key: string): string {
  */
 export class CarnageBrush {
   readonly actors = new Container({ label: 'carnage-sprite-pool' });
-  readonly tissue = new Graphics({ label: 'elastic-anatomy' });
+  readonly tissue = new Tissue();
   readonly drawings = new Graphics({ label: 'animated-mouths-and-machinery' });
   readonly pool: Sprite[] = [];
   gentle = false;
@@ -91,6 +92,7 @@ export class CarnageBrush {
   }
   /** Hides whatever the frame just built did not claim. */
   hideUnused() {
+    this.tissue.finish();
     trimSpritePool(this.actors, this.used);
   }
   /** Hides the whole pool and frees it, for a hard reset between runs. */
@@ -102,6 +104,11 @@ export class CarnageBrush {
   dispose() {
     for (const sprite of this.pool) if (!sprite.parent) sprite.destroy();
     this.toothCrown?.destroy();
+    this.tissue.destroy();
+  }
+  /** Test a horizontal span against the padded camera bounds, even without a sprite. */
+  onStage(x: number, reach: number) {
+    return x + reach >= this.left && x - reach <= this.right;
   }
   /**
    * Claims one pooled sprite for an authored art key, scaled to fit `w`x`h`
@@ -119,7 +126,7 @@ export class CarnageBrush {
     alpha = 1,
     tint = 0xffffff,
   ): Sprite | undefined {
-    if (x + w < this.left || x - w > this.right) return;
+    if (!this.onStage(x, w)) return;
     const p = this.pool[this.used];
     if (!p) return;
     if (this.gentle) key = gentleKey(key);
@@ -165,23 +172,10 @@ export class CarnageBrush {
     const ay = Math.min(GROUND_Y - 1, y + sag + wave);
     const bx = xx - (xx - x) * 0.2;
     const by = Math.min(GROUND_Y - 1, yy + sag - wave);
-    // Match Pixi's default half-unit curve tolerance in world space.
-    const unit = this.tissue.scale.x;
-    const smoothness = 1 - 0.5 / unit;
-    const stroke = (ink: number, size: number, alpha = 1) =>
-      this.tissue
-        .moveTo(x, y)
-        .bezierCurveTo(ax, ay, bx, by, xx, yy, smoothness)
-        .stroke({
-          color: ink,
-          width: size / unit,
-          cap: 'round',
-          join: 'round',
-          alpha,
-        });
-    stroke(INK, width + 4);
-    stroke(color, width);
-    stroke(this.pink, Math.max(1.5, width * 0.25), 0.8);
+    this.tissue.curve(x, y, ax, ay, bx, by, xx, yy);
+    this.tissue.stroke(INK, width + 4);
+    this.tissue.stroke(color, width);
+    this.tissue.stroke(this.pink, Math.max(1.5, width * 0.25), 0.8);
   }
   /**
    * A beating heart of `size` world units centred on `x`,`y` and turned by

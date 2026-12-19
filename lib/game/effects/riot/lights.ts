@@ -1,9 +1,29 @@
-import { Container, Mesh, Shader, type Renderer } from 'pixi.js';
+import { Container, Mesh, type MeshGeometry, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 import { prepareMesh } from '../shaders/prepare-pipelines';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { PRINTS, type Ink } from './ink';
 import type { Direction } from '../../catalogue/encores/riot';
+
+// Preparing a print creates its first live mesh. Preserve the stacking
+// order within each plane even when the fragment catalogue is rearranged.
+const PLANES = {
+  syrup: 'front',
+  fire: 'back',
+  orbit: 'back',
+  music: 'back',
+  vitals: 'back',
+  ligament: 'front',
+  filament: 'front',
+  marquee: 'front',
+  plasma: 'gloss',
+  sauce: 'front',
+  retina: 'back',
+  helix: 'back',
+  transit: 'back',
+  foam: 'back',
+} satisfies Record<Ink, 'front' | 'back' | 'gloss'>;
+const INKS = Object.keys(PLANES).filter((ink): ink is Ink => ink in PRINTS);
 
 interface Exposure {
   cue: Direction;
@@ -14,11 +34,12 @@ interface Exposure {
   front: { gentle: boolean };
 }
 
-function sheet(ink: Ink) {
+function sheet(ink: Ink, geometry: MeshGeometry, modern: boolean) {
   return new Mesh({
     label: 'sketch-' + ink,
-    geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    geometry,
+    shader: new SceneShader({
+      modern,
       gl: proceduralProgram(SCENE_MESH_VERTEX, PRINTS[ink]),
       resources: {
         pigment: {
@@ -36,59 +57,49 @@ function sheet(ink: Ink) {
 
 type Patch = ReturnType<typeof sheet>;
 
-/** Reuse tiny local quads, including if a rewind reverses their draw order. */
+/** Lamps share one static quad. Each keeps its own shader uniforms so
+ * overlapping patches can run on different clocks during a rewind. */
 export class Lights {
   readonly back = new Container({ label: 'footlights' });
   readonly gloss = new Container({ label: 'glaze' });
   readonly front = new Container({ label: 'spills' });
   private readonly lamps = new Map<Ink, Patch[]>();
+  private geometry?: MeshGeometry;
   private prepared = false;
+  private modern = false;
   private used = 0;
   private budget = 0;
-
-  private plane(ink: Ink) {
-    if (ink === 'plasma') return this.gloss;
-    if (
-      ink === 'syrup' ||
-      ink === 'sauce' ||
-      ink === 'marquee' ||
-      ink === 'ligament' ||
-      ink === 'filament'
-    )
-      return this.front;
-    return this.back;
-  }
 
   private get(ink: Ink) {
     const group = this.lamps.get(ink);
     const idle = group?.find((p) => !p.visible);
     if (idle) return idle;
-    const p = sheet(ink);
+    this.geometry ??= unitMeshQuad(-0.5, -0.5);
+    const p = sheet(ink, this.geometry, this.modern);
     if (group) group.push(p);
     else this.lamps.set(ink, [p]);
-    this.plane(ink).addChild(p);
+    this[PLANES[ink]].addChild(p);
     return p;
   }
 
+  // A pre-existing or restored lamp keeps its own pose and uniforms.
+  private selectPrograms(modern: boolean) {
+    this.prepared = false;
+    for (const group of this.lamps.values())
+      for (const lamp of group) lamp.shader?.select(modern);
+    this.modern = modern;
+  }
+
+  /** Borrow a single lamp per print, even when every copy is on stage. */
   prepare(renderer: Renderer) {
-    if (this.prepared || !('gl' in renderer)) return;
-    for (const ink of [
-      'syrup',
-      'fire',
-      'orbit',
-      'music',
-      'vitals',
-      'ligament',
-      'filament',
-      'marquee',
-      'plasma',
-      'sauce',
-      'retina',
-      'helix',
-      'transit',
-      'foam',
-    ] as const)
-      prepareMesh(renderer, this.get(ink));
+    if (!('gl' in renderer)) return;
+    const modern = renderer.context?.webGLVersion === 2;
+    if (this.prepared && this.modern === modern) return;
+    if (modern !== this.modern) this.selectPrograms(modern);
+    prepareMesh(
+      renderer,
+      INKS.map((ink) => this.lamps.get(ink)?.[0] ?? this.get(ink)),
+    );
     this.prepared = true;
   }
 
@@ -166,10 +177,9 @@ export class Lights {
   }
   dispose() {
     for (const group of this.lamps.values())
-      for (const p of group) {
-        p.geometry.destroy(true);
-        p.shader?.destroy();
-      }
+      for (const p of group) p.shader?.destroy();
+    this.geometry?.destroy(true);
+    this.geometry = undefined;
     this.lamps.clear();
     this.gloss.destroy({ children: true });
     this.back.destroy({ children: true });

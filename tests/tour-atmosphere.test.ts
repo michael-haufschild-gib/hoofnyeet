@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { type Renderer } from 'pixi.js';
 import { withMediumPrecision } from './support/medium-precision';
 import { KITS } from '../lib/game/catalogue/kits';
@@ -7,17 +7,99 @@ import { WORLDS, type WorldId } from '../lib/game/content';
 import { TextureUploads } from '../lib/game/renderer/texture-uploads';
 import { WorldAtmosphere } from '../lib/game/effects/shaders/world-atmosphere';
 
-function sky() {
-  return withMediumPrecision(() => {
-    return new WorldAtmosphere();
-  });
+function sky(t?: TestContext) {
+  const atmosphere = withMediumPrecision(() => new WorldAtmosphere());
+  t?.after(() => atmosphere.dispose());
+  return atmosphere;
 }
 
 const tour = Object.keys(KITS) as WorldId[];
 
+void test('Candy drops the clear top band without scrolling its ink or shortening the next sky', (t) => {
+  const atmosphere = sky(t);
+  const view = atmosphere.view;
+  const quad = view.geometry;
+  const positions = quad.positions.slice();
+  const uvs = quad.uvs.slice();
+  const route: WorldId[] = ['farm', 'candy', 'moon', 'candy', 'afterlife'];
+  for (const world of route) {
+    atmosphere.update(world, 10, 390, 653, 2100, false, 1);
+    assert.equal(view.geometry, quad);
+    assert.deepEqual(quad.positions, positions);
+    assert.deepEqual(quad.uvs, uvs);
+    assert.deepEqual([view.y, view.scale.y], [0, 653]);
+    const shader = view.shader;
+    if (!shader) assert.fail('Missing sky program');
+    const vertex = shader.glProgram.vertex ?? '';
+    const edge =
+      /if\s*\(uWorld\s*==\s*(\d+\.?)\)\s*p\.y=max\(p\.y,([.\d]+)\)/.exec(
+        vertex,
+      );
+    const slot = shader.resources.weather.uniforms.uWorld;
+    const top = Number(edge?.[1]) === slot ? Number(edge?.[2]) : 0;
+    if (world !== 'candy') {
+      assert.equal(top, 0);
+      continue;
+    }
+    // The swish starts at .30 and bubbles at .35. Keep a small clear
+    // margin even when fragment interpolation uses medium precision.
+    assert.ok(top > 0.29 && top < 0.3);
+    assert.match(vertex, /skyCorner\(aPosition\)/);
+    assert.match(vertex, /vUV\s*=\s*skyCorner\(aUV\)/);
+    atmosphere.restoreGraphics();
+  }
+});
+
+void test('the touring light cards follow the painted fan all the way to its fine outer ray', (t) => {
+  const atmosphere = sky(t);
+  atmosphere.update('reef', 2, 844, 218, 8400, false, 1);
+  const program = atmosphere.view.shader?.glProgram;
+  const vertex = program?.vertex ?? '';
+  const fragment = program?.fragment ?? '';
+  const width = vertex.match(/float fanWidth\(float y\)\s*\{[^}]+\}/)?.[0];
+  if (!width) assert.fail('Missing vertex fan outline');
+  assert.ok(fragment.includes(width));
+  assert.match(fragment, /float fan=fanWidth\(p\.y\)/);
+  const margins = [
+    ...vertex.matchAll(/vUV\.x\*=fanWidth\(vUV\.y\)\+([.\d]+)/g),
+  ];
+  assert.equal(margins.length, 3);
+  for (const [i, match] of margins.entries()) {
+    const opera = i === 2;
+    const margin = Number(match[1]);
+    const old = opera ? 0.85 : 0.6;
+    let span = 0;
+    for (const y of [-1, 1]) {
+      const fan = opera ? 0.55 - 0.29 * y : 0.41 + 0.17 * y;
+      const hair = 0.61 * fan + 0.087;
+      const half = fan + margin;
+      assert.ok(half > Math.max(fan, hair) && half <= old + 1e-6);
+      span += half;
+    }
+    assert.ok(span < 2 * old * 0.71);
+  }
+});
+
+void test('Vault narrows its searchlights before pivoting about the towers and covers both edges of the spill', (t) => {
+  const atmosphere = sky(t);
+  atmosphere.update('vault', 2, 844, 218, 8400, false, 1);
+  const vertex = atmosphere.view.shader?.glProgram.vertex ?? '';
+  const cone = /vUV\.x\*=([.\d]+)\+([.\d]+)\*\(1\.-vUV\.y\)/.exec(vertex);
+  const spill = /vUV\.x=\.213-\.36\*y\+vUV\.x\*\(([.\d]+)\+([.\d]+)\*y\)/.exec(
+    vertex,
+  );
+  if (!cone || !spill) assert.fail('Missing Vault apertures');
+  assert.ok(cone.index < vertex.indexOf('vUV.y-=1.'));
+  for (const y of [0, 0.5, 1]) {
+    const light = Number(cone[1]) + Number(cone[2]) * (2 - 2 * y);
+    const flow = Number(spill[1]) + Number(spill[2]) * y;
+    assert.ok(light > 0.04 + 0.432 * (2 - 2 * y) && light < 0.93);
+    assert.ok(flow > 0.482 + 0.17 * y && flow < 0.68);
+  }
+});
+
 void test('eighteen skies keep their replay slots and compile one program per circuit', (t) => {
-  const atmosphere = sky();
-  t.after(() => atmosphere.dispose());
+  const atmosphere = sky(t);
   const first = atmosphere.view.shader!;
   const stages = new Set();
   for (const [slot, { id }] of WORLDS.entries()) {
@@ -40,8 +122,7 @@ void test('eighteen skies keep their replay slots and compile one program per ci
 });
 
 void test('the third tour registers its moving landmarks against the live print, even after a seek', (t) => {
-  const atmosphere = sky();
-  t.after(() => atmosphere.dispose());
+  const atmosphere = sky(t);
   const view = atmosphere.view;
   const start = { x: -280, y: -42, width: 990, height: 660 };
   const away = { ...start, x: -490, y: -27 };
@@ -64,8 +145,7 @@ void test('the third tour registers its moving landmarks against the live print,
 });
 
 void test('reduced tour weather holds still through camera travel and never revives the low battery layer', (t) => {
-  const atmosphere = sky();
-  t.after(() => atmosphere.dispose());
+  const atmosphere = sky(t);
   const view = atmosphere.view;
   const current = () => JSON.stringify(view.shader!.resources.weather.uniforms);
   for (const id of tour) {
@@ -147,8 +227,7 @@ void test('one small static WebGL1 batch serves both touring casts and both sets
 });
 
 void test('course preparation warms only its own circuit and leaves the playing sky alone until the switch', (t) => {
-  const atmosphere = sky();
-  t.after(() => atmosphere.dispose());
+  const atmosphere = sky(t);
   let calls = 0;
   const renderer = {
     generateTexture() {
@@ -192,8 +271,7 @@ void test('course preparation warms only its own circuit and leaves the playing 
 });
 
 void test('warming a new sky never touches the current picture and a failed display submission can retry', (t) => {
-  const atmosphere = sky();
-  t.after(() => atmosphere.dispose());
+  const atmosphere = sky(t);
   const active = atmosphere.view;
   const original = active.shader;
   const seen: { destroyed: boolean }[] = [];

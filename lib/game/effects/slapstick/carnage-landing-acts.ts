@@ -250,12 +250,16 @@ function bleater(brush: CarnageBrush, x: number, local: number) {
  * since it walked on. The middle goose faints once it has watched for 1.7 s.
  */
 function onlooker(brush: CarnageBrush, x: number, i: number, local: number) {
+  // The sprite margin covers the bone (57 left) and spit (51.5 right).
+  // A full sprite pool still leaves room for the hand-drawn faces.
+  const width = 61;
+  if (!brush.onStage(x, width)) return;
   const faint = i === 1 && local > 1.7;
   brush.art(
     i === 0 ? 'sheep' : 'goose',
     x,
     GROUND_Y - (faint ? 19 : 36),
-    61,
+    width,
     74,
     faint ? ease(local - 1.7) * 1.5 : Math.sin(local * 8) * 0.08,
   );

@@ -43,9 +43,13 @@ export class Riot {
     this.apron.addChild(this.lights.front, this.front.view, this.lights.gloss);
     this.reset();
   }
-  prepare(renderer: Renderer) {
-    this.air.prepare(renderer);
-    this.lights.prepare(renderer);
+  prepare(
+    renderer: Renderer,
+    { gentle, reduced }: Pick<Frame, 'gentle' | 'reduced'>,
+  ) {
+    // Reduced motion freezes the passenger's tether, it still draws.
+    if (!gentle) this.air.prepare(renderer);
+    if (!reduced) this.lights.prepare(renderer);
   }
   private perform(r: Frame, w: CrashFrame, cue: Direction) {
     const since = w.time - cue.at;

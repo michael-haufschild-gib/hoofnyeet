@@ -1,7 +1,10 @@
 import { random } from '../content';
-import { Mesh, MeshGeometry, Shader } from 'pixi.js';
+import { Mesh, MeshGeometry } from 'pixi.js';
 import { SCENE_MESH_VERTEX } from '../effects/shaders/scene-mesh';
-import { proceduralProgram } from '../effects/shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../effects/shaders/procedural-program';
 import { smoothStep } from './clock';
 import type { StormShot } from './framing';
 
@@ -167,7 +170,7 @@ export class Bolt {
   readonly view = new Mesh({
     geometry: channelGeometry(),
     label: 'weather-lightning',
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, STROKE),
       resources: {
         charge: {

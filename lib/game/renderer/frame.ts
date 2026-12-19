@@ -2,9 +2,10 @@ import type { RenderStage } from './layers';
 import type { GameState } from '../simulation';
 import { TITLE_PONY_X } from '../camera';
 import { weatherLight } from '../weather/clock';
-import { drawJetstream } from '../art/flight';
 import { frameShot, paintBackdrop, poseSubject } from './camera-stage';
+import { plantHooves } from './pony-rig';
 import {
+  beginTrack,
   layoutLabels,
   paintAftermath,
   paintBestMarker,
@@ -35,7 +36,8 @@ export function composeFrame(
   const ponyX = title ? TITLE_PONY_X : s.x;
   r.pony.visible = !crash;
   const rig = poseSubject(r, s, time, crash, title, ponyX);
-  frameShot(r, s, dt, time, rig);
+  const bottom = frameShot(r, s, dt, time, rig);
+  plantHooves(r, s, bottom);
   const groundY = paintBackdrop(
     r,
     s,
@@ -43,9 +45,8 @@ export function composeFrame(
     title,
     weatherLight(s.weather, time),
   );
-  r.track.clear();
   const left = r.cameraX - (r.w / 2 + 32) / r.zoom;
-  drawJetstream(r.track, s, left, left + (r.w + 64) / r.zoom, time, r.reduced);
+  beginTrack(r, s, left, time);
   paintTerrain(r, s, left);
   layoutLabels(r, s, title, groundY);
   paintLanding(r, s, crash);
@@ -72,7 +73,7 @@ export function composeFrame(
   r.riot?.air.draw(r, action);
   const wreck = crash ? action.wreck : null;
   r.riot?.draw(r, wreck, room.open);
-  r.breakout.follow(r, wreck, room.open, r.cast.encore.bow.view);
+  r.breakout.follow(r, wreck, room.open, r.cast.encore);
   r.gearShow?.draw(r, action, r.cast.lastShot);
   // Leave the room free of grade cards and stage signs.
   if (r.playerMarker.parent) r.playerMarker.parent.renderable = !room.open;

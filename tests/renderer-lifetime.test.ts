@@ -8,72 +8,20 @@ import {
   TextureSource,
   Ticker,
   WebGLRenderer,
+  WebGPURenderer,
 } from 'pixi.js';
 import { GameRenderer } from '../lib/game/renderer';
+import { Lights } from '../lib/game/effects/riot/lights';
+import {
+  drained,
+  driver,
+  installDriver,
+  LegacyContext,
+  prints,
+  webglStage as stage,
+} from './support/webgl';
 
-// Stand in for the native driver. Real Pixi still owns the render target,
-// its listeners, canvas cache, scheduler and context lifetime.
-class Context {
-  lost = 0;
-  getParameter() {
-    return 8;
-  }
-  getShaderParameter() {
-    return true;
-  }
-  getShaderPrecisionFormat() {
-    return { precision: 23 };
-  }
-  getContextAttributes() {
-    return { stencil: true };
-  }
-  isContextLost() {
-    return this.lost > 0;
-  }
-  getExtension(name: string) {
-    if (name !== 'WEBGL_lose_context') return null;
-    return { loseContext: () => this.lost++ };
-  }
-}
-class LegacyContext extends Context {}
-
-function driver(context: Context) {
-  const noop = () => {};
-  return new Proxy(context, {
-    get: (target, key) => Reflect.get(target, key) ?? noop,
-  });
-}
-
-class Surface extends EventTarget {
-  style = {};
-  private readonly gl = driver(new Context());
-  remove() {}
-  getContext() {
-    return this.gl;
-  }
-}
-
-Object.assign(globalThis, {
-  HTMLCanvasElement: Surface,
-  WebGLRenderingContext: LegacyContext,
-  requestAnimationFrame: () => 1,
-  cancelAnimationFrame() {},
-  addEventListener() {},
-  removeEventListener() {},
-  window: globalThis,
-  document: Object.assign(new EventTarget(), {
-    createElement: () => new Surface(),
-  }),
-});
-
-async function stage() {
-  const renderer = new WebGLRenderer();
-  await renderer.init({
-    canvas: document.createElement('canvas'),
-    skipExtensionImports: true,
-  });
-  return renderer;
-}
+installDriver();
 
 void test('restoring and retiring one stage leave only the live uploads subscribed', async () => {
   const live = await stage();
@@ -204,8 +152,73 @@ void test('a borrowed filter target forgets each retired renderer and keeps the 
   TexturePool.returnTexture(texture);
 });
 
-// Pixi probes a separate canvas. A browser can pass that check and still
-// refuse the additional canvas requested by an export.
+void test('a phone with only WebGL2 launches from its real surface without a throwaway WebGL1 context', async (t) => {
+  const canvas = document.createElement('canvas');
+  const renderer = new GameRenderer(canvas, 1);
+  const gl = canvas.getContext('webgl2');
+  const contexts: string[] = [];
+  t.mock.method(
+    HTMLCanvasElement.prototype,
+    'getContext',
+    function (this: HTMLCanvasElement, name: string) {
+      if (name.startsWith('webgl'))
+        contexts.push(this === canvas ? name : 'probe');
+      return this === canvas && name === 'webgl2' ? gl : null;
+    },
+  );
+  const settings = {
+    canvas,
+    resolution: 1,
+    uploads: renderer.uploads,
+  };
+  await renderer.app.init(settings);
+  try {
+    assert.ok(renderer.app.renderer instanceof WebGLRenderer);
+    assert.equal(renderer.app.renderer.context.webGLVersion, 2);
+    assert.deepEqual(contexts, ['webgl2']);
+  } finally {
+    renderer.app.destroy();
+  }
+});
+
+void test('one fallback device belongs to the arena, even when startup fails and retries', async (t) => {
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { getContext: () => null });
+  const r = new GameRenderer(canvas, 1);
+  const first = { destroy: t.mock.fn() };
+  const next = { destroy: t.mock.fn() };
+  const devices = [first, next];
+  const adapter = { requestDevice: t.mock.fn(async () => devices.shift()) };
+  const gpu = { requestAdapter: t.mock.fn(async () => adapter) };
+  const original = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  Object.defineProperty(navigator, 'gpu', { configurable: true, value: gpu });
+  t.after(() => {
+    if (original) Object.defineProperty(navigator, 'gpu', original);
+    else Reflect.deleteProperty(navigator, 'gpu');
+  });
+  t.mock.method(
+    WebGPURenderer.prototype,
+    'init',
+    async function (this: WebGPURenderer, options: { gpu?: unknown }) {
+      if (devices.length) throw new Error('Device interrupted');
+      Object.assign(this, { gpu: options.gpu });
+    },
+  );
+  t.mock.method(WebGPURenderer.prototype, 'destroy', () => {});
+  const settings = { canvas, resolution: 1, uploads: r.uploads };
+  await assert.rejects(r.app.init(settings), /Device interrupted/);
+  assert.equal(first.destroy.mock.callCount(), 1);
+  await r.app.init(settings);
+  assert.ok(r.app.renderer instanceof WebGPURenderer);
+  assert.equal(r.app.renderer.gpu.device, next);
+  assert.equal(next.destroy.mock.callCount(), 0);
+  assert.equal(gpu.requestAdapter.mock.callCount(), 2);
+  assert.equal(adapter.requestDevice.mock.callCount(), 2);
+  r.app.destroy();
+  assert.equal(next.destroy.mock.callCount(), 1);
+});
+
+// Browsers may decline a second surface when the live arena remains active.
 void test('a browser refusing the export surface cannot retain a canvas or start a permanent animation callback on each retry', async () => {
   const surface = document.createElement('canvas');
   const attempted: string[] = [];
@@ -256,4 +269,57 @@ void test('resource collection schedules no ticker during a break', async () => 
   } finally {
     renderer.destroy();
   }
+});
+
+void test('a cached 2x terrain print retains its resolved pixels without a second blit or texture', async (t) => {
+  const { renderer, generated, calls } = await prints(
+    'aPosition',
+    'aUV',
+    'aColor',
+    'aTextureIdAndRound',
+  );
+  const r = new GameRenderer(renderer.canvas, 2);
+  Object.assign(r.app, { renderer });
+  t.after(() => {
+    r.terrainTextures.dispose();
+    r.dispose();
+    renderer.destroy();
+  });
+  const surface = r.terrainTexture('farm');
+  assert.deepEqual(
+    [surface.source.pixelWidth, surface.source.pixelHeight],
+    [2048, 720],
+  );
+  assert.deepEqual(calls, { ...drained, blits: 1, retired: 0 });
+  assert.equal(generated.length, 1);
+  assert.equal(surface, generated[0]);
+  assert.equal(surface.source.antialias, false);
+  assert.equal(surface.source.destroyed, false);
+  assert.equal(r.terrainTexture('farm'), surface);
+  r.terrainTextures.dispose();
+  assert.equal(calls.retired, 1);
+});
+
+void test('a shader draw failure releases the hidden target and both framebuffers before retry', async (t) => {
+  const { renderer, generated, calls } = await prints('aPosition', 'aUV');
+  const lights = new Lights();
+  t.after(() => {
+    lights.dispose();
+    renderer.destroy();
+  });
+  const draw = renderer.encoder.draw.bind(renderer.encoder);
+  let n = 0;
+  t.mock.method(renderer.encoder, 'draw', (arg: Parameters<typeof draw>[0]) => {
+    if (++n === 6) throw Error('Interrupted print');
+    return draw(arg);
+  });
+  assert.throws(() => lights.prepare(renderer), /Interrupted print/);
+  assert.deepEqual(calls, { ...drained, blits: 0, retired: 1 });
+  assert.equal(generated[0]?.destroyed, true);
+  renderer.resetState();
+  lights.prepare(renderer);
+  lights.prepare(renderer);
+  assert.equal(n, 20);
+  assert.equal(generated.length, 2);
+  assert.deepEqual(calls, { ...drained, blits: 1, retired: 2 });
 });

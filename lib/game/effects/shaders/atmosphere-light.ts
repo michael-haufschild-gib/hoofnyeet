@@ -1,11 +1,11 @@
-import { STAVE } from './atmosphere-motion';
+import { TOUR_LINES } from './atmosphere-motion';
 
 /**
  * Local inks for the touring casts. The vertex shader cuts each region to
  * size. Coordinates here run from -1 to 1. All colours are premultiplied
  * before the mesh is blended over the painted background.
  */
-export function atmosphereLight(inks: string, stave = '') {
+export function atmosphereLight(inks: string, lines = '') {
   return `
 in vec2 vUV;
 in vec4 vColor;
@@ -15,7 +15,7 @@ out vec4 finalColor;
 uniform mediump float uWorld;
 uniform float uAspect;
 
-${stave}
+${lines}
 
 vec4 paint(vec3 rgb,float a){
   return vec4(rgb*a,a);
@@ -99,7 +99,7 @@ vec4 beams(vec2 p){
   if(uWorld>10.5)return meteor(p,beat);
   if(uWorld>9.5)return braid(p,beat)*fall;
   if(uWorld>8.5 && i<.5)return score(p,beat);
-  float fan=uWorld>8.5?.55-.29*p.y:.41+.17*p.y;
+  float fan=fanWidth(p.y);
   float span=abs(p.x);
   float cone=1.-smoothstep(.0,fan,span);
   float hair=1.-smoothstep(.012,.087,abs(span-fan*.61));
@@ -243,5 +243,5 @@ vec4 tourLight(vec2 p){
 }
 
 `,
-  STAVE,
+  TOUR_LINES,
 );

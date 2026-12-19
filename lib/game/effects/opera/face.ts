@@ -1,11 +1,11 @@
-import { Mesh, Shader, type Texture } from 'pixi.js';
+import { Mesh, type Shader, type Texture } from 'pixi.js';
 import type { ArcadeShot } from '../../crew/staging';
 import {
   SCENE_MESH_VERTEX,
   atlasBox,
   unitMeshQuad,
 } from '../shaders/scene-mesh';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import type { OperaPose } from './blocking';
 
 // Re-register just the flexible regions of the engraving. The portrait has
@@ -86,7 +86,7 @@ export class Soprano {
     this.view = new Mesh({
       geometry: unitMeshQuad(-0.5, -0.5),
       label: 'prima-donna',
-      shader: Shader.from({
+      shader: new SceneShader({
         gl: proceduralProgram(SCENE_MESH_VERTEX, SOPRANO),
         resources: {
           uHead: face.source,

@@ -4,12 +4,15 @@ import { companySheets, frameAtlas } from './atlas';
 
 const order = [
   ...new Set([
+    // The airborne cast swaps in first. The kitchen and workshop
+    // typically stay offstage until the first bounce.
     'airsick',
     'giblets',
-    'riot',
     'discotheque',
-    'organ-recital',
+    'riot',
+    'diner',
     'workshop',
+    'vaudeville',
     ...Object.keys(companySheets),
   ]),
 ];

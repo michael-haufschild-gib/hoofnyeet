@@ -5,6 +5,7 @@ import { vibrato } from '../effects/riot/singers';
 import { brakeAt } from '../catalogue/encores/banking';
 import { crashFace } from '../equipment/expressions';
 import { Texture } from 'pixi.js';
+import { LongNeck } from '../art/spine/neck';
 import { CrashSkin } from './wreck/crash-skin';
 import { touchesView } from '../art/visibility';
 import { synergies } from '../content';
@@ -56,7 +57,7 @@ export function paintMarker(r: RenderStage, s: GameState, crash: boolean) {
   const body = controlledBody(s.wreck);
   // Eject and a detonating hijack can put the jaw itself in charge.
   // The moving mesh already inks it, even as it buckles.
-  if (body && inkZoom(r, looseHead(s, s.wreck, body))) return marker.hide();
+  if (body && inkStage(r, looseHead(s, s.wreck, body))) return marker.hide();
   marker.draw(r, s.wreck, body, body ? bodyArt(r, body.part) : '');
 }
 
@@ -145,9 +146,37 @@ function feature(r: RenderStage, s: GameState, wreck: CrashFrame) {
  * Pixi only re-sorts on depth changes. */
 export function paintBodies(r: RenderStage, s: GameState, crash: boolean) {
   const wreck = crash ? s.wreck : null;
-  if (wreck) paintCast(r, s, wreck);
+  if (wreck) {
+    paintCast(r, s, wreck);
+    if (s.equipment.includes('long')) wreckNeck(r, wreck);
+    else if (r.longNeck) r.longNeck.visible = false;
+  }
   if (r.bodySprites.size !== (wreck?.bodies.length ?? 0))
     retireBodies(r, wreck);
+}
+
+/** Fit after both end sprites have buckled. The first loose head frame
+ * leaves no flesh stretching back through the wreckage. */
+function wreckNeck(r: RenderStage, w: CrashFrame) {
+  const head = w.bodies.find((b) => b.id === w.headId);
+  const torso =
+    head?.part === 'surprisedHead' && w.bodies.find((b) => b.part === 'torso');
+  const body = torso && r.bodySprites.get(torso.id);
+  const face = head && r.bodySprites.get(head.id);
+  if (
+    !torso ||
+    !body ||
+    !face?.visible ||
+    !body.visible ||
+    w.show?.stomp?.strike
+  ) {
+    if (r.longNeck) r.longNeck.visible = false;
+    return;
+  }
+  const neck = (r.longNeck ??= new LongNeck());
+  if (neck.parent !== r.actors) r.actors.addChild(neck);
+  neck.zIndex = Math.min(face.zIndex, body.zIndex) - 0.5;
+  neck.fit(r, body, face, torso.w / 108);
 }
 
 function sing(
@@ -159,8 +188,8 @@ function sing(
   if (!reduced && b.part === 'banshee') sprite.scale.y *= vibrato(wreck, b);
 }
 
-function inkZoom(r: RenderStage, loose?: boolean) {
-  return loose && r.appCreated && 'gl' in r.app.renderer ? r.zoom : 0;
+function inkStage(r: RenderStage, loose?: boolean) {
+  return loose && r.appCreated && 'gl' in r.app.renderer ? r : undefined;
 }
 
 function bossArt(r: RenderStage, s: GameState, wreck: CrashFrame) {
@@ -186,7 +215,7 @@ function paintCast(r: RenderStage, s: GameState, wreck: CrashFrame) {
     if (!sprite) continue;
     if (loose) dressJaw(r, wreck, sprite);
     sing(sprite, r.reduced, wreck, b);
-    sprite.bend(wreck, b, r.reduced, inkZoom(r, loose));
+    sprite.bend(wreck, b, r.reduced, inkStage(r, loose));
   }
   paintStains(r, wreck);
   if (!r.reduced) runOver(r.bodySprites, wreck);
@@ -254,6 +283,7 @@ export function paintCrashHat(
     return;
   }
   socket.zIndex = Number.MAX_SAFE_INTEGER;
+  socket.skew.x = sprite.skew.x;
   r.crashHeadwear.fit(
     r.outfit.hat,
     sprite,

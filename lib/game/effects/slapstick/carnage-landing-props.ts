@@ -210,10 +210,25 @@ function ribKey(
   i: number,
   t: number,
 ) {
-  const g = brush.drawings;
   const xx = x - 76 + i * 22;
   const strike = t < 4.2 ? Math.max(0, Math.cos(t * 9 - i * 0.85)) ** 8 : 0;
   brush.art('bone', xx, y - 36 + strike * 7, 59, 21, Math.PI / 2);
+  if (i % 2 === 0)
+    brush.art(
+      'eye',
+      xx,
+      y -
+        68 -
+        Math.abs(Math.sin(Math.min(t, 4.2) * 4.5 - i * 0.425)) *
+          43 *
+          (1 - ease((t - 4.2) * 3)),
+      22,
+      25,
+    );
+  // The black key reaches 17 units past the centre. Allow its full
+  // miter limit too. The sprites above have their own margins.
+  if (!brush.onStage(xx, 25)) return;
+  const g = brush.drawings;
   const ky = y - 61 + strike * 7;
   g.moveTo(xx - 8, ky + 4)
     .quadraticCurveTo(xx - 11, ky - 3, xx - 4, ky)
@@ -231,27 +246,16 @@ function ribKey(
     g.roundRect(xx + 8, ky + 5, 9, 22, 3)
       .fill(0x64353b)
       .stroke({ color: INK, width: 1.5 });
-  if (i % 2 === 0)
-    brush.art(
-      'eye',
-      xx,
-      y -
-        68 -
-        Math.abs(Math.sin(Math.min(t, 4.2) * 4.5 - i * 0.425)) *
-          43 *
-          (1 - ease((t - 4.2) * 3)),
-      22,
-      25,
-    );
 }
 
 /** The lid stays with the recorded piano body while it is still falling. */
 function pianoLid(brush: CarnageBrush, s: GameState, t: number) {
+  if (t >= 3.8) return;
   const cue = s.wreck!.carnage!.cues.find(
     (v) => v.kind === 'landing' && v.stage === 2,
   );
   const piano = s.wreck!.bodies.find((b) => b.id === cue?.propId);
-  if (!piano || t >= 3.8) return;
+  if (!piano || !brush.onStage(piano.x, 43)) return;
   const g = brush.drawings;
   const py = piano.y - piano.h * 0.6 - 35;
   g.moveTo(piano.x - 30, py)
@@ -275,10 +279,13 @@ export function cartwheel(
   const x = c.x,
     y = GROUND_Y,
     g = brush.drawings;
-  g.roundRect(x - 94, y - 20, 194, 15, 7)
-    .fill(brush.red)
-    .stroke({ color: INK, width: 3 });
-  g.ellipse(x + 7, y - 11, 106, 8).fill({ color: brush.pink, alpha: 0.4 });
+  // The offset shadow extends past both ends of the outlined base.
+  if (brush.onStage(x + 7, 106)) {
+    g.roundRect(x - 94, y - 20, 194, 15, 7)
+      .fill(brush.red)
+      .stroke({ color: INK, width: 3 });
+    g.ellipse(x + 7, y - 11, 106, 8).fill({ color: brush.pink, alpha: 0.4 });
+  }
   for (let i = 0; i < 8; i++) ribKey(brush, x, y, i, t);
   for (let i = 0; i < 2; i++)
     brush.art(

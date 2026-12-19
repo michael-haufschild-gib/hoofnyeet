@@ -63,7 +63,7 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       apex: 'shoal',
       finale: 'surgery',
     });
-    await r.prepareLevel('candy', 'buttercup', undefined, 'spring', undefined, {
+    await r.prepareLevel('candy', 'buttercup', undefined, 'ghost', undefined, {
       opening: 'bubbles',
       apex: 'cannon',
       finale: 'carriage',

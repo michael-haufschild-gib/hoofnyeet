@@ -1,23 +1,30 @@
 import { smoothStep } from '../../weather/clock';
 import type { BodyPose, CrashFrame } from '../../catalogue/wreck';
-import type { CarnageCue, ContactLoad } from '../../catalogue/escalation';
+import {
+  impactWeight,
+  type CarnageCue,
+  type ContactLoad,
+} from '../../catalogue/escalation';
 
 const REBOUND = 0.47;
+const PRESS_PEAK = 0.067;
+const PRESS_LEAD = 0.024;
+const RECOIL_AT = 0.146;
 
 function stroke(t: number, peak: number, tail: number) {
   return smoothStep(0, peak, t) * (1 - smoothStep(peak, tail, t));
 }
 
-function squash(age: number, c: ContactLoad) {
-  if (c.boot)
+function squash(age: number, weight: ContactLoad['grade'], boot?: true) {
+  if (boot)
     return (
       0.84 * stroke(age + 0.016, 0.076, 0.29) -
       0.13 * stroke(age - 0.25, 0.078, 0.22)
     );
 
-  const size = [0, 0.148, 0.394, 0.642][c.grade] ?? 0;
-  const coil = stroke(age + 0.024, 0.091, 0.208);
-  const recoil = stroke(age - 0.146, 0.084, 0.241);
+  const size = [0, 0.148, 0.394, 0.642][weight] ?? 0;
+  const coil = stroke(age + PRESS_LEAD, PRESS_PEAK + PRESS_LEAD, 0.208);
+  const recoil = stroke(age - RECOIL_AT, 0.084, 0.241);
   const settle = stroke(age - 0.308, 0.06, 0.162);
   return size * (coil - 0.32 * recoil + 0.102 * settle);
 }
@@ -35,29 +42,31 @@ function attached(part: string) {
 
 // Only spread the first landing through the intact animal. A detached
 // femur miles behind the wagon should no longer squash the horse.
-function coupling(w: CrashFrame, b: BodyPose, cue: CarnageCue) {
-  if (cue.bodyId === b.id) {
-    // Leave room to read the expression on a hard cheek hit.
-    // The sole still gets the full pancake, as does the rest of the rig.
-    if (b.id === w.headId && w.show?.antics && !cue.contact?.boot) return 0.74;
-    return 1;
-  }
+function directLoad(w: CrashFrame, b: BodyPose, cue: CarnageCue) {
+  // The neck softens a landing enough to read the mouth. A direct
+  // cheek hit still bends it further, and the sole gets the full pancake.
+  const face = b.id === w.headId && w.show?.antics && !cue.contact?.boot;
+  if (cue.bodyId === b.id) return face ? 0.74 : 1;
   if (cue.propId === b.id) return -0.68;
-  if (cue.contact?.boot)
-    return 1 - smoothStep(48, 148, Math.hypot(b.x - cue.x, b.y - cue.y));
-
-  if (cue.contact?.rig && attached(b.part)) return 0.94;
-  return linked(w, b, cue);
+  if (cue.contact?.rig && attached(b.part)) return face ? 0.58 : 0.94;
+  return 0;
 }
 
 function linked(w: CrashFrame, b: BodyPose, cue: CarnageCue) {
+  if (cue.contact?.boot) return 1;
   if (b.id !== w.headId && b.id !== w.focusId) return 0;
   if (cue.bodyId !== w.headId && cue.bodyId !== w.focusId) return 0;
-  // The loose neck takes up the shock of a blow to the ribs. Let it
-  // bounce with the impact without stamping a second full dent.
-  const transfer = w.show?.antics && b.id === w.headId ? 0.31 : 0.58;
+  // The loose neck takes up the shock of a blow to the ribs.
+  return w.show?.antics && b.id === w.headId ? 0.31 : 0.58;
+}
+
+function falloff(b: BodyPose, cue: CarnageCue) {
+  const distance = Math.hypot(cue.x - b.x, cue.y - b.y);
   return (
-    (1 - smoothStep(80, 195, Math.hypot(cue.x - b.x, cue.y - b.y))) * transfer
+    1 -
+    (cue.contact?.boot
+      ? smoothStep(48, 148, distance)
+      : smoothStep(80, 195, distance))
   );
 }
 
@@ -67,8 +76,10 @@ function stretch(
   c: ContactLoad,
   gain: number,
   age: number,
+  share = 1,
 ) {
-  const k = squash(age, c) * Math.abs(gain);
+  const weight = impactWeight(c);
+  const k = squash(age, weight, c.boot) * Math.abs(gain) * share;
   const sign = Math.sign(gain);
   const nx = c.nx * sign,
     ny = c.ny * sign;
@@ -84,23 +95,97 @@ function stretch(
       : Math.min(reach, Math.max(0, dist));
   const slip = Math.max(-1, Math.min(1, c.slide / 22));
   const drag =
-    slip * stroke(age + 0.018, 0.114, 0.34) * (c.grade === 1 ? 0.31 : 0.19);
+    slip *
+    share *
+    stroke(age + 0.018, 0.114, 0.34) *
+    (weight === 1 ? 0.31 : 0.19);
   return { x, y, k, drag, dx: nx * anchor * k, dy: ny * anchor * k };
+}
+
+// A second blow can reach the cheek while the first is still compressing
+// the ribs. Pass the load across as it builds. Rotate the pressure axis
+// so even opposite blows leave the skin at unit scale along the tangent.
+function carryLanding(
+  w: CrashFrame,
+  b: BodyPose,
+  cue: CarnageCue,
+  age: number,
+  next: Pose,
+) {
+  if (
+    age >= PRESS_PEAK ||
+    cue.at > 0.25 ||
+    cue.contact?.rig ||
+    cue.contact?.boot
+  )
+    return next;
+  const first = w.carnage?.cues.find((c) => c.contact?.rig);
+  if (!first?.contact || cue.at - first.at >= RECOIL_AT) return next;
+  const gain = directLoad(w, b, first);
+  if (!gain) return next;
+  const from = stretch(b, first, first.contact, gain, w.time - first.at);
+  if (!age) return from;
+  return blend(from, next, smoothStep(0, PRESS_PEAK, age));
+}
+
+type Pose = ReturnType<typeof stretch>;
+
+function blend(from: Pose, next: Pose, t: number, turn = t) {
+  const angle =
+    turn *
+    Math.atan2(
+      from.x * next.y - from.y * next.x,
+      from.x * next.x + from.y * next.y,
+    );
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const mix = (a: number, z: number) => a + (z - a) * t;
+  return {
+    x: from.x * c - from.y * s,
+    y: from.y * c + from.x * s,
+    k: mix(from.k, next.k),
+    drag: mix(from.drag, next.drag),
+    dx: mix(from.dx, next.dx),
+    dy: mix(from.dy, next.dy),
+  };
+}
+
+// A grazing transfer releases its friction as well as its pressure.
+// Crossfade from any blow still underneath it so crossing the outer
+// radius cannot toggle the previous dent on and off.
+function response(w: CrashFrame, b: BodyPose, cue: CarnageCue, index: number) {
+  const age = w.time - cue.at;
+  if (!cue.contact || age < 0) return;
+  const direct = directLoad(w, b, cue);
+  const gain = direct || linked(w, b, cue);
+  if (!gain) return;
+  const share = direct ? 1 : falloff(b, cue);
+  if (!share) return;
+  const from = share < 1 ? pressure(w, b, index) : undefined;
+  const hit = stretch(b, cue, cue.contact, gain, age, from ? 1 : share);
+  const next = carryLanding(w, b, cue, age, hit);
+  if (!from) return next;
+  // A fully released dent no longer steers the pressure axis.
+  const old = (1 - share) * (Math.abs(from.k) + Math.abs(from.drag));
+  const fresh = share * (Math.abs(next.k) + Math.abs(next.drag));
+  return blend(from, next, share, fresh / (old + fresh || 1));
+}
+
+function pressure(w: CrashFrame, b: BodyPose, end?: number): Pose | undefined {
+  const cues = w.carnage?.cues;
+  if (!cues) return;
+  for (let i = (end ?? cues.length) - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (!cue || w.time - cue.at >= REBOUND) break;
+    const pose = response(w, b, cue, i);
+    if (pose) return pose;
+  }
+  return undefined;
 }
 
 /** An immutable pose yields the same pressure on any visit, even in reverse. */
 export function strain(w: CrashFrame, b: BodyPose) {
-  const cues = w.carnage?.cues;
-  if (!cues) return;
-  for (let i = cues.length - 1; i >= 0; i--) {
-    const cue = cues[i];
-    if (!cue || w.time - cue.at >= REBOUND) break;
-    const age = w.time - cue.at;
-    if (!cue.contact || age < 0) continue;
-    const gain = coupling(w, b, cue);
-    if (gain) return stretch(b, cue, cue.contact, gain, age);
-  }
-  return undefined;
+  return pressure(w, b);
 }
 
 /** Bend a grid in the plane of collision. Let the middle bulge at right
@@ -111,7 +196,7 @@ export function buckle(
   uv: Float32Array,
   width: number,
   height: number,
-  pose: NonNullable<ReturnType<typeof strain>>,
+  pose: Pose,
 ) {
   const { x, y, k, drag } = pose;
   const span = Math.max(0.001, Math.abs(x) * width + Math.abs(y) * height);

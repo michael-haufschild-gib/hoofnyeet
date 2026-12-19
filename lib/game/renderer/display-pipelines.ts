@@ -9,18 +9,15 @@ import {
 } from 'pixi.js';
 import { FaceInk } from './wreck/face-ink';
 import type { Playbill } from '../acts/casting';
+import type { WorldId } from '../content';
+import type { CourseKit, RenderStage } from './layers';
 import { weatherCast } from '../weather/stage';
 import { Soprano } from '../effects/opera/face';
 import { Monocle } from '../effects/opera/monocle';
 import { StageScenery } from '../effects/scenery/stage';
+import { selectProgram } from '../effects/shaders/procedural-program';
 import { WorldAtmosphere } from '../effects/shaders/world-atmosphere';
 import { portraitMesh } from '../effects/eyewitness/eye';
-import { CombustionEffects } from '../effects/combustion';
-import { comicBurst } from '../effects/comic-burst';
-import { ImpactLens } from '../effects/impact-lens';
-import { RocketExhaust } from '../effects/rocket-exhaust';
-import { portalVortex } from '../effects/shaders/portal-vortex';
-import { prepareFilters } from '../effects/shaders/prepare-pipelines';
 import { prepareSpray } from '../effects/spray-effects';
 import { Jam } from '../effects/escape/jam';
 import { Plasma } from '../effects/shaders/plasma';
@@ -30,28 +27,30 @@ import { Downpour } from '../weather/downpour';
 import { Inspector } from '../weather/inspector';
 import { WetLane } from '../weather/wet-lane';
 
-function prepareTargets(renderer: Renderer) {
-  for (const build of [
-    comicBurst,
-    portalVortex,
-    () => new ImpactLens().filter,
-  ]) {
-    const filter = build();
-    try {
-      prepareFilters(renderer, [filter]);
-    } finally {
-      filter.destroy();
-    }
-  }
-  for (const Effect of [CombustionEffects, RocketExhaust]) {
-    const effect = new Effect();
-    try {
-      effect.prepare(renderer);
-    } finally {
-      effect.dispose();
-      effect.view.destroy({ children: true });
-    }
-  }
+/** A cold launch can share assembly with a wardrobe preview or another course. */
+export interface CourseLaunch {
+  id: WorldId;
+  signal: AbortSignal;
+  kit?: CourseKit;
+}
+
+type Effects = Pick<
+  RenderStage,
+  'impactEffects' | 'carnageEffects' | 'perkEffects' | 'atmosphere'
+>;
+
+/** Probe each live target once, even when assembly overlaps a course change.
+ * Effects own their warmed state and check for newly arrived art on reuse. */
+export function prepareTargets(
+  renderer: Renderer,
+  effects: Effects,
+  id: WorldId,
+  kit?: CourseKit,
+) {
+  effects.impactEffects.prepare(renderer, kit?.ability);
+  effects.carnageEffects.prepare(renderer);
+  effects.perkEffects.prepare(renderer, kit?.equipment);
+  effects.atmosphere.prepare(renderer, id);
 }
 
 /** Pixi caches programs by shader source. Drivers can additionally specialise
@@ -76,6 +75,7 @@ export function prepareDisplay(renderer: Renderer, bill?: Playbill) {
     // A strike normally starts with a zero-area bolt. Borrow the wet lane's
     // quad for the weather and the witness, as on the opening frame.
     const patch = (source: typeof ground) => {
+      selectProgram(renderer, source.shader);
       const mesh = new Mesh({
         geometry: ground.geometry,
         shader: source.shader,
@@ -99,11 +99,12 @@ export function prepareDisplay(renderer: Renderer, bill?: Playbill) {
     if (cast.inspector) actor(new Inspector(textures).view);
     if (cast.witness) actor(portraitMesh(Texture.WHITE));
     scenery = StageScenery.sample(container, Texture.WHITE);
+    selectProgram(renderer, scenery.view.shader);
     atmosphere = new WorldAtmosphere();
     patch(atmosphere.view);
     // The frame behind the first kick and the later duet are both live
     // display draws. Linking these shaders alone can still stall mid-play.
-    actor(new Soprano(Texture.WHITE).view);
+    if (cast.singer) actor(new Soprano(Texture.WHITE).view);
     actor(new Monocle().view);
     const field = new Graphics().rect(0, 0, 6, 6).fill('white');
     field.context.batchMode = 'no-batch';
@@ -111,11 +112,6 @@ export function prepareDisplay(renderer: Renderer, bill?: Playbill) {
     if (cast.inspector) patch(ground);
     prepareSpray(container);
     renderer.render({ container, clear: false });
-    // WebGL1 has no later fence. Submit the display pass before switching
-    // targets so the driver can work while the illustrations arrive.
-    if (!renderer.gl.fenceSync) renderer.gl.flush();
-    prepareTargets(renderer);
-    atmosphere.prepare(renderer);
     // A hidden canvas may not submit until the next visible composite.
     renderer.gl.flush();
   } finally {

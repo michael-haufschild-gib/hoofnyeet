@@ -144,7 +144,14 @@ void test('weather shader warmup failure leaves the cast intact and a restored c
   );
   const ray = clouds.getChildByLabel('plasma', true);
   if (!(ray instanceof Mesh)) assert.fail('Alien beam missing');
-  assert.equal(proof.sky.children.length, 6);
+  assert.equal(proof.sky.children.length, 7);
+  assert.equal(
+    proof.sky.children.filter(
+      (child) =>
+        child instanceof Mesh && child.shader === r.cast.opera?.singer.shader,
+    ).length,
+    1,
+  );
   assert.equal(
     proof.sky.children.filter(
       (child) => child instanceof Mesh && child.shader === ray.shader,
@@ -287,7 +294,10 @@ void test('a cold launch fetches the cast and selected boot together without wai
   t.mock.method(r.artwork, 'load', async (path: string) => {
     paths.push(path);
     if (path === '/arcade/weather.webp') cast.resolve();
-    if (path === '/art/carnage/heart.webp' || path === '/arcade/weather.webp')
+    if (
+      path === '/art/sprites/astronaut-helmet.webp' ||
+      path === '/arcade/weather.webp'
+    )
       await release.promise;
     return load(path);
   });
@@ -296,7 +306,7 @@ void test('a cold launch fetches the cast and selected boot together without wai
   const requested = paths.slice();
   release.resolve();
   await preparing;
-  assert.equal(requested.includes('/art/carnage/heart.webp'), true);
+  assert.equal(requested.includes('/art/sprites/astronaut-helmet.webp'), true);
   assert.equal(requested.includes('/arcade/stomp-moon.webp'), true);
   assert.equal(requested.includes('/arcade/stomp-farm.webp'), false);
   await r.prepareLevel('moon', 'buttercup');

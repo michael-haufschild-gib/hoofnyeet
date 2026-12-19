@@ -16,7 +16,7 @@ uniform vec4 uSheet;
 uniform vec4 uPlane;
 uniform vec4 uPulse;
 uniform vec4 uWake;
-uniform vec2 uCloud;
+uniform vec3 uCloud;
 uniform vec4 uChannel;
 uniform vec4 uEmber;
 out vec2 vLight;
@@ -90,7 +90,10 @@ vec2 castLight(vec2 p) {
 }
 
 void main() {
-  vec3 local = uTransformMatrix * vec3(aPosition, 1.0);
+  // Collapse only whole rows behind the road. The last visible triangles
+  // keep their original vertices, folds and interpolated paint coordinates.
+  vec2 pin = vec2(aPosition.x, min(aPosition.y, uCloud.z));
+  vec3 local = uTransformMatrix * vec3(pin, 1.0);
   gl_Position = vec4((uProjectionMatrix * uWorldTransformMatrix * local).xy, 0.0, 1.0);
   vColor = uWorldColorAlpha * uColor;
   vec2 viewport = aUV * uPlane.xy;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { Texture } from 'pixi.js';
+import { courseCast } from '../lib/game/renderer/visitors';
 import { ArenaArtwork } from '../lib/game/renderer/asset-loading';
 import { theatre } from './renderer-theatre';
 import { WORLDS, worldById, type WorldId } from '../lib/game/content';
@@ -33,20 +34,76 @@ async function show(t: TestContext) {
   return { r, play, picture, leave, downloads, restore, files };
 }
 
+void test('each stop books only its own rail and visiting fans before play, even on a legacy route', async (t) => {
+  const { r, play, picture, downloads } = await show(t);
+  const booked: Record<WorldId, string[]> = {
+    farm: ['cow'],
+    candy: ['gummy', 'cow'],
+    carnival: ['seal', 'gummy'],
+    office: ['clerk'],
+    moon: ['mouse', 'cow'],
+    afterlife: ['guard'],
+    reef: ['seal', 'guard'],
+    feast: ['gummy'],
+    jurassic: ['cow'],
+    opera: ['clerk'],
+    gut: ['gummy'],
+    clock: ['mouse'],
+    glue: ['cow', 'seal'],
+    chapel: [],
+    vault: ['clerk'],
+    radio: ['seal', 'gummy'],
+    hatchery: ['mouse'],
+    uranus: [],
+  };
+  const expected = new Set<string>();
+  const crowd = () =>
+    Object.keys(r.textures).filter((key) => /(?:Fan|Rail)$/.test(key));
+  assert.deepEqual(crowd(), [], 'wardrobe');
+  await r.loadWorld('farm', 'preview');
+  assert.deepEqual(crowd(), [], 'backdrop preview');
+  for (const { id } of WORLDS) {
+    await play(id);
+    expected.add(id + 'Rail');
+    assert.equal(downloads('/arcade/rail-' + id + '.webp'), 1, id);
+    for (const name of booked[id]) {
+      expected.add(name + 'Fan');
+      assert.equal(downloads('/arcade/fan-' + name + '.webp'), 1, name);
+    }
+    assert.deepEqual(new Set(crowd()), expected, id);
+    const active = new Set(courseCast(r, id, 'spring'));
+    assert.deepEqual(
+      crowd()
+        .filter((key) => active.has(picture(key)))
+        .sort(),
+      [id + 'Rail', ...booked[id].map((name) => name + 'Fan')].sort(),
+      id,
+    );
+  }
+});
+
 function watch(t: TestContext, texture: Texture) {
   const pixels: ImageBitmap = texture.source.resource;
   const release = t.mock.method(pixels, 'close');
   return { pixels, closed: () => release.mock.callCount() };
 }
 
-void test('distant boots, props and six-cell casts shed their pixels and restore the same rig once', async (t) => {
+void test('distant rails, boots, props and six-cell casts shed their pixels and restore the same rig once', async (t) => {
   const { r, play, picture, leave, downloads, restore, files } = await show(t);
   await play('candy');
   await play('reef');
-  const keys = ['stomp-candy', 'organ-cart', 'stomp-reef', 'lobster', 'siren'];
+  const keys = [
+    'candyRail',
+    'stomp-candy',
+    'organ-cart',
+    'reefRail',
+    'stomp-reef',
+    'lobster',
+    'siren',
+  ];
   const actors = keys.map(picture);
-  const local = actors.slice(0, 4).map((image) => watch(t, image));
-  const rail = watch(t, picture('reefRail'));
+  const local = actors.slice(0, -1).map((image) => watch(t, image));
+  const fan = watch(t, picture('sealFan'));
   const rig = r.sideshow.getChildByLabel('reef');
   assert.equal(rig?.label, 'reef');
   await leave();
@@ -54,15 +111,22 @@ void test('distant boots, props and six-cell casts shed their pixels and restore
     assert.equal(actor.destroyed, false);
     assert.equal(actor.source.resource, null, actor.label);
   }
-  assert.equal(rail.closed(), 0);
-  assert.equal(picture('reefRail').source, picture('clockRail').source);
+  assert.equal(fan.closed(), 0);
+  assert.notEqual(picture('reefRail').source, picture('clockRail').source);
   restore();
   const before = files.releases.read;
   await Promise.all([play('reef'), play('reef')]);
   assert.equal(r.sideshow.getChildByLabel('reef'), rig);
   await play('candy');
-  assert.equal(files.releases.read, before + 6);
-  for (const path of [reef, shoe, '/art/carnage/organ-cart.webp'])
+  assert.equal(files.releases.read, before + 8);
+  for (const path of [
+    reef,
+    shoe,
+    '/art/carnage/organ-cart.webp',
+    '/arcade/rail-reef.webp',
+    '/arcade/rail-candy.webp',
+    '/arcade/fan-seal.webp',
+  ])
     assert.equal(downloads(path), 1, path);
   for (const [index, key] of keys.entries()) {
     const actor = picture(key);
@@ -71,7 +135,7 @@ void test('distant boots, props and six-cell casts shed their pixels and restore
   }
   r.dispose();
   for (const actor of local) assert.equal(actor.closed(), 1);
-  assert.equal(rail.closed(), 1);
+  assert.equal(fan.closed(), 1);
   assert.equal(files.releases.read, files.releases.closed);
 });
 

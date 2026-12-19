@@ -19,6 +19,7 @@ import { WorldAtmosphere } from '../effects/shaders/world-atmosphere';
 import { ROCKET_ART } from '../art/rocket-rig';
 import { LEG_SIZE } from '../art/geometry';
 import type { RenderStage } from './layers';
+import { prepareTargets, type CourseLaunch } from './display-pipelines';
 import { FocusMarker } from './focus-marker';
 
 /** Pony sprites in painting order, back to front. */
@@ -58,10 +59,6 @@ const GEAR_ANCHORS: Record<string, readonly [number, number]> = {
  */
 export function buildSceneGraph(r: RenderStage) {
   r.app.stage.addChild(r.scene, r.cast.overlay);
-  // The track crosses Pixi's automatic batching threshold as the coils enter
-  // the frame. Exercise that pipeline on the ground below the opening pose.
-  r.groundBase.context.batchMode = 'no-batch';
-  r.groundBase.rect(0, 0, 1, 1).fill(0xffffff);
   r.scene.addChild(r.background, r.world, r.screenFx);
   r.world.addChild(
     r.terrain,
@@ -83,7 +80,7 @@ export function buildSceneGraph(r: RenderStage) {
  * filter area must be resized with the canvas afterwards.
  */
 function buildEffects(r: RenderStage) {
-  const impactEffects = r.own(new ImpactEffects(r.app, r.textures));
+  const impactEffects = r.own(new ImpactEffects(r.app.renderer, r.textures));
   r.scene.filters = [impactEffects.lens.filter, impactEffects.breach.filter];
   r.scene.filterArea = new Rectangle(0, 0, r.w, r.h);
   const cloud = r.textures['bean-propulsion-cloud'];
@@ -124,7 +121,7 @@ function buildEffects(r: RenderStage) {
 }
 
 /** Publish the assembled effects together only after every constructor succeeds. */
-export function assembleScene(r: RenderStage) {
+export function assembleScene(r: RenderStage, launch?: CourseLaunch) {
   const effects = buildEffects(r);
   r.terrain.addChild(r.groundBase);
   r.decor.addChild(r.landingLabel);
@@ -151,6 +148,12 @@ export function assembleScene(r: RenderStage) {
   r.world.addChildAt(deluge.view, r.world.getChildIndex(ward.view));
   const gearShow = r.own(new GearShow(r.textures));
   r.world.addChildAt(gearShow.view, r.world.getChildIndex(r.actors));
+  // Keep the riders above the rear stunt art and boost cloud, still
+  // behind Buttercup and the foreground hand of every trick.
+  r.world.setChildIndex(
+    r.cast.parade.wake,
+    r.world.getChildIndex(r.actors) - 1,
+  );
   r.world.addChildAt(gearShow.props.view, r.world.getChildIndex(r.fx));
   const riot = r.own(new Riot(r.textures));
   r.world.addChildAt(riot.wings, r.world.getChildIndex(r.actors));
@@ -161,6 +164,13 @@ export function assembleScene(r: RenderStage) {
   const monocle = r.own(new Monocle());
   r.world.addChildAt(monocle.view, r.world.getChildIndex(r.actors));
   const weather = r.own(new WeatherStage(r));
+  if (launch && !launch.signal.aborted) {
+    // The real filters are now available. Submit before the upload queue
+    // starts. WebGL1 has no later fence to flush these offscreen draws.
+    const renderer = r.app.renderer;
+    prepareTargets(renderer, effects, launch.id, launch.kit);
+    if ('gl' in renderer && !renderer.gl.fenceSync) renderer.gl.flush();
+  }
   return {
     ...effects,
     scenery,
@@ -232,7 +242,11 @@ function addGear(r: RenderStage, key: string, sprite: Sprite) {
   if (key === 'ghost-portal-ring') r.pony.addChildAt(sprite, 0);
   else if (key === 'wing-right' && r.ponyParts.torso)
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.torso));
-  else if (key === 'wing-left' && r.ponyParts.head)
+  // A tucked forehoof swings the shoe across her face during a bite.
+  else if (
+    (key === 'wing-left' || key === 'magnetic-horseshoe') &&
+    r.ponyParts.head
+  )
     r.pony.addChildAt(sprite, r.pony.getChildIndex(r.ponyParts.head));
   else r.pony.addChild(sprite);
 }
@@ -253,4 +267,23 @@ export function buildEquipment(r: RenderStage) {
     addGear(r, key, sprite);
     r.gear[key] = sprite;
   }
+}
+
+/** Rebuild and re-arm the same owners that were assembled on this canvas. */
+export function restoreEffects(r: RenderStage) {
+  r.impactEffects.restoreGraphics(r.app.renderer);
+  r.carnageEffects.prepare(r.app.renderer, true);
+  r.perkEffects.restoreGraphics(r.app.renderer);
+  r.routineShow.restoreGraphics();
+  r.cast.restoreGraphics();
+  r.combinationShow.restoreGraphics();
+  r.scenery?.restoreGraphics();
+  r.weather?.restoreGraphics();
+  r.projection.restore(r.app.renderer);
+  r.monocle?.restoreGraphics();
+  r.jet?.restoreGraphics();
+  r.gearShow?.restoreGraphics();
+  r.riot?.restoreGraphics();
+  r.gnashers?.sign.restoreGraphics();
+  r.atmosphere.restoreGraphics();
 }

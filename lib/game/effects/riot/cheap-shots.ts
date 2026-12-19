@@ -107,7 +107,10 @@ function recoil(
   reduced: boolean,
 ) {
   if (reduced) return { t: 0.33, squeeze: 0 };
-  return { t: age / duration, squeeze: 1 - smoothStep(0, 0.155, since) };
+  // A repeat only squeezes the existing prop. Give that smaller motion
+  // room for a slow frame (0.15 crash seconds) without restarting the swing.
+  const release = since < age ? 0.27 : 0.155;
+  return { t: age / duration, squeeze: 1 - smoothStep(0, release, since) };
 }
 
 function closeUp(

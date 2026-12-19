@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import sharp from 'sharp';
+import { actVault } from '../lib/game/acts/vault';
+import { poseHorse } from '../lib/game/renderer/pony-rig';
+import { theatre } from './renderer-theatre';
 import { boardingOrder, passGate, untilGate } from '../lib/game/catalogue/crew';
 import { crashLineup } from '../lib/game/catalogue/crash-show';
 import { initPhysics } from '../lib/game/crash';
@@ -29,10 +32,80 @@ function flight(version = 10): GameState {
   };
 }
 
+void test('the lower jaw closes with the brass teeth and rewinds with the Spine pose', async (t) => {
+  const { r } = theatre(t);
+  await r.load();
+  t.after(() => r.dispose());
+  const s = flight();
+  s.phase = 'approach';
+  s.time = 2;
+  s.phaseTime = 0.21;
+  actVault(s, 'secondary');
+  function pose(age: number) {
+    s.time = 2 + age;
+    s.phaseTime = 0.21 + age;
+    poseHorse(r, s, s.time);
+    const face = r.flexFace;
+    if (!face) assert.fail('No articulated jaw');
+    const head = r.ponyParts.head;
+    if (!head) assert.fail('Missing hinge');
+    assert.ok(face.batched && face.visible && !head.renderable);
+    assert.equal(face.texture, head.texture);
+    assert.equal(face.x, head.x);
+    assert.equal(face.rotation, head.rotation);
+    assert.equal(r.headwear.view.y, head.y);
+    const { uvs, positions } = face.geometry;
+    for (const [i, u] of uvs.entries()) {
+      const x = uvs[i - (i % 2)] ?? 0;
+      const y = uvs[i - (i % 2) + 1] ?? 1;
+      if (y < 0.21 || (x > 0.38 && y <= 0.5))
+        assert.ok(Math.abs((positions[i] ?? 1) - u + 0.5) < 0.00001);
+    }
+    return positions.slice();
+  }
+  // A slow phone can retire extra sparks without losing the chomp.
+  for (let i = 0; i < 100; i++) r.budget.sample(1 / 30, true);
+  assert.equal(r.budget.density, 0.35);
+  const open = pose(0.09);
+  const closed = pose(0.19);
+  assert.ok((open.at(-1) ?? 0) - (closed.at(-1) ?? 0) > 0.1);
+  assert.deepEqual(pose(0.09), open);
+  // Only a fresh snap, not another press mid-stroke, can reopen it.
+  s.time = 2.16;
+  actVault(s, 'secondary');
+  assert.equal(pose(0.19).at(-1), closed.at(-1));
+});
+
+void test('the face follows a honk, then yields to the original art on rewind or reduced motion', async (t) => {
+  const { r } = theatre(t);
+  await r.load();
+  const s = flight();
+  act(s, 'primary');
+  assert.equal(s.airAct?.wing, 'honk');
+  poseHorse(r, s, s.time);
+  const face = r.flexFace;
+  if (!face) assert.fail('Missing cheeks');
+  const g = face.geometry;
+  const start = g.positions.slice();
+  s.phaseTime += 0.12;
+  poseHorse(r, s, s.time + 0.12);
+  assert.ok(
+    g.positions.some((x, i) => i % 2 === 0 && x - (start[i] ?? x) > 0.07),
+  );
+  for (const reduced of [true, false]) {
+    r.reduced = reduced;
+    s.contentVersion = reduced ? 10 : 9;
+    poseHorse(r, s, s.time);
+    assert.ok(!face.visible && r.ponyParts.head?.renderable);
+  }
+  s.contentVersion = 10;
+  poseHorse(r, s, s.time);
+  assert.ok(face.visible && face === r.flexFace);
+  r.dispose();
+  assert.equal(face.destroyed, true);
+});
+
 void test('the first six faces retain their atlas cells and every new drawing sits inside a transparent gutter', async () => {
-  const atlas = sharp('public/arcade/faces.webp');
-  const { width, height } = await atlas.metadata();
-  assert.deepEqual([width, height], [576, 1536]);
   assert.deepEqual(EXPRESSIONS.slice(0, 6), [
     'wailFace',
     'grinFace',
@@ -41,6 +114,16 @@ void test('the first six faces retain their atlas cells and every new drawing si
     'springFace',
     'singedFace',
   ]);
+  await checkExpressions('webp');
+  await checkExpressions('avif');
+});
+
+async function checkExpressions(format: string) {
+  const { data, info } = await sharp('public/arcade/faces.' + format)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height, info.channels], [576, 1920, 4]);
+  const atlas = sharp(data, { raw: info });
   const cells = new Set<string>();
   for (const [i, key] of EXPRESSIONS.entries()) {
     const rect = faceFrames[key];
@@ -54,10 +137,12 @@ void test('the first six faces retain their atlas cells and every new drawing si
     const rgba = await atlas.clone().extract(rect).raw().toBuffer();
     let area = 0;
     for (let p = 0; p < rgba.length; p += 4) {
-      if (rgba.readUInt8(p + 3) < 96) continue;
+      const alpha = rgba.readUInt8(p + 3);
       const x = (p / 4) % 192;
       const y = Math.floor(p / (4 * 192));
-      assert.ok(x >= 6 && x < 186 && y >= 6 && y < 186, key + ' bled');
+      if (x < 6 || x >= 186 || y < 6 || y >= 186)
+        assert.ok(alpha <= 4, key + ' bled');
+      if (alpha < 96) continue;
       if (i >= 6)
         assert.ok(
           rgba.readUInt8(p + 2) -
@@ -70,8 +155,8 @@ void test('the first six faces retain their atlas cells and every new drawing si
     assert.ok(area > 18000 && area < 29000, key + ' occupancy ' + area);
     cells.add(rgba.toString('base64'));
   }
-  assert.equal(cells.size, 24);
-});
+  assert.equal(cells.size, 30);
+}
 
 void test('the pony builds up false confidence, loses it at the apex and clenches on the bed', () => {
   const s = flight();

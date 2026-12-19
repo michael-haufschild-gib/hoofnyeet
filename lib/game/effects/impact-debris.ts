@@ -1,7 +1,8 @@
-import { Sprite, type Graphics, type Texture } from 'pixi.js';
+import { Sprite, Graphics, type Renderer, type Texture } from 'pixi.js';
+import { printTexture } from './shaders/texture-print';
 import { touchesView, type WorldView } from '../art/visibility';
 import { impactMote, type MoteMotion } from './motion/impact-motion';
-import type { GameEvent } from '../simulation';
+import type { GameEvent, GameState } from '../simulation';
 
 /** A live debris sprite paired with the closed-form motion that poses it. */
 export interface Mote extends MoteMotion {
@@ -12,6 +13,26 @@ export interface Mote extends MoteMotion {
 export type MoteKind = 'dust' | 'shard' | 'star';
 
 const TEXTURE_INDEX: Record<MoteKind, number> = { dust: 0, star: 1, shard: 2 };
+
+/** Draw the three debris silhouettes in sprite order on this context. */
+export function printDebris(renderer: Renderer) {
+  const shapes = [
+    new Graphics().circle(16, 16, 15).fill(0xffffff),
+    new Graphics().star(16, 16, 4, 15, 4).fill(0xffffff),
+    new Graphics().poly([0, 0, 19, 4, 7, 17]).fill(0xffffff),
+  ];
+  const textures: Texture[] = [];
+  try {
+    for (const shape of shapes) textures.push(printTexture(renderer, shape));
+    return textures;
+  } catch (error) {
+    for (const texture of textures) texture.destroy(true);
+    throw error;
+  } finally {
+    for (const shape of shapes) shape.destroy();
+  }
+}
+
 const SPARKLE_SOUNDS = ['ring', 'flap', 'flip', 'ghost'];
 
 /** Sounds that shake the camera and throw a full spread of debris. */
@@ -247,4 +268,35 @@ export function drawAbilityRings(
       width: Math.max(1, 8 - age * 5),
       alpha: Math.max(0, 1 - age),
     });
+}
+
+/** Poses the sparkle tail behind a pony in flight. The pool is fixed and
+ * every sample is a fraction of a 0.05 s cycle behind the one before it, so
+ * the tail reads the same at any frame rate. Beans replace it with a plume. */
+export function poseFlightTrail(
+  trail: readonly Sprite[],
+  time: number,
+  s: GameState,
+  reduced: boolean,
+  density: number,
+) {
+  const count =
+    s.phase === 'flight' && !reduced && !s.equipment.includes('beans')
+      ? trail.length * density
+      : 0;
+  const phase = time % 0.05;
+  let index = 0;
+  for (const p of trail) {
+    const i = index++;
+    p.visible = i < count;
+    if (!p.visible) continue;
+    const age = phase + i * 0.05;
+    p.position.set(
+      s.x - 45 - s.vx * age * 0.7,
+      s.y - 40 - s.vy * age * 0.5 + Math.sin(time * 9 - i) * 7,
+    );
+    p.rotation = time * 3 + i * 1.7;
+    p.width = p.height = (7 + Math.sin(i * 3.7) * 3) * (1 - age);
+    p.alpha = (1 - age / 0.6) * 0.75;
+  }
 }

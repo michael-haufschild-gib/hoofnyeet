@@ -8,7 +8,7 @@ export class RenderScheduler implements Pick<
   'repeat' | 'cancel' | 'destroy'
 > {
   static extension = {
-    type: ExtensionType.WebGLSystem,
+    type: [ExtensionType.WebGLSystem, ExtensionType.WebGPUSystem],
     name: 'scheduler',
     priority: 0,
   };

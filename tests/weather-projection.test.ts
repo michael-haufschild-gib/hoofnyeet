@@ -13,8 +13,7 @@ import {
 } from '../lib/game/simulation';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
 import { recordPerkEvent } from '../lib/game/effects/motion/perk-motion';
-import { recordPose } from '../lib/game/session/capture';
-import { buildRecording } from '../lib/game/session/session-view';
+import { buildRecording, recordPose } from '../lib/game/session/capture';
 import { captureMotion } from '../lib/game/sharing/body-motion';
 import { restoreIncident } from '../lib/game/sharing/archive';
 import { clipWindow } from '../lib/game/sharing/story';

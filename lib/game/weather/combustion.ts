@@ -1,6 +1,9 @@
-import { Mesh, Shader } from 'pixi.js';
+import { Mesh } from 'pixi.js';
 import { FIRE_HASH, FIRE_NOISE } from '../effects/shaders/fire-noise';
-import { proceduralProgram } from '../effects/shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../effects/shaders/procedural-program';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../effects/shaders/scene-mesh';
 import { smoothStep } from './clock';
 import type { StormShot } from './framing';
@@ -51,7 +54,7 @@ export class Combustion {
   readonly view = new Mesh({
     label: 'weather-on-fire',
     geometry: unitMeshQuad(-0.145, -0.63),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, FLAME, FIRE_HASH),
       resources: {
         heat: {

@@ -1,10 +1,13 @@
-import { Mesh, Shader, type Texture } from 'pixi.js';
+import { Mesh, type Shader, type Texture } from 'pixi.js';
 import {
   atlasBox,
   SCENE_MESH_VERTEX,
   unitMeshQuad,
 } from '../effects/shaders/scene-mesh';
-import { proceduralProgram } from '../effects/shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../effects/shaders/procedural-program';
 import { smoothStep } from './clock';
 import type { StormShot } from './framing';
 
@@ -70,7 +73,7 @@ export class Inspector {
     this.view = new Mesh({
       geometry: unitMeshQuad(-0.5, -0.5 / 1.2),
       label: 'weather-inspector',
-      shader: Shader.from({
+      shader: new SceneShader({
         gl: proceduralProgram(SCENE_MESH_VERTEX, FACE),
         resources: {
           uPortraits: face.source,

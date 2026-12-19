@@ -27,22 +27,42 @@ function edge(
   points[i + 3] = y + dy;
 }
 
+function layer(label: string, tint: number) {
+  const mesh = strip(label, Texture.WHITE, LENGTH);
+  mesh.tint = tint;
+  const { geometry } = mesh;
+  // Even the longest run must stay in the sprite batch on its first stitch.
+  geometry.batchMode = 'batch';
+  const points = geometry.positions;
+  const order = geometry.indexBuffer.data;
+  return {
+    mesh,
+    points,
+    show(floats: number) {
+      if (geometry.positions.length === floats) {
+        geometry.getBuffer('aPosition').update();
+        return;
+      }
+      // Each edge pair has four coordinates. Keep both collapsed ends
+      // and all six indices between successive pairs, including at joins.
+      const segments = floats / 4 - 1;
+      geometry.indexBuffer.data = order.subarray(0, segments * 6);
+      geometry.positions = points.subarray(0, floats);
+    },
+  };
+}
+
 /** All six potential seams share two reusable 16-bit strips. Their screen
  * thickness stays readable on a phone even when the world zooms far out. */
 export class Thread {
   readonly view = new Container({ label: 'catgut' });
-  private readonly outline = strip('thread-ink', Texture.WHITE, LENGTH);
-  private readonly silk = strip('embroidery', Texture.WHITE, LENGTH);
+  private readonly outline = layer('thread-ink', INK.plum);
+  private readonly silk = layer('embroidery', INK.lemon);
   private index = 0;
   private radius = 1.5;
 
   constructor() {
-    // The two 132-vertex strips use only Texture.WHITE. Keep them in the
-    // sprite batch or the first stitch links a standalone program mid-hit.
-    this.outline.geometry.batchMode = this.silk.geometry.batchMode = 'batch';
-    this.outline.tint = INK.plum;
-    this.silk.tint = INK.lemon;
-    this.view.addChild(this.outline, this.silk);
+    this.view.addChild(this.outline.mesh, this.silk.mesh);
   }
 
   begin(size: number) {
@@ -53,8 +73,8 @@ export class Thread {
   join(a: Point, b: Point, sag: number) {
     const dx = b.x - a.x,
       dy = b.y - a.y;
-    const outer = this.outline.geometry.positions;
-    const inner = this.silk.geometry.positions;
+    const outer = this.outline.points;
+    const inner = this.silk.points;
     if (this.index >= outer.length || dx * dx + dy * dy < 4) return;
     for (let step = -1; step <= STEPS + 1; step++) {
       const u = Math.max(0, Math.min(1, step / STEPS));
@@ -77,14 +97,12 @@ export class Thread {
   end() {
     this.view.visible = !!this.index;
     if (!this.index) return;
-    for (const mesh of [this.outline, this.silk]) {
-      mesh.geometry.positions.fill(0, this.index);
-      mesh.geometry.getBuffer('aPosition').update();
-    }
+    this.outline.show(this.index);
+    this.silk.show(this.index);
   }
 
   dispose() {
-    this.outline.geometry.destroy(true);
-    this.silk.geometry.destroy(true);
+    this.outline.mesh.geometry.destroy(true);
+    this.silk.mesh.geometry.destroy(true);
   }
 }

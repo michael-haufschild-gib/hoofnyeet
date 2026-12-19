@@ -3,6 +3,7 @@ import type { BodyPose, CrashFrame } from '../../crash/frame';
 import { isCrewCargo, type ArcadeShot } from '../staging';
 import { INK, inkTitle } from '../ink';
 import type { WorldId } from '../../content';
+import { BOSS_FLINCH } from '../../catalogue/crowd-goals';
 import { bossEase } from '../../effects/motion/boss-motion';
 import { bossPortrait, bossQuota } from './portrait';
 import { LastRites } from './last-rites';
@@ -184,7 +185,11 @@ export class BossCam {
   ) {
     const { boss, won, age } = hit;
     this.stylize(this.subject, boss, boss);
-    const reply = won ? (reduced ? 1 : bossEase((age - 0.12) / 0.41)) : 0;
+    const reply = won
+      ? reduced
+        ? 1
+        : bossEase((age - BOSS_FLINCH) / 0.41)
+      : 0;
     const strip = !this.counter.visible;
     const size = (strip ? 60 : 116 - 18 * reply) / Math.max(boss.w, boss.h);
     this.subject.setSize(boss.w * size, boss.h * size);

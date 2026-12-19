@@ -1,9 +1,15 @@
-import { Container, Mesh, Shader, type Renderer } from 'pixi.js';
+import {
+  Container,
+  Mesh,
+  type Shader,
+  type Renderer,
+  type Geometry,
+} from 'pixi.js';
 import { prepareMesh } from './shaders/prepare-pipelines';
 import type { CarnageCue } from '../catalogue/escalation';
 import { FIRE_HASH, FIRE_NOISE } from './shaders/fire-noise';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './shaders/scene-mesh';
-import { proceduralProgram } from './shaders/procedural-program';
+import { proceduralProgram, SceneShader } from './shaders/procedural-program';
 import {
   COMBUSTION_CAP,
   combustionCues,
@@ -67,7 +73,7 @@ export class CombustionEffects {
         geometry: this.geometry,
         visible: false,
         label: 'combustion-flame',
-        shader: Shader.from({
+        shader: new SceneShader({
           gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH),
           resources: {
             combustion: {
@@ -87,9 +93,16 @@ export class CombustionEffects {
     this.view.addChild(...this.flames);
   }
 
-  prepare(renderer: Renderer, force = false) {
+  /** Adjacent mesh can share this 16-pixel warmup target and restore pass. */
+  prepare(
+    renderer: Renderer,
+    force = false,
+    companion?: Mesh<Geometry, Shader>,
+  ) {
     if (this.disposed || (this.prepared && !force)) return;
-    prepareMesh(renderer, this.flames[0]);
+    const flame = this.flames[0];
+    if (!flame) return;
+    prepareMesh(renderer, companion ? [flame, companion] : flame, this.flames);
     this.prepared = true;
   }
 

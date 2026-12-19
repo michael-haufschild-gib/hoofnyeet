@@ -1,11 +1,11 @@
-import { Filter } from 'pixi.js';
+import { SceneFilter } from './procedural-program';
 import { FILTER_VERTEX } from './filter-vertex';
 import type { Hat } from '../../simulation';
 
 /** One small bounded accessory pass. Pure recorded-clock glints preserve the
  * original painted ink and alpha; reduced motion keeps only a static gentle palette. */
 export class CostumeSheen {
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: {
       vertex: FILTER_VERTEX,
       fragment: `

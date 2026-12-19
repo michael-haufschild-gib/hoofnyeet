@@ -7,7 +7,9 @@ import type { Riot } from '../effects/riot/stage';
 import type { Monocle } from '../effects/opera/monocle';
 import type { CarnageEffects } from '../effects/slapstick/carnage-effects';
 import {
-  Application,
+  WebGLRenderer,
+  WebGPURenderer,
+  type Renderer,
   Container,
   Graphics,
   Sprite,
@@ -24,10 +26,13 @@ import type { CombinationShow } from '../effects/shows/combination-show';
 import type { StageScenery } from '../effects/scenery/stage';
 import type { WeatherStage } from '../weather/stage';
 import type { WorldAtmosphere } from '../effects/shaders/world-atmosphere';
+import { CourseTrack } from '../art/flight';
 import type { Gnashers } from '../art/gnashers';
 import type { CameraFrame } from '../camera';
 import { RenderBudget } from '../art/render-budget';
 import { type PonyId, type PonyOutfit } from '../catalogue/cosmetics';
+import type { LongNeck } from '../art/spine/neck';
+import type { FlexFace } from '../art/spine/face';
 import type { Headwear } from '../art/headwear';
 
 import { ArcadeCast } from '../crew/cast';
@@ -62,7 +67,7 @@ export class SceneLayers {
   breakout = new Breakout();
   background = new Container();
   world = new Container();
-  track = new Graphics();
+  track = new CourseTrack();
   terrain = new Container();
   groundBase = new Graphics();
   decor = new Container();
@@ -74,6 +79,8 @@ export class SceneLayers {
   bgSprites: [Sprite] = [new Sprite()];
   sideshow = new WorldSideshow();
   pony = new Container();
+  longNeck: LongNeck | undefined = undefined;
+  flexFace: FlexFace | undefined = undefined;
   ponyParts: Record<string, Sprite> = {};
   shadow = new Graphics();
   playerMarker = new Graphics();
@@ -107,6 +114,10 @@ export class SceneLayers {
   constructor(textures: Record<string, Texture> = {}) {
     this.textures = textures;
     this.cast = new ArcadeCast(textures);
+    // The track crosses Pixi's automatic batching threshold as the coils enter
+    // the frame. Exercise that pipeline on the ground below the opening pose.
+    this.groundBase.context.batchMode = 'no-batch';
+    this.groundBase.rect(0, 0, 1, 1).fill(0xffffff);
   }
 
   /** Register each shader or texture owner before constructing the next one. */
@@ -122,11 +133,89 @@ export class SceneLayers {
   }
 }
 
+interface Surface {
+  canvas: HTMLCanvasElement;
+  uploads: TextureUploads;
+  resolution: number;
+}
+
+// Pixi's generic WebGPU probe creates and abandons a whole device.
+// Use the same adapter and device for the test and the actual picture.
+async function fallbackDevice() {
+  try {
+    const adapter = await globalThis.navigator?.gpu?.requestAdapter();
+    if (!adapter) throw new Error('No graphics adapter available.');
+    return { adapter, device: await adapter.requestDevice() };
+  } catch (cause) {
+    throw new Error(
+      'No WebGL picture. Enable graphics acceleration or close other tabs, then retry.',
+      { cause },
+    );
+  }
+}
+
+// The session owns its frame clock, canvas size and pointer listeners.
+// Give Pixi the reserved context directly. Its generic auto-detection also
+// falls back to Canvas2D, which cannot run the arena's meshes or uploads.
+class Display {
+  readonly stage = new Container();
+  renderer!: Renderer;
+
+  async init({ canvas, uploads, resolution }: Surface) {
+    const webgl = uploads.reserve(canvas);
+    const options = {
+      canvas,
+      // Size to the measured viewport before the first draw. A 1000×600
+      // placeholder costs 2.4 million pixels on a DPR2 phone.
+      width: 1,
+      height: 1,
+      resolution,
+      skipExtensionImports: true,
+      autoDensity: false,
+      antialias: true,
+      background: '#9ce4dc',
+    };
+    if (webgl) {
+      const renderer = new WebGLRenderer();
+      await renderer.init({ ...options, ...webgl });
+      this.renderer = renderer;
+    } else {
+      const gpu = await fallbackDevice();
+      try {
+        const renderer = new WebGPURenderer();
+        await renderer.init({ ...options, gpu });
+        this.renderer = renderer;
+      } catch (error) {
+        gpu.device.destroy();
+        throw error;
+      }
+    }
+  }
+
+  get screen() {
+    return this.renderer.screen;
+  }
+
+  render() {
+    this.renderer.render({ container: this.stage });
+  }
+
+  destroy() {
+    const device = 'gpu' in this.renderer && this.renderer.gpu.device;
+    try {
+      this.stage.destroy({ children: true });
+      this.renderer.destroy(false);
+    } finally {
+      if (device) device.destroy();
+    }
+  }
+}
+
 /** Shared drawing state. Layer code can read and pose the scene without
  * reaching back into the controller for frame or canvas lifecycle methods. */
 export abstract class RenderStage extends SceneLayers {
   canvas: HTMLCanvasElement;
-  app = new Application();
+  readonly app = new Display();
   ready = false;
   w = 1000;
   h = 600;
@@ -174,7 +263,6 @@ export abstract class RenderStage extends SceneLayers {
   routineShow!: RoutineShow;
   combinationShow!: CombinationShow;
   atmosphere!: WorldAtmosphere;
-  carnageLoading: Promise<void> | undefined;
   bodySprites = new Map<number, CrashSkin>();
   particles: Particle[] = [];
   labels: Text[] = [];

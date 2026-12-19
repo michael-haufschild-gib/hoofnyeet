@@ -4,6 +4,7 @@ import { TRACK, type GameState } from '../simulation';
 import { worldById } from '../content';
 import { SHOULDER } from '../art/running-lane';
 import { GROUND_Y } from '../art/geometry';
+import { trampolineInView } from '../art/trampoline';
 import { touchesView } from '../art/visibility';
 import { terrainTexture } from './textures';
 import type { CrashFrame } from '../crash';
@@ -59,6 +60,8 @@ export function prepareCourseLabels(r: RenderStage) {
  */
 export function paintTerrain(r: RenderStage, s: GameState, left: number) {
   const texture = terrainTexture(r, s.world);
+  // Warm the unbatched track on the first draw, including after context loss.
+  const warm = r.terrainTiles[0]?.texture !== texture;
   const tileCount = Math.ceil((r.w + 64) / r.zoom / 1024) + 1;
   while (r.terrainTiles.length < tileCount) {
     const tile = new Sprite();
@@ -76,6 +79,9 @@ export function paintTerrain(r: RenderStage, s: GameState, left: number) {
     Math.max(1, r.h / r.zoom - depth),
   );
   r.groundBase.tint = worldById(s.world).ground;
+  // Keep the seam measurable below the shaken viewport, with two pixels of bleed.
+  r.groundBase.renderable =
+    warm || r.world.y + r.groundBase.y * r.zoom <= r.h + 2;
   for (let i = 0; i < r.terrainTiles.length; i++) {
     const p = r.terrainTiles[i];
     p.visible = i < tileCount;
@@ -113,6 +119,21 @@ export function layoutLabels(
       (distanceMarker || !s.launched) &&
       touchesView(r, label.x, label.y, label.width / 2, label.height / 2);
   }
+}
+
+/** A landing and its wreck marks never overlap a flight. The jumping
+ * frame and personal best can still share the track with the contrails. */
+export function beginTrack(
+  r: RenderStage,
+  s: GameState,
+  left: number,
+  time: number,
+) {
+  const shared =
+    s.phase === 'flight' &&
+    (bestMarkerX(r) !== undefined ||
+      (!!r.gnashers && trampolineInView(s, r.reduced, r)));
+  r.track.begin(s, left, left + (r.w + 64) / r.zoom, time, r.reduced, shared);
 }
 
 /** Marks where the flight ended, which a failed run never earns. */
@@ -218,11 +239,16 @@ export function paintAftermath(
     paintMagnetField(r, wreck, time, after);
 }
 
-/** Plants the personal-best flag, which an unplayed save has not earned. */
-export function paintBestMarker(r: RenderStage) {
+function bestMarkerX(r: RenderStage) {
   if (r.best <= 0) return;
   const x = TRACK.trampoline + r.best * 10;
-  if (!touchesView(r, x + 22, -70, 25, 73)) return;
+  return touchesView(r, x + 22, -70, 25, 73) ? x : undefined;
+}
+
+/** Plants the personal-best flag, which an unplayed save has not earned. */
+export function paintBestMarker(r: RenderStage) {
+  const x = bestMarkerX(r);
+  if (x === undefined) return;
   r.track
     .moveTo(x, GROUND_Y)
     .lineTo(x, -140)

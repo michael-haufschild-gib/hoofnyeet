@@ -1,17 +1,21 @@
 import type { WorldId } from '../../lib/game/content';
-import { KITS, type KitWorld } from '../../lib/game/catalogue/kits';
+import {
+  KITS,
+  TRACKSIDE_FANS,
+  type KitWorld,
+} from '../../lib/game/catalogue/kits';
 import { expect, openArena, test } from './fixtures';
 
-test('new stages share one rail sheet and upload only the booked cast before play', async ({
+test('each new stage uploads its own rail and only its booked cast before play', async ({
   page,
 }) => {
   const worlds = Object.keys(KITS) as KitWorld[];
-  const rails = '/arcade/tour-rails.webp';
   const local = (id: KitWorld) => [
     `/arcade/kit-${id}.webp`,
+    `/arcade/rail-${id}.webp`,
     `/arcade/stomp-${id}.webp`,
   ];
-  const watched = new Set([rails, ...worlds.flatMap(local)]);
+  const watched = new Set(worlds.flatMap(local));
   const requests: string[] = [];
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
@@ -25,8 +29,8 @@ test('new stages share one rail sheet and upload only the booked cast before pla
   });
   expect(requests).toEqual([]);
 
-  const expected = [rails];
-  for (const [index, world] of worlds.entries()) {
+  const expected: string[] = [];
+  for (const world of worlds) {
     const report = await page.evaluate(
       async ({ world, kit }) => {
         const r = window.__hoof.renderer;
@@ -92,7 +96,7 @@ test('new stages share one rail sheet and upload only the booked cast before pla
         224,
         224,
       ]),
-      rail: [index * 64, 1024, 64],
+      rail: [0, 1024, 64],
     });
   }
   expect(errors).toEqual([]);
@@ -142,6 +146,8 @@ test('long tours close native venue images and return every actor pixel without 
     await stop('candy');
     await stop('reef');
     const keys = [
+      'candyRail',
+      'reefRail',
       'stomp-candy',
       'organ-cart',
       'stomp-reef',
@@ -160,7 +166,7 @@ test('long tours close native venue images and return every actor pixel without 
         handle,
       };
     });
-    const rail = picture('reefRail').source;
+    const fan = picture('sealFan').source;
     for (const { id } of WORLDS)
       if (id !== 'candy' && id !== 'reef') await stop(id);
     const released = first.every(
@@ -170,12 +176,14 @@ test('long tours close native venue images and return every actor pixel without 
         !texture.source.resource &&
         ('close' in pixels ? !pixels.width : !pixels.hasAttribute('src')),
     );
-    const shared = rail === picture('clockRail').source && !!rail.resource;
+    const shared = fan === picture('sealFan').source && !!fan.resource;
     const boots = WORLDS.map(({ id }) => picture('stomp-' + id).source);
-    const decoded = boots.filter((source) => source.resource).length;
-    const uploaded = boots.filter(
-      (source) => source._gpuData[native.uid],
-    ).length;
+    const rails = WORLDS.map(({ id }) => picture(id + 'Rail').source);
+    const counts = [boots, rails].map((textures) => ({
+      decoded: textures.filter((s) => s.resource).length,
+      uploaded: textures.filter((s) => s._gpuData[native.uid]).length,
+      sources: new Set(textures).size,
+    }));
     // Direct seeks can arrive before prepareLevel has decoded the sleeping cast.
     state.world = 'reef';
     r.draw(state, 0, 3);
@@ -195,8 +203,7 @@ test('long tours close native venue images and return every actor pixel without 
     return {
       released,
       shared,
-      decoded,
-      uploaded,
+      counts,
       exact,
       queue: native.prepare.getQueue().length,
       error: native.gl.getError(),
@@ -204,12 +211,18 @@ test('long tours close native venue images and return every actor pixel without 
   });
   expect(report.released).toBe(true);
   expect(report.shared).toBe(true);
-  expect(report.decoded).toBeLessThanOrEqual(4);
-  expect(report.uploaded).toBeLessThanOrEqual(3);
-  expect(report.exact).toEqual([true, true, true, true, true]);
+  for (const { decoded, uploaded, sources } of report.counts) {
+    expect(decoded).toBeLessThanOrEqual(4);
+    expect(uploaded).toBeLessThanOrEqual(3);
+    expect(sources).toBe(18);
+  }
+  expect(report.exact).toEqual([true, true, true, true, true, true, true]);
   expect(report.queue).toBe(0);
   expect(report.error).toBe(0);
   for (const path of [
+    ...TRACKSIDE_FANS.map((name) => `/arcade/fan-${name}.webp`),
+    '/arcade/rail-candy.webp',
+    '/arcade/rail-reef.webp',
     '/arcade/stomp-reef.webp',
     '/arcade/kit-reef.webp',
     '/art/carnage/organ-cart.webp',

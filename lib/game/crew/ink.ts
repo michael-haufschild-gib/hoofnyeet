@@ -1,5 +1,6 @@
-import { Container, Graphics, Text } from 'pixi.js';
-import { marquee, type ArcadeShot } from './staging';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { smoothStep } from '../weather/clock';
+import { marquee, type ArcadeShot, type flightTarget } from './staging';
 
 /** The same ink, paper and key colors as the arcade cabinet. */
 export const INK = {
@@ -79,6 +80,7 @@ export class StarPop {
     life: number,
     large: boolean,
     density: number,
+    startRadius = 0,
   ) {
     const u = age / life;
     const radius = Math.min(shot.w * 0.46, shot.h * 0.35, large ? 240 : 166);
@@ -88,12 +90,13 @@ export class StarPop {
     this.view.alpha = Math.min(1, (1 - u) * 3.5);
     const count = Math.ceil((large ? 18 : 12) * density);
     const scale = (large ? 1 : 0.75) * (1 - 0.5 * u);
+    const travel = radius - Math.min(radius * 0.5, startRadius);
+    const spread = radius - travel * (1 - u) ** 3;
     for (const [i, g] of this.stars.entries()) {
       g.visible = i < count;
       if (!g.visible) continue;
       const angle = i * 2.4;
-      const reach =
-        radius * (1 - (1 - u) ** 3) * (0.75 + 0.25 * Math.sin(i * 11));
+      const reach = spread * (0.75 + 0.25 * Math.sin(i * 11));
       g.position.set(
         Math.cos(angle) * reach,
         Math.sin(angle) * reach + radius * (u * u - 0.55 * u) * 0.58,
@@ -121,8 +124,22 @@ export function colorStreak() {
   return art;
 }
 
+/** Four open arcs keep the landing target legible against the pile. */
+export function aimingRing() {
+  const art = new Graphics({ label: 'rebound-ring' });
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI * 0.5;
+    art
+      .arc(0, 0, 60, a + 0.13, a + 1.41)
+      .stroke({ color: INK.plum, width: 8, cap: 'round' })
+      .arc(0, 0, 60, a + 0.13, a + 1.41)
+      .stroke({ color: 0xffffff, width: 4, cap: 'round' });
+  }
+  return art;
+}
+
 /** Rounded invitation with an ink outline on every sky. */
-export function bubbleRing() {
+function bubbleRing() {
   return new Graphics()
     .circle(0, 0, 51)
     .fill({ color: 0xffffff, alpha: 0.23 })
@@ -133,4 +150,73 @@ export function bubbleRing() {
     .stroke({ color: 0xffffff, width: 4, cap: 'round' })
     .circle(10, -42, 2)
     .fill(0xffffff);
+}
+
+type Seal = 'open' | 'check' | 'star';
+
+/** Keep the invitation and its hit centre together. The old outer ring
+ * closes around a booked passenger and carries the receipt on its rim. */
+export class GuestBubble extends Container {
+  readonly ring = new Graphics();
+  private readonly frame = bubbleRing();
+  private readonly guest = new Sprite({ anchor: 0.5 });
+  private seal?: Seal;
+
+  constructor() {
+    super();
+    this.addChild(this.frame, this.guest, this.ring);
+  }
+
+  private stamp(held: boolean, onTarget: boolean) {
+    const seal = held ? (onTarget ? 'star' : 'check') : 'open';
+    if (this.seal === seal) return;
+    this.seal = seal;
+    const g = this.ring
+      .clear()
+      .circle(0, 0, 59)
+      .stroke({ color: 0xffffff, width: 3, alpha: 0.85 });
+    if (seal === 'open') return;
+    g.circle(31, 31, 20).fill(INK.plum).stroke({ color: 0xffffff, width: 3.5 });
+    if (seal === 'star') g.star(31, 31, 5, 16, 8).fill(0xffffff);
+    else
+      g.moveTo(20, 31)
+        .lineTo(28, 39)
+        .lineTo(43, 22)
+        .stroke({ color: 0xffffff, width: 7, cap: 'round', join: 'round' });
+  }
+
+  private tuck(angle: number, age: number | undefined, reduced: boolean) {
+    const lean =
+      age === undefined || reduced
+        ? 0
+        : 0.73 + 0.27 * Math.sin(Math.PI * smoothStep(0, 0.32, age));
+    const guest = this.guest;
+    guest.rotation = angle * (1 - 0.75 * lean) - 0.23 * lean;
+    guest.position.set(-2 * lean, 4 * lean);
+    guest.setSize(94 + 4 * lean, 94 - 17 * lean);
+    guest.scale.x = -Math.abs(guest.scale.x);
+  }
+
+  draw(
+    t: ReturnType<typeof flightTarget>,
+    texture: Texture | undefined,
+    hostColor: number,
+    onTarget: boolean,
+    reservedAge: number | undefined,
+    reduced: boolean,
+  ) {
+    this.alpha = t.alpha;
+    this.position.set(t.x, t.y);
+    this.scale.set(t.size / 100);
+    this.guest.texture = texture ?? Texture.EMPTY;
+    this.tuck(t.angle, reservedAge, reduced);
+    const held = reservedAge !== undefined;
+    this.stamp(held, onTarget);
+    const frame = t.open ? INK.lime : INK.cream;
+    const color = onTarget ? INK.lemon : held ? INK.blue : frame;
+    this.frame.tint = held ? color : frame;
+    this.ring.tint = t.open ? color : hostColor;
+    this.ring.scale.set(reduced || held ? 1 : 1 + 0.55 * (1 - t.progress));
+    return color;
+  }
 }

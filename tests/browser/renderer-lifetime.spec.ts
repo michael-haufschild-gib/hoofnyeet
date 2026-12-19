@@ -106,9 +106,12 @@ test('losing the last draw of a photograph falls back to an illustration and fre
 }) => {
   const errors = await openFrozenScene(page);
   const result = await page.evaluate(async () => {
-    const file = '/lib/game/sharing.ts';
-    const { incidentCard }: typeof import('../../lib/game/sharing') =
-      await import(file);
+    const file = '/lib/game/session/incident-output.ts';
+    const {
+      incidentCard,
+    }: typeof import('../../lib/game/session/incident-output') = await import(
+      file
+    );
     const c = window.__hoof;
     const proto: typeof c.renderer = Object.getPrototypeOf(c.renderer);
     const nativeDraw = Reflect.get(proto, 'draw');

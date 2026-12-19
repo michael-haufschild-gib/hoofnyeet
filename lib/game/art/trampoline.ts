@@ -1,5 +1,6 @@
 import { GOLD_RADIUS, goldBand } from '../catalogue/encores/runway';
 import type { Graphics } from 'pixi.js';
+import { smoothStep } from '../weather/clock';
 import {
   TRACK,
   trampolineDip,
@@ -8,6 +9,8 @@ import {
 } from '../simulation';
 import { touchesView, type WorldView } from './visibility';
 
+/** The painted tongue laps the strike window by four units on each side. */
+export const PLATE_HALF = TRACK.width / 2 + 4;
 const HALF_BED = 88;
 const BED_DEPTH = 13;
 const SPRING_FOOT = -4;
@@ -44,6 +47,49 @@ export function trampolineBed(s: Pick<GameState, 'phase' | 'phaseTime' | 'x'>) {
 
 /** The sagging bed the paint has to follow, as the simulation reports it. */
 export type TrampolineBed = ReturnType<typeof trampolineBed>;
+
+/** Distance above the tongue at the saddle. While loaded, the bed moves
+ * with the rider. The approach can still be below it on the way up. */
+export function bedGap(s: GameState) {
+  if (Math.abs(s.x - TRACK.trampoline) > TRACK.width) return Infinity;
+  if (s.phase === 'compression') return 0;
+  if (s.phase === 'approach' || s.phase === 'flight')
+    return TRACK.surface - s.y;
+  return Infinity;
+}
+
+/** Print the contact shadow on the curved tongue. Return how much weight
+ * to take out of the ground shadow without ever moving it off the road. */
+export function shadeBed(g: Graphics, s: GameState, view: WorldView) {
+  const gap = Math.abs(bedGap(s));
+  if (gap >= 58) return 0;
+  const center = s.x - TRACK.trampoline;
+  const contact =
+    smoothStep(HALF_BED + 58, 36, Math.abs(center)) * smoothStep(58, 0, gap);
+  if (
+    !contact ||
+    !touchesView(view, s.x, TRACK.surface, 78, TRACK.compressionDepth + 8)
+  )
+    return 0;
+  const bed = trampolineBed(s);
+  const load = bed.dip / TRACK.compressionDepth;
+  const radius = 60 + 18 * load;
+  const left = Math.max(-HALF_BED, center - radius);
+  const right = Math.min(HALF_BED, center + radius);
+  const step = (right - left) / 14;
+  g.moveTo(TRACK.trampoline + left, bed.top(left));
+  for (let i = 1; i <= 14; i++) {
+    const x = left + i * step;
+    g.lineTo(TRACK.trampoline + x, bed.top(x));
+  }
+  for (let i = 14; i >= 0; i--) {
+    const x = left + i * step;
+    const depth = (4 + 4 * load) * (1 - ((x - center) / radius) ** 2);
+    g.lineTo(TRACK.trampoline + x, bed.top(x) + depth);
+  }
+  g.closePath().fill({ color: 0x3c1029, alpha: contact * (0.22 + 0.2 * load) });
+  return contact;
+}
 
 /** The window where a jump counts, plus chevrons leading the pony into it. */
 function drawTakeoffLane(
@@ -246,6 +292,20 @@ function takeoff(
   return marker;
 }
 
+/** The exposed frame includes the departing tooth during takeoff. */
+export function trampolineInView(
+  s: GameState,
+  reduced: boolean,
+  view: WorldView,
+) {
+  const loose =
+    !reduced &&
+    ((s.phase === 'flight' && s.phaseTime < 0.72) ||
+      (s.failed && s.phaseTime < 1));
+  const reach = loose ? 290 : 158;
+  return touchesView(view, TRACK.trampoline, -134, reach, 152);
+}
+
 /** Paint the cues and frame, and hand the live surface to the mouth rig. */
 export function drawTrampoline(
   g: Graphics,
@@ -256,12 +316,7 @@ export function drawTrampoline(
   const center = TRACK.trampoline;
   const time = s.sceneTime ?? s.time;
   const { accent, distance } = takeoff(g, s, time, reduced, view);
-  const loose =
-    !reduced &&
-    ((s.phase === 'flight' && s.phaseTime < 0.72) ||
-      (s.failed && s.phaseTime < 1));
-  const reach = loose ? 290 : 158;
-  if (view && !touchesView(view, center, -134, reach, 152)) return;
+  if (view && !trampolineInView(s, reduced, view)) return;
   const bed = trampolineBed(s);
   drawPennantPosts(g, center, accent, time, reduced);
   drawFrame(g, center);

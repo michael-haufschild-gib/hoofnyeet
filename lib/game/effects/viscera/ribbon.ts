@@ -1,7 +1,7 @@
 import { pinAt } from '../../catalogue/encores/offal';
-import { MeshGeometry, Mesh, Shader } from 'pixi.js';
+import { MeshGeometry, Mesh } from 'pixi.js';
 import { SCENE_MESH_VERTEX } from '../shaders/scene-mesh';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { bolus } from './bolus';
 
 const sides = 4;
@@ -25,7 +25,7 @@ export function softTube(nodes: number) {
   return new Mesh({
     label: 'peristalsis',
     geometry,
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, bolus),
       resources: {
         lunch: {

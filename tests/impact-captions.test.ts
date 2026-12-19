@@ -74,7 +74,7 @@ void test('an immediate breakup and two body contacts cannot stamp over the land
   );
 });
 
-void test('explosion wins the same tick without stacking filters or captions', (t) => {
+void test('explosion wins the same tick without stacking flashes or captions', (t) => {
   const { hit, draw, words, rays, fx } = impactStage(t);
   hit('land', 0);
   hit('crunch', 0, 'explosion', 105);

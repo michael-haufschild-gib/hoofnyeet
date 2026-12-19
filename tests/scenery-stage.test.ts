@@ -1,27 +1,21 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import { withMediumPrecision } from './support/medium-precision';
 import {
   Container,
-  DOMAdapter,
+  type MeshGeometry,
   Rectangle,
   Sprite,
   Texture,
   TextureSource,
+  WebGPURenderer,
 } from 'pixi.js';
+import { GROUND_Y } from '../lib/game/art/geometry';
+import { SHOULDER } from '../lib/game/art/running-lane';
 import { StageScenery } from '../lib/game/effects/scenery/stage';
 import { createGame } from '../lib/game/game-state';
 
-function theatre() {
-  const original = DOMAdapter.get();
-  DOMAdapter.set({
-    ...original,
-    createCanvas: () => ({
-      width: 1,
-      height: 1,
-      getContext: () => null,
-      dispatchEvent: () => true,
-    }),
-  });
+function theatre(t: TestContext) {
   const paper = new Sprite();
   const r = {
     w: 800,
@@ -37,8 +31,12 @@ function theatre() {
   const art = new Texture({
     source: new TextureSource({ width: 1536, height: 1024 }),
   });
-  const stage = new StageScenery(r, art);
-  DOMAdapter.set(original);
+  const stage = withMediumPrecision(() => new StageScenery(r, art));
+  t.after(() => {
+    if (!stage.view.destroyed) stage.dispose();
+    r.background.destroy({ children: true });
+    art.destroy(true);
+  });
   paper.position.set(-133, -300);
   paper.width = 1200;
   paper.height = 800;
@@ -58,8 +56,49 @@ function theatre() {
   return { r, s, paper, stage, art, vector };
 }
 
-void test('an active flat replaces the sprite without touching the foreground and releases only its own GPU buffers', () => {
-  const { r, s, paper, stage, art } = theatre();
+function layout(grid: MeshGeometry) {
+  return Object.entries(grid.attributes).map(
+    ([name, { format, stride, offset }]) => [name, format, stride, offset],
+  );
+}
+
+void test('GPU fallback keeps the backdrop through storms and impact', (t) => {
+  const { stage, s, paper } = theatre(t);
+  stage.prepare(new WebGPURenderer());
+  stage.draw(s, 1);
+  assert.ok(paper.visible && !stage.view.visible);
+});
+
+void test('the hidden six-pixel print warms the live shader and vertex layout with one quad', (t) => {
+  const { stage, art } = theatre(t);
+  const background = new Container();
+  const sample = StageScenery.sample(background, art);
+  const view = sample.view;
+  const grid = view.geometry;
+  const buffers = grid.buffers.slice();
+  const live = stage.view;
+  if (!view.shader || !live.shader) assert.fail('Missing paper shader');
+  assert.equal(view.shader.glProgram, live.shader.glProgram);
+  assert.equal(view.batched, false);
+  assert.equal(view.visible, true);
+  assert.deepEqual([view.width, view.height], [6, 6]);
+  assert.deepEqual(layout(grid), layout(live.geometry));
+  assert.equal(grid.topology, live.geometry.topology);
+  const indices = grid.indexBuffer;
+  assert.ok(indices.data instanceof Uint16Array);
+  assert.deepEqual([grid.getSize(), indices.data.length], [4, 6]);
+  assert.equal(indices.descriptor.size, indices.data.byteLength);
+  assert.deepEqual(grid.positions, grid.uvs);
+  sample.dispose();
+  background.destroy({ children: true });
+  assert.equal(view.destroyed, true);
+  for (const buffer of buffers) assert.equal(buffer.destroyed, true);
+  assert.equal(art.source.destroyed, false);
+  assert.equal(live.geometry.getSize(), 49 * 37);
+});
+
+void test('an active flat replaces the sprite without touching the foreground and releases only its own GPU buffers', (t) => {
+  const { r, s, paper, stage, art } = theatre(t);
   const prop = r.sideshow;
   const view = stage.view;
   const grid = view.geometry;
@@ -93,12 +132,10 @@ void test('an active flat replaces the sprite without touching the foreground an
     [paper.uid, prop.uid],
   );
   assert.equal(paper.visible, true);
-  r.background.destroy({ children: true });
-  art.destroy(true);
 });
 
-void test('camera pans and odd aspect ratios preserve exact painted UVs, including one-texel pages and cropped bottom edges', () => {
-  const { r, s, paper, stage, art, vector } = theatre();
+void test('camera pans and odd aspect ratios preserve exact painted UVs, including one-texel pages and cropped bottom edges', (t) => {
+  const { r, s, paper, stage, art, vector } = theatre(t);
   stage.draw(s);
   const sheet = vector('uSheet');
   const plane = vector('uPlane');
@@ -164,14 +201,80 @@ void test('camera pans and odd aspect ratios preserve exact painted UVs, includi
     'a future atlas must never sample its neighbours',
   );
   stage.dispose();
-  r.background.destroy({ children: true });
   region.destroy();
   dot.destroy(true);
-  art.destroy(true);
 });
 
-void test('reduced movement and the lowest budget preserve a storm tint without running the effect or retaining stale ink', () => {
-  const { r, s, paper, stage, art, vector } = theatre();
+void test('the flat print stops just behind the shaken lane without changing camera or texel spacing', (t) => {
+  const { r, s, paper, stage, art } = theatre(t);
+  s.phase = 'runup';
+  const draw = () => {
+    stage.draw(s);
+    const crop = paper.texture;
+    const edge = paper.y + paper.visualBounds.maxY * paper.scale.y;
+    const lane = r.world.y + (GROUND_Y - SHOULDER) * r.zoom;
+    assert.ok(
+      edge >= lane + 2 && edge < lane + 2 + paper.scale.y,
+      'one source row of slack behind the two pixel bleed',
+    );
+    assert.equal(crop.source, art.source);
+    assert.deepEqual([paper.width, paper.height], [1200, 800]);
+    assert.equal(crop.uvs.y2, paper.visualBounds.maxY / art.height);
+    assert.equal(crop.uvs.x2, 1);
+    return crop;
+  };
+  const first = draw();
+  const start = first.frame.height;
+  for (const [zoom, shake, density, reduced] of [
+    [0.27, 7, 0.35, false],
+    [1.82, -7, 1, true],
+    [1, 0, 1, false],
+  ] as const) {
+    r.world.y = 350 + shake;
+    r.zoom = zoom;
+    r.reduced = reduced;
+    r.budget.density = density;
+    assert.equal(draw(), first);
+  }
+  assert.equal(first.frame.height, start, 'same crop after a seek');
+  r.world.y = 900;
+  stage.draw(s);
+  assert.equal(paper.texture.uvs.y2, 1);
+  assert.equal(paper.visualBounds.maxY, 1024);
+  r.world.y = 350;
+  assert.equal(draw(), first);
+  stage.dispose();
+  assert.equal(paper.texture, art);
+  assert.equal(first.destroyed, true);
+  assert.equal(art.source.destroyed, false);
+  assert.equal(art.frame.height, 1024);
+});
+
+void test('folds keep their original grid and sampling through the first row behind the road', (t) => {
+  const { r, s, stage, art, vector } = theatre(t);
+  const view = stage.view;
+  const mesh = view.geometry;
+  const positions = mesh.positions.slice();
+  const rows = positions.filter((_, index) => index % 2 === 1);
+  stage.draw(s, 1);
+  const sheet = vector('uSheet').slice();
+  const plane = vector('uPlane').slice();
+  for (const y of [350, 802, 179.83, 350]) {
+    r.world.y = y;
+    stage.draw(s, 1);
+    const lane = y + (GROUND_Y - SHOULDER) * r.zoom;
+    const hidden = rows.find((row) => row * r.h >= lane + 2);
+    assert.equal(vector('uCloud')[2], hidden ?? 1);
+    assert.equal(view.scale.y, r.h);
+    assert.deepEqual(vector('uSheet'), sheet);
+    assert.deepEqual(vector('uPlane'), plane);
+    assert.deepEqual(mesh.positions, positions);
+    assert.equal(view.texture, art);
+  }
+});
+
+void test('reduced movement and the lowest budget preserve a storm tint without running the effect or retaining stale ink', (t) => {
+  const { r, s, paper, stage, vector } = theatre(t);
   s.phase = 'runup';
   stage.draw(s);
   assert.equal(stage.view.visible, false);
@@ -205,13 +308,10 @@ void test('reduced movement and the lowest budget preserve a storm tint without 
     0,
     'weather alone must not pay for the second texture tap',
   );
-  stage.dispose();
-  r.background.destroy({ children: true });
-  art.destroy(true);
 });
 
-void test('the first painted pose exercises the storm shader on the actual stage, once per context', () => {
-  const { r, paper, stage, art, s, vector } = theatre();
+void test('the first painted pose exercises the storm shader on the actual stage, once per context', (t) => {
+  const { r, paper, stage, s, vector } = theatre(t);
   s.phase = 'countdown';
   let binds = 0;
   const renderer = {
@@ -242,9 +342,12 @@ void test('the first painted pose exercises the storm shader on the actual stage
       'the warm mesh precedes the paper sprite, as it does when the first squall arrives',
     );
     assert.ok(stage.view.alpha > 0 && stage.view.alpha < 1 / 255);
+    assert.equal(stage.view.geometry.getSize(), 49 * 37);
+    assert.equal(stage.view.geometry.indices.length, 48 * 36 * 6);
     assert.ok(stage.view.width <= 8 && stage.view.height <= 8);
     assert.equal(vector('uInk')[0], 0);
     assert.equal(vector('uCloud')[1], 0);
+    assert.equal(vector('uCloud')[2], 1, 'all six warmup pixels');
     stage.draw(s);
     assert.equal(stage.view.visible, false);
     assert.equal(paper.visible, true);
@@ -254,7 +357,4 @@ void test('the first painted pose exercises the storm shader on the actual stage
     stage.draw(s);
     stage.restoreGraphics();
   }
-  stage.dispose();
-  art.destroy(true);
-  paper.destroy();
 });

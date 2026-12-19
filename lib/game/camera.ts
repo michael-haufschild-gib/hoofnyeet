@@ -184,6 +184,7 @@ function smoothShot(
     jaw?: SceneSubjects['jaw'];
     portrait: boolean;
     tracking: boolean;
+    settling: boolean;
     recruiting: boolean;
     lead?: number;
   },
@@ -271,6 +272,11 @@ function trackWreck(s: GameState, subjects: SceneSubjects, crash: boolean) {
   return !!subjects.scene?.carriage || !!(crash && s.wreck?.show?.bank);
 }
 
+function settlingOnBoot(s: GameState, portrait: boolean) {
+  const bank = s.wreck?.show?.bank;
+  return !portrait && bank?.untimed === true && bank.closedAt !== undefined;
+}
+
 // Leave room for a full swing from first impact. Reading the head's
 // changing altitude here would pump the lens on every punch.
 function swingTop(s: GameState, subjects: SceneSubjects, top: number) {
@@ -351,6 +357,7 @@ export function frameGame(
     jaw: subjects.jaw,
     portrait,
     tracking,
+    settling: settlingOnBoot(s, portrait),
     recruiting,
     lead: flightLead(s, height > width, reduced),
   });

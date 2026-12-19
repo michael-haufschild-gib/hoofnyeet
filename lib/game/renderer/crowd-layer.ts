@@ -1,8 +1,11 @@
 import type { Sprite } from 'pixi.js';
 import { RINGS, TRACK, type GameState } from '../simulation';
 import { CATASTROPHES } from '../catalogue/catastrophes';
+import type { BodyPose } from '../catalogue/wreck';
+import { smoothStep } from '../weather/clock';
 import { GROUND_Y, artFoot } from '../art/geometry';
 import { touchesView } from '../art/visibility';
+import { shadeBed } from '../art/trampoline';
 import type { RenderStage } from './layers';
 
 /**
@@ -87,14 +90,43 @@ export function paintRings(
 const softShadow = { color: 0x244237, alpha: 0.15 };
 const shadowY = GROUND_Y + 2;
 
-function propShadows(r: RenderStage) {
+function propShadows(r: RenderStage, unit: number) {
   for (const p of r.courseProps) {
     if (!p.visible) continue;
     const radius = p.width * 0.32;
     if (touchesView(r, p.x, shadowY, radius, 3)) {
-      r.shadow.ellipse(p.x, shadowY, radius, 3).fill(softShadow);
+      r.shadow
+        .ellipse(p.x / unit, shadowY / unit, radius / unit, 3 / unit)
+        .fill(softShadow);
     }
   }
+}
+
+// Pixi divides each ellipse quadrant into at least 2.3√(rx+ry) chords.
+// Its maximum sagitta is π²/(32 × 2.3²) local units. Scale the debris
+// together in a wide shot, keeping the error below 0.17 device pixels.
+function shadowUnit(scale: number) {
+  if (scale <= 0.36) return 8;
+  if (scale <= 0.72) return 4;
+  return scale <= 1.44 ? 2 : 1;
+}
+
+// Project both axes of the rotating cutout. A leg rolling onto its
+// side spreads its shadow; a loose end swinging up pulls it back in.
+function castPiece(r: RenderStage, b: BodyPose, unit: number) {
+  const alpha = b.alpha * 0.18 * (1 + Math.min(0, b.y) / 400);
+  if (alpha < 1 / 255) return;
+  const reach = Math.max(8, 0.42 * b.w, 0.42 * b.h);
+  if (!touchesView(r, b.x, shadowY, reach, 5)) return;
+  const w2 = b.w * b.w,
+    h2 = b.h * b.h;
+  const roll = (h2 - w2) * Math.sin(b.angle) ** 2;
+  const gap = -b.y - 0.42 * Math.sqrt(h2 - roll);
+  const high = smoothStep(0, 210, gap);
+  const radius = Math.max(8, Math.sqrt(w2 + roll) * (0.42 - 0.09 * high));
+  r.shadow
+    .ellipse(b.x / unit, shadowY / unit, radius / unit, (5 - 1.5 * high) / unit)
+    .fill({ color: 0x223a30, alpha });
 }
 
 /** Test shadows on the ground independently. An airborne body can leave
@@ -105,22 +137,21 @@ export function paintShadows(
   crash: boolean,
   ponyX: number,
 ) {
+  const unit = crash ? shadowUnit(r.zoom * r.budget.resolution) : 1;
   r.shadow.clear();
-  propShadows(r);
-  if (!crash) {
-    if (touchesView(r, ponyX, shadowY, 50, 9)) {
-      r.shadow
-        .ellipse(ponyX, shadowY, 50, 9)
-        .fill({ color: 0x244237, alpha: 0.18 });
-    }
+  r.shadow.scale.set(unit);
+  propShadows(r, unit);
+  if (crash) {
+    if (s.wreck) for (const b of s.wreck.bodies) castPiece(r, b, unit);
     return;
   }
-  if (!s.wreck) return;
-  for (const b of s.wreck.bodies) {
-    if (b.y <= -400) continue;
-    const radius = Math.max(8, b.w * 0.42);
-    if (!touchesView(r, b.x, shadowY, radius, 5)) continue;
-    const alpha = (1 + Math.min(0, b.y) / 400) * 0.18;
-    r.shadow.ellipse(b.x, shadowY, radius, 5).fill({ color: 0x223a30, alpha });
-  }
+  const contact = shadeBed(r.shadow, s, r);
+  const high = smoothStep(0, 300, -s.y);
+  const radius = 50 - 15 * high;
+  const depth = 9 - 4 * high;
+  if (!touchesView(r, ponyX, shadowY, radius, depth)) return;
+  const alpha = (0.18 - 0.12 * contact) * (1 - 0.68 * high);
+  r.shadow
+    .ellipse(ponyX, shadowY, radius, depth)
+    .fill({ color: 0x244237, alpha });
 }

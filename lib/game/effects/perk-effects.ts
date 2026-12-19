@@ -192,15 +192,22 @@ export class PerkEffects {
     density: number,
   ) {
     if (!this.bursts.length) return;
-    for (const p of this.puffs) p.visible = false;
-    this.bursts = this.bursts.filter(
-      (e) => time - eventSceneTime(e) < PUFF_LIFE + 0.4,
-    );
     let cursor = 0;
+    let kept = 0;
     let boost: GameEvent | undefined;
     for (const event of this.bursts) {
+      const age = time - eventSceneTime(event);
+      if (age >= PUFF_LIFE + 0.4) continue;
+      this.bursts[kept++] = event;
       cursor = this.placePuffs(event, time, readable, reduced, density, cursor);
-      if (time - eventSceneTime(event) >= 0.08) boost = event;
+      if (age >= 0.08) boost = event;
+    }
+    this.bursts.length = kept;
+    // The pool fills from the front. Leave live sprites in Pixi's draw list.
+    let puff = this.puffs[cursor];
+    while (puff?.visible) {
+      puff.visible = false;
+      puff = this.puffs[++cursor];
     }
     return boost;
   }
@@ -357,8 +364,13 @@ export class PerkEffects {
     this.wear.clear();
   }
 
-  prepare(renderer: Renderer, force = false) {
-    this.exhaust.prepare(renderer, force);
+  restoreGraphics(renderer: Renderer) {
+    this.exhaust.restoreGraphics(renderer);
+  }
+
+  prepare(renderer: Renderer, equipment?: readonly string[]) {
+    if (!equipment || equipment.includes('rocket'))
+      this.exhaust.prepare(renderer);
   }
 
   dispose() {

@@ -65,9 +65,8 @@ export function drawGust(
 
 /**
  * Writes one sampled puff pose onto a pooled sprite. `readable` compensates
- * for camera zoom; the height follows the texture's aspect so the cloud never
- * distorts. Reduced motion shrinks the puff and drops its tumble. Mutates the
- * sprite in place, so a whole flight of puffs allocates nothing.
+ * for camera zoom. Stretch along the jet, keeping its area as it cools.
+ * Reduced motion keeps one small cloud without the tumble or heat.
  */
 export function posePuff(
   p: Sprite,
@@ -77,8 +76,11 @@ export function posePuff(
 ) {
   p.visible = true;
   p.position.set(at.x, at.y);
-  p.width = at.size * readable * (reduced ? 0.75 : 1);
-  p.height = (p.width * p.texture.height) / p.texture.width;
+  const heat = reduced ? 0 : at.heat;
+  const scale = (at.size * readable * (reduced ? 0.75 : 1)) / p.texture.width;
+  const stretch = 1 + 0.62 * heat;
+  p.scale.set(scale * stretch, scale / stretch);
+  p.tint = 0xffffff - (Math.round(heat * 166) << 8) - Math.round(heat * 216);
   p.rotation = reduced ? 0 : at.angle;
   p.alpha = at.alpha;
 }

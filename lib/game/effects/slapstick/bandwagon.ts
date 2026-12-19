@@ -20,12 +20,9 @@ function pedal(
   const ankle = x + swing * 24;
   const y = (38 - rise * 17) * spring;
   const g = brush.tissue;
-  g.moveTo(x, 0)
-    .lineTo(ankle - 10, y)
-    .stroke({ color: INK, width: 17, cap: 'round' });
-  g.moveTo(x, 0)
-    .lineTo(ankle - 10, y)
-    .stroke({ color: 0xffecbd, width: 11, cap: 'round' });
+  g.bar(x, 0, ankle - 10, y);
+  g.stroke(INK, 17);
+  g.stroke(0xffecbd, 11);
   const foot = brush.art(
     bare ? 'stocking' : 'buckle',
     ankle,
@@ -65,13 +62,9 @@ export function bandwagon(
   const tension = Math.min(1, Math.abs(w.focusX - x) / 242);
   if (scene.runout === undefined)
     brush.ribbon(pin, 0, w.focusX, w.focusY, age, 4, GOLD, 73 - tension * 68);
-  g.ellipse(x, 53 * spring, 301 * spring, 7).fill({
-    color: 0x501443,
-    alpha: 0.24,
-  });
-  g.moveTo(x - 233 * spring, 8)
-    .lineTo(x + 233 * spring, 8)
-    .stroke({ color: INK, width: 9 });
+  g.shadow(x, 53 * spring, 301 * spring, 7, 0x501443, 0.24);
+  g.bar(x - 233 * spring, 8, x + 233 * spring, 8);
+  g.stroke(INK, 9, 1, 'butt');
   for (const side of [-1, 1]) {
     wheels(brush, x + side * STEP, distance, spring);
     pedal(brush, x + side * 53, age, spring, side === 1);

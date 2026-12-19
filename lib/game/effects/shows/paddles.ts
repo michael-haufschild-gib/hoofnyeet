@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { GEESE, type Verdict } from '../../acts/jury';
+import { GEESE, soloAt, type Verdict } from '../../acts/jury';
 import { GROUND_Y } from '../../art/geometry';
 import { INK } from '../../crew/ink';
 import { judgePerch } from '../../crew/sightlines';
@@ -10,8 +10,6 @@ type Juror = (typeof GEESE)[number];
 
 /** Seconds of uninterrupted impact before live verdicts appear. */
 export const JURY_ENTRANCE = 0.9;
-/** Seconds after touchdown when a new grade may call back a solo goose. */
-export const JURY_EXIT = 4.7;
 
 /** Logical viewport with reserved score and caption space. */
 export interface JuryShot {
@@ -282,9 +280,9 @@ export function judgeCameo(
   r: JuryShot,
   landed: boolean,
 ) {
-  const lead = jury.cameo;
+  const lead = soloAt(jury, time);
   if (!lead) return false;
-  const age = time - jury.at[lead.seat];
+  const age = time - Math.max(lead.since, jury.at[lead.seat]);
   if (age < 0 || age >= 1.19) return false;
   const j = judges[lead.seat];
   if (!j) return false;

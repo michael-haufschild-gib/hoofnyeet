@@ -1,6 +1,6 @@
-import { Mesh, Shader } from 'pixi.js';
+import { Mesh } from 'pixi.js';
 import { FIRE_HASH, FIRE_NOISE } from '../shaders/fire-noise';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 
 const CORONA = `
@@ -81,7 +81,7 @@ export function sun() {
   return new Mesh({
     label: 'breakfast-thermonuclear',
     geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, CORONA, FIRE_HASH),
       resources: {
         star: {

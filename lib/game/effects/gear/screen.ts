@@ -1,7 +1,7 @@
-import { Container, Mesh, Shader, type Renderer } from 'pixi.js';
+import { Container, Mesh, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 import { prepareMesh } from '../shaders/prepare-pipelines';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { hasPlate, type Power, type Stage, type performance } from './motion';
 import { PLATES } from './plates';
 
@@ -9,7 +9,7 @@ function makePower(ability: Power) {
   return new Mesh({
     label: 'power-' + ability,
     geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, PLATES[ability]),
       resources: {
         projectionInk: {

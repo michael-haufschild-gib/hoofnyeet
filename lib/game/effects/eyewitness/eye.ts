@@ -1,10 +1,10 @@
-import { Mesh, Shader, type Texture } from 'pixi.js';
+import { Mesh, type Texture } from 'pixi.js';
 import {
   atlasBox,
   SCENE_MESH_VERTEX,
   unitMeshQuad,
 } from '../shaders/scene-mesh';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import type { EyePose } from './projection';
 
 // Express offsets in portrait heights, apart from the final atlas lookup.
@@ -105,7 +105,7 @@ export function portraitMesh(art: Texture) {
   return new Mesh({
     label: 'eyewitness',
     geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, portrait),
       resources: {
         uPaper: art.source,

@@ -95,6 +95,17 @@ function stage(t: TestContext) {
   return { r, s, perks, land, paint };
 }
 
+void test('the magnetic shoe sits on the tucked foreleg without stamping over the eyes', (t) => {
+  const { r, paint } = stage(t);
+  paint();
+  const { head, frontLeg2 } = r.ponyParts;
+  const shoe = r.gear['magnetic-horseshoe'];
+  assert.ok(head && frontLeg2 && shoe?.visible);
+  const depth = r.pony.getChildIndex(shoe);
+  assert.ok(r.pony.getChildIndex(frontLeg2) < depth);
+  assert.ok(depth < r.pony.getChildIndex(head));
+});
+
 void test('Ghost Shift keeps every limb and accessory in front of the spinning portal', (t) => {
   const { r, s, paint } = stage(t);
   const ring = r.gear['ghost-portal-ring'];
@@ -205,6 +216,43 @@ void test('gear ink stays parked during the wreck while gas drifts and the short
   assert.equal(stroke.mock.callCount(), draws * 2);
   assert.equal(perks.attached.visible, true);
   assert.equal(jet.visible, true);
+});
+
+void test('the wind-fed fart jets out hot, cools and reuses the same puff on a normal flap', (t) => {
+  const { s, r, paint, perks } = stage(t);
+  s.equipment = ['beans', 'tailwind'];
+  const emit = () =>
+    perks.event(recordPerkEvent({ kind: 'flap', x: s.x, y: s.y }, s));
+  const pool = perks.behind.children.filter(
+    (part) => part instanceof Sprite && part.label === 'propulsion-puff',
+  );
+  const cloud = pool[0];
+  if (!cloud) assert.fail('Missing bean cloud');
+  emit();
+  s.time += 0.05;
+  paint();
+  assert.ok(cloud.scale.x > cloud.scale.y * 1.3);
+  assert.notEqual(cloud.tint, 0xffffff);
+  r.reduced = true;
+  paint();
+  assert.equal(cloud.scale.x, cloud.scale.y);
+  assert.equal(cloud.tint, 0xffffff);
+  assert.equal(pool.filter((p) => p.visible).length, 1);
+  r.reduced = false;
+  s.time += 0.38;
+  paint();
+  assert.equal(cloud.scale.x, cloud.scale.y);
+  assert.equal(cloud.tint, 0xffffff);
+  assert.equal(pool.filter((p) => p.visible).length, 8);
+  perks.reset();
+  s.equipment = ['beans'];
+  emit();
+  s.time += 0.05;
+  paint();
+  assert.equal(cloud.visible, true);
+  assert.equal(cloud.tint, 0xffffff);
+  assert.equal(cloud.scale.x, cloud.scale.y);
+  assert.equal(pool.filter((p) => p.visible).length, 2);
 });
 
 function prop(id: number, x: number, part = 'piano'): BodyPose {

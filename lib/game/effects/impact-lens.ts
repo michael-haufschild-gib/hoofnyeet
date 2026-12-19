@@ -1,7 +1,8 @@
-import { Container, Filter } from 'pixi.js';
+import { Point, type Container } from 'pixi.js';
 import type { GameEvent, GameState } from '../simulation';
 import { FILTER_VERTEX } from './shaders/filter-vertex';
-import { proceduralProgram } from './shaders/procedural-program';
+import { usesPortal } from './shaders/portal-vortex';
+import { proceduralProgram, SceneFilter } from './shaders/procedural-program';
 import {
   eventSceneTime,
   pressureWave,
@@ -32,6 +33,7 @@ void main() {
   float light = 0.0;
   for (int i = 0; i < 3; i++) {
     vec4 wave = i == 0 ? uWave0 : (i == 1 ? uWave1 : uWave2);
+    if (wave.w == 0.0) continue;
     vec2 delta = pixel - wave.xy;
     float distance = pixelLength(delta);
     float width = max(9.0, wave.z * 0.075);
@@ -40,19 +42,41 @@ void main() {
     offset += delta / max(1.0, distance) * sin(d * 2.0) * band * 7.0;
     light += band * 0.12;
   }
-  vec2 fromCore = pixel - uVortex.xy;
-  float reach = pixelLength(fromCore) / max(1.0, uVortex.z);
-  float inside = max(0.0, 1.0 - reach);
-  float twist = inside * inside * uVortex.w * (0.34 + sin(uTime * 4.0) * 0.08);
-  float c = cos(twist), s = sin(twist);
-  vec2 warped = mat2(c, -s, s, c) * fromCore;
-  offset += (warped - fromCore) * smoothstep(0.05, 0.4, reach);
+  if (uVortex.w != 0.0) {
+    vec2 fromCore = pixel - uVortex.xy;
+    float reach = pixelLength(fromCore) / max(1.0, uVortex.z);
+    if (reach < 1.0) {
+      float inside = 1.0 - reach;
+      float twist = inside * inside * uVortex.w * (0.34 + sin(uTime * 4.0) * 0.08);
+      float c = cos(twist), s = sin(twist);
+      vec2 warped = mat2(c, -s, s, c) * fromCore;
+      offset += (warped - fromCore) * smoothstep(0.05, 0.4, reach);
+    }
+  }
   vec2 uv = clamp((pixel + offset) * vFilterSize.zw, uInputClamp.xy, uInputClamp.zw);
   vec4 source = texture(uTexture, uv);
   // A warm leading edge makes the pressure front visible without a white flash.
   finalColor = vec4(source.rgb + vec3(1.0, 0.73, 0.36) * light * source.a, source.a);
 }
 `;
+
+// Every live slot has a positive radius. Clear it once on release.
+// Some drivers keep traversing all three waves even in an empty slot.
+function clearRing(slot: Float32Array) {
+  if (slot[2]) slot.fill(0);
+}
+
+function stamp(
+  slot: Float32Array,
+  center: Point,
+  radius: number,
+  power: number,
+) {
+  slot[0] = center.x;
+  slot[1] = center.y;
+  slot[2] = radius;
+  slot[3] = power;
+}
 
 /**
  * Writes up to three live waves into the filter's vec4 slots, in screen pixels,
@@ -61,17 +85,21 @@ void main() {
 function writeWaves(
   waves: PressureWave[],
   slots: Float32Array[],
+  screen: Point,
   world: Container,
   time: number,
 ): boolean {
   let active = false;
-  for (let i = 0; i < slots.length; i++) {
-    const wave = waves[i] && pressureWave(waves[i], time);
-    const slot = slots[i];
-    slot.fill(0);
-    if (!wave) continue;
-    const center = world.toGlobal(wave);
-    slot.set([center.x, center.y, wave.radius * world.scale.x, wave.power]);
+  let index = 0;
+  for (const slot of slots) {
+    const ring = waves[index++];
+    const wave = ring && pressureWave(ring, time);
+    if (!wave) {
+      clearRing(slot);
+      continue;
+    }
+    world.toGlobal(wave, screen);
+    stamp(slot, screen, wave.radius * world.scale.x, wave.power);
     active = true;
   }
   return active;
@@ -90,31 +118,25 @@ function vortexTwist(ability: GameState['ability'], age: number): number {
 }
 
 /**
- * Writes the ability vortex into its vec4 slot, clearing it first. Returns true
+ * Writes the ability vortex into its vec4 slot. Clears it on release. Returns true
  * only while a displacement ability is inside its 1.3 s window.
  */
 function writeVortex(
   core: Float32Array,
+  center: Point,
   s: GameState,
   world: Container,
 ): boolean {
-  core.fill(0);
   const w = s.wreck;
-  if (!w || w.abilityReady || !['blackhole', 'ghost'].includes(s.ability)) {
+  const age = w?.abilityAge ?? 10;
+  if (!w || w.abilityReady || !usesPortal(s.ability) || age < 0 || age >= 1.3) {
+    clearRing(core);
     return false;
   }
-  const age = w.abilityAge ?? 10;
-  if (age >= 0 && age < 1.3) {
-    const center = world.toGlobal({ x: w.focusX, y: w.focusY });
-    core.set([
-      center.x,
-      center.y,
-      210 * world.scale.x,
-      vortexTwist(s.ability, age),
-    ]);
-    return true;
-  }
-  return false;
+  center.set(w.focusX, w.focusY);
+  world.toGlobal(center, center);
+  stamp(core, center, 210 * world.scale.x, vortexTwist(s.ability, age));
+  return true;
 }
 
 /**
@@ -124,7 +146,7 @@ function writeVortex(
  * lives outside the canvas and is never distorted.
  */
 export class ImpactLens {
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: proceduralProgram(FILTER_VERTEX, fragment),
     resolution: 'inherit',
     padding: 0,
@@ -138,7 +160,15 @@ export class ImpactLens {
       },
     },
   });
-  private waves: PressureWave[] = [];
+  private readonly waves: PressureWave[] = [];
+  private readonly screen = new Point();
+  private readonly uniforms = this.filter.resources.lens.uniforms;
+  private readonly slots: Float32Array[] = [
+    this.uniforms.uWave0,
+    this.uniforms.uWave1,
+    this.uniforms.uWave2,
+  ];
+  private readonly core: Float32Array = this.uniforms.uVortex;
   constructor() {
     this.filter.enabled = false;
   }
@@ -186,26 +216,36 @@ export class ImpactLens {
     reduced: boolean,
     density: number,
   ) {
-    this.waves = this.waves.filter((w) => time < w.born + w.life);
-    const u = this.filter.resources.lens.uniforms;
-    const slots = [u.uWave0, u.uWave1, u.uWave2] as Float32Array[];
-    const waves = writeWaves(this.waves, slots, world, time);
-    const vortex = writeVortex(u.uVortex as Float32Array, s, world);
-    u.uTime = time;
-    // Drop the extra framebuffer pass before reducing gameplay resolution.
-    this.filter.enabled =
-      (vortex || (waves && !s.wreck?.show?.bank?.untimed)) &&
-      !reduced &&
-      density > 0.99;
+    // Age on the replay clock even while a production covers the lens.
+    // Keep future waves and their order. A light ring can expire first.
+    const { waves, slots, screen, core } = this;
+    let live = 0;
+    for (const wave of waves)
+      if (time < wave.born + wave.life) waves[live++] = wave;
+    if (live < waves.length) waves.length = live;
+
+    if (reduced || density <= 0.99) {
+      this.filter.enabled = false;
+      return;
+    }
+    const vortex = writeVortex(core, screen, s, world);
+    // On current crash courses only a displacement power can carry
+    // contact rings. Skip their world transforms the rest of the time.
+    if (!vortex && (!live || s.wreck?.show?.bank?.untimed)) {
+      this.filter.enabled = false;
+      return;
+    }
+    const rings = writeWaves(waves, slots, screen, world, time);
+    this.uniforms.uTime = time;
+    this.filter.enabled = rings || vortex;
   }
 
   reset() {
-    this.waves = [];
+    this.waves.length = 0;
     this.filter.enabled = false;
-    const u = this.filter.resources.lens.uniforms;
-    for (const key of ['uWave0', 'uWave1', 'uWave2', 'uVortex'])
-      (u[key] as Float32Array).fill(0);
-    u.uTime = 0;
+    for (const slot of this.slots) clearRing(slot);
+    clearRing(this.core);
+    this.uniforms.uTime = 0;
   }
 
   dispose() {

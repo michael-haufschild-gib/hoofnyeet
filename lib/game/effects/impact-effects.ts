@@ -1,26 +1,29 @@
 import { ScreenBreak } from './shaders/screen-break';
 import {
-  Application,
   Container,
   Graphics,
+  Mesh,
   Sprite,
   Texture,
   type Renderer,
 } from 'pixi.js';
-import { prepareFilters } from './shaders/prepare-pipelines';
+import { prepareFilters, prepareMesh } from './shaders/prepare-pipelines';
+import { fitImpact, unitMeshQuad } from './shaders/scene-mesh';
 import { ImpactBurst, type ImpactShot } from './impact-caption';
 import { ImpactLens } from './impact-lens';
-import { portalVortex } from './shaders/portal-vortex';
+import { portalVortex, usesPortal } from './shaders/portal-vortex';
 import { GallopEffects } from './gallop/gallop';
 import { NuclearEffects } from './nuclear';
 import { eventSceneTime } from './motion/impact-motion';
 import {
   BIG_SOUNDS,
+  printDebris,
   debrisKind,
   debrisTint,
   drawAbilityRings,
   drawSingularity,
   IMPACT_SOUNDS,
+  poseFlightTrail,
   poseMotes,
   pruneMotes,
   sparkleCue,
@@ -29,6 +32,7 @@ import {
   type MoteKind,
 } from './impact-debris';
 import { hashSeed, random } from '../content';
+import { impactWeight } from '../catalogue/escalation';
 import type { GameEvent, GameState } from '../simulation';
 const KICK = [0, 1.2, 4.4, 10] as const;
 type Wreck = NonNullable<GameState['wreck']>;
@@ -52,7 +56,11 @@ export class ImpactEffects {
   readonly gallop: GallopEffects;
   private front = new Container();
   private motes: Mote[] = [];
-  private readonly bursts = [new ImpactBurst(), new ImpactBurst()] as const;
+  private readonly quad = unitMeshQuad(-0.5, -0.5);
+  private readonly bursts = [
+    new ImpactBurst(this.quad),
+    new ImpactBurst(this.quad),
+  ] as const;
   private textures: Texture[] = [];
   private elapsed = 0;
   private shakeBorn = -Infinity;
@@ -60,14 +68,15 @@ export class ImpactEffects {
   private seen = new Set<string>();
   private flightTrail: Sprite[] = [];
   private prepared = false;
+  private portalPrepared = false;
   private waves = new Graphics();
-  private portal = new Sprite({
-    texture: Texture.WHITE,
-    anchor: 0.5,
+  private readonly vortex = portalVortex();
+  private readonly portal = new Mesh({
+    geometry: this.quad,
+    shader: this.vortex,
     label: 'ability-vortex',
   });
-  private portalFilter = portalVortex();
-  constructor(app: Application, artwork: Record<string, Texture>) {
+  constructor(renderer: Renderer, artwork: Record<string, Texture>) {
     this.nuclear = new NuclearEffects(artwork);
     this.breach = new ScreenBreak(artwork);
     this.gallop = new GallopEffects(artwork);
@@ -78,7 +87,6 @@ export class ImpactEffects {
       this.front,
       this.nuclear.foreground,
     );
-    this.portal.filters = [this.portalFilter];
     this.portal.visible = false;
     for (let i = 0; i < 12; i++) {
       const sprite = new Sprite({ anchor: 0.5, label: 'flight-spark' });
@@ -88,39 +96,20 @@ export class ImpactEffects {
       this.flightTrail.push(sprite);
     }
     for (const burst of this.bursts) {
-      this.backdrop.addChild(burst.sprite);
+      this.backdrop.addChild(burst.rays);
       this.front.addChild(burst.label);
     }
     // Acquire GPU targets last. A failed shader constructor leaves no owner
     // the caller could ask to release them.
-    this.textures = this.createTextures(app);
+    this.textures = printDebris(renderer);
     const spark = this.textures[1] ?? Texture.EMPTY;
     for (const sprite of this.flightTrail) sprite.texture = spark;
   }
-  private createTextures(app: Application) {
-    const shapes = [
-      new Graphics().circle(16, 16, 15).fill(0xffffff),
-      new Graphics().star(16, 16, 4, 15, 4).fill(0xffffff),
-      new Graphics().poly([0, 0, 19, 4, 7, 17]).fill(0xffffff),
-    ];
-    const textures: Texture[] = [];
-    try {
-      for (const shape of shapes)
-        textures.push(app.renderer.generateTexture(shape));
-      return textures;
-    } catch (error) {
-      for (const texture of textures) texture.destroy(true);
-      throw error;
-    } finally {
-      for (const shape of shapes) shape.destroy();
-    }
-  }
-
   /** Keep the recorded event history, living debris and burst clocks intact.
    * Only GPU-generated textures and released caption rasters need rebuilding. */
-  restoreGraphics(app: Application) {
+  restoreGraphics(renderer: Renderer) {
     const previous = this.textures;
-    this.textures = this.createTextures(app);
+    this.textures = printDebris(renderer);
     for (const sprite of [
       ...this.flightTrail,
       ...this.motes.map((m) => m.sprite),
@@ -130,24 +119,31 @@ export class ImpactEffects {
     }
     for (const texture of previous) texture.destroy(true);
     for (const burst of this.bursts) burst.label.unload();
-    this.prepare(app.renderer, true);
+    this.warm(renderer, this.portalPrepared, true);
   }
 
   prepareLaunch(renderer: Renderer) {
     this.bursts[0].prepareLaunch(renderer);
   }
 
-  prepare(renderer: Renderer, force = false) {
+  prepare(renderer: Renderer, ability?: string) {
+    this.warm(renderer, !ability || usesPortal(ability));
+  }
+
+  private warm(renderer: Renderer, portal: boolean, force = false) {
+    if (force) this.prepared = this.portalPrepared = false;
     // The cloud may arrive on a later course when dynamite is first equipped.
     this.nuclear.prepare(renderer, force);
     this.breach.prepare(renderer, force);
-    if (this.prepared && !force) return;
-    prepareFilters(renderer, [
-      this.bursts[0].filter,
-      this.portalFilter,
-      this.lens.filter,
-    ]);
-    this.prepared = true;
+    if (!this.prepared) {
+      prepareMesh(renderer, this.bursts[0].rays, this.bursts);
+      prepareFilters(renderer, [this.lens.filter]);
+      this.prepared = true;
+    }
+    if (portal && !this.portalPrepared) {
+      prepareMesh(renderer, this.portal);
+      this.portalPrepared = true;
+    }
   }
 
   private mote(
@@ -172,8 +168,10 @@ export class ImpactEffects {
     if (!e.id) return true;
     if (this.seen.has(e.id)) return false;
     this.seen.add(e.id);
-    if (this.seen.size > 1600)
-      this.seen.delete(this.seen.values().next().value!);
+    if (this.seen.size > 1600) {
+      const oldest = this.seen.values().next().value;
+      if (oldest !== undefined) this.seen.delete(oldest);
+    }
     return true;
   }
 
@@ -236,8 +234,8 @@ export class ImpactEffects {
       return;
     }
     this.lens.event(e, this.elapsed);
-    const grade = e.carnage?.contact?.grade;
-    if (grade) return this.jolt(born, KICK[grade]);
+    const hit = e.carnage?.contact;
+    if (hit) return this.jolt(born, KICK[impactWeight(hit)]);
     // Capacity is evaluated at the contact tick, including when several ticks
     // arrive between renders. Slow rendering must not discard different debris.
     this.motes = pruneMotes(this.motes, born);
@@ -292,7 +290,7 @@ export class ImpactEffects {
       reduced || this.breach.filter.enabled,
       this.density,
     );
-    this.updateFlightTrail(time, s, reduced);
+    poseFlightTrail(this.flightTrail, time, s, reduced, this.density);
     for (const burst of this.bursts) burst.draw(time, s, reduced, shot);
     if (this.motes.length) {
       const view = shot && { w: shot.w, h: shot.h, world, zoom: world.scale.x };
@@ -301,40 +299,23 @@ export class ImpactEffects {
     this.waves.clear();
     const wreck = s.wreck;
     this.portal.visible = false;
-    if (wreck && !wreck.abilityReady) this.updateAbility(s, wreck, reduced);
-  }
-
-  /** Poses the sparkle tail behind a pony in flight. The pool is fixed and
-   * every sample is a fraction of a 0.05 s cycle behind the one before it, so
-   * the tail reads the same at any frame rate. Beans replace it with a plume. */
-  private updateFlightTrail(time: number, s: GameState, reduced: boolean) {
-    for (let i = 0; i < this.flightTrail.length; i++) {
-      const p = this.flightTrail[i];
-      const age = (time % 0.05) + i * 0.05;
-      p.visible =
-        s.phase === 'flight' &&
-        !reduced &&
-        !s.equipment.includes('beans') &&
-        i < 12 * this.density;
-      if (!p.visible) continue;
-      p.position.set(
-        s.x - 45 - s.vx * age * 0.7,
-        s.y - 40 - s.vy * age * 0.5 + Math.sin(time * 9 - i) * 7,
-      );
-      p.rotation = time * 3 + i * 1.7;
-      p.width = p.height = (7 + Math.sin(i * 3.7) * 3) * (1 - age);
-      p.alpha = (1 - age / 0.6) * 0.75;
-    }
+    if (wreck && !wreck.abilityReady)
+      this.updateAbility(s, wreck, reduced, shot);
   }
 
   /** Paints the 1.3 s of feedback that follows a spent ability: the vortex
    * for the two that displace the pony, and the shock waves for all of them. */
-  private updateAbility(s: GameState, wreck: Wreck, reduced: boolean) {
+  private updateAbility(
+    s: GameState,
+    wreck: Wreck,
+    reduced: boolean,
+    shot?: ImpactShot,
+  ) {
     const age = wreck.abilityAge ?? 10,
       x = wreck.focusX,
       y = wreck.focusY;
-    if (age >= 0 && age < 1.3 && ['blackhole', 'ghost'].includes(s.ability))
-      this.showPortal(x, y, age, s.ability, reduced);
+    if (age >= 0 && age < 1.3 && usesPortal(s.ability))
+      this.showPortal(wreck, age, s.ability, reduced, shot);
     if (age < 1.3 && !reduced) {
       if (s.ability === 'blackhole') drawSingularity(this.waves, x, y, age);
       else if (!wreck.show?.antics)
@@ -342,20 +323,24 @@ export class ImpactEffects {
     }
   }
 
-  /** Opens the shared vortex sprite on the handoff. Reduced motion freezes
+  /** Opens the shared vortex mesh on the handoff. Reduced motion freezes
    * its swirl at a fixed phase and dims it rather than hiding it. */
   private showPortal(
-    x: number,
-    y: number,
+    wreck: Wreck,
     age: number,
     ability: string,
     reduced: boolean,
+    shot?: ImpactShot,
   ) {
     this.portal.visible = true;
-    this.portal.position.set(x, y);
-    this.portal.width = this.portal.height =
-      ability === 'blackhole' ? 330 : 245;
-    const u = this.portalFilter.resources.portal.uniforms;
+    fitImpact(
+      this.portal,
+      wreck.focusX,
+      wreck.focusY,
+      ability === 'blackhole' ? 330 : 245,
+      shot,
+    );
+    const u = this.vortex.resources.portal.uniforms;
     u.uAge = reduced ? 0.5 : age;
     u.uTime = reduced ? 0 : age;
     u.uGhost = ability === 'ghost' ? 1 : 0;
@@ -374,7 +359,7 @@ export class ImpactEffects {
     this.nuclear.reset();
     this.gallop.reset();
     this.portal.visible = false;
-    this.portalFilter.resources.portal.uniforms.uOpacity = 0;
+    this.vortex.resources.portal.uniforms.uOpacity = 0;
     for (const p of this.flightTrail) p.visible = false;
     for (const m of this.motes) m.sprite.destroy();
     this.motes = [];
@@ -387,8 +372,9 @@ export class ImpactEffects {
     this.lens.dispose();
     this.nuclear.dispose();
     this.gallop.destroy({ children: true });
-    this.portalFilter.destroy();
-    for (const b of this.bursts) b.filter.destroy();
+    this.vortex.destroy();
+    for (const b of this.bursts) b.shader.destroy();
+    this.quad.destroy();
     for (const t of this.textures) t.destroy(true);
   }
 }

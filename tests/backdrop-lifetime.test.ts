@@ -3,6 +3,8 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import type { Texture } from 'pixi.js';
 import { WORLDS, worldById, type WorldId } from '../lib/game/content';
+import { createGame } from '../lib/game/game-state';
+import { paintBackdrop } from '../lib/game/renderer/camera-stage';
 import { ArenaArtwork } from '../lib/game/renderer/asset-loading';
 import { theatre } from './renderer-theatre';
 
@@ -45,8 +47,8 @@ void test('two full tours close distant bitmaps and reuse the same texture witho
     r.bgSprites[0].texture = print(id);
   }
   assert.equal(r.backgrounds.size, 4);
-  // Each venue has one sky, one boot and one prop or cast sheet.
-  assert.equal(releases.closed, 3 * (WORLDS.length - 4));
+  // Each venue has one sky, one rail, one boot and one prop or cast sheet.
+  assert.equal(releases.closed, 4 * (WORLDS.length - 4));
   const archived = [...first.values()].filter((item) => !item.source.resource);
   assert.equal(archived.length, WORLDS.length - 4);
   restore();
@@ -57,8 +59,8 @@ void test('two full tours close distant bitmaps and reuse the same texture witho
     assert.equal(requests(id), 1);
     assert.equal(
       releases.read,
-      before + 3,
-      'only one decode per sky, shoe and local sheet for both launches',
+      before + 4,
+      'only one decode per sky, rail, shoe and local sheet for both launches',
     );
     assert.equal(r.backgrounds.size, 4);
     r.lastWorld = id;
@@ -69,6 +71,36 @@ void test('two full tours close distant bitmaps and reuse the same texture witho
   assert.equal(releases.read, before, 'an immediate replay keeps its pixels');
   r.dispose();
   assert.equal(releases.closed, releases.read);
+});
+
+void test('a shortened print keeps its original bitmap alive while another course loads', async (t) => {
+  const { r, prepare, print } = await gallery(t);
+  await prepare('farm');
+  r.world.y = 350;
+  const state = createGame();
+  state.phase = 'runup';
+  const paper = r.bgSprites[0];
+  const art = print('farm');
+  const displayed = watch(t, art);
+  paintBackdrop(r, state, 0, false);
+  const crop = paper.texture;
+  assert.ok(crop.frame.height < art.frame.height);
+  state.world = r.lastWorld = 'moon';
+  for (const id of circuit) await prepare(id);
+  paintBackdrop(r, state, 1, false);
+  assert.equal(paper.texture, crop);
+  assert.equal(print('farm'), art);
+  assert.equal(displayed.count(), 0);
+  await prepare('moon');
+  paintBackdrop(r, state, 2, false);
+  assert.equal(paper.texture.source, print('moon').source);
+  assert.equal(crop.destroyed, true);
+  assert.equal(art.destroyed, false);
+  await prepare('farm');
+  state.world = 'farm';
+  paintBackdrop(r, state, 3, false);
+  assert.equal(paper.texture.source, art.source);
+  assert.equal(art.uvs.y2, 1);
 });
 
 void test('a clip keeps its old bitmap through a live tour and releases it when the export ends', async (t) => {
@@ -129,7 +161,11 @@ void test('cancelling the only export decoding a distant print cannot poison an 
   assert.equal(print('moon'), sky);
   assert.equal(requests('moon'), 1);
   assert.equal(calls.filter((encoded) => encoded === calls[0]).length, 2);
-  assert.equal(calls.length, 4, 'two sky attempts, one boot and one blender');
+  assert.equal(
+    calls.length,
+    5,
+    'two sky attempts, one rail, one boot and one blender',
+  );
   assert.equal(close.mock.callCount(), 1);
 });
 

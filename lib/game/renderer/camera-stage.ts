@@ -4,6 +4,7 @@ import { GROUND_Y } from '../art/geometry';
 import { flightLens } from '../art/framing';
 import { elapsed } from '../weather/clock';
 import { dressesHorse } from '../weather/windfall';
+import { roadLift } from './wreck/entry';
 import { poseHorse } from './pony-rig';
 import type { GameState } from '../simulation';
 import type { RenderStage } from './layers';
@@ -22,7 +23,7 @@ export function poseSubject(
   crash: boolean,
   title: boolean,
   ponyX: number,
-): RigBounds | undefined {
+): Required<RigBounds> | undefined {
   // A wreck has its own head and costume. Only the airborne bowler and
   // whiskers can still need the old rig's hinge angles on a replay seek.
   if (crash && !dressesHorse(false, elapsed(time, s.weather?.reversal))) return;
@@ -40,11 +41,13 @@ export function poseSubject(
   // noise. Canonicalize the world-space bounds before fitting the next
   // camera so paused/replayed hats cannot toggle a rasterization edge.
   const stable = (value: number) => Math.round(value * 10000) / 10000;
+  const bottom = stable(bottomRight.y - (title ? 0 : s.y));
+  const lift = Math.max(0, roadLift(s, bottom));
   return {
     left: stable(topLeft.x - ponyX),
     right: stable(bottomRight.x - ponyX),
-    top: stable(topLeft.y - (title ? 0 : s.y)),
-    bottom: stable(bottomRight.y - (title ? 0 : s.y)),
+    top: stable(topLeft.y - (title ? 0 : s.y) - lift),
+    bottom,
   };
 }
 
@@ -63,14 +66,15 @@ function headRoom(r: RenderStage, s: GameState) {
  *
  * `dt` is scene-clock seconds since the previous frame and drives the camera's
  * easing, so a paused or replayed frame must pass its own elapsed time. Shake
- * is skipped entirely under reduced motion.
+ * is skipped entirely under reduced motion. Returns the bottom edge in
+ * world units for the contact pass, including any optical enlargement.
  */
 export function frameShot(
   r: RenderStage,
   s: GameState,
   dt: number,
   time: number,
-  rig: RigBounds | undefined,
+  rig: Required<RigBounds> | undefined,
 ) {
   const previous = r.initialized ? r.framing : null;
   r.framing = frameGame(
@@ -95,6 +99,7 @@ export function frameShot(
     r.h * 0.58 - r.cameraY * r.zoom + Math.cos(time * 73) * shake * 0.5,
   );
   r.world.scale.set(r.zoom);
+  const bottom = rig ? s.y + rig.bottom : 0;
   if (s.phase === 'flight' && (s.bill || s.weather) && rig && !r.reduced) {
     const { pony, zoom, world } = r;
     const { gain, drop } = flightLens(s, rig, r.framing, {
@@ -105,9 +110,12 @@ export function frameShot(
       last: previous?.subjectZoom,
       age: xrayAge(r, s, time),
     });
+    const reach = bottom - pony.y;
     pony.y += drop;
     pony.scale.set(pony.scale.x * gain, pony.scale.y * gain);
+    return pony.y + reach * gain;
   }
+  return bottom;
 }
 
 // The landscape is a single print. Sweep across it once, saving space
@@ -148,7 +156,8 @@ export function paintBackdrop(
     bh = bw / 1.5;
   const groundY = r.h * 0.58 - r.cameraY * r.zoom + GROUND_Y * r.zoom;
   const p = r.bgSprites[0];
-  p.texture = r.backgrounds.get(s.world) ?? p.texture;
+  const print = r.backgrounds.get(s.world);
+  if (print && print !== r.scenery?.print) p.texture = print;
   p.width = bw;
   p.height = bh;
   const live = (s.contentVersion ?? 0) >= 10 && !title;

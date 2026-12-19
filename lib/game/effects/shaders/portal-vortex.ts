@@ -1,6 +1,10 @@
-import { Filter } from 'pixi.js';
-import { FILTER_VERTEX } from './filter-vertex';
-import { proceduralProgram } from './procedural-program';
+import { SCENE_MESH_VERTEX } from './scene-mesh';
+import { proceduralProgram, SceneShader } from './procedural-program';
+
+/** Only these displacement moves can open a vortex. */
+export function usesPortal(ability: string) {
+  return ability === 'blackhole' || ability === 'ghost';
+}
 
 const PORTAL_HASH = `
 float hash(vec2 p) {
@@ -11,7 +15,8 @@ float hash(vec2 p) {
 `;
 
 const FRAGMENT = `
-in vec2 vFilterCoord;
+in vec2 vUV;
+in vec4 vColor;
 out vec4 finalColor;
 uniform float uAge;
 uniform float uTime;
@@ -19,7 +24,7 @@ uniform float uOpacity;
 uniform float uGhost;
 const float TAU = 6.28318530718;
 void main() {
-  vec2 p = vFilterCoord - 0.5;
+  vec2 p = vUV - 0.5;
   float r = length(p);
   float a = r > 0.0 ? atan(p.y, p.x) : 0.0;
   float release = max(0.0, uAge - 1.0);
@@ -44,24 +49,17 @@ void main() {
   vec3 color = mix(purple, mint, clamp(arms * 0.65 + ring * 0.5 + uGhost * 0.7, 0.0, 1.0));
   color = mix(color, vec3(1.0, 0.98, 0.76), clamp(spark + ring * 0.5, 0.0, 1.0));
   float alpha = clamp(spiral * 0.7 + ring * 0.9 + spark * 0.9, 0.0, 1.0) * uOpacity;
-  finalColor = vec4(color * alpha, alpha);
+  finalColor = vec4(color * alpha, alpha) * vColor;
 }
 `;
 
 // Polar arms/ring noise adapted with permission from Slot's featurePortalVortexFilter.
 // The one-second collapse matches the existing black-hole release physics.
-/**
- * A filter that paints the displacement ability's swirl onto a transparent
- * node rather than over the scene. The caller drives `uAge` in seconds since
- * the release — arms wind in for the first second, then collapse outward —
- * `uTime` in seconds for the spin, and `uOpacity` and `uGhost` as 0..1
- * weights, `uGhost` shifting the look from black hole toward ghost.
- */
+/** The arms wind in for one second and collapse outward on release.
+ * Ghost Shift uses the mint edge of the same local effect. */
 export function portalVortex() {
-  return Filter.from({
-    gl: proceduralProgram(FILTER_VERTEX, FRAGMENT, PORTAL_HASH),
-    padding: 0,
-    resolution: 1,
+  return new SceneShader({
+    gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, PORTAL_HASH),
     resources: {
       portal: {
         uAge: { value: 0, type: 'f32' },

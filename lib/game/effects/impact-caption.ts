@@ -1,8 +1,8 @@
+import { warmLabels } from './shaders/texture-print';
 import {
-  Container,
-  Rectangle,
-  Sprite,
-  Texture,
+  type Container,
+  Mesh,
+  type MeshGeometry,
   type Renderer,
   type Text,
 } from 'pixi.js';
@@ -11,6 +11,7 @@ import type { ArcadeShot } from '../crew/sightlines';
 import { inkTitle, INK } from '../crew/ink';
 import type { GameEvent, GameState } from '../simulation';
 import { comicBurst } from './comic-burst';
+import { fitImpact } from './shaders/scene-mesh';
 import { carriesPunchline } from './gallop/grade';
 import { BURST_LABELS } from './impact-debris';
 import { eventSceneTime } from './motion/impact-motion';
@@ -174,11 +175,12 @@ export function drawBoostWord(
   return placeImpactWord(label, shot, s, at, (age - 0.08) / 0.77);
 }
 
-/** A single reusable ray filter behind the action and one counter-scaled
+/** A single reusable ray mesh behind the action and one counter-scaled
  * word in front. An explosion may cut a word short at a recorded tick. */
 export class ImpactBurst {
-  readonly sprite = new Sprite({ texture: Texture.WHITE, anchor: 0.5 });
-  readonly filter = comicBurst();
+  readonly shader = comicBurst();
+  readonly rays;
+  private readonly contact = { x: 0, y: 0 };
   readonly label = inkTitle('', 36);
   born = -Infinity;
   until = -Infinity;
@@ -188,8 +190,12 @@ export class ImpactBurst {
   private scored = false;
   private launch = false;
 
-  constructor() {
-    this.sprite.filters = [this.filter];
+  constructor(geometry: MeshGeometry) {
+    this.rays = new Mesh({
+      geometry,
+      shader: this.shader,
+      label: 'impact-rays',
+    });
     this.label.tint = INK.cream;
     this.reset();
   }
@@ -199,30 +205,19 @@ export class ImpactBurst {
    * render group, so the restored label still batches with the other sprites. */
   prepareLaunch(renderer: Renderer) {
     const { label } = this;
-    const layer = label.parent;
-    if (!layer || label.text || !BURST_LABELS.bounce) return;
-    const slot = layer.getChildIndex(label);
-    const probe = new Container();
+    if (!label.parent || label.text || !BURST_LABELS.bounce) return;
     try {
-      probe.addChild(label);
-      label.visible = true;
       label.text = BURST_LABELS.bounce;
-      renderer
-        .generateTexture({ target: probe, frame: new Rectangle(0, 0, 1, 1) })
-        .destroy(true);
+      warmLabels(renderer, [label]);
     } catch (error) {
       label.text = '';
       throw error;
-    } finally {
-      label.visible = false;
-      layer.addChildAt(label, slot);
-      probe.destroy();
     }
   }
 
   cut(time: number) {
     this.until = Math.min(this.until, time);
-    this.sprite.visible = this.label.visible = false;
+    this.rays.visible = this.label.visible = false;
   }
 
   reset() {
@@ -239,8 +234,9 @@ export class ImpactBurst {
     this.big = big;
     this.scored = sound === 'bounce' && e.kind === 'crunch';
     this.launch = e.kind === 'bounce';
-    this.sprite.position.set(e.x, e.y - 20);
-    this.sprite.visible = true;
+    this.contact.x = e.x;
+    this.contact.y = e.y - 20;
+    this.rays.visible = true;
     this.label.visible = !this.scored;
     this.label.text = BURST_LABELS[sound] ?? 'CRUNCH!';
     this.label.rotation = tilt;
@@ -248,27 +244,24 @@ export class ImpactBurst {
 
   draw(time: number, s: GameState, reduced: boolean, shot?: ImpactShot) {
     this.age = time - this.born;
-    this.sprite.visible = !reduced && this.age >= 0 && time < this.until;
-    if (!this.sprite.visible) {
+    this.rays.visible = !reduced && this.age >= 0 && time < this.until;
+    if (!this.rays.visible) {
       this.label.visible = false;
       return;
     }
     const p = this.age / this.life;
-    const u = this.filter.resources.burst.uniforms;
-    u.uProgress = p;
-    u.uTime = time;
+    this.shader.resources.burst.uniforms.uProgress = p;
     const span = this.big && !this.scored ? 370 : 240;
     const room = shot
       ? Math.min(shot.w * 0.78, shot.h - shot.captionInset - shot.hudInset)
       : Infinity;
-    this.sprite.setSize(
-      Math.min(span, Math.max(1, room) / (shot?.world.scale.x ?? 1)),
-    );
+    const size = Math.min(span, Math.max(1, room) / (shot?.world.scale.x ?? 1));
+    fitImpact(this.rays, this.contact.x, this.contact.y, size, shot);
     this.label.visible =
       !!shot &&
       !this.scored &&
       !occupied(s, this.age) &&
       !(this.launch && shot.cast && carriesPunchline(shot, s)) &&
-      placeImpactWord(this.label, shot, s, this.sprite, p, this.big);
+      placeImpactWord(this.label, shot, s, this.contact, p, this.big);
   }
 }

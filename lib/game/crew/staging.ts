@@ -1,56 +1,22 @@
 import { KITS, type KitCargo } from '../catalogue/kits';
+import { openBoarding } from './flight';
 import type cargo from '../art/cargo-frames.json';
 import type { GameState } from '../game-state';
-import { elapsed, smoothStep } from '../weather/clock';
+import { smoothStep } from '../weather/clock';
 import {
   type ArcadeShot,
-  boardingSpace,
-  witnessCeiling,
+  guestApproach,
+  passengerCeiling,
+  queueEdge,
   witnessLane,
 } from './sightlines';
 export type { ArcadeShot } from './sightlines';
-import { placeCloud } from '../weather/framing';
 import { GATE, rollWindow, type CrewId } from '../catalogue/crew';
 import { SWING } from '../catalogue/encores/polka';
 import type { CrashFrame } from '../catalogue/wreck';
 
 function bounded(n: number, min: number, max: number) {
   return min > max ? (min + max) / 2 : Math.max(min, Math.min(max, n));
-}
-
-// The bubble is timed in seconds. Ease it out near the right edge when
-// the spring-loaded eyes take up most of the approach. Always arrive on zero.
-function approach(view: ArcadeShot, u: number, size: number, untimed: boolean) {
-  const { x, y, w, h, top, bottom, subjectZoom } = view;
-  const room = untimed ? boardingSpace(view) : undefined;
-  const reach = Math.pow(u, 0.68);
-  const up = subjectZoom ? h > w : y - top > bottom - y;
-  if (!subjectZoom && !room)
-    return {
-      ride: (w - x - size * 0.6) * reach,
-      up,
-      radius: size / 2,
-    };
-  const radius = size * (0.62 + 0.34 * u) + (room ? 6 : 2);
-  const span = Math.max(0, (room?.right ?? w) - x - radius);
-  if (room) {
-    // When even the extended muzzle and ring cannot fit side by side,
-    // carry the remaining separation below the horse until the final dive.
-    const clearance = 144 * (subjectZoom ?? view.zoom) + radius;
-    const shoulder = Math.min(span, clearance);
-    const drop = Math.sqrt(clearance * clearance - shoulder * shoulder);
-    const ceiling = Math.max(room.top + radius, y + drop);
-    const entry = smoothStep(0, 0.2, u);
-    const ride = (span - shoulder) * reach + shoulder * entry;
-    return { ride, up: false, radius, entry, ceiling };
-  }
-  const tight = Math.min(1, Math.min(w * 0.55, h * 0.62) / Math.max(1, span));
-  const sweep = 1 - Math.pow(1 - u, 4.6);
-  return {
-    ride: span * (reach + tight * (sweep - reach)),
-    up,
-    radius,
-  };
 }
 
 /** The incoming bubble glides along a curved path to the horse's actual center. */
@@ -66,7 +32,7 @@ export function flightTarget(
   const u = bounded(until / GATE.warning, 0, 1);
   const size =
     bounded(Math.min(118 * zoom, w * 0.19, h * 0.23), 48, 115) * (1 - 0.22 * u);
-  const path = approach(view, u, size, untimed);
+  const path = guestApproach(view, u, size, untimed);
   const { ride, up, radius, entry = 1, ceiling } = path;
   const visible = until <= GATE.warning;
   const late = bounded(-until / GATE.grace, 0, 1);
@@ -137,9 +103,13 @@ function arc(age: number, length: number) {
   return 4 * u * (1 - u);
 }
 
+function landing(age: number) {
+  return arc(age - 0.165, 0.19);
+}
+
 // Pass each gesture down the line. Finish every revolution before flipProgress
 // resets. The remaining wing stroke already interpolates during replay.
-function tumble(index: number, time: number, s?: GameState) {
+function tumble(index: number, time: number, at: number, s?: GameState) {
   const wait = index * 0.027;
   const spin = s?.flipActive
     ? smoothStep(0.035 + wait * 2, 0.81 + wait, s.flipProgress)
@@ -148,6 +118,11 @@ function tumble(index: number, time: number, s?: GameState) {
   const horn = time - (s?.crew?.honkAt ?? Infinity) - wait * 1.6;
   const last = s?.crew?.last;
   const rush = last?.stampede ? time - last.at - wait * 2 : -1;
+  // A catch bumps the nearest passenger, then the next. A repeat can
+  // rock the queue without yanking its owner back out of their seat.
+  const catchAge = last?.points && last.at > at ? time - last.at : -1;
+  const bump = catchAge - index * 0.06;
+  const dip = arc(bump - 0.035, 0.21) - 0.52 * arc(bump - 0.245, 0.19);
   const flap = arc(stroke, 0.45 - wait);
   const honk = arc(horn, 0.29);
   const rebound = arc(horn - 0.29, 0.22);
@@ -155,31 +130,22 @@ function tumble(index: number, time: number, s?: GameState) {
   const leap = stampede * Math.sin(10 * rush);
   const beat = ((time - GATE.first) * Math.PI * 4) / GATE.gap - index * 0.63;
   const wave = Math.sin(beat);
+  const lift = 0.22 * flap + 0.17 * leap + 0.11 * arc(spin, 1);
+  const nod = 0.31 * flap + 0.28 * honk - 0.2 * rebound;
+  const clap = 0.24 * honk - 0.11 * rebound - 0.15 * flap;
   return {
-    dx: -0.095 * honk + 0.045 * rebound + 0.045 * wave,
-    dy: 0.086 * wave - 0.22 * flap - 0.17 * leap - 0.11 * arc(spin, 1),
-    tilt: 0.16 * Math.cos(beat) - 0.31 * flap - 0.28 * honk + 0.2 * rebound,
+    dx: -0.095 * honk + 0.045 * (rebound + wave) + 0.1 * landing(catchAge),
+    dy: 0.086 * wave - lift + 0.09 * dip,
+    tilt: 0.16 * Math.cos(beat) - nod - 0.14 * dip,
     angle: spin * Math.PI * 2 + 0.54 * leap,
-    squeeze: 0.24 * honk - 0.11 * rebound - 0.15 * flap + 0.105 * leap,
+    squeeze: clap + 0.105 * leap + 0.09 * dip,
     toss: Math.max(flap, arc(horn, 0.49), stampede),
   };
 }
 
 const still = { dx: 0, dy: 0, tilt: 0, angle: 0, squeeze: 0, toss: 0 };
 
-// At the first catch the Weather Inspector occupies the left lane. Open the
-// air above the group smoothly as he retreats off the side of the stage.
-function headroom(view: ArcadeShot, reduced: boolean, s?: GameState) {
-  if (!s?.weather) return view.top;
-  const { w, h, top, bottom } = view;
-  const now = s.sceneTime ?? s.time;
-  const wet = elapsed(now, s.weather.soaked);
-  const gone = reduced ? 0 : smoothStep(0.76, 2.12, wet);
-  if (gone === 1) return top;
-  const cloud = placeCloud(w, h, top, now - s.weather.since, 1);
-  const margin = cloud.y + cloud.height * 0.59 + 3 - top;
-  return top + bounded(margin, 0, (bottom - top) * 0.42) * (1 - gone);
-}
+const settle = 0.17;
 
 function seatCount(s: GameState | undefined, reduced: boolean) {
   if (!s?.crew) return 6;
@@ -188,7 +154,7 @@ function seatCount(s: GameState | undefined, reduced: boolean) {
   if (reduced || !latest) return team.length;
   return Math.max(
     1,
-    team.length - 1 + smoothStep(0, 0.17, s.phaseTime - latest.at),
+    team.length - 1 + smoothStep(0, settle, s.phaseTime - latest.at),
   );
 }
 
@@ -214,24 +180,16 @@ const ranks = Array.from({ length: 6 }, (_, i) => {
   };
 });
 
-function queueEdge(view: ArcadeShot) {
-  return (
-    view.x - Math.min(0.57 * view.x, 112 * (view.subjectZoom ?? view.zoom))
-  );
-}
-
 /** Phone passengers form a rickety vertical tower. Landscape passengers spread
  * into two ranks of three. Only occupied seats push their neighbours aside.
  */
 export function formation(view: ArcadeShot, reduced: boolean, s?: GameState) {
   const { w, h, y, bottom } = view;
-  const top = Math.max(
-    headroom(view, reduced, s),
-    s ? witnessCeiling(view, s) : view.top,
-  );
+  const top = passengerCeiling(view, reduced, s);
   const count = seatCount(s, reduced);
   const tower = h > w;
-  const right = queueEdge(view);
+  const active = s && openBoarding(s);
+  const right = queueEdge(view, active);
   const rows = tower ? 1 + spacing * (count - 1) : bounded(count - 2, 1, 2);
   const columns = tower ? 1.04 : 1 + stride * Math.min(2, count - 1);
   const low = bottom - Math.min(h * 0.1, (bottom - top) * 0.14);
@@ -244,6 +202,12 @@ export function formation(view: ArcadeShot, reduced: boolean, s?: GameState) {
     ),
   );
   const half = (size * (rows + 0.35)) / 2;
+  // Lift the tower above the swinging organ. A short phone only has
+  // sky for the first rider. Let the rest borrow two thirds of the
+  // landing margin, keeping their size and their room to bounce.
+  const high = active && tower;
+  const center = bounded(high ? y - half - size : y, top + half, low - half);
+  const drop = high && h < 1.7 * w ? ((bottom - low) * 2) / 3 : 0;
   return {
     seats: tower ? stack : ranks,
     s,
@@ -251,8 +215,30 @@ export function formation(view: ArcadeShot, reduced: boolean, s?: GameState) {
     size,
     rows,
     right,
-    low,
-    center: bounded(y, top + half, low - half),
+    low: low + drop,
+    center,
+    lower: drop ? Math.max(center, low + drop - half) : center,
+  };
+}
+
+const seated = { flight: 0, impact: 0, travel: 0, bow: 0 };
+
+// Only the rider whose ticket was issued by this catch leaves the rump.
+// The next two slow frames show the stretched jump and the flattened landing.
+function boarding(
+  s: GameState | undefined,
+  at: number,
+  age: number,
+  index: number,
+) {
+  const last = s?.crew?.last;
+  if (!last?.points || last.at !== at || age < 0 || age >= 0.515) return seated;
+  const flight = arc(age, 0.235);
+  return {
+    flight,
+    impact: landing(age) - 0.48 * arc(age - 0.355, 0.16),
+    travel: (1 - smoothStep(0, settle, age)) ** 2,
+    bow: (index ? 1.12 : -0.36) * flight,
   };
 }
 
@@ -270,18 +256,35 @@ export function wingPose(
   const seat = group.seats[index];
   if (!seat) throw new Error('No seat for passenger ' + index);
   const part = acts[s?.crew?.team[index]?.friend ?? 'eggatha'];
-  const body = reduced ? still : tumble(index, time, s);
-  const age = time - at;
-  const arrival = reduced ? 1 : smoothStep(0, 0.15, age);
-  const pop = reduced ? 0 : arc(age - 0.065, 0.22);
-  const swell = size * (0.48 + arrival * 0.52 + pop * 0.105);
-  const squash = body.squeeze * part.spring;
+  const body = reduced ? still : tumble(index, time, at, s);
+  // With reduced motion, sample every arrival curve at its final value.
+  const age = reduced ? Infinity : time - at;
+  const { flight, impact, travel, bow } = boarding(s, at, age, index);
+  const arrival = smoothStep(0, 0.15, age);
+  const pop = arc(age - 0.065, 0.22);
+  const swell = size * (0.48 + arrival * 0.52 + pop * 0.105 + 0.27 * travel);
+  const squash = (body.squeeze + 0.17 * impact - 0.135 * flight) * part.spring;
+  const height = swell * (1 - squash * 0.78);
   const dx = seat.side + 0.58 - body.dx - 0.21 * (1 - arrival);
   const dy = seat.row - (rows - 1) * 0.5 + seat.rise + body.dy - 0.09 * pop;
   const pad = swell * 0.5 + 2;
   const left = pad + 0.44 * swell * Math.abs(squash);
-  const x = bounded(right - dx * size, left, right - pad);
-  const y = bounded(center + dy * size, top + pad, low - pad);
+  let x = bounded(right - dx * size, left, right - pad);
+  const level = index ? group.lower : center;
+  let y = bounded(level + (dy + 0.1 * impact) * size, top + pad, low - pad);
+  if (travel || flight) {
+    const tail =
+      view.x - Math.min(view.x * 0.44, 58 * (view.subjectZoom ?? view.zoom));
+    x += (tail - x) * travel;
+    // The newcomer ducks below the other passengers as their row opens.
+    const floor = low + (view.bottom - low) * flight;
+    const margin = Math.max(pad, height * 0.43 + 1);
+    y = bounded(
+      y + (view.y - y) * travel ** 3 + size * bow,
+      top + margin,
+      floor - margin,
+    );
+  }
   const propSize = size * body.toss * 0.48;
   const reach = size * (0.42 + 0.42 * body.toss);
   const radius = propSize * 0.5 + 2;
@@ -290,9 +293,10 @@ export function wingPose(
     y,
     size,
     width: swell * (1 + squash),
-    height: swell * (1 - squash * 0.78),
-    angle: part.direction * body.angle + part.spring * body.tilt,
-    alpha: reduced ? 1 : smoothStep(0, 0.09, age),
+    height,
+    angle:
+      part.direction * (body.angle - 0.44 * flight) + part.spring * body.tilt,
+    alpha: travel ? 1 : smoothStep(0, 0.09, age),
     prop: part.cargo,
     propSize,
     propX: bounded(x - reach * seat.hand, radius, right - radius),

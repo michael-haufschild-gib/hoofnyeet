@@ -1,15 +1,8 @@
-import {
-  Container,
-  Mesh,
-  Shader,
-  Sprite,
-  Texture,
-  type Renderer,
-} from 'pixi.js';
+import { Container, Mesh, Sprite, Texture, type Renderer } from 'pixi.js';
 import { noise, type CarnageCue } from '../../catalogue/escalation';
 import { smoothStep } from '../../weather/clock';
 import { prepareMesh } from '../shaders/prepare-pipelines';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import {
   atlasBox,
   SCENE_MESH_VERTEX,
@@ -53,7 +46,7 @@ function stain(decal: Texture) {
   return new Mesh({
     geometry: unitMeshQuad(-0.5, -0.28),
     label: 'arterial-splash',
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, GUTS),
       resources: {
         uPulp: decal.source,

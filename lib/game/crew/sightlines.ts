@@ -1,6 +1,7 @@
 import type { GameState } from '../game-state';
 import { WALL_SHUT } from '../effects/motion/rupture';
-import { smoothStep } from '../weather/clock';
+import { elapsed, smoothStep } from '../weather/clock';
+import { placeCloud } from '../weather/framing';
 
 /** Measured live touch zones in canvas pixels. Left and right cover the
  * same inset. A replay or recording without a UI needs no reservation. */
@@ -48,6 +49,55 @@ export function boardingSpace({ w, h, top }: ArcadeShot) {
     : { right: w, top: top + feet + 7 * scale + 6 };
 }
 
+/** Horizontal room for the guest and its ring as the fraction of warning
+ * time left falls from one to zero. Meet the pony exactly at the crossing. */
+export function guestApproach(
+  view: ArcadeShot,
+  u: number,
+  size: number,
+  untimed: boolean,
+) {
+  const { x, y, w, h, top, bottom, subjectZoom } = view;
+  const room = untimed ? boardingSpace(view) : undefined;
+  const reach = Math.pow(u, 0.68);
+  const up = subjectZoom ? h > w : y - top > bottom - y;
+  if (!subjectZoom && !room)
+    return {
+      ride: (w - x - size * 0.6) * reach,
+      up,
+      radius: size / 2,
+    };
+  const radius = size * (0.62 + 0.34 * u) + (room ? 6 : 2);
+  const span = Math.max(0, (room?.right ?? w) - x - radius);
+  if (room) {
+    // When even the extended muzzle and ring cannot fit side by side,
+    // carry the remaining separation below the horse until the final dive.
+    const clearance = 144 * (subjectZoom ?? view.zoom) + radius;
+    const shoulder = Math.min(span, clearance);
+    const drop = Math.sqrt(clearance * clearance - shoulder * shoulder);
+    const ceiling = Math.max(room.top + radius, y + drop);
+    const entry = smoothStep(0, 0.2, u);
+    const ride = (span - shoulder) * reach + shoulder * entry;
+    return { ride, up: false, radius, entry, ceiling };
+  }
+  const tight = Math.min(1, Math.min(w * 0.55, h * 0.62) / Math.max(1, span));
+  const sweep = 1 - Math.pow(1 - u, 4.6);
+  return {
+    ride: span * (reach + tight * (sweep - reach)),
+    up,
+    radius,
+  };
+}
+
+/** Leave the stowaway and trailing arm of a trick between the two ranks
+ * and the pony. Reserve at least half the left side for the passengers. */
+export function queueEdge(view: ArcadeShot, active = false) {
+  const { x, zoom, subjectZoom = zoom } = view;
+  if (active && view.w >= view.h)
+    return x - Math.min(x * 0.5, 212 * subjectZoom);
+  return x - Math.min(x * 0.57, 112 * subjectZoom);
+}
+
 /** Keep the pupil clear of the riders on the left. A small phone has an
  * extra band of sky between the reserve and the title of a good catch. */
 export function eyeBox(shot: ArcadeShot) {
@@ -93,6 +143,28 @@ export function witnessCeiling(view: ArcadeShot, s: GameState) {
     ? Math.min(view.w * 0.243, view.h * 0.19, 180)
     : 0;
   return view.top + seen * (sky * (1 - done) + carried * done);
+}
+
+/** Let the front row rise as the Inspector retreats. The witness can
+ * still claim the same patch of sky later in the flight. */
+export function passengerCeiling(
+  view: ArcadeShot,
+  reduced: boolean,
+  s?: GameState,
+) {
+  const ceiling = s ? witnessCeiling(view, s) : view.top;
+  if (!s?.weather) return ceiling;
+  const { w, h, top, bottom } = view;
+  const now = s.sceneTime ?? s.time;
+  const wet = elapsed(now, s.weather.soaked);
+  const gone = reduced ? 0 : smoothStep(0.76, 2.12, wet);
+  if (gone === 1) return ceiling;
+  const cloud = placeCloud(w, h, top, now - s.weather.since, 1);
+  const margin = cloud.y + cloud.height * 0.59 + 3 - top;
+  return Math.max(
+    ceiling,
+    top + within(0, margin, (bottom - top) * 0.42) * (1 - gone),
+  );
 }
 
 function within(low: number, value: number, high: number) {

@@ -1,3 +1,4 @@
+import { warmLabels } from '../shaders/texture-print';
 import {
   Container,
   Graphics,
@@ -14,7 +15,9 @@ import {
 import type { GameState } from '../../simulation';
 import type { BodyPose } from '../../crash';
 import { noise } from '../../catalogue/escalation';
+import { ActLayer } from '../act-layer';
 
+const NO_CUES: readonly CombinationCue[] = [];
 const INK = 0x462d45,
   MINT = 0xa7ffc1,
   GOLD = 0xffdc72;
@@ -33,39 +36,46 @@ function gentleKey(key: string): string {
   return GENTLE_SUBSTITUTE[key] ?? key;
 }
 
+// Both pools draw a continuous prefix. Only a shorter frame must hide actors.
+function hideTail(pool: Container[], used: number) {
+  for (let i = used; i < pool.length; i++) {
+    const actor = pool[i];
+    if (!actor?.visible) break;
+    actor.visible = false;
+  }
+}
+
 /** Recorded interaction theatre, with a fixed 40-sprite pool. Every little
  * spectator/rocket/conductor is a sampled pose, never another physical body. */
 export class CombinationShow {
-  readonly view = new Container({ label: 'equipment-combination-show' });
+  readonly view = new ActLayer({ label: 'equipment-combination-show' });
   private ink = new Graphics({ label: 'combination-anatomy-and-electricity' });
-  private sprites: Sprite[] = [];
-  private awards: Text[] = [];
-  private used = 0;
-  private awardUsed = 0;
-  private gentle = false;
-  private prepared = false;
-  constructor(private textures: Record<string, Texture>) {
-    for (let i = 0; i < 40; i++) {
-      const sprite = new Sprite({ anchor: 0.5, visible: false });
-      this.sprites.push(sprite);
-      this.view.addChild(sprite);
-    }
-    this.view.addChild(this.ink);
-    for (let i = 0; i < 2; i++) {
-      const label = new Text({
+  private sprites = Array.from(
+    { length: 40 },
+    () => new Sprite({ anchor: 0.5, visible: false }),
+  );
+  private awards = Array.from(
+    { length: 2 },
+    () =>
+      new Text({
         text: '+1',
         anchor: 0.5,
+        visible: false,
         style: {
           fontFamily: 'Lilita One',
           fontSize: 27,
           fill: '#fff6c9',
           stroke: { color: '#462d45', width: 5 },
         },
-      });
-      label.visible = false;
-      this.awards.push(label);
-      this.view.addChild(label);
-    }
+      }),
+  );
+  private used = 0;
+  private awardUsed = 0;
+  private gentle = false;
+  private prepared = false;
+  constructor(private textures: Record<string, Texture>) {
+    this.view.addChild(...this.sprites, this.ink, ...this.awards);
+    this.reset();
   }
   private art(
     key: string,
@@ -93,23 +103,13 @@ export class CombinationShow {
   private heart(x: number, y: number, scale: number, alpha: number) {
     const g = this.ink,
       red = this.gentle ? 0xbc91f2 : 0xee4b77;
-    g.moveTo(x, y + scale * 0.8)
-      .bezierCurveTo(
-        x - scale * 1.5,
-        y - scale * 0.05,
-        x - scale,
-        y - scale * 1.1,
-        x,
-        y - scale * 0.45,
-      )
-      .bezierCurveTo(
-        x + scale,
-        y - scale * 1.1,
-        x + scale * 1.5,
-        y - scale * 0.05,
-        x,
-        y + scale * 0.8,
-      )
+    const bottom = y + scale * 0.8;
+    const top = y - scale * 1.1;
+    const middle = y - scale * 0.05;
+    const reach = scale * 1.5;
+    g.moveTo(x, bottom)
+      .bezierCurveTo(x - reach, middle, x - scale, top, x, y - scale * 0.45)
+      .bezierCurveTo(x + scale, top, x + reach, middle, x, bottom)
       .fill({ color: red, alpha })
       .stroke({ color: INK, width: 2, alpha });
     g.circle(x - scale * 0.3, y - scale * 0.23, scale * 0.12).fill({
@@ -140,25 +140,17 @@ export class CombinationShow {
     );
   }
   reset() {
-    this.ink.clear();
-    for (const p of this.sprites) p.visible = false;
-    for (const p of this.awards) p.visible = false;
-    this.used = this.awardUsed = 0;
+    if (this.view.visible) this.ink.clear();
+    this.view.park();
   }
+  // Both awards share one probe. Only its temporary parent becomes a render group.
   prepare(renderer: Renderer) {
     if (this.prepared) return;
-    for (const p of this.awards) {
-      const visible = p.visible;
-      try {
-        p.visible = true;
-        renderer.generateTexture(p).destroy(true);
-      } finally {
-        p.visible = visible;
-      }
-    }
+    warmLabels(renderer, this.awards);
     this.prepared = true;
   }
   restoreGraphics() {
+    this.prepared = false;
     for (const p of this.awards) p.unload();
   }
   update(
@@ -168,12 +160,24 @@ export class CombinationShow {
     reduced: boolean,
     density: number,
   ) {
-    this.reset();
+    const { wreck, combinations: flight = NO_CUES } = s;
+    const bodies = wreck?.bodies;
+    const crashTime = wreck?.time ?? 0;
     this.gentle = gentle;
-    for (const cue of s.combinations ?? [])
-      this.draw(cue, time, s.wreck?.bodies ?? [], reduced, density);
-    for (const cue of s.wreck?.combinations ?? [])
-      this.draw(cue, s.wreck!.time, s.wreck!.bodies, reduced, density);
+    this.used = this.awardUsed = 0;
+    if (this.view.visible) this.ink.clear();
+    // Either clock can supply a live cue, even if only its ink is visible.
+    let live = false;
+    for (const cue of flight) {
+      if (this.draw(cue, time, bodies, reduced, density)) live = true;
+    }
+    for (const cue of wreck?.combinations ?? NO_CUES) {
+      if (this.draw(cue, crashTime, bodies, reduced, density)) live = true;
+    }
+    if (!live) return this.view.park();
+    hideTail(this.sprites, this.used);
+    hideTail(this.awards, this.awardUsed);
+    this.view.show();
   }
   /** A gas-propelled intestinal coil visibly unspools behind the wreck. It is
    * traced twice so the dark outline sits under the coloured stroke. */
@@ -201,24 +205,17 @@ export class CombinationShow {
       const pulse = reduced ? 0.5 : (beat * 2.5 + i / count) % 1;
       const px = x - 25 - pulse * 240,
         py = y + Math.sin(i * 2.1) * (8 + pulse * 20);
+      const fade = alpha * (1 - pulse);
       this.art(
         'bean-propulsion-cloud',
         px,
         py,
         45 + pulse * 100,
         Math.sin(i) * 0.2,
-        alpha * (1 - pulse) * 0.75,
+        fade * 0.75,
         i % 2 ? 0xdcff86 : 0xffd789,
       );
-      if (!reduced)
-        this.art(
-          'bone',
-          px - 16,
-          py + 13,
-          20,
-          beat * 9 + i,
-          alpha * (1 - pulse),
-        );
+      if (!reduced) this.art('bone', px - 16, py + 13, 20, beat * 9 + i, fade);
     }
     this.gasCoil(x, y, beat).stroke({ color: INK, width: 9, alpha });
     this.gasCoil(x, y, beat).stroke({ color: red, width: 5, alpha });
@@ -258,16 +255,9 @@ export class CombinationShow {
     const tx = target?.x ?? cue.targetX ?? cue.x + 110,
       ty = target?.y ?? cue.targetY ?? cue.y;
     const energy = reduced ? 0.4 : Math.max(0, 1 - age / 1.2);
-    g.circle(x, y, 20 + Math.sin(beat * 18) * 3).stroke({
-      color: INK,
-      width: 7,
-      alpha,
-    });
-    g.circle(x, y, 20 + Math.sin(beat * 18) * 3).stroke({
-      color: MINT,
-      width: 3,
-      alpha,
-    });
+    const radius = 20 + Math.sin(beat * 18) * 3;
+    g.circle(x, y, radius).stroke({ color: INK, width: 7, alpha });
+    g.circle(x, y, radius).stroke({ color: MINT, width: 3, alpha });
     const power = alpha * energy;
     this.bolt(x, y, tx, ty, beat, reduced).stroke({
       color: INK,
@@ -399,16 +389,16 @@ export class CombinationShow {
   private draw(
     cue: CombinationCue,
     time: number,
-    bodies: BodyPose[],
+    bodies: BodyPose[] | undefined,
     reduced: boolean,
     density: number,
   ) {
     const age = combinationAge(cue, time);
-    if (age === null) return;
+    if (age === null) return false;
     const life = COMBINATION_LIFE[cue.kind];
     const alpha = Math.min(1, age * 15) * Math.min(1, (life - age) * 3);
-    const body = bodies.find((b) => b.id === cue.bodyId),
-      target = bodies.find((b) => b.id === cue.targetId);
+    const body = bodies?.find((b) => b.id === cue.bodyId),
+      target = bodies?.find((b) => b.id === cue.targetId);
     const x = body?.x ?? cue.x + cue.vx * age * 0.75;
     const y = body?.y ?? cue.y + cue.vy * age * 0.25;
     const beat = reduced ? 0 : age;
@@ -427,5 +417,6 @@ export class CombinationShow {
         this.organApplause(cue, x, y, age, alpha, beat, reduced, density);
         break;
     }
+    return true;
   }
 }

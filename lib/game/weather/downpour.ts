@@ -1,6 +1,9 @@
-import { Mesh, Shader } from 'pixi.js';
+import { Mesh } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../effects/shaders/scene-mesh';
-import { proceduralProgram } from '../effects/shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../effects/shaders/procedural-program';
 import { FIRE_HASH } from '../effects/shaders/fire-noise';
 import { smoothStep } from './clock';
 import type { StormShot } from './framing';
@@ -47,7 +50,7 @@ export class Downpour {
   readonly view = new Mesh({
     label: 'weather-downpour',
     geometry: unitMeshQuad(-0.5, 0),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, RAIN, FIRE_HASH),
       resources: {
         rain: {

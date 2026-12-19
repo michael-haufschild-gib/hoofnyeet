@@ -1,5 +1,6 @@
 import type { Texture } from 'pixi.js';
 import {
+  impactWeight,
   noise,
   type CarnageCue,
   type ContactLoad,
@@ -27,9 +28,9 @@ const flying = [
   'splinter',
 ];
 
-function sizeOf(r: Lens, c: ContactLoad) {
-  const extent = c.grade === 3 ? 252 : 129;
-  const size = c.grade === 3 ? 0.61 : 0.43;
+function sizeOf(r: Lens, weight: ContactLoad['grade']) {
+  const extent = weight === 3 ? 252 : 129;
+  const size = weight === 3 ? 0.61 : 0.43;
   return Math.max(extent, Math.min(extent * 2.35, (r.w * size) / r.zoom));
 }
 
@@ -111,7 +112,7 @@ function drag(p: Players, cue: CarnageCue, c: ContactLoad, age: number) {
   const x = cue.x + Math.sign(c.slide) * width * 0.28;
   const y = 7 + noise(cue.seed, 52) * 5;
   const stretch = Math.sqrt(
-    Math.min(1, (32 + 20 * c.grade) / Math.max(1, width)),
+    Math.min(1, (32 + 20 * impactWeight(c)) / Math.max(1, width)),
   );
   const alpha = 0.96 * (1 - smoothStep(5, 8, age));
   p.print(
@@ -268,9 +269,13 @@ export class Spill {
     const x = r.world.x + cue.x * r.zoom;
     if (x >= -371 * r.zoom && x < r.w + 371 * r.zoom && cue.y > -23)
       drag(this.track, cue, c, r.reduced ? 0.27 : t);
-    if (t > 1 || c.grade === 1 || c.boot || r.reduced) return;
-    const size = sizeOf(r, c);
+    const weight = impactWeight(c);
+    if (t > 1 || weight === 1 || c.boot || r.reduced) return;
+    const size = sizeOf(r, weight);
     if (t < 0.396) fountain(cue, c, t, this.spray, size);
+    // An intact landing raises a low crown behind the face. Keep flying
+    // organs in front for hits that really tear the hide.
+    if (c.grade === 1) return;
     const count = c.grade === 3 ? Math.ceil(2 + 4 * r.budget.density) : 1;
     for (let n = 0; n < count; n++) fragment(cue, c, t, this.meat, n, size);
   }

@@ -1,7 +1,42 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { Sprite, Texture, TextureSource } from 'pixi.js';
+import { Mesh, Sprite, Texture, TextureSource } from 'pixi.js';
 import { impactStage } from './support/impact-stage';
+
+void test('impact rays fill the clipped camera rectangle without drawing a white input layer', (t) => {
+  const { world, fx, hit, draw } = impactStage(t);
+  world.scale.set(0.625);
+  world.position.set(-20.25, 14.1);
+  hit('crunch', 2, 'explosion', 100, 334);
+  draw(2.2);
+  const rays = fx.backdrop.children.find(
+    (node) => node.visible && (node instanceof Sprite || node instanceof Mesh),
+  );
+  if (!(rays instanceof Mesh))
+    assert.fail('Expected a single shader mesh for the flash');
+  assert.ok(!rays.filters?.length);
+  const portal = fx.container.children.find(
+    (node) => node.label === 'ability-vortex',
+  );
+  if (!(portal instanceof Mesh))
+    assert.fail('Expected a single shader mesh for the vortex');
+  assert.equal(rays.geometry, portal.geometry);
+  assert.ok(!portal.filters?.length);
+  const pose = (x: number, y: number) => {
+    world.position.set(x, y);
+    draw(2.2);
+    const bounds = rays.getBounds();
+    return [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].map(Math.round);
+  };
+  assert.deepEqual(pose(-20.25, 14.1), [0, 94, 158, 326]);
+  assert.deepEqual(pose(309.75, 514.1), [256, 594, 390, 728]);
+  pose(700, 40);
+  assert.equal(rays.renderable, false);
+  assert.deepEqual(pose(-20.25, 14.1), [0, 94, 158, 326]);
+  assert.equal(rays.renderable, true);
+  draw(2.2, true);
+  assert.equal(rays.visible, false);
+});
 
 function shrapnel(t: TestContext) {
   const stage = impactStage(t);

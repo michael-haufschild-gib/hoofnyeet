@@ -1,10 +1,10 @@
-import { Filter } from 'pixi.js';
+import { SceneFilter } from './procedural-program';
 import { PONIES, type PonyId } from '../../catalogue/cosmetics';
 
 /** Baked once per character part. Preserve ink, eyes, helmet and painted shading. */
 export function ponyPalette(id: PonyId, faces = false) {
   const palette = PONIES.find((p) => p.id === id)!;
-  return Filter.from({
+  return new SceneFilter({
     gl: {
       vertex: `
         in vec2 aPosition;

@@ -14,7 +14,10 @@ export function companyShot(
   width: number,
   height: number,
 ) {
-  const t = w.time - brakeAt(w.show?.bank);
+  // A stranded rider can get the boot long before the last charge.
+  const bank = w.show?.bank;
+  const boot = bank?.untimed ? w.show?.stomp?.at : undefined;
+  const t = w.time - Math.min(brakeAt(bank), boot ?? Infinity);
   if (t < -0.28) return target;
   const a = smoothStep(-0.28, 0.12, t);
   const room = width < 560 ? 485 : 646;
@@ -100,6 +103,7 @@ export function panSubject(
     width: number;
     visible: number;
     tracking: boolean;
+    settling: boolean;
   },
   previous: CameraFrame | null,
   zoom: number,
@@ -111,7 +115,16 @@ export function panSubject(
   const last = previous?.x ?? goal;
   const carry = frame.tracking ? driver - (previous?.followX ?? driver) : 0;
   const carried = last + carry;
-  if (!jaw) return carried + (goal - last - carry) * blend;
+  const travel = Math.abs(carry) * zoom;
+  const fullLock = Math.max(0.001, 40 * dt);
+  const maxPan = Math.abs(carry) * 0.75;
+  if (!jaw) {
+    const pan = carried + (goal - last - carry) * blend;
+    // The boot hides the jaw on impact, sometimes mid-slide.
+    return frame.settling && travel >= fullLock
+      ? within(pan, carried, maxPan)
+      : pan;
+  }
   // Include the screen-sized close-up, diagonal stretch and camera shake.
   const face = Math.max(jawSize(width, visible), jaw.w * zoom, jaw.h * zoom);
   const reach = Math.max(0, width * 0.5 - face * 0.76 - 15) / zoom;
@@ -124,8 +137,13 @@ export function panSubject(
   const x = carried + (aim - carried) * blend;
   // A stage entrance cannot reverse the road. Release the speed limit as
   // motion dies so the lens can still settle over the shoe's strike mark.
-  const travel = Math.abs(carry);
-  const lock = smoothStep(0, Math.max(0.001, 40 * dt), travel * zoom);
-  const held = within(x, carried, travel * 0.75);
-  return x + (held - x) * lock;
+  const lock = smoothStep(0, fullLock, travel);
+  const held = within(x, carried, maxPan);
+  const pan = x + (held - x) * lock;
+  if (!previous || !frame.settling || lock === 1) return pan;
+  // Giving back the soloist's lane in one rush looks like a second dash.
+  // Count the zoom change too. At wide zoom, still allow 18% of the
+  // screen per scene second to reach the boot before impact.
+  const match = driver + ((carried - driver) * previous.zoom) / zoom;
+  return within(pan, match, (width * dt * 0.18) / Math.min(1, zoom));
 }

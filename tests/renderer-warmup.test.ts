@@ -128,6 +128,7 @@ const weather = [
   'plasma',
   'optics',
   'reflections',
+  'singer',
 ];
 const quiet: Playbill = {
   opening: 'bubbles',
@@ -145,7 +146,7 @@ for (const [bill, expected] of [
   [undefined, weather],
   [quiet, []],
   [storm, ['heat', 'rain', 'charge', 'actor', 'reflections']],
-  [invasion, ['heat', 'plasma', 'optics']],
+  [invasion, ['heat', 'plasma', 'optics', 'singer']],
 ] as const) {
   void test(`the hidden canvas warms the booked actors before the first kick (${bill?.opening ?? 'legacy'})`, async (t) => {
     const { session, r } = course(t);
@@ -158,8 +159,7 @@ for (const [bill, expected] of [
       },
     );
     await session.prepareRenderer(bill && { ability: 'spring', bill });
-    for (const resource of ['glass', 'singer'])
-      assert.ok(effects.has(resource), resource);
+    assert.ok(effects.has('glass'));
     assert.deepEqual(
       weather.filter((key) => effects.has(key)),
       expected,
@@ -190,12 +190,12 @@ void test('the live canvas warms only new actors, restores booked ones, and keep
   await prepare(storm);
   assert.deepEqual(paint(), ['heat', 'rain', 'charge', 'actor', 'reflections']);
   await prepare(invasion);
-  assert.deepEqual(paint(), ['plasma', 'optics']);
+  assert.deepEqual(paint(), ['plasma', 'optics', 'singer']);
   await prepare(storm);
   assert.deepEqual(paint(), []);
   restore();
   await prepare(invasion);
-  assert.deepEqual(paint(), ['heat', 'plasma', 'optics']);
+  assert.deepEqual(paint(), ['heat', 'plasma', 'optics', 'singer']);
 });
 
 void test('WebGL1 submits the hidden canvas before switching to filter targets', async (t) => {
@@ -304,7 +304,9 @@ void test('only a scene preview asks for the fallback print before a course is p
   const print = r.backgrounds.get('farm');
   if (!print) assert.fail('Inspection preview missing');
   assert.equal(r.bgSprites[0].texture, print);
-  assert.equal(r.textures.heart, undefined);
+  assert.equal(r.textures.heart?.frame.width, 125);
+  assert.equal(r.textures.heart?.orig.width, 166);
+  assert.equal(r.textures['astronaut-helmet'], undefined);
   assert.equal(r.textures['stomp-farm'], undefined);
 });
 

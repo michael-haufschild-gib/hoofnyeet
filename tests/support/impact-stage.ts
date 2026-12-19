@@ -4,13 +4,17 @@ import {
   CanvasTextMetrics,
   Container,
   DOMAdapter,
-  Sprite,
+  Mesh,
+  type MeshGeometry,
+  type Shader,
   Text,
   Texture,
   TextureSource,
   type TextStyle,
 } from 'pixi.js';
 import { ImpactEffects } from '../../lib/game/effects/impact-effects';
+import type { ImpactBurst } from '../../lib/game/effects/impact-caption';
+import type { Mote } from '../../lib/game/effects/impact-debris';
 import { createGame, type GameEvent } from '../../lib/game/simulation';
 
 export function visibleWords(root: Container, out: Text[] = []) {
@@ -20,6 +24,53 @@ export function visibleWords(root: Container, out: Text[] = []) {
     else visibleWords(child, out);
   }
   return out;
+}
+
+/** The actual inputs to the particle, mesh and pressure passes in one pose. */
+export function impactPose(fx: ImpactEffects) {
+  const { motes, bursts, portal } = fx as unknown as {
+    motes: Mote[];
+    bursts: ImpactBurst[];
+    portal: Mesh<MeshGeometry, Shader>;
+  };
+  const place = (node: Container) => [
+    node.x,
+    node.y,
+    node.scale.x,
+    node.scale.y,
+    node.rotation,
+    node.alpha,
+    Number(node.renderable),
+    Number(node.visible),
+  ];
+  const lens = fx.lens.filter;
+  const u = lens.resources.lens.uniforms;
+  if (!portal.shader) throw new Error('Missing portal shader');
+  const swirl = portal.shader.resources.portal.uniforms;
+  return {
+    waves: lens.enabled
+      ? [u.uWave0, u.uWave1, u.uWave2, u.uVortex].map((v: Float32Array) =>
+          Array.from(v),
+        )
+      : [],
+    motes: motes.map(({ sprite }) => (sprite.visible ? place(sprite) : null)),
+    bursts: bursts
+      .filter((b) => b.rays.visible)
+      .map((b) => ({
+        age: b.age,
+        placement: place(b.rays),
+        progress: Number(b.shader.resources.burst.uniforms.uProgress),
+      })),
+    portal: portal.visible
+      ? {
+          placement: place(portal),
+          age: Number(swirl.uAge),
+          spin: Number(swirl.uTime),
+          ghost: Number(swirl.uGhost),
+          opacity: Number(swirl.uOpacity),
+        }
+      : null,
+  };
 }
 
 export function impactStage(t: TestContext) {
@@ -43,7 +94,7 @@ export function impactStage(t: TestContext) {
   const generateTexture = () =>
     new Texture({ source: new TextureSource({ width: 16, height: 16 }) });
   Object.assign(app, { renderer: { generateTexture } });
-  const fx = new ImpactEffects(app, {});
+  const fx = new ImpactEffects(app.renderer, {});
   const world = app.stage;
   world.addChild(fx.backdrop, fx.container);
   const shot = {
@@ -74,8 +125,9 @@ export function impactStage(t: TestContext) {
     return words();
   }
   function rays() {
-    return fx.backdrop.children.filter((n) => n instanceof Sprite && n.visible)
-      .length;
+    return fx.backdrop.children.filter(
+      (n) => n instanceof Mesh && n.label === 'impact-rays' && n.visible,
+    ).length;
   }
   t.after(() => {
     fx.dispose();

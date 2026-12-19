@@ -1,14 +1,8 @@
 import { EXPRESSIONS } from '../equipment/expressions';
-import {
-  Container,
-  Rectangle,
-  RenderTexture,
-  Sprite,
-  Texture,
-  type GenerateTextureOptions,
-} from 'pixi.js';
+import { Container, Rectangle, Sprite, Texture } from 'pixi.js';
 import { terrainGraphic } from '../art/terrain';
 import { ponyPalette } from '../effects/shaders/pony-palette';
+import { printTexture } from '../effects/shaders/texture-print';
 import { Headwear } from '../art/headwear';
 import { PONIES, type PonyId } from '../catalogue/cosmetics';
 import { worldById, type WorldId } from '../content';
@@ -33,43 +27,6 @@ export const PALETTED_PARTS = new Set([
   ...LEG_SHAPES,
   'cube',
 ]);
-
-// These pictures are drawn once, then only sampled. Pixi keeps four
-// antialias samples alongside every resolved pixel in WebGL2. Keep the
-// resolved pixels on the GPU and retire the extra buffers after printing.
-function printTexture(r: RenderStage, options: GenerateTextureOptions) {
-  const renderer = r.app.renderer;
-  const scratch = renderer.generateTexture(options);
-  const { source } = scratch;
-  if (
-    !source.antialias ||
-    !('gl' in renderer) ||
-    !renderer.context.supports.msaa
-  )
-    return scratch;
-  let print: RenderTexture | undefined;
-  try {
-    print = RenderTexture.create({
-      width: scratch.width,
-      height: scratch.height,
-      resolution: source.resolution,
-    });
-    const targets = renderer.renderTarget;
-    targets.copyToTexture(
-      targets.getRenderTarget(scratch),
-      print,
-      { x: 0, y: 0 },
-      { width: source.pixelWidth, height: source.pixelHeight },
-      { x: 0, y: 0 },
-    );
-    return print;
-  } catch (error) {
-    print?.destroy(true);
-    throw error;
-  } finally {
-    scratch.destroy(true);
-  }
-}
 
 /** A launch can still be waiting on a hat or a shader when another course
  * arrives. Release each claim separately, even on cancellation or failure. */
@@ -128,9 +85,9 @@ export function keepRecent(r: RenderStage, id: WorldId, backdrop: Texture) {
   const gallery = r.backgrounds;
   gallery.delete(id);
   gallery.set(id, backdrop);
+  const displayed = r.scenery?.print ?? r.bgSprites[0].texture;
   const others = [...gallery].filter(
-    ([world, print]) =>
-      world !== r.lastWorld && print !== r.bgSprites[0].texture,
+    ([world, print]) => world !== r.lastWorld && print !== displayed,
   );
   for (const [index, [old, picture]] of others.slice(0, -2).entries()) {
     if (r.backdropReaders.has(old) || uploading(r, picture)) continue;
@@ -150,7 +107,7 @@ export function terrainTexture(r: RenderStage, id: WorldId) {
   if (!texture) {
     const g = terrainGraphic(id);
     try {
-      texture = printTexture(r, {
+      texture = printTexture(r.app.renderer, {
         target: g,
         resolution: r.terrainTextures.resolution(id),
         frame: new Rectangle(0, 0, 1024, 360),
@@ -173,7 +130,7 @@ function recolour(
   const filter = ponyPalette(id, faces);
   target.filters = [filter];
   try {
-    return printTexture(r, { target, frame, resolution: 1 });
+    return printTexture(r.app.renderer, { target, frame, resolution: 1 });
   } finally {
     target.destroy({ children: true });
     filter.destroy();

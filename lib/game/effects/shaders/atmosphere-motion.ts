@@ -1,7 +1,10 @@
-/** The written stave and the note heads share this exact travelling wave. */
-export const STAVE = `
+/** The light cards and their ink share the beam edges and travelling stave. */
+export const TOUR_LINES = `
 float stave(float x,float beat){
   return .27*sin(x*3.9+beat)+.093*sin(x*8.2-beat);
+}
+float fanWidth(float y){
+  return uWorld>8.5?.55-.29*y:.41+.17*y;
 }
 `;
 
@@ -10,7 +13,7 @@ float stave(float x,float beat){
  * an ordinal and a seed. Place them in CSS pixels in the vertex stage so
  * a wingbeat costs four evaluations, even on a very large display.
  */
-export function weatherVertex(cards: string, stave = '') {
+export function weatherVertex(cards: string, lines = '') {
   return `
 in vec2 aPosition;
 in vec2 aUV;
@@ -28,7 +31,7 @@ uniform mediump float uDetail;
 uniform vec4 uField;
 
 const float turn=6.2831853;
-${stave}
+${lines}
 
 // Offset a local square in screen space. vCard.z carries an articulation
 // or light phase. vCard.w is the feather of a contour in local units.
@@ -76,14 +79,15 @@ export const WEATHER_VERTEX = weatherVertex(
   `
 // Draw only where the light can reach. Inset the corners before place()
 // to trim transparent margins without moving the surviving pixels or
-// changing their feather. The six widths follow the masks in beams().
+// changing their feather. The fine outer ray ends at .61*fan+.087,
+// inside even the narrowest fan (.24). Leave .01 beyond each edge.
 vec2 lights(float i,float beat,float unit){
   float side=2.*i-3.;
   float wave=sin(beat*5.+i*2.);
   vec2 extent=uField.xy;
   if(uWorld<6.5){
     if(i<.5)return place(vec2(.5,.293),extent*vec2(1.,.48),0.,1.,beat*4.);
-    vUV.x*=.6;
+    vUV.x*=fanWidth(vUV.y)+.01;
     return place(vec2(.5+side*.25,.32),vec2(.24*unit,.84*extent.y),
                  -.26*side+.08*wave,.92,beat*3.);
   }
@@ -93,7 +97,7 @@ vec2 lights(float i,float beat,float unit){
                  .15*wave,1.,beat*6.+i*1.91);
   }
   if(uWorld<8.5){
-    vUV.x*=.6;
+    vUV.x*=fanWidth(vUV.y)+.01;
     return place(vec2(.12+.077*i,.31),vec2((.19-.038*i)*unit,.84*extent.y),
                  -.49+.058*wave,1.,beat*3.);
   }
@@ -102,7 +106,7 @@ vec2 lights(float i,float beat,float unit){
       vUV.y*=.68;
       return place(vec2(.5,.39),extent*vec2(1.,.36),0.,1.,beat*3.);
     }
-    vUV.x*=.85;
+    vUV.x*=fanWidth(vUV.y)+.01;
     return place(vec2(.5+.211*side,.415),vec2(.44*unit,.81*extent.y),
                  side*.44+.24*wave,1.,beat*4.);
   }
@@ -229,5 +233,5 @@ vec2 cards(float i,float beat,float unit,float compact){
 }
 
 `,
-  STAVE,
+  TOUR_LINES,
 );

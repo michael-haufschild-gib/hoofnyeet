@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { Filter, Shader, Texture, TextureSource } from 'pixi.js';
+import {
+  GlProgram,
+  type Shader,
+  SystemRunner,
+  Texture,
+  TextureSource,
+} from 'pixi.js';
 import { GameRenderer } from '../lib/game/renderer';
-import { requiredSprites } from '../lib/game/renderer/atlas';
+import { requiredSprites } from '../lib/game/data/sprite-list';
 import { GameSession } from '../lib/game/session/session-view';
 
 function artwork(t: TestContext) {
@@ -54,12 +60,22 @@ export function assertStage(r: GameRenderer) {
   assert.equal(children[2], r.routineShow.front);
   assert.equal(children[3], r.playerMarker.parent);
   assert.equal(children[4], r.cast.overlay);
+  // Seated riders clear the boost cloud and rear stunt props. Buttercup,
+  // the stowaway and the leading hand of a trick keep the foreground.
+  if (!r.gearShow || !r.riot) assert.fail('Missing flight effects');
+  const seat = r.world.getChildIndex(r.cast.parade.wake);
+  const pony = r.world.getChildIndex(r.actors);
+  assert.ok(r.world.getChildIndex(r.perkEffects.behind) < seat);
+  assert.ok(r.world.getChildIndex(r.gearShow.view) < seat);
+  assert.ok(seat < pony);
+  assert.ok(pony < r.world.getChildIndex(r.gearShow.props.view));
+  assert.ok(pony < r.world.getChildIndex(r.riot.air.view));
 }
 
 export function theatre(t: TestContext) {
   const files = artwork(t);
   const surface = document.createElement('canvas');
-  const session = new GameSession(surface, () => {});
+  const session = new GameSession(surface, { onView() {} });
   const r = new GameRenderer(surface, 1);
   session.graphics = r;
   const generated: Texture[] = [];
@@ -75,6 +91,7 @@ export function theatre(t: TestContext) {
   });
   Object.assign(r.app, {
     renderer: {
+      runners: { prerender: new SystemRunner('prerender') },
       screen: { width: 912, height: 518 },
       gl: { isContextLost: () => lost },
       resize() {},
@@ -105,15 +122,11 @@ export function theatre(t: TestContext) {
       },
     },
   });
-  const filter = Filter.from.bind(Filter);
-  t.mock.method(Filter, 'from', (settings: Parameters<typeof filter>[0]) => {
-    if (failAt === 'comic' && settings.gl?.fragment.includes('uRayCount'))
+  const from = GlProgram.from.bind(GlProgram);
+  t.mock.method(GlProgram, 'from', (settings: Parameters<typeof from>[0]) => {
+    const source = settings.fragment;
+    if (failAt === 'comic' && source.includes('uRayCount'))
       throw new Error('Comic burst failed');
-    return filter(settings);
-  });
-  const from = Shader.from.bind(Shader);
-  t.mock.method(Shader, 'from', (settings: Parameters<typeof from>[0]) => {
-    const source = settings.gl?.fragment ?? '';
     if (failAt === 'weather' && source.includes('uPortraits'))
       throw new Error('Weather shader setup failed');
     if (failAt === 'sky' && source.includes('uWorld'))

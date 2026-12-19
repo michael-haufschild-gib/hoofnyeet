@@ -1,24 +1,37 @@
+import type { Sprite } from 'pixi.js';
 import { flightFace } from '../equipment/expressions';
 import { synergies } from '../content';
 import { ponyPose } from '../art/pose';
+import { LongNeck } from '../art/spine/neck';
+import { poseMuzzle } from '../art/spine/face';
+import { meetRoad } from './wreck/entry';
 import { ROCKET_ART, rocketRigPose } from '../art/rocket-rig';
 import { neck, rump } from '../art/spine/timelines';
 import {
   PONY_BODY_Y,
+  LONG_NECK,
   LEG_HIPS,
   LEG_SIZE,
   BENT_LEG,
+  hoofOutline,
   hoofSupport,
   heel,
 } from '../art/geometry';
-import type { GameState } from '../simulation';
+import { TRACK, type GameState } from '../simulation';
+import {
+  bedGap,
+  PLATE_HALF,
+  trampolineBed,
+  type TrampolineBed,
+} from '../art/trampoline';
+import { smoothStep } from '../weather/clock';
 import type { RenderStage } from './layers';
 
 /** Phases where the pony is off the ground and wears its startled face. */
 const AIR_PHASES = ['flight', 'approach'];
 
 /** Phases where the hooves rest on the track, so the body rides on them. */
-const GROUNDED_PHASES = ['title', 'countdown', 'runup', 'compression'];
+const GROUNDED_PHASES = ['title', 'countdown', 'runup'];
 
 /** Procedural pose for one frame, in world units and radians. */
 type Pose = ReturnType<typeof ponyPose>;
@@ -61,13 +74,13 @@ function hinge(joint: typeof neck, pose: Pose, turn: number) {
 }
 
 /**
- * Lays out torso, tail, legs and head, returning the head artwork key so the
- * headwear fit that follows can match the expression being worn.
+ * Lays out the torso, tail and four legs before fitting the face and hat.
  *
  * A grounded pony is lifted by the reach of its lowest hoof so the legs meet
- * the track; an airborne one uses the fixed body offset plus the pose bob.
+ * the track. On the tongue the hips ride the spring itself, so a raised
+ * kicking leg cannot suddenly drop the whole pony through the lower jaw.
  */
-function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
+function poseBody(r: RenderStage, s: GameState, pose: Pose) {
   const grounded = GROUNDED_PHASES.includes(s.phase);
   const folded = r.textures.bentLeg ? pose.folded : 0;
   const bodyY = grounded
@@ -79,7 +92,8 @@ function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
         r.impactEffects?.gallop,
         folded,
       )
-    : PONY_BODY_Y + pose.bob;
+    : PONY_BODY_Y +
+      pose.bob * (s.phase === 'compression' ? 0.25 * s.quality : 1);
   r.pony.position.set(s.x, s.y + bodyY);
   r.pony.rotation = s.rotation + pose.bodyAngle;
   r.pony.scale.set(pose.xScale, pose.yScale);
@@ -100,10 +114,25 @@ function poseBody(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
       bent ? 'bentLeg' : 'straightLeg',
     );
   }
-  return poseFace(r, s, pose, air);
 }
 
-function poseFace(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
+function jawPosition(pose: Pose, long: boolean, reduced: boolean) {
+  const head = hinge(long ? LONG_NECK : neck, pose, pose.headAngle);
+  if (long && !reduced) {
+    const nod = Math.sin(pose.headAngle);
+    head.x += nod * 12;
+    head.y += nod * 14;
+  }
+  return head;
+}
+
+function poseFace(
+  r: RenderStage,
+  s: GameState,
+  pose: Pose,
+  air: boolean,
+  long: boolean,
+) {
   const headArt = air ? 'surprisedHead' : 'head';
   const mood = flightFace(s);
   const face = mood && r.textures[mood] ? mood : undefined;
@@ -111,7 +140,7 @@ function poseFace(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
   const live = face && (s.contentVersion ?? 0) >= 10;
   const width = face ? 86 : 71;
   const cheeks = face === 'puffFace' ? 104 : 96;
-  const head = hinge(neck, pose, pose.headAngle);
+  const head = jawPosition(pose, long, r.reduced);
   part(
     r,
     'head',
@@ -121,7 +150,93 @@ function poseFace(r: RenderStage, s: GameState, pose: Pose, air: boolean) {
     live ? 96 : 87,
     pose.headAngle,
   );
+  poseMuzzle(r, s, pose, !!live);
   return headArt;
+}
+
+// The leg is pinned at the hip. Moving the knee changes both the height
+// and the slope under the toe. Test the transformed outline at each reach.
+function bedReach(
+  r: RenderStage,
+  leg: Sprite,
+  bed: TrampolineBed,
+  reach: number,
+  clearance: number,
+) {
+  const m = r.pony.localTransform;
+  const x = m.tx - TRACK.trampoline + m.a * leg.x + m.c * leg.y;
+  const y = m.ty + m.b * leg.x + m.d * leg.y + clearance;
+  const c = Math.cos(leg.rotation),
+    s = Math.sin(leg.rotation);
+  const ux = c * m.a + s * m.c,
+    uy = c * m.b + s * m.d;
+  const vx = c * m.c - s * m.a,
+    vy = c * m.d - s * m.b;
+  const outline = hoofOutline(leg.texture !== r.ponyTexture('straightLeg'));
+  const clear = (ratio: number) => {
+    for (const tip of outline) {
+      const v = tip.y * ratio;
+      const foot = x + ux * tip.x + vx * v;
+      // Let the heel roll off the lip instead of bracing against empty air.
+      const overhang = Math.max(0, Math.abs(foot) - PLATE_HALF);
+      if (y + uy * tip.x + vy * v > bed.top(foot) + overhang * 2) return false;
+    }
+    return true;
+  };
+  if (clear(reach)) return reach;
+  // Nine halvings leave less than a quarter of a painted unit at the sole.
+  let low = 0,
+    high = reach;
+  for (let i = 0; i < 9; i++) {
+    const mid = (low + high) / 2;
+    if (clear(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
+function shoePosition(r: RenderStage) {
+  const hoof = r.ponyParts.frontLeg2;
+  const shoe = r.gear['magnetic-horseshoe'];
+  if (!hoof) throw Error('Unbuilt front leg');
+  if (!shoe?.visible) return;
+  shoe.rotation = hoof.rotation;
+  const sole = heel(hoof);
+  shoe.position.set(
+    hoof.x - Math.sin(hoof.rotation) * sole,
+    hoof.y + Math.cos(hoof.rotation) * sole,
+  );
+}
+
+/** Fit the four soles after the launch close-up has set their true scale.
+ * The far pair brace against the bed while the near legs can buck and
+ * strike. As soon as the pony lifts, let each joint go back to full reach. */
+export function plantHooves(r: RenderStage, s: GameState, edge: number) {
+  if (meetRoad(r, s, edge)) return;
+  const gap = bedGap(s);
+  if (gap < 0 || gap > 68 || (s.phase === 'approach' && s.vy <= 0)) return;
+  const press = smoothStep(14, 0, gap);
+  // Keep the last descending steps clear and peel the toes off on lift.
+  // Otherwise the enlarged heels can skid across the tongue in midair.
+  const clearance = Math.min(9, gap * 0.55) * smoothStep(68, 48, gap);
+  const bed = trampolineBed(s);
+  // A rim strike holds the belly higher. Let the inside leg keep its
+  // length as the rest of the painting squashes under the load.
+  const stretch =
+    0.16 + (0.25 * (1 - s.quality) * bed.dip) / TRACK.compressionDepth;
+  r.pony.updateLocalTransform();
+  for (const [i, hip] of LEG_HIPS.entries()) {
+    const leg = r.ponyParts[hip.key];
+    if (!leg) continue;
+    if (i % 2 === 0) {
+      const brace = Math.max(-0.28, Math.min(0.28, leg.rotation));
+      leg.rotation += press * (brace - leg.rotation);
+    }
+    const reach =
+      1 + stretch * press * smoothStep(0.95, 0.38, Math.abs(leg.rotation));
+    leg.height *= bedReach(r, leg, bed, reach, clearance);
+  }
+  shoePosition(r);
 }
 
 /**
@@ -191,19 +306,16 @@ function poseGear(
     wingHeight,
     (air ? -0.75 : -1.65) - pose.wingAngle * 0.8,
   );
-  const hoof = r.ponyParts.frontLeg2;
-  if (!hoof) throw Error('Unbuilt front leg');
-  const sole = heel(hoof);
   gear(
     'magnetic-horseshoe',
     has('magnet'),
-    hoof.x - Math.sin(hoof.rotation) * sole,
-    hoof.y + Math.cos(hoof.rotation) * sole,
+    0,
+    0,
     24,
     (24 * r.textures['magnetic-horseshoe'].height) /
       r.textures['magnetic-horseshoe'].width,
-    hoof.rotation,
   );
+  shoePosition(r);
   gear(
     'ghost-portal-ring',
     combos.includes('haunted'),
@@ -268,18 +380,35 @@ function poseAura(r: RenderStage, combos: string[], time: number) {
   }
 }
 
+function fitNeck(r: RenderStage, long: boolean) {
+  if (!long) {
+    if (r.longNeck) r.longNeck.visible = false;
+    return;
+  }
+  const collar = (r.longNeck ??= new LongNeck());
+  const { torso, head } = r.ponyParts;
+  if (!torso || !head) throw Error('Unbuilt pony');
+  if (collar.parent !== r.pony) {
+    collar.zIndex = 0;
+    r.pony.addChildAt(collar, r.pony.getChildIndex(torso));
+  }
+  collar.fit(r, torso, head);
+}
+
 /**
  * Poses the controlled pony for one frame at `time` seconds of scene clock.
  *
- * Mutates the existing rig sprites in place; nothing is created or destroyed,
- * so the call is safe to make on every frame.
+ * The extended collar is built on first equip. Later poses only flex it.
  */
 export function poseHorse(r: RenderStage, s: GameState, time: number) {
   const air = AIR_PHASES.includes(s.phase);
   const pose = ponyPose(s, time, r.reduced);
-  const headArt = poseBody(r, s, pose, air);
+  const long = s.equipment.includes('long');
+  poseBody(r, s, pose);
+  const headArt = poseFace(r, s, pose, air, long);
   const combos = synergies(s.equipment).map((c) => c.id);
   poseGear(r, s, pose, combos, air, time);
   poseAppearance(r, combos, headArt, time);
+  fitNeck(r, long);
   poseAura(r, combos, time);
 }

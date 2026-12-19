@@ -1,5 +1,5 @@
 import type { Container, Sprite } from 'pixi.js';
-import { vaultPulse } from '../../acts/vault';
+import { biteOpening, vaultPulse } from '../../acts/vault';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import type { Players } from '../gear/players';
@@ -68,7 +68,7 @@ function clap(p: Players, rig: Mount, z: number, pulse: number, age: number) {
   const head = rig.ponyParts.head;
   if (!head || !pulse) return;
   const hinge = attachProp(rig, z, head, 21, 17);
-  const open = rig.reduced ? 0.45 : 1 - smoothStep(0.105, 0.185, age);
+  const open = rig.reduced ? 0.45 : biteOpening(age);
   const size = 84 * hinge.size * (rig.reduced ? 1 : pulse);
   const top = hinge.angle - 0.19 * open;
   const bottom = hinge.angle + 0.2 + open * 0.78;
@@ -120,5 +120,9 @@ export function launchProps(p: Players, rig: Mount, s: GameState, z: number) {
   const age = t - v.snapAt;
   punt(p, rig, z, vaultPulse(s, true), t - v.heelAt);
   clap(p, rig, z, vaultPulse(s, false), age);
-  if (!rig.reduced) witness(p, age);
+  if (rig.reduced) return;
+  // Snaps are at least 310 ms apart. A tooth clears after 563 ms,
+  // so at most two throws can be in flight together.
+  if (v.priorSnapAt !== undefined) witness(p, t - v.priorSnapAt);
+  witness(p, age);
 }

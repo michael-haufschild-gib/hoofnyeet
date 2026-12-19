@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { frameGame, type CameraFrame } from '../lib/game/camera';
 import { jawSize, stageSpace } from '../lib/game/art/optics';
 import { boardingOrder } from '../lib/game/catalogue/crew';
+import { checkDeadline, CURTAIN } from '../lib/game/catalogue/encores/banking';
 import {
   CrashWorld,
   initPhysics,
@@ -10,7 +11,7 @@ import {
   type CrashFrame,
 } from '../lib/game/crash';
 import { createGame, STEP, type GameState } from '../lib/game/simulation';
-import { drop } from './support/landing';
+import { drop, underMachine } from './support/landing';
 
 void test('collapsing embeds keep a finite positive lens when safe margins exceed viewport', () => {
   const s = createGame();
@@ -232,4 +233,70 @@ void test('the jaw reads at a glance with room for its chin above phone captions
       `${width}px at ${shot.ground}`,
     );
   }
+});
+
+void test('a stopped pinball pile glides back to centre without a second sprint', async (t) => {
+  await initPhysics();
+  const { state, wreck } = drop({
+    version: 10,
+    world: 'carnival',
+    finale: 'billiards',
+  });
+  t.after(() => wreck.dispose());
+  // Hold one pose as the cabinet yields its lane to the shoe. At full
+  // rollout speed, twelve pictures span about 0.2 seconds of play.
+  const pose = wreck.snapshot();
+  const show = pose.show;
+  assert.ok(show?.bank);
+  state.wreck = { ...pose, time: CURTAIN };
+  const width = 1350;
+  const dt = 3 * STEP;
+  let shot = frameGame(state, width, 670, null, dt, false, 47, 93);
+  const position = () => (pose.focusX - shot.x) * shot.zoom;
+  const start = position();
+  assert.ok(start > width * 0.15, 'pinball has its lane');
+  const bank = checkDeadline(show.bank, CURTAIN + dt);
+  let peak = 0;
+  for (let i = 1; i <= 72; i++) {
+    const before = position();
+    state.wreck = { ...pose, time: CURTAIN + i * dt, show: { ...show, bank } };
+    shot = frameGame(state, width, 670, shot, dt, false, 47, 93);
+    peak = Math.max(peak, Math.abs(position() - before));
+    if (i === 12)
+      assert.ok(
+        Math.abs(start - position()) < width * 0.07,
+        'road surged at rest',
+      );
+  }
+  assert.ok(peak < width * 0.007, 'one-frame jolt of ' + peak + ' px');
+  assert.ok(Math.abs(position()) < width * 0.02, 'centred before the boot');
+});
+
+void test('an idle Carnival boot keeps the strike in shot when the jaw disappears early', async (t) => {
+  await initPhysics();
+  const { state, wreck: roll } = underMachine();
+  t.after(() => roll.dispose());
+  const views = screens.map(viewport);
+  let hits = 0;
+  for (let i = 0; i < 6 / STEP; i++) {
+    roll.step(STEP);
+    if (i % 3) continue;
+    const pose = roll.snapshot();
+    state.wreck = pose;
+    const strike = pose.show?.stomp?.strike;
+    if (strike && pose.time - strike.at > 0.25) break;
+    const head = pose.bodies.find((b) => b.id === pose.headId);
+    const driver = pose.bodies.find((b) => b.id === pose.focusId);
+    if (!head || !driver) assert.fail('lost the idle rider or the face');
+    for (const view of views) view.track(state, pose, head, driver);
+    if (strike && !hits) {
+      // A coarse replay can cross the impact with 3% of the wide screen
+      // still to pan and the driver sliding two world pixels left.
+      const cut = frameGame(state, 1920, 1080, null, 0);
+      const last = { ...cut, x: pose.focusX - 38, followX: pose.focusX + 2 };
+      checkTravel(last, frameGame(state, 1920, 1080, last, 6 * STEP));
+    }
+    if (strike) hits++;
+  }
+  assert.ok(hits > 5, 'missing early strike');
 });

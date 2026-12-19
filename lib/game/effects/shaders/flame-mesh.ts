@@ -1,6 +1,6 @@
-import { Mesh, type MeshGeometry, Shader } from 'pixi.js';
+import { Mesh, type MeshGeometry } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
-import { proceduralProgram } from './procedural-program';
+import { proceduralProgram, SceneShader } from './procedural-program';
 import { FIRE_HASH, FIRE_NOISE } from './fire-noise';
 
 // Three-octave fire noise and warm/hot grading adapted from the authorized
@@ -48,7 +48,7 @@ export function flameGeometry() {
  * disposal of both the shader and the borrowed geometry.
  */
 export function flameMesh(geometry: MeshGeometry, seed: number) {
-  const shader = Shader.from({
+  const shader = new SceneShader({
     gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH),
     resources: {
       flame: {

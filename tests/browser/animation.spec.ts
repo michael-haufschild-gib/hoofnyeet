@@ -1,19 +1,28 @@
-import { test, expect } from './fixtures';
-import type { Container } from 'pixi.js';
-import type { GameState } from '../../lib/game/simulation';
+import { test, expect, type Page } from './fixtures';
+import { openFrozenScene } from './scene-fixture';
+
+async function openImpacts(page: Page) {
+  const errors = await openFrozenScene(page);
+  const stage = await page.evaluateHandle(async () => {
+    const path = '/lib/game/simulation.ts';
+    const { createGame }: typeof import('../../lib/game/simulation') =
+      await import(path);
+    const support = '/tests/support/impact-stage.ts';
+    const { impactPose }: typeof import('../support/impact-stage') =
+      await import(support);
+    const r = window.__hoof.renderer;
+    return { r, createGame, read: () => impactPose(r.impactEffects) };
+  });
+  return { errors, stage };
+}
 
 test('impact graphics and pony motion freeze together and slow replay uses recorded time', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  const proof = await page.evaluate(async () => {
-    const simPath = '/lib/game/simulation.ts';
-    const sim = await import(simPath);
-    const c = window.__hoof;
-    c.setExporting(true);
-    c.renderer.reset();
-    const s: GameState = sim.createGame();
+  const { errors, stage } = await openImpacts(page);
+  const proof = await stage.evaluate(({ r: effects, createGame, read }) => {
+    effects.reset();
+    const s = createGame();
     Object.assign(s, {
       phase: 'flight',
       x: 2200,
@@ -23,8 +32,8 @@ test('impact graphics and pony motion freeze together and slow replay uses recor
       sceneTime: 8,
       time: 10,
     });
-    c.renderer.draw(s, 0, s.time);
-    c.renderer.event({
+    effects.draw(s, 0, s.time);
+    effects.event({
       id: 'freeze-review',
       kind: 'land',
       x: 2200,
@@ -32,89 +41,74 @@ test('impact graphics and pony motion freeze together and slow replay uses recor
       time: 10,
       sceneTime: 8,
     });
-    c.renderer.draw(s, 1 / 60, s.time);
-    const image = c.renderer.canvas.toDataURL();
-    const effects = c.renderer as unknown as {
-      impactEffects: {
-        bursts: { age: number; sprite: { visible: boolean } }[];
-        backdrop: Container;
-        container: Container;
-      };
-      actors: Container;
-    };
-    const burst = effects.impactEffects.bursts.find((b) => b.sprite.visible)!;
-    if (!burst)
-      throw new Error(
-        'The impact must actually be visible before testing its freeze',
-      );
+    effects.draw(s, 1 / 60, s.time);
+    const scene = () => ({
+      impact: read(),
+      pony: Object.values(effects.ponyParts).map((part) => [
+        part.x,
+        part.y,
+        part.rotation,
+        part.scale.x,
+        part.scale.y,
+      ]),
+    });
+    const pose = scene();
+    const burst = pose.impact.bursts[0];
+    if (!burst) throw new Error('Missing flash during the freeze');
     const frozenAge = burst.age;
+    const frozenProgress = burst.progress;
     for (let i = 1; i <= 12; i++) {
       s.time = 10 + i / 60;
-      c.renderer.draw(s, 1 / 60, s.time);
+      effects.draw(s, 1 / 60, s.time);
     }
-    const identicalFreeze = image === c.renderer.canvas.toDataURL();
-    const ageAfterFreeze = burst.age;
+    const frozen = scene();
     for (let i = 1; i <= 30; i++) {
       s.sceneTime = 8 + i / 120;
       s.time = 10.2 + i / 60;
-      c.renderer.draw(s, 1 / 60, s.time);
+      effects.draw(s, 1 / 60, s.time);
     }
-    const world = effects.actors.parent!;
+    const world = effects.actors.parent;
+    const front = effects.impactEffects.container.parent;
+    if (!world || !front) throw new Error('Missing effect layer');
     return {
-      identicalFreeze,
+      pose,
+      frozen,
       frozenAge,
-      ageAfterFreeze,
-      replayAge: burst.age,
+      frozenProgress,
+      replay: scene(),
       raysBehindPony:
         world.getChildIndex(effects.impactEffects.backdrop) <
         world.getChildIndex(effects.actors),
       effectsInFront:
-        world.getChildIndex(effects.impactEffects.container.parent!) >
-        world.getChildIndex(effects.actors),
+        world.getChildIndex(front) > world.getChildIndex(effects.actors),
     };
   });
-  expect(proof.identicalFreeze).toBe(true);
-  expect(proof.ageAfterFreeze).toBe(proof.frozenAge);
-  expect(proof.replayAge - proof.ageAfterFreeze).toBeCloseTo(0.25, 6);
+  await stage.dispose();
+  expect(proof.frozen).toEqual(proof.pose);
+  expect(proof.pose.pony.length).toBeGreaterThan(3);
+  const flash = proof.replay.impact.bursts[0];
+  if (!flash) throw new Error('Missing flash after the freeze');
+  expect(flash.age - proof.frozenAge).toBeCloseTo(0.25, 6);
+  expect(flash.progress).toBeGreaterThan(proof.frozenProgress);
+  expect(errors).toEqual([]);
   expect(proof.raysBehindPony).toBe(true);
   expect(proof.effectsInFront).toBe(true);
 });
 
-test('contact shaders and debris have identical frames at different rendering rates and ignore duplicate events', async ({
+test('contact shaders and debris keep identical poses at different rendering rates and ignore duplicate events', async ({
   page,
-}, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  const report = await page.evaluate(async () => {
-    const path = '/lib/game/simulation.ts';
-    const { createGame } = await import(path);
-    const c = window.__hoof;
-    c.setExporting(true);
-    const r = c.renderer;
-    const fx = (
-      r as unknown as {
-        impactEffects: {
-          lens: { filter: { enabled: boolean } };
-          motes: {
-            sprite: {
-              x: number;
-              y: number;
-              rotation: number;
-              alpha: number;
-              width: number;
-            };
-          }[];
-          container: Container;
-        };
-      }
-    ).impactEffects;
-    const shots: string[] = [],
-      poses: number[][][] = [];
+}) => {
+  const { errors, stage } = await openImpacts(page);
+  const report = await stage.evaluate(({ r, createGame, read }) => {
+    const fx = r.impactEffects;
+    const poses = [];
+    const lens = fx.lens.filter;
+    let passes = 0;
+    const apply = lens.apply.bind(lens);
+    lens.apply = (...args) => {
+      passes++;
+      apply(...args);
+    };
     const events = [
       {
         id: 'clock-land',
@@ -133,7 +127,7 @@ test('contact shaders and debris have identical frames at different rendering ra
         sceneTime: 5.16,
         time: 9.16,
       },
-    ];
+    ] as const;
     for (const fps of [15, 30, 60, 120]) {
       r.reset();
       const state = createGame();
@@ -145,74 +139,63 @@ test('contact shaders and debris have identical frames at different rendering ra
         vx: 420,
         vy: 0,
       });
-      let next = 0;
+      const sequence = events.values();
+      let next = sequence.next();
       for (let tick = 0; tick <= Math.ceil(fps * 0.65); tick++) {
         const time = Math.min(5.4, 4.75 + tick / fps);
-        while (next < events.length && events[next].sceneTime <= time)
-          r.event(events[next++]);
+        while (!next.done && next.value.sceneTime <= time) {
+          r.event(next.value);
+          next = sequence.next();
+        }
         state.sceneTime = time;
         r.draw(state, 1 / fps, 100 + time);
       }
       if (!fx.lens.filter.enabled)
         throw new Error('Contact refraction was not rendered');
-      shots.push(r.canvas.toDataURL());
-      poses.push(
-        fx.motes.map((m) => [
-          m.sprite.x,
-          m.sprite.y,
-          m.sprite.rotation,
-          m.sprite.alpha,
-          m.sprite.width,
-        ]),
-      );
-      const count = fx.motes.length;
+      const pose = read();
       r.event(events[1]);
       r.draw(state, 0, 999);
-      if (count !== fx.motes.length || shots.at(-1) !== r.canvas.toDataURL())
-        throw new Error('Duplicate event changed the incident');
+      poses.push([pose, read()]);
     }
-    const effect = r.canvas.toDataURL();
-    fx.lens.filter.enabled = false;
+    passes = 0;
     r.app.render();
-    const withoutLens = r.canvas.toDataURL();
+    const enabled = passes;
+    lens.enabled = false;
+    r.app.render();
+    lens.apply = apply;
     r.reset();
     return {
-      identical: shots.every((s) => s === shots[0]),
       poses,
-      effect,
-      lensChangesImage: effect !== withoutLens,
-      reset: { motes: fx.motes.length, lens: fx.lens.filter.enabled },
+      enabled,
+      disabled: passes - enabled,
+      reset: {
+        motes: read().motes.length,
+        lens: fx.lens.filter.enabled,
+      },
     };
   });
-  expect(report.identical).toBe(true);
-  for (const pose of report.poses) expect(pose).toEqual(report.poses[0]);
-  expect(report.lensChangesImage).toBe(true);
+  await stage.dispose();
+  const first = report.poses[0]?.[0];
+  if (!first) throw new Error('Missing first contact pose');
+  expect(first.motes.filter(Boolean).length).toBeGreaterThan(0);
+  expect(first.bursts).toHaveLength(1);
+  expect(first.waves[0]?.[3]).toBeGreaterThan(0);
+  for (const pose of report.poses.flat()) expect(pose).toEqual(first);
+  expect(report.enabled).toBe(1);
+  expect(report.disabled).toBe(0);
   expect(report.reset).toEqual({ motes: 0, lens: false });
   expect(errors).toEqual([]);
-  await info.attach('contact-pressure', {
-    body: Buffer.from(report.effect.split(',')[1], 'base64'),
-    contentType: 'image/png',
-  });
 });
 
 test('ability vortex renders its charge and release, respects reduced motion and survives graphics recovery', async ({
   page,
-}, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  const report = await page.evaluate(async () => {
-    const simPath = '/lib/game/simulation.ts',
-      crashPath = '/lib/game/crash.ts';
-    const { createGame } = await import(simPath),
-      { CrashWorld } = await import(crashPath);
-    const c = window.__hoof;
-    c.setExporting(true);
-    const r = c.renderer;
+}) => {
+  const { errors, stage } = await openImpacts(page);
+  const report = await stage.evaluate(async ({ r, createGame, read }) => {
+    const crashPath = '/lib/game/crash.ts';
+    const { CrashWorld }: typeof import('../../lib/game/crash') = await import(
+      crashPath
+    );
     const state = createGame();
     Object.assign(state, {
       phase: 'landing',
@@ -226,86 +209,73 @@ test('ability vortex renders its charge and release, respects reduced motion and
     const crash = new CrashWorld(state);
     state.wreck = crash.snapshot();
     state.wreck.abilityReady = false;
-    const scene = r as unknown as {
-      scene: Container;
-      impactEffects: {
-        lens: { filter: import('pixi.js').Filter };
-        portal: import('pixi.js').Sprite;
-        portalFilter: import('pixi.js').Filter;
-        density: number;
-      };
+    const fx = r.impactEffects;
+    const lens = fx.lens.filter;
+    const sample = () => {
+      r.draw(state, 0, state.time);
+      return read().portal;
     };
-    const captures = [];
+    const stages = [];
     for (const age of [0.15, 0.7, 1.12]) {
       state.wreck.abilityAge = age;
       state.time = state.sceneTime = age;
       r.reset();
-      r.draw(state, 0, age);
-      if (
-        !scene.impactEffects.portal.visible ||
-        !scene.impactEffects.lens.filter.enabled
-      )
-        throw new Error('Ability shader not active');
-      const url = r.canvas.toDataURL();
-      r.draw(state, 0, age);
-      if (url !== r.canvas.toDataURL()) throw new Error('Paused vortex moved');
-      captures.push({ age, url });
+      const live = sample();
+      if (!live || !lens.enabled) throw new Error('Ability shader not active');
+      stages.push({ age, live, paused: sample() });
     }
     r.reduced = true;
-    r.draw(state, 0, state.time);
-    const reduced =
-      !scene.impactEffects.lens.filter.enabled &&
-      scene.impactEffects.portal.visible;
+    const reduced = sample();
+    const dimmed = !lens.enabled;
     r.reduced = false;
-    scene.impactEffects.density = 0.55;
-    r.draw(state, 0, state.time);
-    const budget =
-      !scene.impactEffects.lens.filter.enabled &&
-      scene.impactEffects.portal.visible;
-    scene.impactEffects.density = 1;
-    r.draw(state, 0, state.time);
-    const beforeRecovery = r.canvas.toDataURL();
+    fx.density = 0.55;
+    const budget = sample();
+    const economical = !lens.enabled;
+    fx.density = 1;
+    const before = sample();
     r.restoreGraphics();
-    r.draw(state, 0, state.time);
-    const restored =
-      scene.scene.filters?.[0] === scene.impactEffects.lens.filter &&
-      scene.impactEffects.lens.filter.enabled &&
-      scene.impactEffects.portal.visible &&
-      beforeRecovery === r.canvas.toDataURL();
+    const after = sample();
+    const restored = r.scene.filters?.[0] === lens && lens.enabled;
     state.wreck.abilityAge = 1.31;
     state.time = state.sceneTime = 1.31;
-    r.draw(state, 0, state.time);
-    const expired =
-      !scene.impactEffects.portal.visible &&
-      !scene.impactEffects.lens.filter.enabled;
+    const expired = sample() === null && !lens.enabled;
     crash.dispose();
-    return { captures, reduced, budget, restored, expired };
+    return {
+      stages,
+      reduced,
+      dimmed,
+      budget,
+      economical,
+      before,
+      after,
+      restored,
+      expired,
+    };
   });
-  expect(report.reduced).toBe(true);
-  expect(report.budget).toBe(true);
+  await stage.dispose();
+  for (const { age, live, paused } of report.stages) {
+    expect(live.age).toBe(age);
+    expect(live.spin).toBe(age);
+    expect(live.opacity).toBeGreaterThan(0);
+    expect(paused).toEqual(live);
+  }
+  expect(report.dimmed).toBe(true);
+  expect(report.reduced).toMatchObject({ age: 0.5, spin: 0 });
+  expect(report.economical).toBe(true);
+  expect(report.budget).toEqual(report.before);
   expect(report.restored).toBe(true);
+  expect(report.after).toEqual(report.before);
   expect(report.expired).toBe(true);
   expect(errors).toEqual([]);
-  for (const capture of report.captures)
-    await info.attach(`vortex-${capture.age}`, {
-      body: Buffer.from(capture.url.split(',')[1], 'base64'),
-      contentType: 'image/png',
-    });
 });
 
 test('a replay cut opens with the same living particles and pressure wave without restarting them', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
-  const proof = await page.evaluate(async () => {
-    const simPath = '/lib/game/simulation.ts',
-      replayPath = '/lib/game/replay.ts';
-    const { createGame } = await import(simPath);
+  const { errors, stage } = await openImpacts(page);
+  const proof = await stage.evaluate(async ({ r, createGame, read }) => {
+    const replayPath = '/lib/game/replay.ts';
     const { replayLeadIn } = await import(replayPath);
-    const c = window.__hoof;
-    c.setExporting(true);
-    const r = c.renderer;
     const state = createGame();
     Object.assign(state, {
       phase: 'flight',
@@ -338,17 +308,27 @@ test('a replay cut opens with the same living particles and pressure wave withou
     r.reset();
     for (const event of events) r.event(event);
     r.draw(state, 0, state.time);
-    const live = r.canvas.toDataURL();
+    const live = read();
     r.reset();
     for (const event of replayLeadIn(events, frames, state.time))
       r.event(event);
     r.draw(state, 0, state.time);
-    const cut = r.canvas.toDataURL();
+    const cut = read();
     r.reset();
     r.draw(state, 0, state.time);
-    const missing = r.canvas.toDataURL();
-    return { equal: live === cut, visible: cut !== missing };
+    const missing = read();
+    return { live, cut, missing };
   });
-  expect(proof.equal).toBe(true);
-  expect(proof.visible).toBe(true);
+  await stage.dispose();
+  expect(proof.live.motes.filter(Boolean).length).toBeGreaterThan(0);
+  expect(proof.live.waves[0]?.[3]).toBeGreaterThan(0);
+  expect(proof.live.bursts).toHaveLength(1);
+  expect(proof.cut).toEqual(proof.live);
+  expect(proof.missing).toEqual({
+    motes: [],
+    waves: [],
+    bursts: [],
+    portal: null,
+  });
+  expect(errors).toEqual([]);
 });

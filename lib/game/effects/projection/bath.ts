@@ -1,11 +1,24 @@
-import { Container, Filter, Sprite, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
-import { soapWindow } from '../../acts/shampoo';
+import { BREATH, soapWindow } from '../../acts/shampoo';
 import { FILTER_VERTEX } from '../shaders/filter-vertex';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneFilter } from '../shaders/procedural-program';
 import { SOAP } from './refraction';
 import { projecting, type Picture } from './picture';
+
+function pop(s: GameState, opening: number, flight: boolean) {
+  if (!flight) return { elapsed: -1, spit: -1, won: false };
+  const cue = s.crew?.bubble;
+  const burst = opening + BREATH;
+  // A late fart spits out the swallowed dentures. Keep the whale and
+  // full-screen refraction on their original clock, even on a rewind.
+  const stored = cue?.won && cue.at > burst;
+  const elapsed = s.phaseTime - Math.min(burst, cue?.at ?? burst);
+  const spit = stored ? s.phaseTime - cue.at : -1;
+  if (elapsed > 1.44 && (spit < 0 || spit >= 0.76)) return;
+  return { elapsed, spit, won: !!cue?.won && !stored };
+}
 
 function film(s: GameState) {
   const flight = s.phase === 'flight';
@@ -13,20 +26,16 @@ function film(s: GameState) {
   if (!projecting(s.phase)) return;
   const age = running ? s.phaseTime : 4;
   const opening = soapWindow(s);
-  const cue = s.crew?.bubble;
-  const elapsed = flight ? s.phaseTime - (cue?.at ?? opening + 0.57) : -1;
-  if (elapsed > 1.44) return;
-  const charge = flight && s.phaseTime >= opening ? 1 : 0;
-  const arrival = smoothStep(0.0, 0.69, age);
+  const shot = pop(s, opening, flight);
+  if (!shot) return;
   return {
-    charge,
-    elapsed,
+    ...shot,
+    charge: Number(flight && s.phaseTime >= opening),
     flight,
-    arrival,
-    won: !!cue?.won,
+    arrival: smoothStep(0.0, 0.69, age),
     seal: flight ? smoothStep(0, 0.29, s.phaseTime) : 0,
     fill: running ? smoothStep(0.7, 3.8, age) : 1,
-    fade: 1 - smoothStep(0.89, 1.43, elapsed),
+    fade: 1 - smoothStep(0.89, 1.43, shot.elapsed),
   };
 }
 
@@ -88,7 +97,7 @@ function button(
  * out its false teeth, even while the horse is upside down. */
 export class Bath {
   readonly view = new Container({ label: 'bath-night' });
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: proceduralProgram(FILTER_VERTEX, SOAP),
     resolution: 'inherit',
     padding: 0,
@@ -129,9 +138,10 @@ export class Bath {
     const clock = r.reduced ? 1.5 : now;
     const pose = tub(r, shot, clock);
     this.view.visible = true;
-    this.view.alpha = shot.arrival * shot.fade;
+    this.view.alpha = shot.arrival;
     this.blow(pose, shot, clock);
-    this.float(pose, shot, clock, r.gentle, s.seed);
+    if (shot.spit >= 0) this.spit(pose, shot.spit, r.reduced, r.gentle);
+    else this.float(pose, shot, clock, r.gentle, s.seed);
     this.bite(pose, shot, r.reduced, r.gentle);
     if (shot.elapsed >= 0.43 || shot.arrival <= 0) return;
     const { cx, cy, rad } = pose;
@@ -153,6 +163,9 @@ export class Bath {
   private blow(b: Bowl, p: Lather, t: number) {
     const { x, y, size } = b;
     const { elapsed, won } = p;
+    this.whale.visible = p.fade > 0;
+    if (!this.whale.visible) return;
+    this.whale.alpha = p.fade;
     const pop = won && elapsed > 0.035;
     const tex = this.art[pop ? 'deflated' : 'whale'];
     if (tex) this.whale.texture = tex;
@@ -177,9 +190,28 @@ export class Bath {
     const key = gentle || seed % 2 ? 'sudsy' : 'chef';
     const tex = this.art[key];
     if (tex) this.passenger.texture = tex;
+    this.passenger.alpha = 1;
     this.passenger.position.set(b.cx, b.cy);
     this.passenger.setSize(b.rad * 1.03 * emerge);
     this.passenger.rotation = 0.18 * Math.cos(4.4 * t);
+  }
+
+  // The passenger sprite is free once the bubble leaves the tub.
+  private spit(b: Bowl, age: number, still: boolean, gentle: boolean) {
+    const teeth = this.passenger;
+    teeth.visible = age < 0.76;
+    if (!teeth.visible) return;
+    const art = this.art[gentle ? 'sudsy' : 'dentures'];
+    if (art) teeth.texture = art;
+    const t = still ? 0.35 : age / 0.76;
+    const size = Math.min(b.size, b.cx * 0.55);
+    teeth.position.set(
+      b.cx - size * (0.32 + 2.14 * t),
+      b.cy + size * (0.14 - 3.5 * t + 4.3 * t * t),
+    );
+    teeth.setSize(size * (0.32 + 0.48 * smoothStep(0, 0.16, t)));
+    teeth.rotation = still ? 0 : -9.4 * t;
+    teeth.alpha = 1 - smoothStep(0.58, 0.76, age);
   }
 
   private bite(b: Bowl, p: Lather, still: boolean, gentle: boolean) {
@@ -200,6 +232,6 @@ export class Bath {
     const size = b.size * (0.38 + 0.43 * take);
     this.prize.setSize(size * (1 + up / b.size));
     this.prize.rotation = still ? 0 : -5.94 * (1 - take) - leave * 6.9;
-    this.prize.alpha = 1 - smoothStep(0.7, 1.33, t);
+    this.prize.alpha = p.fade * (1 - smoothStep(0.7, 1.33, t));
   }
 }

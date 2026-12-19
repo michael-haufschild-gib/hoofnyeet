@@ -6,18 +6,14 @@ import { boardingOrder, passGate, GATE } from '../lib/game/catalogue/crew';
 import { crashLineup } from '../lib/game/catalogue/crash-show';
 import { WORLDS } from '../lib/game/content';
 import { Grandstand } from '../lib/game/renderer/grandstand';
-import { KITS, kitFor } from '../lib/game/catalogue/kits';
-import stands from '../lib/game/art/fans-frames.json';
+import { KITS, kitFor, TRACKSIDE_FANS } from '../lib/game/catalogue/kits';
 
 function testScene() {
   const arena = new Grandstand();
   const cast = [
-    ...Object.keys(stands),
-    ...Object.entries(KITS).flatMap(([id, kit]) => [
-      id + 'Rail',
-      kit.guest,
-      kit.bonus,
-    ]),
+    ...TRACKSIDE_FANS.map((name) => name + 'Fan'),
+    ...WORLDS.map(({ id }) => id + 'Rail'),
+    ...Object.values(KITS).flatMap((kit) => [kit.guest, kit.bonus]),
     'goose',
     'ufo',
     'sheep',

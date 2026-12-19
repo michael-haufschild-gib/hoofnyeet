@@ -55,6 +55,8 @@ export function propulsionPuff(event: GameEvent, index: number, time: number) {
     size:
       (30 + index * 3 + Math.sin(progress * Math.PI * 0.65) * 100) *
       Math.sqrt(burst.power),
+    // Stagger the hot leading edge down the existing chain of bean clouds.
+    heat: burst.power > 1 ? Math.max(0, 1 - age * 4) : 0,
     angle: burst.angle + Math.sin(index * 7) * age * 0.35,
     alpha: Math.min(1, age * 24) * Math.min(1, (1 - progress) * 2) * 0.86,
   };

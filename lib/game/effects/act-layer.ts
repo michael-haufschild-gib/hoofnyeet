@@ -17,6 +17,12 @@ export class ActLayer extends Container {
     this.parked = undefined;
   }
 
+  /** Restore the same cast on a seek. Active frames keep their parent links. */
+  show() {
+    this.resume();
+    this.visible = true;
+  }
+
   override destroy(options?: DestroyOptions) {
     // Give detached actors the same lifetime and cleanup flags as live ones.
     if (this.parked && (options === true || (options && options.children)))

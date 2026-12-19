@@ -42,13 +42,13 @@ interface Lens {
   gentle: boolean;
 }
 
-function scaleTissue(tissue: Graphics, zoom: number, travel?: number) {
-  // Pixi splits each round cap by local radius. Quarter units on wide
-  // shots keep the arc within 0.05 device pixels at 2×. The wagon uses
-  // this layer in world units. clear() resets the context each frame.
-  const unit = travel === undefined && zoom <= 1 ? 4 : 1;
-  tissue.scale.set(unit);
-  tissue.context.scale(1 / unit);
+// Pixi's round steps span at most π / (15√radius) radians. Each chord
+// falls short by at most π² / 1800 local units. Keep unit × zoom ≤ 4.5
+// for <0.05 device pixels even at RenderBudget's 2× ceiling. Powers of
+// two preserve the exact centre line when switching shots or seeking.
+function tissueUnit(zoom: number) {
+  if (zoom <= 1.125) return 4;
+  return zoom <= 2.25 ? 2 : 1;
 }
 
 /** Cue kinds that throw fluid, and so run through the spray emitters. */
@@ -106,7 +106,7 @@ export class CarnageEffects {
       this.spill.track.view,
       this.spill.spray.view,
       this.combustion.view,
-      brush.tissue,
+      brush.tissue.mount(),
     );
     this.front.addChild(this.spray.air, this.troupe, this.spill.meat.view);
     this.troupe.addChild(
@@ -157,7 +157,7 @@ export class CarnageEffects {
     this.combustion.dispose();
   }
   prepare(renderer: Renderer, force = false) {
-    this.combustion.prepare(renderer, force);
+    this.combustion.prepare(renderer, force, this.brush.tissue);
     this.getaway.prepare(renderer, force);
   }
   stats() {
@@ -227,7 +227,7 @@ export class CarnageEffects {
     // front of the performers. Previous films keep their original layering.
     const layer = scene?.carriage ? this.behind : this.front;
     if (this.troupe.parent !== layer) layer.addChild(this.troupe);
-    scaleTissue(brush.tissue, zoom, scene?.travel);
+    brush.tissue.scale.set(tissueUnit(zoom));
     bandwagon(brush, w, scene, age);
     if (!offscreen) this.stage(s, w, age, scene);
     this.bosses(frame, w);

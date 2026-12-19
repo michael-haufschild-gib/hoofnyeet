@@ -22,9 +22,15 @@ export class RocketExhaust {
     this.mount.addChild(this.cones, ...this.flames);
   }
 
-  prepare(renderer: Renderer, force = false) {
-    if (this.disposed || (this.prepared && !force)) return;
-    prepareMesh(renderer, this.flames[0]);
+  restoreGraphics(renderer: Renderer) {
+    if (!this.prepared) return;
+    this.prepared = false;
+    this.prepare(renderer);
+  }
+
+  prepare(renderer: Renderer) {
+    if (this.disposed || this.prepared) return;
+    prepareMesh(renderer, this.flames[0], this.flames);
     this.prepared = true;
   }
 

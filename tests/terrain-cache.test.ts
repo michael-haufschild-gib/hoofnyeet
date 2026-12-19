@@ -6,6 +6,8 @@ import {
   type TextureSource,
 } from 'pixi.js';
 import { theatre } from './renderer-theatre';
+import { createGame } from '../lib/game/game-state';
+import { paintTerrain } from '../lib/game/renderer/course-layer';
 import type { WorldId } from '../lib/game/content';
 import { EXPRESSIONS } from '../lib/game/equipment/expressions';
 
@@ -51,6 +53,41 @@ async function trip(t: TestContext, scale: number) {
     },
   };
 }
+
+void test('the ground extension warms once per print and returns at the camera edge without a seam', async (t) => {
+  const { r, restore } = await trip(t, 2);
+  const s = createGame();
+  r.resize(390, 727);
+  r.world.y = 550;
+  const paint = () => {
+    r.world.scale.set(r.zoom);
+    paintTerrain(r, s, -32 / r.zoom);
+    const tile = r.terrainTiles[0];
+    if (!tile) assert.fail('Missing ground strip');
+    const fill = r.groundBase.getBounds();
+    assert.equal(tile.getBounds().maxY - fill.minY, 1);
+    assert.ok(fill.maxY >= r.h && fill.minX <= 0 && fill.maxX >= r.w);
+    return Number(r.groundBase.renderable);
+  };
+  assert.equal(r.groundBase.context.batchMode, 'no-batch');
+  const first = paint();
+  assert.equal(first, 1);
+  assert.ok(r.groundBase.getBounds().minY > r.h + 2);
+  assert.equal(first + paint() + paint(), 1);
+  r.zoom = 0.5;
+  assert.equal(paint(), 1);
+  r.world.y += 5;
+  assert.equal(paint(), 1);
+  r.world.y += 1;
+  assert.equal(paint(), 0);
+  r.resize(390, 745);
+  assert.equal(paint(), 1);
+  r.resize(844, 273);
+  assert.equal(paint(), 0);
+  restore();
+  assert.equal(paint(), 1);
+  assert.equal(paint(), 0);
+});
 
 void test('the upload queue contains pictures, never the ground and recolours already printed by this context', async (t) => {
   const { r, prepare, uploads } = await trip(t, 2);

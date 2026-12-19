@@ -3,11 +3,14 @@ import { MOVES } from '../equipment/second';
 import { EXTRA_RELICS } from '../equipment/catalogue';
 import { booksCloud } from '../acts/delivery';
 import type { Texture } from 'pixi.js';
+import { hatById } from '../catalogue/cosmetics';
+import { looseHats } from '../data/sprite-list';
 import { isKitWorld, KITS } from '../catalogue/kits';
 import type { WorldId } from '../content';
 import type { Playbill } from '../acts/casting';
 import { SIDESHOW_ART } from '../effects/motion/spectator-motion';
 import { frameAtlas, guestSheets } from './atlas';
+import { fanSheets } from './grandstand';
 
 interface Stage {
   disposed: boolean;
@@ -54,7 +57,9 @@ async function dress(stage: Stage, sheet: keyof typeof guestSheets) {
 type Sheet = keyof typeof guestSheets;
 
 function venue(id: WorldId): Sheet[] {
-  return isKitWorld(id) ? ['tour-rails', `kit-${id}`] : [];
+  const art: Sheet[] = [`rail-${id}`, ...fanSheets(id)];
+  if (isKitWorld(id)) art.push(`kit-${id}`);
+  return art;
 }
 
 // Downloads and GPU uploads must choose the same casts, even on a retry.
@@ -79,8 +84,8 @@ interface VenuePicture {
   boss?: boolean;
 }
 
-/** The local shoe, prop and six-cell cast follow the backdrop's lifetime.
- * Rails, guest acts and equipment can appear on other courses. */
+/** The rail, shoe, prop and six-cell cast follow the backdrop's lifetime.
+ * Fans, guest acts and equipment can appear on other courses. */
 export function venuePictures(id: WorldId) {
   const pictures: VenuePicture[] = [
     {
@@ -89,6 +94,7 @@ export function venuePictures(id: WorldId) {
       path: `/arcade/grudge-${id}.webp`,
       boss: true,
     },
+    { key: id + 'Rail', sheet: `rail-${id}`, path: `/arcade/rail-${id}.webp` },
     { key: 'stomp-' + id, path: '/arcade/stomp-' + id + '.webp' },
     ...SIDESHOW_ART[id].map((key) => ({
       key,
@@ -138,7 +144,8 @@ export function loadVenue(
   const cast = venuePictures(id)
     .filter((p) => !!p.boss === opponent)
     .map((p) => arrive(stage, p, booking !== 'opening', retain));
-  if (!opponent && isKitWorld(id)) cast.push(dress(stage, 'tour-rails'));
+  if (!opponent)
+    for (const sheet of fanSheets(id)) cast.push(dress(stage, sheet));
   return Promise.all(cast);
 }
 
@@ -185,6 +192,8 @@ export async function loadGuests(
 
 const local = new Set([
   'nuclear-cloud',
+  // The wardrobe and each recorded outfit prepare their own extras.
+  ...looseHats,
   ...Object.values(SIDESHOW_ART).flat(),
   ...Object.values(guestSheets).flatMap(Object.keys),
 ]);
@@ -213,6 +222,7 @@ export function courseCast(
     ...singles(ability, bill, equipment),
     ...(bill?.boot ? portraits(id) : []),
   ]);
+  if (id === 'moon') active.add(hatById('space').art);
   if (booksCloud(ability, bill)) active.add('nuclear-cloud');
   for (const sheet of [...venue(id), ...bookings(bill)])
     for (const frame of Object.keys(framesFor(sheet))) active.add(frame);

@@ -1,5 +1,8 @@
-import { Mesh, Shader, type Container, type Texture } from 'pixi.js';
-import { proceduralProgram } from '../effects/shaders/procedural-program';
+import { Mesh, type Shader, type Container, type Texture } from 'pixi.js';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../effects/shaders/procedural-program';
 import { FIRE_HASH } from '../effects/shaders/fire-noise';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../effects/shaders/scene-mesh';
 import type { StormShot, WeatherCamera } from './framing';
@@ -89,7 +92,7 @@ export class WetLane {
     this.view = new Mesh({
       label: 'weather-reflection',
       geometry: unitMeshQuad(-0.5, -0.685),
-      shader: Shader.from({
+      shader: new SceneShader({
         gl: proceduralProgram(SCENE_MESH_VERTEX, POOL, FIRE_HASH),
         resources: {
           uPortraits: plate.source,

@@ -1,6 +1,6 @@
-import { Mesh, Shader } from 'pixi.js';
+import { Mesh } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { FIRE_HASH } from '../shaders/fire-noise';
 import { smoothStep } from '../../weather/clock';
 import type { Runaway } from './incident';
@@ -82,7 +82,7 @@ export class Jam {
   readonly view = new Mesh({
     label: 'fresh-jam',
     geometry: unitMeshQuad(-0.48, -0.296),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, JAM, FIRE_HASH),
       resources: {
         jar: {

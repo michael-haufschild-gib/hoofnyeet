@@ -4,6 +4,7 @@ import { theatre } from './renderer-theatre';
 import { createGame } from '../lib/game/game-state';
 import { pile } from './support/marker';
 import { SprayEffects } from '../lib/game/effects/spray-effects';
+import { Tissue } from '../lib/game/effects/slapstick/tissue';
 import { sprayPose } from '../lib/game/effects/motion/spray-motion';
 import type { CarnageCue } from '../lib/game/catalogue/escalation';
 
@@ -162,20 +163,22 @@ void test('offscreen smears skip tessellation but retain a stain crossing the vi
   assert.equal(paint(2610).width, 0);
 });
 
-void test('wide shots preserve ribbon bounds and leave the moving wagon in world units', async (t) => {
+void test('portrait, desktop and close shots share ribbon and wagon bounds across seeks', async (t) => {
   const { r, session } = theatre(t);
   t.after(() => r.dispose());
   await session.prepareRenderer();
   const s = createGame();
   const fx = r.carnageEffects;
   const tissue = fx.behind.getChildByLabel('elastic-anatomy');
-  if (!tissue) assert.fail('Missing ribbon layer');
-  const paint = (zoom: number, wagon = false) => {
-    const cues: CarnageCue[] = wagon
-      ? [{ ...cue, kind: 'landing', x: 100, stage: 0, carriage: 1 }]
-      : [];
+  if (!(tissue instanceof Tissue)) assert.fail('Missing ribbon layer');
+  const paint = (zoom: number, focus?: number) => {
+    const cues: CarnageCue[] =
+      focus === undefined
+        ? []
+        : [{ ...cue, kind: 'landing', x: 100, stage: 0, carriage: 1 }];
     s.wreck = {
       ...pile(),
+      focusX: focus ?? 100,
       time: 1,
       carnage: { cues, attachments: [{ from: 0, to: 12, elastic: true }] },
     };
@@ -190,16 +193,29 @@ void test('wide shots preserve ribbon bounds and leave the moving wagon in world
       budget: { density: 1 },
     });
     const box = tissue.getBounds();
-    return [box.minX, box.minY, box.maxX, box.maxY];
+    return {
+      bounds: [box.minX, box.minY, box.maxX, box.maxY],
+      triangles: tissue.geometry.indexBuffer.data.length / 3,
+    };
   };
-  const close = paint(1.1);
-  assert.equal(tissue.scale.x, 1);
-  assert.deepEqual(paint(0.75), close);
-  assert.equal(tissue.scale.x, 4);
-  assert.deepEqual(paint(0.75), close);
-  paint(0.75, true);
-  assert.equal(tissue.scale.x, 1);
-  assert.ok(tissue.getBounds().width >= 600);
-  assert.deepEqual(paint(0.75), close);
-  assert.deepEqual(paint(1.1), close);
+  // Free tissue, parked wagon, then a moving wagon with its lead taut.
+  for (const focus of [undefined, 100, 270]) {
+    const close = paint(2.8, focus);
+    assert.equal(tissue.scale.x, 1);
+    if (focus !== undefined) assert.ok(tissue.getBounds().width >= 600);
+    const phone = paint(390 / 350, focus);
+    assert.equal(tissue.scale.x, 4);
+    assert.deepEqual(phone.bounds, close.bounds);
+    const desktop = paint(1.65, focus);
+    assert.equal(tissue.scale.x, 2);
+    assert.deepEqual(desktop.bounds, close.bounds);
+    assert.ok(phone.triangles < desktop.triangles);
+    assert.ok(desktop.triangles < close.triangles);
+    assert.deepEqual(paint(0.75, focus), phone);
+    assert.deepEqual(paint(1.125, focus), phone);
+    assert.deepEqual(paint(1.125001, focus), desktop);
+    assert.deepEqual(paint(2.25, focus), desktop);
+    assert.deepEqual(paint(2.250001, focus), close);
+    assert.deepEqual(paint(390 / 350, focus), phone);
+  }
 });

@@ -3,14 +3,12 @@ import { portraits } from '../crew/boss/portrait';
 import { GEESE } from '../acts/jury';
 import { COMPANY, DRESS_REHEARSAL } from '../catalogue/encores/company';
 import { Texture, Rectangle } from 'pixi.js';
-import { KITS, type KitWorld } from '../catalogue/kits';
+import { KITS, type KitWorld, TRACKSIDE_FANS } from '../catalogue/kits';
 import { EXPRESSIONS } from '../equipment/expressions';
-import measurements from '../art-metrics.json';
 import bandwagon from '../art/bandwagon-frames.json';
 import crew from '../art/crew-frames.json';
 import gnashers from '../art/gnashers-frames.json';
 import weather from '../art/weather-frames.json';
-import fans from '../art/fans-frames.json';
 import cargo from '../art/cargo-frames.json';
 import propFrames from '../art/prop-frames.json';
 
@@ -61,7 +59,6 @@ export const faceFrames = costume(EXPRESSIONS, 192);
 export const sheets: Record<string, Frames> = {
   crew,
   cargo,
-  fans,
   weather,
   gnashers,
   bandwagon,
@@ -96,19 +93,6 @@ export const sheets: Record<string, Frames> = {
   ),
   ...propFrames,
 };
-/** Files whose originals are superseded by packed frames at runtime. */
-export const packed = new Set(Object.values(propFrames).flatMap(Object.keys));
-
-const localActors = new Set<string>([
-  ...Object.values(KITS).flatMap((kit) => Object.values(kit)),
-  ...Object.values(COMPANY).flatMap((sheet) => Array.from<string>(sheet.cells)),
-]);
-
-/** The original manifest still includes art packed into the course atlases. */
-export const requiredSprites = Object.keys(measurements).filter(
-  (key) =>
-    !(key in crew || key in cargo || key in fans || localActors.has(key)),
-);
 
 /** Build the atlas frames only after every download has succeeded. */
 export function frameAtlas(
@@ -147,7 +131,6 @@ function costume(keys: readonly string[], size = 256): Frames {
   );
 }
 
-const courses = Object.entries(KITS);
 function venue(key: KitWorld) {
   return costume(Object.values(KITS[key]), 224);
 }
@@ -171,18 +154,21 @@ const challengers: Record<`grudge-${string}`, Frames> = Object.fromEntries(
   WORLDS.map(({ id }) => ['grudge-' + id, costume(portraits(id), 224)]),
 );
 
-const rails: Frames = Object.fromEntries(
-  courses.map(([key], i) => [
-    key + 'Rail',
-    { left: 0, top: i * 64, width: 1024, height: 64 },
+const rails: Record<`rail-${string}`, Frames> = Object.fromEntries(
+  WORLDS.map(({ id }) => [
+    'rail-' + id,
+    { [id + 'Rail']: { left: 0, top: 0, width: 1024, height: 64 } },
   ]),
+);
+
+const fans: Record<`fan-${string}`, Frames> = Object.fromEntries(
+  TRACKSIDE_FANS.map((name) => ['fan-' + name, costume([name + 'Fan'], 128)]),
 );
 
 /** Not in the first-download list. Each of these ensembles has its own call. */
 export const guestSheets = Object.assign(
   {
     ...venues,
-    'tour-rails': rails,
     'kit-last-rites': costume(
       ['bossCrown', 'bossHalo', 'bossKO', 'bossWing', 'bossDown', 'bossJet'],
       160,
@@ -236,6 +222,8 @@ export const guestSheets = Object.assign(
     ]),
   },
   challengers,
+  rails,
+  fans,
 );
 
 /** Drop frame subscriptions without destroying the shared underlying sources. */

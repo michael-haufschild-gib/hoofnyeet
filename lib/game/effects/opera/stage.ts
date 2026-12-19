@@ -1,5 +1,5 @@
 import { shortCut } from '../../catalogue/encores/pace';
-import { Container, Sprite, type Renderer, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import { INK, inkTitle } from '../../crew/ink';
 import type { ArcadeShot } from '../../crew/staging';
 import { biteCue } from '../../catalogue/encores/aria';
@@ -51,7 +51,6 @@ export class OperaTheatre {
   private readonly top: Sprite;
   private readonly bottom: Sprite;
   private readonly call = inkTitle('', 32);
-  private prepared = false;
 
   constructor(art: Record<string, Texture>) {
     if (!art.soprano) throw new Error('Missing soprano artwork.');
@@ -70,11 +69,9 @@ export class OperaTheatre {
     this.reset();
   }
 
-  prepare(renderer: Renderer) {
-    const shader = this.head.view.shader;
-    if (this.prepared || !shader || !('gl' in renderer)) return;
-    renderer.shader.bind(shader, true);
-    this.prepared = true;
+  /** Borrow the singer's real program and artwork on her first booked course. */
+  get singer() {
+    return this.head.view;
   }
 
   /** Never leave a response on screen after the glasses come off. */
@@ -82,10 +79,9 @@ export class OperaTheatre {
     this.view.visible = this.response.visible = false;
   }
 
-  /** A renderer restore invalidates both the lettering and the program. */
+  /** WeatherStage rebinds the program alongside the other booked meshes. */
   restoreGraphics() {
     this.call.unload();
-    this.prepared = false;
   }
 
   private plate(shot: ArcadeShot, p: OperaPose, index: 0 | 1) {

@@ -304,3 +304,31 @@ void test('tearing down repeated rig slices releases their subscriptions without
     0,
   );
 });
+
+void test('idle X-rays detach the rig until a valid strike and release parked knee tiles on teardown', (t) => {
+  const { x, r, draw, part } = rig(t);
+  draw(0.55);
+  const heart = part('angry-heart');
+  const knee = part('kneecap');
+  if (!(knee instanceof Sprite)) assert.fail('Missing knee tile');
+  const tile = knee.texture;
+  const source = tile.source;
+  let exits = 0;
+  x.view.on('childRemoved', () => exits++);
+  draw(0.71);
+  assert.equal(exits, 0);
+  draw(1.27);
+  assert.equal(x.view.children.length, 0);
+  draw(0.55);
+  assert.equal(part('angry-heart'), heart);
+  assert.equal(part('kneecap'), knee);
+  assert.equal(tile.destroyed, false);
+  r.pony.visible = true;
+  const { pony, budget, gentle, reduced } = r;
+  x.draw({ pony, budget, gentle, reduced, ponyParts: {} }, 0.55);
+  assert.equal(x.view.children.length, 0);
+  x.view.destroy({ children: true });
+  assert.equal(heart.destroyed, true);
+  assert.equal(tile.destroyed, true);
+  assert.equal(source.destroyed, false);
+});

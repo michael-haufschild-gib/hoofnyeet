@@ -3,6 +3,7 @@ import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import { glass, hatch } from './incident';
 import { Windscreen } from '../viscera/windscreen';
+import { selectProgram } from '../shaders/procedural-program';
 import { Jam } from './jam';
 import { Passenger } from './passenger';
 
@@ -34,6 +35,8 @@ export class Getaway {
     if ((this.prepared && !force) || !('gl' in renderer)) return;
     this.splat.prepare(renderer, force);
     const shader = this.left.view.shader;
+    selectProgram(renderer, shader);
+    selectProgram(renderer, this.right.view.shader);
     if (shader) renderer.shader.bind(shader, true);
     this.prepared = true;
   }

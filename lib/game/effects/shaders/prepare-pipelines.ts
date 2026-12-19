@@ -1,13 +1,16 @@
 import {
+  Container,
   Mesh,
   Rectangle,
   Sprite,
   Texture,
   type Filter,
   type Renderer,
-  type MeshGeometry,
+  type Geometry,
   type Shader,
 } from 'pixi.js';
+import { selectProgram } from './procedural-program';
+import { warmTexture } from './texture-print';
 
 /** Compile real pipelines on small owned targets without touching the scene,
  * sampling a gameplay event, or advancing any live effect clock. */
@@ -19,7 +22,7 @@ export function prepareFilters(renderer: Renderer, filters: readonly Filter[]) {
     probe.filters = [filter];
     try {
       filter.enabled = true;
-      renderer.generateTexture({ target: probe, resolution: 1 }).destroy(true);
+      warmTexture(renderer, { target: probe, resolution: 1 });
     } finally {
       filter.enabled = enabled;
       probe.filters = null;
@@ -28,27 +31,37 @@ export function prepareFilters(renderer: Renderer, filters: readonly Filter[]) {
   }
 }
 
+type PipelineMesh = Mesh<Geometry, Shader>;
+
+function borrow(renderer: Renderer, { geometry, shader }: PipelineMesh) {
+  selectProgram(renderer, shader);
+  return new Mesh({ geometry, shader });
+}
+
 /**
- * Compiles the mesh's shader pipeline by rendering a borrowed copy into a tiny
- * throwaway texture, so the first real frame does not stall. It never touches
- * `source` or its place in the scene, and the probe deliberately leaves the
- * borrowed geometry and shader alive for the caller to dispose.
+ * Warm one mesh or an entire group on a single 16×16 target. Only the probe
+ * nodes belong to this pass. Copies outside the probe share its program
+ * without adding draws. Live meshes keep their parents, visibility,
+ * geometry and shaders even if the renderer rejects a draw.
  */
 export function prepareMesh(
   renderer: Renderer,
-  source: Mesh<MeshGeometry, Shader>,
+  source: PipelineMesh | readonly PipelineMesh[],
+  copies?: readonly Pick<PipelineMesh, 'shader'>[],
 ) {
-  const probe = new Mesh({ geometry: source.geometry, shader: source.shader });
+  if (copies) for (const { shader } of copies) selectProgram(renderer, shader);
+  const single = source instanceof Mesh;
+  const target = single ? borrow(renderer, source) : new Container();
   try {
-    renderer
-      .generateTexture({
-        target: probe,
-        frame: new Rectangle(-1, -1, 2, 2),
-        resolution: 8,
-      })
-      .destroy(true);
+    if (!single) {
+      for (const mesh of source) target.addChild(borrow(renderer, mesh));
+    }
+    warmTexture(renderer, {
+      target,
+      frame: new Rectangle(-1, -1, 2, 2),
+      resolution: 8,
+    });
   } finally {
-    // Mesh.destroy does not own the borrowed geometry or shader.
-    probe.destroy();
+    target.destroy({ children: true });
   }
 }

@@ -1,29 +1,30 @@
 import { getResolutionOfUrl, ImageSource, Texture } from 'pixi.js';
 import { WORLDS } from '../content';
-import { courseMediaPath, decodedImage, loadStep } from '../load-step';
-import { requiredSprites, packed } from './atlas';
+import {
+  courseMediaPath,
+  decodedImage,
+  LoadBatch,
+  loadStep,
+  releaseImage,
+} from '../load-step';
+import { looseSpritePaths } from '../data/sprite-list';
 import { venuePictures } from './visitors';
 
 const manifestError =
   'Sprite list unavailable. Check your connection and try again.';
 
-/** Validate the course manifest before any picture fetch, returning only sprites outside the atlases. */
+declare const __HOOF_SPRITE_PATHS__: ReturnType<typeof looseSpritePaths>;
+
+/** Shipped arenas use the list checked with their atlases. Development
+ * still reads the latest drawings on each attempt, including retries. */
 export async function spritePaths(signal: AbortSignal) {
+  if (signal.aborted)
+    throw new DOMException('Sprite list cancelled', 'AbortError');
+  if (typeof __HOOF_SPRITE_PATHS__ !== 'undefined')
+    return __HOOF_SPRITE_PATHS__;
   const response = await fetch('/art/sprites.json', { signal });
   if (!response.ok) throw new Error(manifestError);
-  const paths: unknown = await response.json();
-  if (!paths || typeof paths !== 'object' || Array.isArray(paths))
-    throw new Error(manifestError);
-  const keys = Object.keys(paths);
-  if (!requiredSprites.every((key) => keys.includes(key)))
-    throw new Error(manifestError);
-  const checked = keys.map((key) => {
-    const path = '/art/sprites/' + key + '.webp';
-    if (!/^[A-Za-z0-9-]+$/.test(key) || Reflect.get(paths, key) !== path)
-      throw new Error(manifestError);
-    return [key, path] as const;
-  });
-  return checked.filter(([key]) => !packed.has(key));
+  return looseSpritePaths(await response.json(), manifestError);
 }
 
 interface SharedPicture {
@@ -85,6 +86,7 @@ export function uploadedPictures(uid: number) {
 export class ArenaArtwork {
   private readonly held = new Set<string>();
   private readonly work = new AbortController();
+  private readonly sheets = new LoadBatch();
 
   get signal() {
     return this.work.signal;
@@ -98,7 +100,7 @@ export class ArenaArtwork {
     shared.owners.set(this, 'live');
     pictures.set(path, shared);
     this.held.add(path);
-    shared.request ??= startPicture(path, shared);
+    shared.request ??= startPicture(path, shared, this.sheets);
     return shared.request.pending;
   }
 
@@ -144,7 +146,7 @@ type Pixels = ImageBitmap | HTMLImageElement;
 
 function releasePixels(pixels: Pixels) {
   if ('close' in pixels) pixels.close();
-  else pixels.removeAttribute('src');
+  else releaseImage(pixels);
 }
 
 function releaseSource(source: Texture['source']) {
@@ -163,11 +165,27 @@ async function decodeBlob(blob: Blob, signal: AbortSignal) {
   const revoke = () => URL.revokeObjectURL(url);
   signal.addEventListener('abort', revoke, { once: true });
   try {
-    return await decodedImage(url, signal, true);
+    return await decodedImage(url, signal, { anonymous: true });
   } finally {
     signal.removeEventListener('abort', revoke);
     if (!signal.aborted) revoke();
   }
+}
+
+// Crew also appears on the page. Browsers that only understand <picture>
+// must keep the same WebP as the plain background-image fallback.
+function alternateSheet(path: string) {
+  if (path === '/arcade/faces.webp')
+    return courseMediaPath('/arcade/faces.avif');
+  if (
+    path === '/arcade/crew.webp' &&
+    globalThis.CSS?.supports(
+      'background-image',
+      'image-set(url(crew.avif) type("image/avif"), url(crew.webp) type("image/webp"))',
+    )
+  )
+    return courseMediaPath('/arcade/crew.avif');
+  return undefined;
 }
 
 // Keep Pixi's default bitmap colour conversion and premultiplication.
@@ -180,16 +198,17 @@ async function readPixels(
 ): Promise<Pixels> {
   const url = courseMediaPath(path);
   const local = localArt.has(path);
+  const avif = alternateSheet(path);
   // Match plain <img> and CSS requests, including their credentials mode.
   // Local art needs its original bytes to restore evicted pixels offline.
   if (
     !local &&
     typeof Image === 'function' &&
-    (pageSheets.has(path) || path.startsWith('/arcade/gear/'))
+    (avif || pageSheets.has(path) || path.startsWith('/arcade/gear/'))
   )
-    return decodedImage(url, signal);
+    return decodedImage(url, signal, { avif });
   if (!local && typeof createImageBitmap !== 'function')
-    return decodedImage(url, signal, true);
+    return decodedImage(url, signal, { anonymous: true });
   const blob = shared.encoded ?? (await download(url, signal));
   if (signal.aborted) throw new DOMException('Image cancelled', 'AbortError');
   if (local) shared.encoded = blob;
@@ -228,7 +247,7 @@ function failedPicture(
     shared.owners.set(owner, 'archived');
 }
 
-function startPicture(path: string, shared: SharedPicture) {
+function startPicture(path: string, shared: SharedPicture, batch: LoadBatch) {
   const cancel = new AbortController();
   // Cancellation can win after decoding but before loadStep publishes its
   // result. Hold that bitmap until the Pixi source takes ownership.
@@ -247,6 +266,7 @@ function startPicture(path: string, shared: SharedPicture) {
         return pixels;
       },
       cancel.signal,
+      batch,
     )
       .then((pixels) => {
         if (cancel.signal.aborted)

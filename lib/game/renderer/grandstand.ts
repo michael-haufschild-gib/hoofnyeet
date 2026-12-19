@@ -1,6 +1,6 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { SEAT_SPACING, spectatorCells } from '../art/terrain';
-import { KITS, kitFor } from '../catalogue/kits';
+import { KITS, kitFor, TRACKSIDE_FANS } from '../catalogue/kits';
 import { noise } from '../catalogue/escalation';
 import { SHOULDER } from '../art/running-lane';
 import { GROUND_Y } from '../art/geometry';
@@ -27,6 +27,15 @@ const supporters: Record<WorldId, readonly [string, string, string]> = {
   hatchery: [KITS.hatchery.guest, 'sheep', 'mouseFan'],
   uranus: [KITS.uranus.guest, 'ufo', 'ghost'],
 };
+
+/** Both seeded alternatives must be ready before the first camera move.
+ * Other spectators already travel with the props or the local guest kit. */
+export function fanSheets(id: WorldId) {
+  return TRACKSIDE_FANS.filter((name) =>
+    supporters[id].includes(name + 'Fan'),
+  ).map((name) => `fan-${name}` as const);
+}
+
 const depth = 0.78;
 const span = 1024;
 

@@ -1,6 +1,8 @@
+import { warmTexture } from '../effects/shaders/texture-print';
 import { booksCloud } from '../acts/delivery';
 import { Container, Sprite, Texture } from 'pixi.js';
-import { sheets, packed, frameAtlas, releaseAtlases } from './atlas';
+import { looseHats } from '../data/sprite-list';
+import { sheets, frameAtlas, releaseAtlases } from './atlas';
 export { releaseAtlases } from './atlas';
 import { Headwear } from '../art/headwear';
 import { keepRecent, preparePrints, retainBackdrop } from './textures';
@@ -11,22 +13,10 @@ import { hatAsset, hatById } from '../catalogue/cosmetics';
 import type { Playbill } from '../acts/casting';
 import type { Hat } from '../simulation';
 import type { CourseKit, RenderStage } from './layers';
+import { prepareTargets } from './display-pipelines';
 import { courseCast, loadGuests, loadVenue } from './visitors';
 import { spritePaths } from './asset-loading';
 import { loadStep } from '../load-step';
-
-/** Gore artwork every world shares, loaded once before the first course. */
-const CARNAGE_KEYS = [
-  'sausage',
-  'bouquet',
-  'skin',
-  'heart',
-  'brain',
-  'turnstile',
-  'droplet',
-  'splat',
-  'tooth',
-];
 
 /** Decode the complete cast and both label faces once before scene assembly. */
 export async function loadArtwork(
@@ -71,22 +61,6 @@ export async function loadArtwork(
 }
 
 /**
- * Loads the shared gore artwork into the renderer's texture table.
- *
- * A renderer disposed mid-flight keeps its table untouched, so a late arrival
- * cannot resurrect destroyed graphics.
- */
-function loadCarnageArt(r: RenderStage): Promise<void> {
-  return Promise.all(
-    CARNAGE_KEYS.map(async (key) => {
-      if (packed.has(key)) return;
-      const texture = await r.artwork.load(`/art/carnage/${key}.webp`);
-      if (!r.disposed) r.textures[key] = texture;
-    }),
-  ).then(() => {});
-}
-
-/**
  * Compiles the headwear glint shader against a throwaway head.
  *
  * Run before a newly chosen hat becomes visible, so the first frame wearing it
@@ -102,11 +76,7 @@ function warmHatShader(r: RenderStage, hat: Hat) {
   target.addChild(head, headwear.view);
   try {
     headwear.fit(hat, head, 'head', false, 0, r.reduced, r.gentle);
-    const warmed = r.app.renderer.generateTexture({
-      target,
-      resolution: 1,
-    });
-    warmed.destroy(true);
+    warmTexture(r.app.renderer, { target, resolution: 1 });
   } finally {
     headwear.dispose();
     target.destroy({ children: true });
@@ -137,16 +107,13 @@ export function levelArtwork(
 /** Compiles every effect shader the course uses against the live renderer. */
 export function preparePipelines(
   r: RenderStage,
-  bill?: Playbill,
-  id?: WorldId,
-  ability = 'spring',
-  launch = false,
+  id: WorldId,
+  kit: CourseKit,
+  launch: boolean,
 ) {
-  r.impactEffects.prepare(r.app.renderer);
-  r.carnageEffects.prepare(r.app.renderer);
-  r.perkEffects.prepare(r.app.renderer);
+  const { ability, bill } = kit;
+  prepareTargets(r.app.renderer, r, id, kit);
   r.combinationShow.prepare(r.app.renderer);
-  r.cast?.opera?.prepare(r.app.renderer);
   if (bill?.finale === 'invasion') {
     const show = (r.cast.invasion ??= r.own(new Invasion(r.textures)));
     show.prepare(r.app.renderer, r.scene, r.world);
@@ -156,30 +123,54 @@ export function preparePipelines(
   if (!r.reduced) {
     if (launch) r.impactEffects.prepareLaunch(r.app.renderer);
     r.gearShow?.prepare(r.app.renderer, ability);
-    r.riot?.prepare(r.app.renderer);
   }
-  r.weather?.prepare(r.app.renderer, bill);
+  r.riot?.prepare(r.app.renderer, r);
+  r.weather?.prepare(r.app.renderer, bill, r.cast?.opera?.singer);
   r.projection.prepare(r, r.app.renderer, bill);
   r.scenery?.prepare(r.app.renderer);
-  r.atmosphere.prepare(r.app.renderer, id);
 }
 
 /** Share a request when preview and game choose the same new hat. */
 export async function fetchHat(r: RenderStage, hat: Hat) {
   const definition = hatById(hat);
-  if (!definition.extra || r.textures[definition.art]) return;
+  if (
+    !definition ||
+    !looseHats.has(definition.art) ||
+    r.textures[definition.art]
+  )
+    return;
   const texture = await r.artwork.load(hatAsset(hat));
   if (!r.disposed) r.textures[definition.art] = texture;
 }
 
-async function readyExtraHat(r: RenderStage, hat: Hat) {
+/** Bundled hats and unknown vintage ids need no separate illustration.
+ * Pixi can unload an extra while its glint stays compiled on this context. */
+export function headwearReady(r: RenderStage, hat: Hat) {
+  const definition = hatById(hat);
+  if (!definition || !looseHats.has(definition.art)) return true;
+  const art = r.textures[definition.art];
+  return (
+    !!art &&
+    (!definition.extra || r.preparedHats.has(hat)) &&
+    r.uploads.isResident(art)
+  );
+}
+
+async function readyLooseHat(r: RenderStage, hat: Hat) {
   const context = r.uploads;
   await fetchHat(r, hat);
   if (r.disposed) return;
-  const art = r.textures[hatById(hat).art];
+  const definition = hatById(hat);
+  const art = r.textures[definition.art];
   if (!art) throw new Error('Hat illustration unavailable. Try again.');
   await context.warm(r.app.renderer.prepare, [art]);
-  if (r.disposed || context !== r.uploads) return;
+  if (
+    !definition.extra ||
+    r.disposed ||
+    context !== r.uploads ||
+    r.preparedHats.has(hat)
+  )
+    return;
   warmHatShader(r, hat);
   r.preparedHats.add(hat);
 }
@@ -189,7 +180,7 @@ export function prepareHeadwear(r: RenderStage, hat: Hat) {
   if (r.disposed || r.hatReady(hat)) return Promise.resolve();
   const pending = r.hatLoading.get(hat);
   if (pending) return pending;
-  const request: Promise<void> = readyExtraHat(r, hat).finally(() => {
+  const request: Promise<void> = readyLooseHat(r, hat).finally(() => {
     if (r.hatLoading.get(hat) === request) r.hatLoading.delete(hat);
   });
   r.hatLoading.set(hat, request);
@@ -211,15 +202,10 @@ export async function loadBackdrop(
       if (!r.disposed) r.bgSprites[0].texture = texture;
       return;
     }
-    if (!r.carnageLoading) {
-      r.carnageLoading = loadCarnageArt(r).catch((error) => {
-        r.carnageLoading = undefined;
-        throw error;
-      });
-    }
     await Promise.all([
       print,
-      r.carnageLoading,
+      // The lunar sheep borrows the same clear dome as the wardrobe.
+      id === 'moon' && fetchHat(r, 'space'),
       loadStageArt(r, id),
       kit &&
         kit.bill?.boot &&

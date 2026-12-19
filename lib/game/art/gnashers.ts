@@ -2,12 +2,11 @@ import { Container, Graphics, type Mesh, Sprite, type Texture } from 'pixi.js';
 import { GoldRush } from '../effects/gallop/jackpot';
 import { TRACK, type GameState } from '../game-state';
 import { smoothStep } from '../weather/clock';
-import { drawTrampoline, type TrampolineBed } from './trampoline';
+import { drawTrampoline, PLATE_HALF, type TrampolineBed } from './trampoline';
 import { strip } from './ribbon';
 import { JawSign } from './jaw-sign';
 import type { WorldView } from './visibility';
 
-const HALF = TRACK.width / 2 + 4;
 const LINKS = 14;
 const SURFACE = TRACK.surface;
 const BRASS = 0xffc044;
@@ -18,14 +17,14 @@ const INK = 0x43132c;
 function loadPlate(plate: Mesh, bed: TrampolineBed, tongue: boolean) {
   const { positions, uvs } = plate.geometry;
   for (let k = -LINKS; k <= LINKS; k++) {
-    const reach = k < 0 ? HALF + bed.load : HALF - bed.load;
+    const reach = k < 0 ? PLATE_HALF + bed.load : PLATE_HALF - bed.load;
     const x = bed.load + (k * reach) / LINKS;
     const y = bed.top(x);
     const i = (k + LINKS) * 4;
     positions[i] = positions[i + 2] = x;
     positions[i + 1] = tongue ? y : y + 6;
     positions[i + 3] = tongue ? y + bed.depth : bed.springFoot + 2;
-    uvs[i] = uvs[i + 2] = 0.5 + x / (HALF * 2);
+    uvs[i] = uvs[i + 2] = 0.5 + x / (PLATE_HALF * 2);
     uvs[i + 1] = 0;
     uvs[i + 3] = 1;
   }
@@ -185,7 +184,7 @@ export class Gnashers {
       texture: upperPlate,
       anchor: { x: 0.5, y: 1 },
     });
-    this.upper.setSize(2 * HALF, 45);
+    this.upper.setSize(2 * PLATE_HALF, 45);
     this.lower = strip('lower-plate', lowerPlate, LINKS * 2);
     this.tongue = strip('tongue-bed', tongueBed, LINKS * 2);
     this.throat.context.batchMode = 'batch';

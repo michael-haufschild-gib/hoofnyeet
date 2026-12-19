@@ -1,12 +1,12 @@
-import { MeshGeometry, type Texture } from 'pixi.js';
+import { type Container, MeshGeometry, type Texture } from 'pixi.js';
 
 // Pixi v8 native mesh bindings, shared by locally articulated shader effects.
 /**
  * The Pixi v8 vertex stage shared by the locally articulated shader effects.
- * It forwards `aUV` as `vUV` and the combined world and node tint as `vColor`,
- * leaving a fragment stage only to paint inside a unit square.
+ * It forwards the combined tint as `vColor` and `aUV` as `vUV` by default.
+ * A clipped quad can pass an expression to crop both position and UVs.
  */
-function project(position: string) {
+export function sceneVertex(position: string, rig = '', uv = 'aUV') {
   return `
 in vec2 aPosition;
 in vec2 aUV;
@@ -17,21 +17,17 @@ uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
 uniform vec4 uWorldColorAlpha;
 uniform vec4 uColor;
-void main() {
+${rig}void main() {
   vec3 p = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * vec3(${position}, 1.0);
   gl_Position = vec4(p.xy, 0.0, 1.0);
-  vUV = aUV;
+  vUV = ${uv};
   vColor = uWorldColorAlpha * uColor;
 }
 `;
 }
 
 /** Vertex shader for a local mesh on the gameplay stage. */
-export const SCENE_MESH_VERTEX = project('aPosition');
-
-/** A duplicated row around the art can print a fringe beyond its edge.
- * Extrude on the GPU so hats and cameras still fit the underlying actor. */
-export const BLEED_VERTEX = project('aPosition + (aUV - clamp(aUV,0.,1.))');
+export const SCENE_MESH_VERTEX = sceneVertex('aPosition');
 
 /**
  * A one-by-one quad with its corner at (`left`, `top`) in local units and UVs
@@ -57,6 +53,40 @@ export function unitMeshQuad(left: number, top: number) {
   });
   geometry.indexBuffer.data = new Uint16Array([0, 1, 2, 0, 2, 3]);
   return geometry;
+}
+
+/** Fit a centred unit quad to the same visible pixels as a resolution-one
+ * filter. Edge impacts use the full UV range across the clipped rectangle.
+ * The original contact stays in world coordinates for captions and rings. */
+export function fitImpact(
+  quad: Container,
+  x: number,
+  y: number,
+  size: number,
+  shot?: { w: number; h: number; world: Container },
+) {
+  if (!shot) {
+    quad.renderable = true;
+    quad.position.set(x, y);
+    quad.scale.set(size);
+    return;
+  }
+  const { world, w, h } = shot;
+  const zoom = world.scale.x;
+  const cx = x * zoom + world.x;
+  const cy = y * zoom + world.y;
+  const radius = size * zoom * 0.5;
+  const left = Math.max(0, Math.floor(cx - radius));
+  const top = Math.max(0, Math.floor(cy - radius));
+  const right = Math.ceil(Math.min(w, cx + radius));
+  const bottom = Math.ceil(Math.min(h, cy + radius));
+  quad.renderable = right > left && bottom > top;
+  if (!quad.renderable) return;
+  quad.position.set(
+    ((left + right) * 0.5 - world.x) / zoom,
+    ((top + bottom) * 0.5 - world.y) / zoom,
+  );
+  quad.scale.set((right - left) / zoom, (bottom - top) / zoom);
 }
 
 /** Normalized coordinates of a single painting in a shared atlas. */

@@ -1,5 +1,5 @@
 import type { CrashFrame } from '../../catalogue/wreck';
-import { bossContactTarget } from '../../catalogue/crowd-goals';
+import { BOSS_FLINCH, bossContactTarget } from '../../catalogue/crowd-goals';
 import { type WorldId, WORLDS } from '../../content';
 
 function issue({ id, act }: (typeof WORLDS)[number]) {
@@ -31,7 +31,7 @@ function injury(wreck: CrashFrame, goal: number) {
   // Give one-hit opponents the same startled double take as the others.
   // Subsequent hits never bring a defeated opponent back.
   const hit = wreck.bossHit;
-  return hit?.hits === goal && wreck.time - hit.at < 0.12 ? 1 : 2;
+  return hit?.hits === goal && wreck.time - hit.at < BOSS_FLINCH ? 1 : 2;
 }
 
 /** The actual target, close-up camera and torn screen share one reaction.

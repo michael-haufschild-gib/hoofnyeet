@@ -1,10 +1,14 @@
-import { Container, Mesh, MeshGeometry, Shader, type Renderer } from 'pixi.js';
+import { Container, Mesh, MeshGeometry, type Renderer } from 'pixi.js';
 import { ATMOSPHERE_LIGHT, atmosphereLight } from './atmosphere-light';
 import { WEATHER_VERTEX, weatherVertex } from './atmosphere-motion';
 import { VENUE_INKS } from './venue-light';
 import { VENUE_CARDS } from './venue-motion';
-import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
-import { proceduralProgram } from './procedural-program';
+import { sceneVertex, unitMeshQuad } from './scene-mesh';
+import {
+  proceduralProgram,
+  SceneShader,
+  selectProgram,
+} from './procedural-program';
 import type { WorldId } from '../../content';
 import { prepareMesh } from './prepare-pipelines';
 
@@ -40,12 +44,26 @@ float hash(vec2 p) {
 }
 `;
 
+// Candy's swish starts at .30 and its bubbles at .35. Stop just short at
+// 19/64, exact even in mediump. The sampling plane stays in full sky UVs.
+const SKY_VERTEX = sceneVertex(
+  'skyCorner(aPosition)',
+  `
+uniform mediump float uWorld;
+vec2 skyCorner(vec2 p){
+  if(uWorld==${SKY.candy}.)p.y=max(p.y,.296875);
+  return p;
+}
+`,
+  'skyCorner(aUV)',
+);
+
 const FRAGMENT = `
 in vec2 vUV;
 in vec4 vColor;
 out vec4 finalColor;
 uniform float uTime;
-uniform float uWorld;
+uniform mediump float uWorld;
 uniform float uAspect;
 uniform float uDrift;
 uniform float uDetail;
@@ -168,14 +186,14 @@ function source(slot: number) {
     );
   if (slot >= SKY.reef)
     return proceduralProgram(WEATHER_VERTEX, ATMOSPHERE_LIGHT);
-  return proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, WEATHER_HASH);
+  return proceduralProgram(SKY_VERTEX, FRAGMENT, WEATHER_HASH);
 }
 
 function weatherProgram(slot: number, geometry: MeshGeometry) {
   const gl = source(slot);
   const field = slot >= SKY.reef ? new Float32Array([1, 1, 0, 0]) : null;
   const print = slot >= SKY.glue ? new Float32Array([0, 0, 1, 1]) : null;
-  const shader = Shader.from({
+  const shader = new SceneShader({
     gl,
     resources: {
       weather: {
@@ -302,6 +320,7 @@ export class WorldAtmosphere {
     if (sky.displayed) return false;
     const container = new Container();
     try {
+      selectProgram(renderer, sky.shader);
       const probe = new Mesh({ geometry: sky.geometry, shader: sky.shader });
       probe.position.set(-16, -16);
       probe.scale.set(6);

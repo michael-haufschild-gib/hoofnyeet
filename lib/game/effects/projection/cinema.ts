@@ -1,9 +1,9 @@
-import { Container, Filter, Sprite, type Texture } from 'pixi.js';
+import { Container, Sprite, type Texture } from 'pixi.js';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import { FILTER_VERTEX } from '../shaders/filter-vertex';
 import { FIRE_HASH } from '../shaders/fire-noise';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneFilter } from '../shaders/procedural-program';
 import { NITRATE } from './strip';
 import { splice } from './cutting';
 import type { Picture } from './picture';
@@ -42,7 +42,7 @@ function lens(r: Picture, p: Strip, clock: number) {
 /** Silver emulsion, a crank-operated contraption, and an irate walrus
  * who's about to find out what the audience thinks of his picture. */
 export class Cinema {
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: proceduralProgram(FILTER_VERTEX, NITRATE, FIRE_HASH),
     resolution: 'inherit',
     padding: 0,

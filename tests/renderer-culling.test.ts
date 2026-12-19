@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { DOMAdapter, Texture, TextureSource } from 'pixi.js';
 import { Headwear } from '../lib/game/art/headwear';
-import { drawJetstream } from '../lib/game/art/flight';
 import { drawTrampoline } from '../lib/game/art/trampoline';
 import { type BodyPose, type CrashFrame } from '../lib/game/catalogue/wreck';
 import { createGame, jumpTarget, RINGS, TRACK } from '../lib/game/game-state';
@@ -188,6 +187,7 @@ void test('ground shadows survive an airborne source leaving view but skip zero-
     body(2, 180, -404),
     body(3, -450, -27),
     body(4, -31, -12),
+    { ...body(5, 215, -25, 'offended-head'), alpha: 0 },
   ];
   paintProps(r, s, 0, false);
   paintBodies(r, s, true);
@@ -282,18 +282,6 @@ void test('the offscreen trampoline goes quiet while a pennant, green jump arrow
   assert.ok(paint() > 6 && r.track.getBounds().minY < r.world.y - 170);
   r.world.x = 2500;
   assert.equal(paint(), 0);
-});
-
-void test('jetstream keeps a clipped arrow from the preceding cell without rebuilding distant contrails', (t) => {
-  const { r, s } = stage(t);
-  s.phase = 'flight';
-  s.y = -315;
-  drawJetstream(r.track, s, 100, 180, 0, true);
-  assert.equal(r.track.context.instructions.length, 6);
-  assert.ok(r.track.bounds.maxX > 100);
-  r.track.clear();
-  drawJetstream(r.track, s, 112, 259, 0, true);
-  assert.equal(r.track.context.instructions.length, 0);
 });
 
 void test('the best pennant and broken finish rope remain visible after their poles cross the border', (t) => {

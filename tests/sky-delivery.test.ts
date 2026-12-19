@@ -41,10 +41,18 @@ void test('the real landing gets one recorded delivery without buying dynamite, 
       ability === 'dynamite' ? undefined : true,
     );
     assert.ok(
-      levelAudio('farm', false, [ability], state.bill).includes('nuclear'),
+      levelAudio(
+        'farm',
+        false,
+        { mode: 'quick', equipment: [ability] },
+        state.bill,
+      ).includes('nuclear'),
     );
     assert.equal(
-      levelAudio('farm', false, [ability]).includes('nuclear'),
+      levelAudio('farm', false, {
+        mode: 'quick',
+        equipment: [ability],
+      }).includes('nuclear'),
       ability === 'dynamite',
     );
   }
@@ -92,10 +100,18 @@ void test('the guest slurps once between the blast and the first mouthful, witho
       assert.ok(event?.time && event.time > 8 && event.time < 8.2);
       assert.equal(event.freeze, 0);
     }
-    const full = levelAudio('farm', false, [ability], state.bill);
+    const full = levelAudio(
+      'farm',
+      false,
+      { mode: 'quick', equipment: [ability] },
+      state.bill,
+    );
     assert.equal(full.includes('last-straw'), ability !== 'dynamite');
     assert.equal(
-      levelAudio('farm', false, [ability]).includes('last-straw'),
+      levelAudio('farm', false, {
+        mode: 'quick',
+        equipment: [ability],
+      }).includes('last-straw'),
       false,
     );
   }

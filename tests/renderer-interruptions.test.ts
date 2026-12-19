@@ -121,6 +121,7 @@ void test('a rejected, incomplete or redirected sprite manifest cannot start loa
   for (let i = 0; i < 3; i++)
     await assert.rejects(renderer.load(), /Sprite list/i);
   assert.equal(renderer.ready, false);
+  assert.equal(renderer.groundBase.context.instructions.length, 1);
   assert.equal(requests.mock.callCount(), 3);
   assert.equal(stage.mock.callCount(), 1);
   assert.equal(renderer.app.stage.children.length, 2);
@@ -155,6 +156,41 @@ void test('disposing an export leaves shared textures available for live play un
   live.dispose();
   assert.equal(hat.destroyed, true);
   assert.equal(pixels.releases(), 1);
+});
+
+void test('concurrent drawings stay alive while their set advances, then a stalled sheet times out', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const renderer = arena();
+  t.after(() => renderer.dispose());
+  const body = Promise.withResolvers<Response>();
+  const coat = Promise.withResolvers<Response>();
+  const hung = Promise.withResolvers<Response>();
+  const signals: AbortSignal[] = [];
+  t.mock.method(globalThis, 'fetch', (path: string, options: RequestInit) => {
+    if (options.signal) signals.push(options.signal);
+    if (path === '/torso') return body.promise;
+    return path === '/coat' ? coat.promise : hung.promise;
+  });
+  Object.assign(globalThis, { createImageBitmap: async () => bitmap() });
+  const art = renderer.artwork;
+  const first = art.load('/torso');
+  const second = art.load('/coat');
+  const stalled = assert.rejects(art.load('/stall'), /timed out/);
+  t.mock.timers.tick(12_000);
+  body.resolve(new Response('pixels'));
+  await first;
+  t.mock.timers.tick(12_000);
+  coat.resolve(new Response('colour'));
+  await second;
+  t.mock.timers.tick(19_999);
+  assert.equal(signals.length, 3);
+  assert.ok(signals.every((s) => !s.aborted));
+  t.mock.timers.tick(1);
+  await stalled;
+  assert.deepEqual(
+    signals.map((s) => s.aborted),
+    [false, false, true],
+  );
 });
 
 void test('a late native image decoder cannot displace a retry or leak its bitmap', async (t) => {
@@ -274,10 +310,15 @@ void test('restarting a course reuses resident sources and uploads an evicted at
     combinationShow: pipeline,
     atmosphere: pipeline,
   });
-  renderer.carnageLoading = Promise.resolve();
   renderer.backgrounds.set('farm', sheet);
   renderer.terrainTextures.set('farm', sheet);
-  for (const key of [...PALETTED_PARTS, 'camera', 'stomp-farm'])
+  for (const key of [
+    ...PALETTED_PARTS,
+    'camera',
+    'stomp-farm',
+    'farmRail',
+    'cowFan',
+  ])
     renderer.textures[key] = copy;
   const start = () => renderer.prepareLevel('farm', 'buttercup');
   await Promise.all([start(), start()]);

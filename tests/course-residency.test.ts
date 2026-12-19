@@ -72,12 +72,17 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
     keys.filter((key) => sent.includes(picture(r.textures[key]).source));
   const old = [
     'camera',
+    'farmRail',
+    'cowFan',
     'stomp-farm',
     'nuclear-cloud',
     'lodger-1',
     'whale',
     'surgeon',
     'lobster',
+    'reefRail',
+    'guardFan',
+    'sealFan',
     'stomp-reef',
     'pottyQueen',
     'gob',
@@ -95,6 +100,7 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
     'heart',
     'diva',
     'operaRail',
+    'clerkFan',
     'stomp-opera',
     'pilot',
     'lantern',
@@ -106,6 +112,8 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
   await stop('farm', bath, 'dynamite');
   const guests = [
     'camera',
+    'farmRail',
+    'cowFan',
     'stomp-farm',
     'nuclear-cloud',
     'lodger-1',
@@ -127,6 +135,10 @@ void test('two overlapping courses after eviction each warm their props and shar
   for (const key of [
     'lobster',
     'reefRail',
+    'sealFan',
+    'guardFan',
+    'farmRail',
+    'cowFan',
     'stomp-reef',
     'camera',
     'stomp-farm',
@@ -140,7 +152,14 @@ void test('two overlapping courses after eviction each warm their props and shar
     const src = picture(r.textures[key]).source;
     assert.equal(sent.filter((s) => s === src).length, 1, key);
   }
-  for (const key of ['lantern', 'pilot', 'lunar-blender', 'stomp-moon'])
+  for (const key of [
+    'lantern',
+    'pilot',
+    'lunar-blender',
+    'stomp-moon',
+    'moonRail',
+    'mouseFan',
+  ])
     assert.ok(!sent.includes(picture(r.textures[key]).source), key);
 });
 

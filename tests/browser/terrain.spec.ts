@@ -193,7 +193,7 @@ test('revisiting courses and pony palettes keeps every antialiased pixel without
   expect(report.retained).toBe(0);
 });
 
-test('a failed terrain copy frees both textures before a retry, and WebGL1 needs no copy', async ({
+test('a failed terrain print releases its only texture before a retry, including on WebGL1', async ({
   page,
 }) => {
   const { gpu, errors } = await openFrozenGL(page);
@@ -203,13 +203,7 @@ test('a failed terrain copy frees both textures before a retry, and WebGL1 needs
     native.generateTexture = (input) => {
       const image = generate(input);
       generated.push(image);
-      return image;
-    };
-    const targets = native.renderTarget;
-    const copy = targets.copyToTexture.bind(targets);
-    targets.copyToTexture = (_from, to) => {
-      generated.push(to);
-      throw new Error('Scratch copy interrupted');
+      throw new Error('Terrain draw interrupted');
     };
     let failure = '';
     try {
@@ -218,13 +212,11 @@ test('a failed terrain copy frees both textures before a retry, and WebGL1 needs
       if (!(error instanceof Error)) throw error;
       failure = error.message;
     } finally {
-      targets.copyToTexture = copy;
       native.generateTexture = generate;
     }
     const cached = r.terrainTextures.has('office');
     const result = r.terrainTexture('office');
     return {
-      msaa: native.context.supports.msaa,
       failure,
       cached,
       retired: generated.map((t) => t.destroyed),
@@ -234,9 +226,9 @@ test('a failed terrain copy frees both textures before a retry, and WebGL1 needs
       error: native.gl.getError(),
     };
   });
-  expect(report.failure).toBe(report.msaa ? 'Scratch copy interrupted' : '');
-  expect(report.cached).toBe(!report.msaa);
-  expect(report.retired).toEqual(report.msaa ? [true, true] : [false]);
+  expect(report.failure).toBe('Terrain draw interrupted');
+  expect(report.cached).toBe(false);
+  expect(report.retired).toEqual([true]);
   expect(report.width).toBeGreaterThanOrEqual(1024);
   expect(report.height).toBeGreaterThanOrEqual(360);
   expect(report.pixels).toBe(4 * report.width * report.height);

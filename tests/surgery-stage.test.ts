@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Texture } from 'pixi.js';
+import { Mesh, MeshGeometry, Texture } from 'pixi.js';
 import { soloistLead } from '../lib/game/art/optics';
 import { boardingOrder } from '../lib/game/catalogue/crew';
 import { crashLineup, type StitchUp } from '../lib/game/catalogue/crash-show';
@@ -11,6 +11,7 @@ import {
   projectTie,
 } from '../lib/game/effects/surgery/blocking';
 import { OperatingTheatre } from '../lib/game/effects/surgery/stage';
+import { Thread } from '../lib/game/effects/surgery/thread';
 
 const phone = {
   w: 320,
@@ -185,5 +186,80 @@ void test('late kit loading starts cold, then reset and reverse seek hide every 
   } finally {
     clinic.dispose();
     clinic.view.destroy({ children: true });
+  }
+});
+
+void test('both thread layers submit only live seams and retain their end pairs across cuts and rewinds', (t) => {
+  const thread = new Thread();
+  const layers = thread.view.children.map((mesh) => {
+    if (!(mesh instanceof Mesh) || !(mesh.geometry instanceof MeshGeometry))
+      assert.fail('missing thread mesh');
+    return { mesh, geometry: mesh.geometry };
+  });
+  t.after(() => {
+    thread.dispose();
+    thread.view.destroy({ children: true });
+  });
+  assert.deepEqual(
+    layers.map(({ mesh }) => mesh.label),
+    ['thread-ink', 'embroidery'],
+  );
+  function paint(count: number, shift = 0) {
+    thread.begin(115);
+    thread.join({ x: 0, y: 0 }, { x: 1, y: 0 }, 12);
+    for (let i = 0; i < count; i++)
+      thread.join(
+        { x: 100 + shift + i * 30, y: 120 },
+        { x: 205 + i * 7, y: 64 },
+        8 + i,
+      );
+    thread.end();
+    assert.equal(thread.view.visible, count > 0);
+  }
+  paint(6);
+  const full = layers.map(({ geometry }) => ({
+    positions: geometry.positions.slice(),
+    order: geometry.indexBuffer.data.slice(),
+    vertices: geometry.positions.buffer,
+    indices: geometry.indexBuffer.data.buffer,
+  }));
+  for (const count of [1, 3, 5, 0, 2, 4, 6, 1]) {
+    paint(count);
+    if (!count) continue;
+    // Eight spans plus both collapsed endpoints on each side of the join.
+    const floats = count * 44;
+    const corners = (count * 11 - 1) * 6;
+    for (const [i, { mesh, geometry }] of layers.entries()) {
+      const saved = full[i]!;
+      const order = geometry.indexBuffer.data;
+      assert.equal(mesh.batched, true);
+      assert.equal(geometry.positions.buffer, saved.vertices);
+      assert.equal(order.buffer, saved.indices);
+      assert.ok(order instanceof Uint16Array);
+      assert.equal(geometry.positions.length, floats);
+      assert.equal(order.length, corners);
+      assert.deepEqual(geometry.positions, saved.positions.slice(0, floats));
+      assert.deepEqual(order, saved.order.slice(0, corners));
+      const last = 205 + (count - 1) * 7;
+      assert.deepEqual(Array.from(geometry.positions.slice(-4)), [
+        last,
+        64,
+        last,
+        64,
+      ]);
+    }
+  }
+  const fixed = layers.map(({ geometry }) => [
+    geometry.positions,
+    geometry.indexBuffer.data,
+  ]);
+  paint(1, 27);
+  for (const [i, { geometry }] of layers.entries()) {
+    assert.equal(geometry.positions, fixed[i]![0]);
+    assert.equal(geometry.indexBuffer.data, fixed[i]![1]);
+    assert.deepEqual(
+      Array.from(geometry.positions.slice(0, 4)),
+      [127, 120, 127, 120],
+    );
   }
 });

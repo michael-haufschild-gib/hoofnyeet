@@ -1,20 +1,28 @@
 import type { Texture } from 'pixi.js';
 import type { GameState, GameEvent, Hat } from './simulation';
 import type { WorldId, Ability } from './content';
-import { hatById, type PonyId } from './catalogue/cosmetics';
+import type { PonyId } from './catalogue/cosmetics';
 import { SceneLayers, RenderStage, type CourseKit } from './renderer/layers';
 export type { CourseKit } from './renderer/layers';
 import { loadStep } from './load-step';
 import { CompanyArt } from './renderer/company-art';
 import { TextureUploads } from './renderer/texture-uploads';
-import { prepareDisplay } from './renderer/display-pipelines';
-import { assembleScene, buildSceneGraph } from './renderer/scene-build';
+import {
+  prepareDisplay,
+  type CourseLaunch,
+} from './renderer/display-pipelines';
+import {
+  assembleScene,
+  buildSceneGraph,
+  restoreEffects,
+} from './renderer/scene-build';
 import {
   levelArtwork,
   loadArtwork,
   releaseAtlases,
   loadBackdrop,
   fetchHat,
+  headwearReady,
   loadMushroom,
   preparePipelines,
   prepareHeadwear,
@@ -31,7 +39,7 @@ import { paintBodies } from './renderer/wreck-layer';
 import { prepareCourseLabels } from './renderer/course-layer';
 
 /**
- * Owns the Pixi application and paints one simulation frame onto the canvas.
+ * Owns the Pixi display and paints one simulation frame onto the canvas.
  *
  * Nothing here advances the game: `draw` is a pure read of the state it is
  * handed, so a live frame, a paused frame and a replayed frame all render
@@ -55,20 +63,9 @@ export class GameRenderer extends RenderStage {
 
   private async createStage() {
     await this.app.init({
-      canvas: this.uploads.reserve(this.canvas),
-      // resize() supplies the measured viewport before the first draw.
-      // A 1000×600 placeholder costs 2.4 million pixels on a DPR2 phone.
-      width: 1,
-      height: 1,
-      // React owns input, accessibility and focus. The render extensions
-      // load explicitly, without a second ticker for pointer events.
-      skipExtensionImports: true,
-      autoStart: false,
-      autoDensity: false,
+      canvas: this.canvas,
       resolution: this.budget.resolution,
-      preference: 'webgl',
-      antialias: true,
-      background: '#9ce4dc',
+      uploads: this.uploads,
     });
     this.appCreated = true;
     if (this.disposed) {
@@ -83,14 +80,15 @@ export class GameRenderer extends RenderStage {
    * The wardrobe only needs the shared cast. A playable course also waits
    * for prepareLevel, which owns the chosen world’s background and props.
    */
-  load(launch?: AbortSignal, bill?: GameState['bill']) {
+  load(id?: WorldId, signal?: AbortSignal, kit?: CourseKit) {
     if (this.ready || this.disposed) return Promise.resolve();
-    return (this.assembling ??= this.loadScene(launch, bill).finally(() => {
+    const launch = id && signal ? { id, signal, kit } : undefined;
+    return (this.assembling ??= this.loadScene(launch).finally(() => {
       this.assembling = undefined;
     }));
   }
 
-  private async loadScene(launch?: AbortSignal, bill?: GameState['bill']) {
+  private async loadScene(launch?: CourseLaunch) {
     if (this.appCreated) {
       // A native start can succeed before all the root layers are attached.
       buildSceneGraph(this);
@@ -109,11 +107,11 @@ export class GameRenderer extends RenderStage {
     if (this.disposed) return;
     this.checkGraphics();
     this.resize();
-    const art = await loadArtwork(this, () => this.warmCanvas(launch, bill));
+    const art = await loadArtwork(this, () => this.warmCanvas(launch));
     if (this.disposed) return releaseAtlases(art);
     Object.assign(this.textures, art);
     try {
-      const scene = this.createGraphics(() => assembleScene(this));
+      const scene = this.createGraphics(() => assembleScene(this, launch));
       Object.assign(this, scene);
       this.ready = true;
     } catch (error) {
@@ -130,11 +128,12 @@ export class GameRenderer extends RenderStage {
     }
   }
 
-  // Back can leave a wardrobe preview waiting on this same scene. Cancel
-  // only the optional display work, never the shared artwork.
-  private warmCanvas(launch?: AbortSignal, bill?: GameState['bill']) {
-    if (!launch || launch.aborted || this.disposed) return;
-    this.createGraphics(() => prepareDisplay(this.app.renderer, bill));
+  // Back cancels only the optional warmup, never the shared art.
+  private warmCanvas(launch?: CourseLaunch) {
+    if (!launch || launch.signal.aborted || this.disposed) return;
+    this.createGraphics(() =>
+      prepareDisplay(this.app.renderer, launch.kit?.bill),
+    );
   }
 
   private checkGraphics(context = this.uploads) {
@@ -165,7 +164,7 @@ export class GameRenderer extends RenderStage {
 
   /** True when wearing the hat costs no further loading or shader work. */
   hatReady(hat: Hat) {
-    return !hatById(hat).extra || this.preparedHats.has(hat);
+    return headwearReady(this, hat);
   }
 
   /**
@@ -240,10 +239,8 @@ export class GameRenderer extends RenderStage {
           () => this.atmosphere.primeDisplay(this.app.renderer, id),
           context,
         );
-      await Promise.all([
-        this.loadWorld(id, { ability, bill, equipment }),
-        this.prepareHat(this.hat),
-      ]);
+      const kit = { ability, bill, equipment };
+      await Promise.all([this.loadWorld(id, kit), this.prepareHat(this.hat)]);
       if (this.disposed || cancelled?.aborted) return;
       this.checkGraphics(context);
       progress(0.65);
@@ -260,7 +257,7 @@ export class GameRenderer extends RenderStage {
       await context.warm(this.app.renderer.prepare, artwork);
       if (cancelled?.aborted || this.disposed) return;
       this.createGraphics(
-        () => preparePipelines(this, bill, id, ability, !!cancelled),
+        () => preparePipelines(this, id, kit, !!cancelled),
         context,
       );
       await context.settle(this.app.renderer, cancelled, freshSky);
@@ -362,21 +359,7 @@ export class GameRenderer extends RenderStage {
     this.streamCompany(false);
     this.hatLoading.clear();
     this.preparedHats.clear();
-    this.impactEffects.restoreGraphics(this.app);
-    this.carnageEffects.prepare(this.app.renderer, true);
-    this.perkEffects.prepare(this.app.renderer, true);
-    this.routineShow.restoreGraphics();
-    this.cast.restoreGraphics();
-    this.combinationShow.restoreGraphics();
-    this.scenery?.restoreGraphics();
-    this.weather?.restoreGraphics();
-    this.projection.restore(this.app.renderer);
-    this.monocle?.restoreGraphics();
-    this.jet?.restoreGraphics();
-    this.gearShow?.restoreGraphics();
-    this.riot?.restoreGraphics();
-    this.gnashers?.sign.restoreGraphics();
-    this.atmosphere.restoreGraphics();
+    restoreEffects(this);
   }
 
   /** Clears every transient effect so the next frame starts a fresh shot. */
@@ -453,7 +436,7 @@ export class GameRenderer extends RenderStage {
       this.releaseScene();
       this.terrainTextures.dispose();
       releasePalettes(this);
-      this.app.destroy(false, { children: true });
+      this.app.destroy();
       releaseAtlases(this.textures);
     }
     this.company.dispose();

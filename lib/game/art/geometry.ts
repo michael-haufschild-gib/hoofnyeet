@@ -7,6 +7,9 @@ export const GROUND_Y = 0;
  * line. Grounded poses solve for hoof contact instead of using it.
  */
 export const PONY_BODY_Y = -57;
+/** Long-neck shoulder joint and offset from it to the jaw centre.
+ * Both the animated head and the crash hinge use torso-local pixels. */
+export const LONG_NECK = { x: 65, y: -60, dx: 20, dy: -13 };
 
 /**
  * Leg sprite size in world units. `anchorY` is the fraction down the sprite
@@ -106,8 +109,9 @@ function pads(part: 'straightLeg' | 'bentLeg', height: number) {
 const shoe = pads('straightLeg', LEG_SIZE.height);
 const flexed = pads('bentLeg', BENT_LEG.height);
 
-function outline(folded: number, index: number) {
-  return folded & (1 << index) ? flexed : shoe;
+/** The complete painted silhouette about the hip, before leg rotation. */
+export function hoofOutline(bent: boolean) {
+  return bent ? flexed : shoe;
 }
 
 /**
@@ -129,7 +133,7 @@ export function hoofSupport(
     soleX = 0,
     index = 0;
   for (const hip of LEG_HIPS) {
-    const print = outline(folded, index);
+    const print = hoofOutline(!!(folded & (1 << index)));
     const angle = angles[index++];
     if (angle === undefined) continue;
     const s = Math.sin(angle),

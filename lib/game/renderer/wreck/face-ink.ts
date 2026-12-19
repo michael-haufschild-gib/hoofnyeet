@@ -1,9 +1,29 @@
-import { Mesh, PlaneGeometry, Shader, type Texture } from 'pixi.js';
-import { proceduralProgram } from '../../effects/shaders/procedural-program';
-import { atlasBox, BLEED_VERTEX } from '../../effects/shaders/scene-mesh';
+import { Mesh, PlaneGeometry, type Container, type Texture } from 'pixi.js';
+import {
+  proceduralProgram,
+  SceneShader,
+} from '../../effects/shaders/procedural-program';
+import { atlasBox, sceneVertex } from '../../effects/shaders/scene-mesh';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { smoothStep } from '../../weather/clock';
 import { buckle, type strain } from './strain';
+import { tossManeAndChin } from './road-face';
+
+// Articulate only the locks below the ear and the tip of the lower jaw.
+// The eye line, hat and joint at the neck stay on the impact mesh. Each
+// duplicated edge vertex follows its twin, then extends the outline.
+const faceVertex = sceneVertex(
+  'follow()',
+  `
+uniform vec4 uToss;
+vec2 follow() {
+  vec2 uv = clamp(aUV,0.,1.);
+  float mane = (1.-smoothstep(.0,.36,uv.x))*smoothstep(.22,.57,uv.y);
+  float chin = smoothstep(.39,.77,uv.x)*smoothstep(.64,.99,uv.y);
+  return aPosition + (aUV-uv) + uToss.xy*mane + uToss.zw*chin;
+}
+`,
+);
 
 // Sample the current drawing directly. A warm paper edge separates the
 // hair from blood and debris, a plum keyline keeps it legible on clouds.
@@ -74,6 +94,7 @@ function edgePulse(w: CrashFrame, stroke: Float32Array, reduced: boolean) {
 export class FaceInk {
   private readonly skin = panel();
   private readonly stroke = new Float32Array(4);
+  private readonly toss = new Float32Array(4);
   private bent = false;
   readonly view;
   constructor(art: Texture) {
@@ -81,13 +102,14 @@ export class FaceInk {
       label: 'buttercup-ink',
       geometry: this.skin.g,
       texture: art,
-      shader: Shader.from({
-        gl: proceduralProgram(BLEED_VERTEX, ink),
+      shader: new SceneShader({
+        gl: proceduralProgram(faceVertex, ink),
         resources: {
           uPaper: art.source,
           edgeInk: {
             uFrame: { value: atlasBox(art), type: 'vec4<f32>' },
             uStroke: { value: this.stroke, type: 'vec4<f32>' },
+            uToss: { value: this.toss, type: 'vec4<f32>' },
           },
         },
       }),
@@ -99,7 +121,7 @@ export class FaceInk {
     w: CrashFrame,
     reduced: boolean,
     zoom: number,
-    scale: { x: number; y: number },
+    head: Pick<Container, 'scale' | 'rotation'>,
     pose: ReturnType<typeof strain>,
   ) {
     const { view, stroke } = this;
@@ -112,6 +134,9 @@ export class FaceInk {
       atlasBox(art, u.edgeInk.uniforms.uFrame);
     }
     view.scale.set(width, height);
+    const { scale, rotation } = head;
+    if (reduced) this.toss.fill(0);
+    else tossManeAndChin(this.toss, w, rotation, pose?.k ?? 0);
     const x = Math.abs(scale.x) * width,
       y = Math.abs(scale.y) * height;
     const pulse = edgePulse(w, stroke, reduced);

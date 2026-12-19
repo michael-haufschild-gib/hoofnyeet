@@ -1,7 +1,10 @@
 import { vaultPulse } from '../acts/vault';
 import { TRACK, trampolineDip, type GameState } from '../game-state';
 import type { Trick } from '../routine';
+import { LEG_SIZE, heel } from './geometry';
 import { gaitTrack } from './spine/gait';
+import { sample } from './spine/timelines';
+import { smoothStep } from '../weather/clock';
 
 /**
  * Rig transform for one frame. `xScale`/`yScale` are multipliers around 1,
@@ -248,6 +251,124 @@ function kick(angle: number, i: number, boot: number, bite: number) {
   return angle + boot * (reach - angle);
 }
 
+// Fury's buck / skyBuck recoil, hoofHigh heel lead and headOn charge
+// are keyed in the native sheet. Each strike follows its own accepted
+// foley cue. A repeat can push through contact again, never rewind the
+// jaw to the open drawing while the brass teeth stay shut.
+function stroke(
+  track: 'vaultBuck' | 'vaultBite',
+  now: number,
+  hit: number,
+  tap: number,
+) {
+  const impact = track === 'vaultBuck' ? 0.09 : 0.177;
+  const age = Math.min(now - hit, impact + (now - tap) * (1 - impact / 0.42));
+  const weight = smoothStep(-0.012, 0.024, age) * smoothStep(0.4, 0.235, age);
+  return { move: sample(track, age), weight };
+}
+
+type Stroke = ReturnType<typeof stroke>;
+
+// Let the non-striking pair counterbalance the blow. When both thumbs
+// land together, the heels belong to BUCK and the forelegs to BITE.
+function strikePair(
+  p: PonyPose,
+  first: 0 | 2,
+  carry: number,
+  main?: Stroke,
+  counter?: Stroke,
+) {
+  const mix = carry * (main?.weight ?? 0);
+  const mask = 3 << first;
+  if (main && mix >= 0.5)
+    p.folded = (p.folded & ~mask) | (main.move.folded & mask);
+  for (let i = first; i < first + 2; i++) {
+    const rest = (p.legs[i] ?? 0) + carry * (counter?.move.legs[i] ?? 0);
+    p.legs[i] = (1 - mix) * rest + mix * (main?.move.legs[i] ?? rest);
+  }
+}
+
+// Keep the head with the teeth and the tail with the heels while the
+// torso takes both reactions. Their far-side sways return on release.
+function vaultBody(p: PonyPose, heel?: Stroke, jaw?: Stroke) {
+  const neck = 1 - (jaw?.weight ?? 0);
+  const tail = 1 - (heel?.weight ?? 0);
+  if (heel) {
+    p.bodyAngle += heel.move.body;
+    p.headX += heel.move.x * neck;
+    p.headY += heel.move.y * neck;
+    p.headAngle += heel.move.head * neck;
+    p.tailAngle += heel.move.tail;
+  }
+  if (jaw) {
+    p.bodyAngle += jaw.move.body;
+    p.headX += jaw.move.x;
+    p.headY += jaw.move.y;
+    p.headAngle += jaw.move.head;
+    p.tailAngle += jaw.move.tail * tail;
+  }
+}
+
+function vaultMotion(
+  p: PonyPose,
+  s: GameState,
+  boot: number,
+  bite: number,
+  im: Impulse,
+  wind: number,
+) {
+  const v = s.vault;
+  if (!v) return;
+  if (!p.hinged) {
+    p.bodyAngle = p.bodyAngle + boot * 0.14 - bite * 0.09;
+    p.headAngle = p.headAngle - bite * 0.4 + boot * 0.18;
+    p.headY -= bite * 6;
+    p.legs = p.legs.map((a, i) => kick(a, i, boot, bite));
+    p.tailAngle += boot * 1.56;
+    return;
+  }
+  const now = s.sceneTime ?? s.time;
+  const heel = boot ? stroke('vaultBuck', now, v.heelAt, v.buckAt) : undefined;
+  const jaw = bite ? stroke('vaultBite', now, v.snapAt, v.biteAt) : undefined;
+  // The spring folds the knee up under load. In open air the same
+  // thrust clears the cheek and carries the shoe out past the jaw.
+  if (jaw)
+    jaw.move.legs[3] = (jaw.move.legs[3] ?? 0) * (1 + im.compression * 0.5);
+  // Let a new airborne command take the legs back with the launch pop.
+  const carry = s.airAct ? im.launch * (1 - wind) : 1;
+  strikePair(p, 0, carry, heel, jaw);
+  strikePair(p, 2, carry, jaw, heel);
+  vaultBody(p, heel, jaw);
+}
+
+const LEG_REACH = heel(LEG_SIZE);
+
+/** Start fitting the body one leg length above the road. Only the
+ * descending half of a current flight participates in the handoff. */
+export function landingWeight(s: GameState) {
+  if (s.phase !== 'flight' || s.vy <= 0 || (s.contentVersion ?? 0) < 10) return;
+  return smoothStep(-LEG_REACH, 0, s.y);
+}
+
+// Brace's last key is the crash rig's rest pose. Unfold the hips and
+// let the stretch out after all the tap accents, keeping the full spin.
+function brace(p: PonyPose, s: GameState) {
+  const weight = landingWeight(s);
+  if (!weight) return;
+  const air = 1 - weight;
+  p.bodyAngle *= air;
+  p.xScale = 1 + (p.xScale - 1) * air;
+  p.yScale = 1 + (p.yScale - 1) * air;
+  p.headX *= air;
+  p.headY *= air;
+  p.headAngle *= air;
+  p.tailAngle *= air;
+  // Give a fresh kick another half-leg before bringing in the hips.
+  const swing = smoothStep(0, LEG_REACH / 2, -s.y);
+  if (swing < 0.5) p.folded = 0;
+  for (const [i, angle] of p.legs.entries()) p.legs[i] = angle * swing;
+}
+
 /**
  * The rig transform for `time` seconds of scene clock. Every field is a pure
  * function of simulation state, so pause and replay reproduce a frame exactly
@@ -266,7 +387,7 @@ export function ponyPose(
   const wind = windUp(s);
   const boot = vaultPulse(s, true),
     bite = vaultPulse(s, false);
-  return {
+  const pose: PonyPose = {
     xScale:
       1 +
       im.compression * 0.15 -
@@ -293,29 +414,20 @@ export function ponyPose(
       boot * 0.09 +
       bite * 0.11,
     bob: bobOf(gait, time, im.compression),
-    bodyAngle: bodyAngleOf(s, gait) + boot * 0.14 - bite * 0.09,
+    bodyAngle: bodyAngleOf(s, gait),
     hinged: !!step,
-    folded: (step?.folded ?? 0) & (boot ? 12 : 15) & (bite ? 3 : 15),
-    headAngle:
-      headAngleOf(gait, time, im, f) +
-      jolt +
-      wind * 0.39 -
-      bite * 0.4 +
-      boot * 0.18,
+    folded: step?.folded ?? 0,
+    headAngle: headAngleOf(gait, time, im, f) + jolt + wind * 0.39,
     headX: step?.x ?? 0,
     headY:
-      (step?.y ?? im.compression * 8 - im.launch * 6 + im.flap * 7) +
-      jolt * 13 -
-      bite * 6,
-    legs: (step?.legs ?? legBase(gait)).map((a, i) =>
-      kick(
-        legAngle(a, i, im, f, !!step) + (i < 2 ? -1 : 1) * wind * 1.2,
-        i,
-        boot,
-        bite,
-      ),
+      (step?.y ?? im.compression * 8 - im.launch * 6 + im.flap * 7) + jolt * 13,
+    legs: (step?.legs ?? legBase(gait)).map(
+      (a, i) => legAngle(a, i, im, f, !!step) + (i < 2 ? -1 : 1) * wind * 1.2,
     ),
-    tailAngle: tailAngleOf(gait, time, im, f) - wind * 0.71 + boot * 1.56,
+    tailAngle: tailAngleOf(gait, time, im, f) - wind * 0.71,
     wingAngle: im.flap * 0.9 + Math.sin(time * 6) * 0.08,
   };
+  if (boot || bite) vaultMotion(pose, s, boot, bite, im, wind);
+  brace(pose, s);
+  return pose;
 }

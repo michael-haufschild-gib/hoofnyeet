@@ -1,8 +1,12 @@
-import { Mesh, Shader, type Renderer } from 'pixi.js';
+import { Mesh, type Renderer } from 'pixi.js';
 import { burningBoost } from '../../catalogue/encores/banking';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { jetPose } from '../motion/boost';
-import { proceduralProgram } from './procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+  selectProgram,
+} from './procedural-program';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from './scene-mesh';
 
 // The till has been plumbed into the exhaust. At most one little disc is
@@ -103,7 +107,7 @@ export class CoinJet {
   readonly view = new Mesh({
     label: 'pig-turbo',
     geometry: unitMeshQuad(0, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT),
       resources: {
         till: {
@@ -117,6 +121,7 @@ export class CoinJet {
   private warmed = false;
   prepare(renderer: Renderer) {
     if (this.warmed || !('gl' in renderer) || !this.view.shader) return;
+    selectProgram(renderer, this.view.shader);
     renderer.shader.bind(this.view.shader, true);
     this.warmed = true;
   }

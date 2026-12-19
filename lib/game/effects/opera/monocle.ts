@@ -1,6 +1,10 @@
-import { Mesh, Shader, type Renderer } from 'pixi.js';
+import { Mesh, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
-import { proceduralProgram } from '../shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+  selectProgram,
+} from '../shaders/procedural-program';
 import { frameJaw, magnify } from '../../renderer/magnifier';
 import type { GameState } from '../../game-state';
 
@@ -63,7 +67,7 @@ export class Monocle {
   readonly view = new Mesh({
     label: 'brass-monocle',
     geometry: unitMeshQuad(-0.5, -0.5),
-    shader: Shader.from({
+    shader: new SceneShader({
       gl: proceduralProgram(SCENE_MESH_VERTEX, BRASS),
       resources: {
         glass: {
@@ -79,6 +83,7 @@ export class Monocle {
 
   prepare(renderer: Renderer) {
     if (this.prepared || !('gl' in renderer) || !this.view.shader) return;
+    selectProgram(renderer, this.view.shader);
     renderer.shader.bind(this.view.shader, true);
     this.prepared = true;
   }

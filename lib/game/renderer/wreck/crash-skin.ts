@@ -4,13 +4,20 @@ import {
   PlaneGeometry,
   Sprite,
   Texture,
+  type Renderer,
   type DestroyOptions,
 } from 'pixi.js';
 import type { ContactLoad } from '../../catalogue/escalation';
 import type { BodyPose, CrashFrame } from '../../catalogue/wreck';
+import { selectProgram } from '../../effects/shaders/procedural-program';
 import { FaceInk } from './face-ink';
 import { buckle, strain } from './strain';
 import { smoothStep } from '../../weather/clock';
+
+interface InkStage {
+  zoom: number;
+  app: { renderer: Renderer };
+}
 
 function cloth() {
   const geometry = new PlaneGeometry({
@@ -34,6 +41,7 @@ export class CrashSkin extends Container {
   private patch?: ReturnType<typeof cloth>;
   private ink?: FaceInk;
   private print?: Sprite;
+  private flattened = false;
   get texture() {
     return this.art.texture;
   }
@@ -43,8 +51,33 @@ export class CrashSkin extends Container {
 
   fit(art: Texture, width: number, height: number) {
     this.art.texture = art;
+    if (this.flattened) {
+      this.skew.x = 0;
+      this.flattened = false;
+    }
     if (this.print) this.print.visible = false;
     this.scale.set(width / art.width, height / art.height);
+  }
+
+  /** Squeeze in the road's axes. Scaling a wrapped angle instead would
+   * turn the patient through half a circle when it rolls past pi. */
+  flatten(width: number, height: number, drop: number) {
+    this.updateLocalTransform();
+    const m = this.localTransform;
+    const a = m.a * width,
+      b = m.b * height;
+    const c = m.c * width,
+      d = m.d * height;
+    // Keep rotation along the spine so the neck and hat follow its turn.
+    this.rotation = Math.atan2(b, a);
+    this.skew.x = this.rotation - Math.atan2(-c, d);
+    this.scale.set(Math.hypot(a, b), Math.hypot(c, d));
+    this.y += Math.min(
+      drop,
+      (Math.abs(b) * this.texture.width + Math.abs(d) * this.texture.height) *
+        1.12,
+    );
+    this.flattened = true;
   }
 
   private cutout() {
@@ -55,13 +88,15 @@ export class CrashSkin extends Container {
     return this.ink;
   }
 
-  bend(w: CrashFrame, b: BodyPose, reduced: boolean, inkZoom = 0) {
+  bend(w: CrashFrame, b: BodyPose, reduced: boolean, ink?: InkStage) {
     const pose = reduced ? undefined : strain(w, b);
     if (pose) this.position.set(b.x + pose.dx, b.y + pose.dy);
-    this.art.visible = !pose && !inkZoom;
-    if (inkZoom) {
+    this.art.visible = !pose && !ink;
+    if (ink) {
       if (this.patch) this.patch.visible = false;
-      this.cutout().dress(this.texture, w, reduced, inkZoom, this.scale, pose);
+      const face = this.cutout();
+      selectProgram(ink.app.renderer, face.view.shader);
+      face.dress(this.texture, w, reduced, ink.zoom, this, pose);
       return;
     }
     if (this.ink) this.ink.view.visible = false;

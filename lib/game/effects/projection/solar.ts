@@ -1,16 +1,10 @@
-import {
-  Container,
-  Filter,
-  Sprite,
-  type Renderer,
-  type Texture,
-} from 'pixi.js';
+import { Container, Sprite, type Renderer, type Texture } from 'pixi.js';
 import { TRACK, type GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import { FILTER_VERTEX } from '../shaders/filter-vertex';
 import { FIRE_HASH } from '../shaders/fire-noise';
 import { prepareMesh } from '../shaders/prepare-pipelines';
-import { proceduralProgram } from '../shaders/procedural-program';
+import { proceduralProgram, SceneFilter } from '../shaders/procedural-program';
 import { MIRAGE } from './mirage';
 import { sun } from './sun';
 import { projecting, type Picture } from './picture';
@@ -85,7 +79,7 @@ function cast(art: Record<string, Texture>, name: string) {
  * A dead-centre jump flips the whole thing into next Tuesday. */
 export class Solar {
   readonly view = new Container({ label: 'continental-breakfast' });
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: proceduralProgram(FILTER_VERTEX, MIRAGE, FIRE_HASH),
     padding: 0,
     resolution: 'inherit',

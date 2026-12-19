@@ -3,7 +3,6 @@ import 'pixi.js/filters';
 import {
   ExtensionType,
   extensions,
-  isWebGLSupported,
   nextPow2,
   type PrepareSystem,
   type Renderer,
@@ -14,6 +13,7 @@ import {
 import { RenderScheduler } from '../session/render-scheduler';
 import { loadStep } from '../load-step';
 import { uploadedPictures } from './asset-loading';
+import { detachTarget } from '../effects/shaders/texture-print';
 
 // Pixi emits one sampler branch per slot for every sprite and vector batch.
 // Our atlas sheets group related actors. Eight sources per draw avoid compiling
@@ -86,8 +86,7 @@ class CourseSamplers {
       // obsolete pixels. Run Pixi's own detach callback once, then release
       // the GL texture. The pooled handle can bind fresh storage on return.
       this.borrowed.delete(source);
-      source.off('destroy', release, source, true);
-      release(source);
+      detachTarget(source, release);
       source.unload();
     }
   };
@@ -125,12 +124,10 @@ export class TextureUploads {
     this.resident.delete(source);
   };
 
-  /** Pixi checks a separate probe canvas. If the actual export is refused
-   * later, its application rejects before exposing the renderer, stranding
-   * a canvas in the shared cache and a scheduler on the global ticker.
-   * Reserve the same context Pixi will request, with its opaque defaults. */
+  /** Ask the actual play or export surface once. A separate WebGL1
+   * probe can fail on a WebGL2 phone, or pass when this canvas is refused.
+   * Preflight before Pixi can cache a failed renderer or start its scheduler. */
   reserve(canvas: HTMLCanvasElement) {
-    if (!isWebGLSupported()) return canvas;
     const options: WebGLContextAttributes = {
       alpha: false,
       antialias: true,
@@ -138,7 +135,8 @@ export class TextureUploads {
     };
     const modern = canvas.getContext('webgl2', options);
     const gl = modern ?? canvas.getContext('webgl', options);
-    if (!gl || !('getExtension' in gl) || gl.isContextLost())
+    if (!gl) return null;
+    if (!('getExtension' in gl) || gl.isContextLost())
       throw new Error('No WebGL picture. Close other tabs and try again.');
     if (
       !modern &&
@@ -151,7 +149,9 @@ export class TextureUploads {
       throw new Error('The arena needs WebGL vertex array support.');
     }
     this.unsupported = undefined;
-    return canvas;
+    // Pixi accepts an explicit WebGL2 context. For WebGL1 let it retrieve
+    // this canvas's existing context without probing for WebGL2 again.
+    return modern ? { context: modern } : { preferWebGLVersion: 1 as const };
   }
 
   private submit(queue: Queue, sources: Set<TextureSource>) {
@@ -178,6 +178,11 @@ export class TextureUploads {
    * Pending or already evicted textures have no resident claim to release. */
   retire({ source }: Texture) {
     if (this.resident.has(source) && !this.pending.has(source)) source.unload();
+  }
+
+  /** True after this context uploads the source and until Pixi evicts it. */
+  isResident({ source }: Texture) {
+    return this.resident.has(source);
   }
 
   /** The deferred queue still needs the pixels until its last batch finishes. */

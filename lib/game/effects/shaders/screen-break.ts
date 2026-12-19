@@ -1,4 +1,4 @@
-import { Color, Filter, Texture, type Renderer } from 'pixi.js';
+import { Color, Texture, type Renderer } from 'pixi.js';
 import { WORLDS } from '../../content';
 import { room } from '../../renderer/visitors';
 import type { GameState } from '../../game-state';
@@ -9,7 +9,7 @@ import { DETONATION } from './rupture';
 import { FILTER_VERTEX } from './filter-vertex';
 import { FIRE_HASH } from './fire-noise';
 import { prepareFilters } from './prepare-pipelines';
-import { proceduralProgram } from './procedural-program';
+import { proceduralProgram, SceneFilter } from './procedural-program';
 
 type Blast = { age: number; x: number; y: number };
 
@@ -37,7 +37,7 @@ function recoil(s: GameState) {
 /** Burn through the actual picture to a tiny occupied room behind the
  * screen. Only the selected lodger is loaded, only for a booked blast. */
 export class ScreenBreak {
-  readonly filter = Filter.from({
+  readonly filter = new SceneFilter({
     gl: proceduralProgram(FILTER_VERTEX, DETONATION, FIRE_HASH),
     resolution: 'inherit',
     padding: 0,

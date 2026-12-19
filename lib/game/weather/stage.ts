@@ -7,6 +7,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import type { Playbill } from '../acts/casting';
+import { selectProgram } from '../effects/shaders/procedural-program';
 import { Eyewitness } from '../effects/eyewitness/stage';
 import type { ArcadeCast } from '../crew/cast';
 import { Radiograph } from '../effects/radiology';
@@ -24,13 +25,14 @@ import { Windfall } from './windfall';
 
 /**
  * Both the hidden display and the first course frame use this selection.
- * Legacy recordings without a playbill can feature any of the three.
+ * Legacy recordings without a playbill can feature any of these actors.
  */
 export function weatherCast(bill?: Playbill) {
   return {
     inspector: !bill || bill.opening === 'inspector',
     saucer: !bill || bill.opening === 'saucer',
     witness: !bill || bill.apex === 'witness',
+    singer: !bill || bill.finale === 'opera',
   };
 }
 
@@ -98,23 +100,27 @@ export class WeatherStage {
     r.actors.addChildAt(this.cutaway.view, r.actors.getChildIndex(r.pony) + 1);
     this.reset();
   }
-  private meshes(bill?: Playbill) {
-    const { inspector, saucer, witness } = weatherCast(bill);
+  private meshes(bill?: Playbill, soloist?: WeatherMesh) {
+    const { inspector, saucer, witness, singer } = weatherCast(bill);
     const cast: WeatherMesh[] = [];
     if (inspector || saucer) cast.push(this.burn.view);
     if (inspector) cast.push(this.rain.view, this.bolt.view, this.cloud.view);
     if (saucer) cast.push(this.invasion.ray.view);
     if (witness) cast.push(this.witness.iris);
+    // OperaTheatre lends the mesh for this pass and owns its lifetime.
+    if (singer && soloist) cast.push(soloist);
     if (inspector) cast.push(this.surface.view);
     return cast;
   }
 
-  prepare(renderer: Renderer, bill?: Playbill) {
+  prepare(renderer: Renderer, bill?: Playbill, singer?: WeatherMesh) {
     if (!('gl' in renderer)) return;
-    const cast = this.meshes(bill);
+    const cast = this.meshes(bill, singer);
     for (const mesh of cast) {
-      if (mesh.shader && !this.bound.has(mesh))
+      if (mesh.shader && !this.bound.has(mesh)) {
+        selectProgram(renderer, mesh.shader);
         renderer.shader.bind(mesh.shader, true);
+      }
     }
     // A cancelled launch can finish binding without reaching its first paint.
     // Keep that work but only submit draws for the current cast.
@@ -162,10 +168,8 @@ export class WeatherStage {
   }
   reset() {
     this.surface.reset();
-    this.back.visible =
-      this.wind.view.visible =
-      this.cutaway.view.visible =
-        false;
+    this.back.visible = this.wind.view.visible = false;
+    this.cutaway.view.park();
   }
 
   private drawSaucer(r: WeatherCamera, shot: StormShot) {

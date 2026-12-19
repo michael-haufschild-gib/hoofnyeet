@@ -1,16 +1,24 @@
 import { PAPER_VERTEX, PAPER_FRAGMENT } from './paper';
 import {
   Mesh,
+  type MeshGeometry,
   PlaneGeometry,
-  Shader,
+  type Shader,
   Container,
   type Renderer,
   Sprite,
-  type Texture,
+  Texture,
 } from 'pixi.js';
+import { GROUND_Y } from '../../art/geometry';
+import { SHOULDER } from '../../art/running-lane';
 import type { StormShot } from '../../weather/framing';
 import type { GameState } from '../../game-state';
-import { proceduralProgram } from '../shaders/procedural-program';
+import {
+  proceduralProgram,
+  SceneShader,
+  selectProgram,
+} from '../shaders/procedural-program';
+import { unitMeshQuad } from '../shaders/scene-mesh';
 import { SceneryMotion, type SceneryCamera } from './motion';
 
 interface Stage extends SceneryCamera {
@@ -21,12 +29,14 @@ interface Stage extends SceneryCamera {
   budget: { density: number; resolution: number };
 }
 
+const ROWS = 36;
+
 function foldingGrid() {
   const grid = new PlaneGeometry({
     width: 1,
     height: 1,
     verticesX: 49,
-    verticesY: 37,
+    verticesY: ROWS + 1,
   });
   const shorts = new Uint16Array(grid.indices);
   // WebGL1 accepts these without an extension. Pixi updates the descriptor's
@@ -34,6 +44,13 @@ function foldingGrid() {
   grid.indexBuffer.data = new Uint16Array(0);
   grid.indexBuffer.data = shorts;
   return grid;
+}
+
+// The terrain and its extension cover everything below the shaken
+// shoulder. Leave two CSS pixels of overlap for the antialiased edge.
+function paperEdge({ world, zoom, h }: SceneryCamera) {
+  const lane = world.y + (GROUND_Y - SHOULDER) * zoom + 2;
+  return lane > 0 && lane < h ? lane : Infinity;
 }
 
 function stormTint(storm: number) {
@@ -55,19 +72,24 @@ export class StageScenery {
   private prepared = false;
   private painted = false;
   private readonly ink = new Float32Array(4);
-  private readonly cloud = new Float32Array(2);
+  private readonly cloud = new Float32Array([0, 0, 1]);
+  private crop?: Texture;
   private readonly channel = new Float32Array(4);
   private readonly ember = new Float32Array(4);
   private readonly rich: boolean;
   private readonly shader: Shader;
-  readonly view: Mesh<PlaneGeometry, Shader>;
+  readonly view: Mesh<MeshGeometry, Shader>;
 
   private readonly stage: Stage;
-  constructor(stage: Stage, texture: Texture) {
+  constructor(
+    stage: Stage,
+    texture: Texture,
+    surface: 'live' | 'sample' = 'live',
+  ) {
     this.stage = stage;
     const gl = proceduralProgram(PAPER_VERTEX, PAPER_FRAGMENT);
     this.rich = gl.preferredFragmentPrecision === 'highp';
-    this.shader = Shader.from({
+    this.shader = new SceneShader({
       gl,
       resources: {
         uTexture: texture.source,
@@ -76,7 +98,7 @@ export class StageScenery {
           uPlane: { value: this.plane, type: 'vec4<f32>' },
           uPulse: { value: this.motion.pulse, type: 'vec4<f32>' },
           uWake: { value: this.motion.wake, type: 'vec4<f32>' },
-          uCloud: { value: this.cloud, type: 'vec2<f32>' },
+          uCloud: { value: this.cloud, type: 'vec3<f32>' },
           uChannel: { value: this.channel, type: 'vec4<f32>' },
           uEmber: { value: this.ember, type: 'vec4<f32>' },
           uInk: { value: this.ink, type: 'vec4<f32>' },
@@ -85,7 +107,9 @@ export class StageScenery {
     });
     this.view = new Mesh({
       label: 'painted-flat',
-      geometry: foldingGrid(),
+      // The hidden print never folds. A quad has the same vertex layout
+      // and short indices as the live grid, including on WebGL1.
+      geometry: surface === 'sample' ? unitMeshQuad(0, 0) : foldingGrid(),
       shader: this.shader,
       texture,
     });
@@ -114,6 +138,7 @@ export class StageScenery {
         budget: { density: 1, resolution: 1 },
       },
       texture,
+      'sample',
     );
     paper.width = paper.height = 6;
     scenery.place(paper);
@@ -123,9 +148,14 @@ export class StageScenery {
 
   /** Link here. Some drivers only compile the pipeline on its final surface. */
   prepare(renderer: Renderer) {
-    if (this.prepared || this.stage.reduced || this.stage.budget.density < 0.55)
-      return;
-    if ('gl' in renderer) renderer.shader.bind(this.shader, true);
+    if (this.prepared) return;
+    // Only the GL renderer can fold the paper. Always leave the painted
+    // sprite on stage when the fallback renderer skips this shader.
+    this.view.renderable = 'gl' in renderer;
+    if (!('gl' in renderer)) return;
+    selectProgram(renderer, this.shader);
+    if (this.stage.reduced || this.stage.budget.density < 0.55) return;
+    renderer.shader.bind(this.shader, true);
     this.prepared = true;
   }
 
@@ -134,25 +164,61 @@ export class StageScenery {
     this.painted = false;
   }
 
+  /** The gallery owns the full print, even when the sprite uses a shorter view. */
+  get print() {
+    const texture = this.stage.bgSprites[0].texture;
+    return texture === this.crop ? this.view.texture : texture;
+  }
+
+  private flat(paper: Sprite, edge: number) {
+    const print = this.view.texture;
+    const { resolution } = print.source;
+    const height =
+      Math.ceil(((edge - paper.y) * resolution) / paper.scale.y) / resolution;
+    if (!print.noFrame || height >= print.height) return print;
+    // Keep the camera and weather registered to the full page. Only the
+    // sprite's drawn bounds and matching UVs stop at the next source row.
+    const crop = (this.crop ??= new Texture({
+      source: print.source,
+      frame: print.frame,
+      orig: print.orig,
+      trim: print.frame.clone(),
+      dynamic: true,
+    }));
+    if (crop.frame.height !== height) {
+      crop.frame.height = crop.trim.height = height;
+      crop.update();
+    }
+    return crop;
+  }
+
   draw(s: GameState, stormStrength = 0) {
     const r = this.stage;
     const paper = r.bgSprites[0];
+    const print = this.print;
+    if (this.view.texture !== print) {
+      this.crop?.destroy(false);
+      this.crop = undefined;
+      this.view.texture = print;
+      this.shader.resources.uTexture = print.source;
+    }
+    const edge = paperEdge(r);
     const storm = Math.min(1, Math.max(0, stormStrength));
     const enabled =
+      this.view.renderable &&
       !r.reduced &&
       r.budget.density >= 0.55 &&
-      paper.texture.noFrame &&
+      print.noFrame &&
       paper.y + paper.height > 0;
     const active = enabled && (this.motion.sample(r, s) || storm > 0);
     const warm = enabled && !active && this.prepared && !this.painted;
     this.view.visible = active || warm;
     paper.visible = !active;
-    if (!active) paper.tint = stormTint(storm);
-    if (!this.view.visible) return;
-    if (this.view.texture !== paper.texture) {
-      this.view.texture = paper.texture;
-      this.shader.resources.uTexture = paper.texture.source;
+    if (!active) {
+      paper.tint = stormTint(storm);
+      paper.texture = this.flat(paper, edge);
     }
+    if (!this.view.visible) return;
     this.place(paper);
     // The flat sprite and projected grid sample different subpixels. Keep
     // idle frames identical across seeks. Exercise a tiny copy on the live
@@ -161,6 +227,9 @@ export class StageScenery {
     this.painted = true;
     this.cloud[0] = ((s.sceneTime ?? s.time) * 0.88) % (2 * Math.PI);
     this.cloud[1] = storm;
+    this.cloud[2] = warm
+      ? 1
+      : Math.min(1, Math.ceil((edge * ROWS) / this.view.scale.y) / ROWS);
   }
 
   /** The cloud, lens and rig are all in their final poses by this point. */
@@ -212,10 +281,13 @@ export class StageScenery {
 
   /** The application still owns the paper sprite, texture and texture source. */
   dispose() {
+    const paper = this.stage.bgSprites[0];
+    paper.texture = this.print;
+    this.crop?.destroy(false);
+    paper.visible = true;
     const grid = this.view.geometry;
     this.shader.destroy();
     this.view.destroy();
     grid.destroy(true);
-    this.stage.bgSprites[0].visible = true;
   }
 }
