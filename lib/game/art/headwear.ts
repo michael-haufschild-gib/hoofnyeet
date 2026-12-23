@@ -1,6 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { Hat } from '../simulation';
 import { HATS, type HatDefinition } from '../catalogue/cosmetics';
+import { WORN_EARS, WornHat } from '../festive/worn';
 import { CostumeSheen } from '../effects/shaders/costume-sheen';
 
 /** Names the trimmed head art a socket is dressing, and so which anchors apply. */
@@ -66,7 +67,7 @@ function seatHat(
   p: Sprite,
   head: Skull,
   fit: HeadFit,
-  mount: NonNullable<HatDefinition['mount']>,
+  mount: Pick<NonNullable<HatDefinition['mount']>, 'width' | 'angle' | 'dome'>,
 ) {
   const dome = !!mount.dome;
   const seat = dome ? fit.visor : fit.seat;
@@ -140,8 +141,18 @@ export class Headwear {
   readonly view = new Container({ label: 'headwear' });
   private readonly hats: HatSlot[];
   private readonly sheen = new CostumeSheen();
+  private readonly santa: WornHat;
+  private readonly textures: Record<string, Texture>;
+  private readonly paint: (part: string) => Texture | undefined;
 
-  constructor(private textures: Record<string, Texture>) {
+  /** `paint` finds a part in the colour of the coat that is worn. */
+  constructor(
+    textures: Record<string, Texture>,
+    paint = (part: string): Texture | undefined => textures[part],
+  ) {
+    this.textures = textures;
+    this.paint = paint;
+    this.santa = new WornHat(textures);
     this.hats = HATS.filter((hat) => hat.mount).map((definition) => {
       const { id: hat, art, mount } = definition;
       const sprite = new Sprite({
@@ -154,6 +165,7 @@ export class Headwear {
       this.view.addChild(sprite);
       return { hat, sprite, definition };
     });
+    this.view.addChild(this.santa.view);
   }
 
   fit(
@@ -178,8 +190,19 @@ export class Headwear {
     for (const item of this.hats) {
       placeHat(item, this.textures[item.definition.art], head, fit, dress);
     }
+    const [x, y] = fit.seat;
+    const crown = {
+      x: (x - head.anchor.x) * head.width,
+      y: (y - head.anchor.y) * head.height,
+      width: head.width,
+      angle: fit.angle,
+    };
     // Celebration caps belong on top of the equipped hat's rim.
     const cap = this.hats[0].sprite;
+    // Two pointed hats are one too many.
+    const ears = this.paint(WORN_EARS);
+    if (this.santa.wear(crown, hat === 'helmet', reduced ? 0 : time, ears))
+      cap.visible = false;
     const under = this.hats.find(
       (item) => item.hat === hat && item.definition.extra,
     );
@@ -190,6 +213,7 @@ export class Headwear {
       this.view.setChildIndex(cap, this.view.children.length - 1);
   }
   dispose() {
+    this.santa.dispose();
     this.sheen.dispose();
   }
 }

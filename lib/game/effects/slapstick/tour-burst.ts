@@ -103,6 +103,38 @@ const paths: Record<KitWorld, Flight> = {
     const a = start + 4.2 * u;
     return [Math.cos(a) * (153 - 81 * u), -56 - 44 * hop + Math.sin(a) * 39, a];
   },
+  morgue: (u, lane, start, hop) => [
+    lane * (74 + 95 * u),
+    -24 - 82 * hop ** 3 - 20 * Math.cos(start + u * 4),
+    -lane * 2 * u,
+  ],
+  flume(u, lane, start) {
+    const wave = 4 * u + start;
+    return [
+      lane * 96 - 36 * Math.cos(wave),
+      -65 - 38 * Math.sin(wave * 2),
+      wave * 0.62,
+    ];
+  },
+  aviary: (u, lane, start, hop) => [
+    lane * (74 + 38 * hop) + 23 * Math.cos(start + 9 * u),
+    -29 - 136 * u,
+    0.33 * Math.sin(u * 15 + start),
+  ],
+  crypt: (u, lane, _, hop) => [
+    lane * (86 - 34 * u),
+    -35 - 137 * hop * hop,
+    lane * 7 * u,
+  ],
+  noon: (u, lane, _, hop, index) => [
+    lane * 167 * u,
+    -24 - 98 * hop * (0.55 + index * 0.07),
+    u * lane * 11,
+  ],
+  nebula(u, _, start, hop) {
+    const a = start + u * turn;
+    return [Math.sin(a) * 132 * hop, -84 + Math.cos(a) * 39 - 53 * hop, a];
+  },
 };
 
 function toss(

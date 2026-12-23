@@ -7,7 +7,7 @@ test('missing stamps give specific tasks and practice launches the selected cour
 }) => {
   const errors = await openArena(page);
   await page.getByRole('button', { name: /^Scrapbook/ }).click();
-  const link = page.getByRole('button', { name: /Stamp book.*0\/54/ });
+  const link = page.getByRole('button', { name: /Stamp book.*0\/72/ });
   await expect(link).toContainText('0/4 hats');
   await link.click();
   const book = page.getByRole('dialog', { name: 'Stamp book' });
@@ -18,7 +18,7 @@ test('missing stamps give specific tasks and practice launches the selected cour
   const world = book.getByLabel('Choose stamp world');
   await expect(world.locator('option')).toHaveCount(WORLDS.length);
   await book.getByRole('button', { name: 'Previous world' }).click();
-  await expect(world).toHaveValue('uranus');
+  await expect(world).toHaveValue('nebula');
   await book.getByRole('button', { name: 'Next world' }).click();
   await expect(world).toHaveValue('farm');
   await world.selectOption('office');
@@ -88,7 +88,7 @@ test('results open both new illustrated letters, with a safe return to the same 
   await expect(book.getByText('1/4 hats')).toBeVisible();
   await expect(book.getByRole('button', { name: 'Play here' })).toHaveCount(0);
   await book.getByRole('button', { name: /Scrapbook/ }).click();
-  const link = page.getByRole('button', { name: /Stamp book.*3\/54/ });
+  const link = page.getByRole('button', { name: /Stamp book.*3\/72/ });
   await expect(link).toContainText('1/4 hats');
   await link.click();
   await page.getByRole('button', { name: 'Close', exact: true }).click();

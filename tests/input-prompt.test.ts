@@ -104,6 +104,7 @@ async function quickCountdown(t: TestContext) {
   Object.assign(win, { performance });
   t.mock.method(game.renderer, 'event', () => {});
   game.save.controlsSeen = true;
+  game.save.guide = false;
   gate.resolve();
   await game.start('farm');
   return game;
@@ -183,7 +184,9 @@ void test('a premature jump prompts the chosen Run key only while a rescue is po
   const s = createGame();
   s.phase = 'runup';
   s.reactive = true;
+  s.contentVersion = 10;
   act(s, 'secondary');
+  assert.equal(readyAction({ ...s, contentVersion: 11 }), undefined);
   const action = readyAction(s);
   const runway = runwayKeys(s);
   assert.equal(

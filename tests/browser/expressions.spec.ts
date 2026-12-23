@@ -20,6 +20,8 @@ test('all four ponies wear each new expression on the field, with distinct recol
     const ponies = ['buttercup', 'bubblegum', 'pistachio', 'midnight'] as const;
     const poses: [string, Partial<GameState>][] = [
       ['deadpanFace', { vy: 0 }],
+      ['aghastFace', { phaseTime: 1 }],
+      ['roarFace', { phaseTime: 1.26 }],
       ['clenchFace', { phase: 'runup', x: 110, y: 0, taps: 1 }],
       ['manicFace', { phase: 'approach', x: 900, y: -50, vy: -180 }],
       ['dizzyFace', { flipActive: true, flipProgress: 0.87, rotation: -0.72 }],
@@ -45,7 +47,8 @@ test('all four ponies wear each new expression on the field, with distinct recol
           ...initial,
           reactive: true,
           phase: 'flight',
-          phaseTime: 1,
+          // Sample the ordinary face before the bite takes over the head.
+          phaseTime: 0.8,
           launched: true,
           x: 2140,
           y: -235,
@@ -59,8 +62,15 @@ test('all four ponies wear each new expression on the field, with distinct recol
         if (change.flaps !== undefined) act(state, 'primary');
         r.reset();
         r.draw(state, 0, state.time);
-        const head = r.ponyParts.head;
-        if (!head) throw Error('Missing posed head');
+        const head = r.flexFace;
+        const socket = r.ponyParts.head;
+        if (
+          !head ||
+          !socket ||
+          socket.renderable ||
+          head.texture !== socket.texture
+        )
+          throw Error('Expected one articulated face at the head socket');
         const box = head.getBounds();
         const source = r.canvas;
         const sx = source.width / r.w,
@@ -79,8 +89,8 @@ test('all four ponies wear each new expression on the field, with distinct recol
         );
         prints.add(head.texture.source.uid);
         const guest = r.cast.parade.bubble;
-        if (state.phase === 'flight' && !guest.visible)
-          throw Error('Missing incoming guest');
+        if ((state.phase === 'flight') !== guest.visible)
+          throw Error('Guest outside the approach to a boarding gate');
         frames.push({
           mood,
           correct: head.texture === r.ponyTexture(mood),
@@ -92,6 +102,7 @@ test('all four ponies wear each new expression on the field, with distinct recol
             box.maxX < r.w &&
             box.maxY < r.h,
           width: box.width,
+          behind: guest.parent === r.cast.parade.wake,
           clearance: guest.visible
             ? guest.getBounds().minX - box.maxX
             : undefined,
@@ -153,15 +164,9 @@ test('all four ponies wear each new expression on the field, with distinct recol
           whites++;
           if (difference < 10) spared++;
         }
-        if (
-          x > 100 &&
-          y > 100 &&
-          red >= 220 &&
-          green >= 120 &&
-          green < 204 &&
-          blue >= 80 &&
-          blue < 180
-        ) {
+        const peach =
+          red >= 220 && green >= 120 && green < 204 && blue >= 80 && blue < 180;
+        if (peach && x > 100 && y > 100) {
           cheeks++;
           change += difference;
         }
@@ -200,7 +205,10 @@ test('all four ponies wear each new expression on the field, with distinct recol
       expect(frame.correct, row.ponyId + ' ' + frame.mood).toBe(true);
       expect(frame.visible, row.ponyId + ' ' + frame.mood).toBe(true);
       expect(frame.width).toBeGreaterThan(24);
-      if (frame.clearance !== undefined)
+      // The roar coincides with the catch at 1.25 s. At contact the
+      // guest should pass under the horse, then leave the stage on rewind.
+      if (frame.mood === 'roarFace') expect(frame.behind).toBe(true);
+      else if (frame.clearance !== undefined)
         expect(frame.clearance, JSON.stringify(row.frames)).toBeGreaterThan(0);
     }
   }

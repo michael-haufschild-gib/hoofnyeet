@@ -1,0 +1,158 @@
+{
+  "solo-tenor": {
+    "solo-tenor-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 393,
+      "height": 400
+    },
+    "solo-tenor-mid": {
+      "left": 399,
+      "top": 2,
+      "width": 393,
+      "height": 400
+    },
+    "solo-tenor-wide": {
+      "left": 796,
+      "top": 2,
+      "width": 393,
+      "height": 400
+    },
+    "solo-tenor-gulp": {
+      "left": 1193,
+      "top": 2,
+      "width": 393,
+      "height": 400
+    }
+  },
+  "solo-cow": {
+    "solo-cow-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 368,
+      "height": 400
+    },
+    "solo-cow-mid": {
+      "left": 374,
+      "top": 2,
+      "width": 368,
+      "height": 400
+    },
+    "solo-cow-wide": {
+      "left": 746,
+      "top": 2,
+      "width": 368,
+      "height": 400
+    },
+    "solo-cow-gulp": {
+      "left": 1118,
+      "top": 2,
+      "width": 368,
+      "height": 400
+    }
+  },
+  "solo-president": {
+    "solo-president-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 296,
+      "height": 400
+    },
+    "solo-president-mid": {
+      "left": 302,
+      "top": 2,
+      "width": 296,
+      "height": 400
+    },
+    "solo-president-wide": {
+      "left": 602,
+      "top": 2,
+      "width": 296,
+      "height": 400
+    },
+    "solo-president-gulp": {
+      "left": 902,
+      "top": 2,
+      "width": 296,
+      "height": 400
+    }
+  },
+  "solo-baby": {
+    "solo-baby-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 348,
+      "height": 400
+    },
+    "solo-baby-mid": {
+      "left": 354,
+      "top": 2,
+      "width": 348,
+      "height": 400
+    },
+    "solo-baby-wide": {
+      "left": 706,
+      "top": 2,
+      "width": 348,
+      "height": 400
+    },
+    "solo-baby-gulp": {
+      "left": 1058,
+      "top": 2,
+      "width": 348,
+      "height": 400
+    }
+  },
+  "solo-trout": {
+    "solo-trout-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 352,
+      "height": 400
+    },
+    "solo-trout-mid": {
+      "left": 358,
+      "top": 2,
+      "width": 352,
+      "height": 400
+    },
+    "solo-trout-wide": {
+      "left": 714,
+      "top": 2,
+      "width": 352,
+      "height": 400
+    },
+    "solo-trout-gulp": {
+      "left": 1070,
+      "top": 2,
+      "width": 352,
+      "height": 400
+    }
+  },
+  "solo-goat": {
+    "solo-goat-rest": {
+      "left": 2,
+      "top": 2,
+      "width": 360,
+      "height": 400
+    },
+    "solo-goat-mid": {
+      "left": 366,
+      "top": 2,
+      "width": 360,
+      "height": 400
+    },
+    "solo-goat-wide": {
+      "left": 730,
+      "top": 2,
+      "width": 360,
+      "height": 400
+    },
+    "solo-goat-gulp": {
+      "left": 1094,
+      "top": 2,
+      "width": 360,
+      "height": 400
+    }
+  }
+}

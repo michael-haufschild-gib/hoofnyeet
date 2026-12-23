@@ -165,6 +165,48 @@ const encores = {
     'TWO PLY. ONE WAY.',
     'MY FLAG’S IN TOO DEEP.',
   ],
+  penguin: [
+    'DON’T GO INTO THE FRIDGE.',
+    'I FOUND A PULSE. IT’S MINE.',
+    'YOUR TOE’S ON HOLD.',
+    'THE TONGUE’S STUCK AGAIN.',
+    'CLEAR! SHIT. UNPLUG ME.',
+  ],
+  loofah: [
+    'WHO PEED IN MY WHISTLE?',
+    'RINSE AND REPENT.',
+    'THAT’S NOT A POOL NOODLE.',
+    'MY STRING’S IN HER TEETH.',
+    'I USED TO BE WHITE.',
+  ],
+  vulture: [
+    'CALL ME WHEN SHE STOPS.',
+    'DIBS ON THE SOFT BITS.',
+    'THOSE ARE MY GOOD PANTS.',
+    'I BROUGHT MY OWN FORK.',
+    'GONE BUT STILL DELICIOUS.',
+  ],
+  gobbet: [
+    'THE HOUSE GOES TO MY WORM.',
+    'I’M STILL ON THE MORTGAGE.',
+    'SOMETHING’S IN MY NICHE.',
+    'YOU GOT THE FAMILY CHIN.',
+    'WHO DUG UP MY SEARCH HISTORY?',
+  ],
+  tumbleweed: [
+    'MY ARSE HAS A BOUNTY.',
+    'SIX SHOTS. ALL BEANS.',
+    'I’VE GOT THE RUNS, PARTNER.',
+    'WHY’S MY SPUR WET?',
+    'JUST ROLL ME INTO THE SUN.',
+  ],
+  croissant: [
+    'I’VE BEEN BUTTERED BOTH SIDES.',
+    'EXCUSE MY FRENCH. FUCK.',
+    'I’M FLAKING OUT.',
+    'MY HELMET’S FULL OF YOLK.',
+    'BRUNCH IS A CRIME SCENE.',
+  ],
 } satisfies Record<CrewId, string[]>;
 
 /** The same incident gets the same line, even after a reload. A volunteer

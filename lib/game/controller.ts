@@ -1,7 +1,5 @@
 import { quickKit } from './catalogue/quick-play';
-import { recordPose } from './session/capture';
-import { ride } from './session/gallop';
-import { applyCrashFrame, createGame, type Action } from './simulation';
+import { createGame, type Control } from './simulation';
 import type { GameHost, PlayInput, PointerKey } from './session/model';
 import { Playhead } from './playback/player';
 import { createTimeline, landmarkTime } from './playback/timeline';
@@ -22,7 +20,9 @@ import {
 } from './run';
 import { GameSession } from './session/session-view';
 import { bindSession, holdControl } from './session/session-input';
-import { applyPreference } from './session/session-preferences';
+import { bindSound } from './session/sound/title-sound';
+import type { Bindings } from './session/bindings';
+import { applyBindings, applyPreference } from './session/session-preferences';
 import type { PreferenceKey } from './session/tab-settings';
 import {
   beginRun,
@@ -42,6 +42,7 @@ const REPLAY_AUDIO_GRACE_MS = 250;
 export class GameController extends GameSession {
   private readonly observer: ResizeObserver;
   private readonly unbind: () => void;
+  private readonly unbindSound: () => void;
   private idleTimer?: ReturnType<typeof setTimeout>;
   private replayWake?: { pending: boolean; firstFrame?: number };
   constructor(canvas: HTMLCanvasElement, host: GameHost) {
@@ -62,6 +63,12 @@ export class GameController extends GameSession {
     startChallengeLink(this, window.location.search);
     if (host.preload) void preparePreview(this);
     else this.publish();
+    this.unbindSound = bindSound(this);
+  }
+
+  /** Apply swaps and full resets in a single storage transaction. */
+  setBindings(keys: Bindings) {
+    applyBindings(this, keys);
   }
 
   /**
@@ -248,7 +255,7 @@ export class GameController extends GameSession {
    * control starts a quick round; during a landing it steers the ragdoll
    * instead of the pony.
    */
-  action(action: Action, repeated = false, source: PlayInput = 'keyboard') {
+  action(action: Control, repeated = false, source: PlayInput = 'keyboard') {
     if (!this.ready || this.graphicsLost || repeated || this.state.paused)
       return;
     if (this.screen === 'home') {
@@ -256,20 +263,11 @@ export class GameController extends GameSession {
       return;
     }
     if (this.screen !== 'game' || this.state.phase === 'replay') return;
-    loop.finishWaiting(this);
-    this.pictureTime = undefined;
-    void this.audio.unlock();
-    if (this.state.phase === 'landing' && this.crash) {
-      this.crash.action(action);
-      applyCrashFrame(this.state, this.crash.snapshot());
-    } else ride(this, action, source);
-    loop.drainEvents(this);
-    recordPose(this);
-    this.publish();
+    loop.pressControl(this, action, source);
   }
 
   /** Presses a control, ignoring a pointer already held down. */
-  pointerDown(id: PointerKey, action: Action, source: PlayInput = 'mouse') {
+  pointerDown(id: PointerKey, action: Control, source: PlayInput = 'mouse') {
     if (holdControl(this, id, action)) this.action(action, false, source);
   }
 
@@ -460,6 +458,7 @@ export class GameController extends GameSession {
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.unbind();
+    this.unbindSound();
     this.releaseAttempt();
     this.audio.dispose();
     this.graphics?.dispose();

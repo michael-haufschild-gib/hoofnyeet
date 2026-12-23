@@ -118,4 +118,40 @@ export const GRUDGES: Record<WorldId, Grudge> = {
     threat: '“Behold my magnificent planet.”',
     defeat: 'THE PLANET IS MOSTLY SWEETCORN.',
   },
+  morgue: {
+    opening: 'Chill Bill found a pulse.',
+    evidence: 'It’s in the ice cream.',
+    threat: '“I signed your certificate yesterday.”',
+    defeat: 'THE DOC’S BEEN PUT ON ICE.',
+  },
+  flume: {
+    opening: 'Sir Suds closed the flume.',
+    evidence: 'Someone’s buttered the handrail.',
+    threat: '“One setting. Cremated.”',
+    defeat: 'AND THAT’S HOW YOU MAKE FRENCH TOAST.',
+  },
+  aviary: {
+    opening: 'Peckham booked the funeral.',
+    evidence: 'He ticked the lunch option twice.',
+    threat: '“I’ve already picked out a statue.”',
+    defeat: 'SHE’S SHAT ON HER OWN MEMORIAL.',
+  },
+  crypt: {
+    opening: 'Uncle Wisp’s contesting the will.',
+    evidence: 'He wants his body back.',
+    threat: '“Every inch of her belongs to me.”',
+    defeat: 'THE WORM’S BEEN CUT OUT OF THE WILL.',
+  },
+  noon: {
+    opening: 'Dusty Balls came for the reward.',
+    evidence: 'Dead or passing wind.',
+    threat: '“This town ain’t big enough for that arse.”',
+    defeat: 'THE WEST HAS BEEN WIND.',
+  },
+  nebula: {
+    opening: 'Jean Flake cracked a planet.',
+    evidence: 'The goo’s still coming out.',
+    threat: '“Purée for your sins.”',
+    defeat: 'THE BLENDER’S GOT ITS TITS IN A WHISK.',
+  },
 };

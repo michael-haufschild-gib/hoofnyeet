@@ -1,3 +1,4 @@
+import { Passenger } from '../lib/game/art/spine/passenger';
 import { paradeRig } from './support/parade';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -266,6 +267,21 @@ void test('a last-instant phone duet keeps the live gate readable and fits even 
     free.map((p) => p.text),
     ['HONK!'],
   );
+  const low = { ...s, contentVersion: 11, maxHeight: 40, y: -1, vy: 900 };
+  const [grounded] = labels(short, low);
+  assert.equal(grounded?.alpha, 0, 'nothing is left to read at touchdown');
+  const { x, y } = short;
+  const honk = (dx: number, dy: number) => {
+    const at = { left: x + dx - 30, right: x + dx + 30 };
+    const face = { ...at, top: y + dy - 30, bottom: y + dy + 30 };
+    const [word] = labels({ ...short, face }, { ...s, y: -1, vy: 900 });
+    if (word?.text !== 'HONK!') assert.fail('She has lost her voice');
+    assert.equal(word.alpha, 1, 'solid again on the next flight');
+    return { x: word.x - x, y: word.y - y };
+  };
+  assert.ok(honk(60, 0).x > 100, 'out of the muzzle');
+  assert.ok(honk(-60, 0).x < -100, 'and backwards in the middle of a roll');
+  assert.ok(honk(0, -30).y < -35, 'and up, as far as the HUD');
   const stampede = labels(short, riders(3, 4.5));
   assert.deepEqual(
     stampede.map((p) => p.text),
@@ -284,7 +300,11 @@ void test('stunt props borrow the prepared delivery art, rewind without history 
   const draw = (s: GameState, reduced = false, density = 1) => {
     parade.draw(short, s, reduced, density);
     return parade.wake.children.flatMap((child) => {
-      if (!child.visible || !(child instanceof Sprite)) return [];
+      if (
+        !child.visible ||
+        !(child instanceof Sprite || child instanceof Passenger)
+      )
+        return [];
       return [
         {
           key: child.texture.label,

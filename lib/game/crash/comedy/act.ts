@@ -111,6 +111,8 @@ export class Act {
     return !!p && this.stage.pieces.get(p.body.handle) === p;
   }
 
+  /** A throw can evict its own performer at the prop cap. Apply recoil
+   * first or recheck alive() before using the performer's body again. */
   toss(part: string, at: Spot, size: number, path: Toss) {
     const [x, y, spin = 0, gravity = 2.3] = path;
     const p = this.stage.spawn(part, at.x, at.y, size, size);

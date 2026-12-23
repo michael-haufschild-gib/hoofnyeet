@@ -20,10 +20,11 @@ void test('the level browser and a complete scrapbook need no full course upload
     assert.deepEqual([width, height], [420, 280]);
     for (const index of world.disasters.keys()) {
       cards.add(evidence(world, index));
+      cards.add(evidence(world, index, 'prop'));
       count++;
     }
   }
-  assert.equal(count, 72);
+  assert.equal(count, 96);
   assert.equal(count, DISASTER_COUNT);
   assert.ok(bytes < 246 * 1024, 'Level thumbnails: ' + bytes);
   for (const file of cards) {
@@ -49,7 +50,8 @@ void test('loading two courses cannot replace another costume, guest or prop', (
   }
 });
 
-void test('twelve sets of 224 px cutouts keep contact with their collision shapes, in menu and game', async () => {
+void test('all eighteen guest sets keep contact with their collision shapes, in menu and game', async () => {
+  assert.equal(Object.keys(KITS).length, 18);
   const css = await readFile('app/arcade/illustrations.css', 'utf8');
   for (const [course, kit] of Object.entries(KITS)) {
     const file = 'public/arcade/kit-' + course + '.webp';

@@ -1,7 +1,7 @@
 import { earnedTour } from '../support/earned-tour';
 import sharp from 'sharp';
 import { expect, openArena, test } from './fixtures';
-import { quickCountdown } from './inputs';
+import { quickCountdown, waitForTakeoff } from './inputs';
 import { course, stage } from './result-field';
 
 test('crash commentary leaves the sky intact at the opposite edge', async ({
@@ -71,8 +71,10 @@ test('picking a perk runs straight into local evidence and the boss threat on th
     await expect(page.locator('.ticker .route-rival')).toHaveCount(
       Number(stops === 2),
     );
-    await page.keyboard.press('d');
+    await page.keyboard.down('d');
+    await waitForTakeoff(page);
     await page.keyboard.press('a');
+    await page.keyboard.up('d');
     await page.waitForFunction(
       () => window.__hoof.state.phase === 'flight',
       undefined,

@@ -47,7 +47,6 @@ export function pile(): CrashFrame {
     havoc: 100,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
 }
@@ -74,8 +73,8 @@ export function stage() {
   s.wreck = w;
   r.world.position.set(300, 350);
   function paint(active = true) {
-    paintMarker(r, s, active);
     paintBodies(r, s, active);
+    paintMarker(r, s, active);
     paintCrashHat(r, s, w.time, active);
     r.actors.sortChildren();
   }

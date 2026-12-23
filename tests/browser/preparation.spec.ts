@@ -81,7 +81,9 @@ test('all six prepared worlds play their booked sounds without late asset reques
     playing = true;
     const proof = await page.evaluate(async (world) => {
       const path = '/lib/game/catalogue/audio-assets.ts';
-      const { EFFECT_AUDIO, MUSIC_AUDIO, levelAudio } = await import(path);
+      const { EFFECT_AUDIO, levelAudio } = await import(path);
+      const songs = '/lib/game/audio/mix/backing.ts';
+      const { MUSIC_AUDIO } = await import(songs);
       const c = window.__hoof;
       const buffers = (
         c.audio as unknown as { buffers: Map<string, AudioBuffer> }

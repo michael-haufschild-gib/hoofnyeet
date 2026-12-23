@@ -19,6 +19,9 @@
 .field-prompt[data-action='secondary'] {
   color: #ffef4e;
 }
+.field-prompt[data-action='special'] {
+  color: #ffbd50;
+}
 .field-prompt span {
   display: block;
   position: absolute;

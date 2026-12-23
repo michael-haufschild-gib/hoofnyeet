@@ -16,6 +16,7 @@ import type { GameState } from '../../simulation';
 import type { BodyPose } from '../../crash';
 import { noise } from '../../catalogue/escalation';
 import { ActLayer } from '../act-layer';
+import { leave } from '../motion/exit';
 
 const NO_CUES: readonly CombinationCue[] = [];
 const INK = 0x462d45,
@@ -94,9 +95,8 @@ export class CombinationShow {
     p.texture = texture;
     p.label = `combination-${name}`;
     p.position.set(x, y);
-    p.scale.set(width / texture.width);
+    leave(p, width / texture.width, alpha);
     p.rotation = angle;
-    p.alpha = alpha;
     p.tint = tint;
     p.visible = true;
   }

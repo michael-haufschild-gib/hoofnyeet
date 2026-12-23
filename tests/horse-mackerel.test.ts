@@ -11,7 +11,14 @@ import {
   startGame,
   stepGame,
   type GameState,
+  type GameEvent,
 } from '../lib/game/simulation';
+
+// The trampoline's splash borrows this recording with its own pitch.
+// Only a fish imparting an impulse gets an unmodified water cue.
+function surf(e: GameEvent) {
+  return e.sound === 'water' && !e.foley;
+}
 
 function opening(seed: number, reserve = 3, reactive = true) {
   const s = createGame();
@@ -68,10 +75,7 @@ void test('the same roll can surf the early duck, circling seal or late pig only
       const { s } = cross(seed, press);
       const ride = s.crew?.fish?.ride;
       assert.equal(!!ride, press === aim, seed + ' @ ' + press);
-      assert.equal(
-        s.events.filter((e) => e.sound === 'water').length,
-        Number(press === aim),
-      );
+      assert.equal(s.events.filter(surf).length, Number(press === aim));
       assert.equal(s.flaps, 1);
       assert.equal(s.crew?.team[2]?.stampede, true);
       assert.equal(s.crew?.team[2]?.perfect, true);
@@ -138,7 +142,7 @@ void test('one reserved flap can surf once without turning honks into lift or an
   const { s } = cross(1, 2.47, 1);
   assert.equal(s.flaps, 0);
   assert.equal(s.events.filter((e) => e.kind === 'flap').length, 1);
-  assert.equal(s.events.filter((e) => e.sound === 'water').length, 1);
+  assert.equal(s.events.filter(surf).length, 1);
   const squandered = cross(1, 0.3, 1);
   assert.equal(squandered.s.crew?.fish, undefined);
   const dry = squandered.samples.find((f) => f.phaseTime > 2.35);
@@ -158,8 +162,5 @@ void test('a late scoop spends its real flap but a passing fish awards nothing',
   assert.equal(s.flaps, 1);
   assert.equal(s.crew?.fish?.ride, undefined);
   assert.ok(samples.every((p) => p.y >= PHYSICS.jetstreamAltitude));
-  assert.equal(
-    s.events.some((e) => e.sound === 'water'),
-    false,
-  );
+  assert.equal(s.events.some(surf), false);
 });

@@ -1,13 +1,53 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import type { GameState } from '../../game-state';
 import type { ArcadeShot } from '../../crew/staging';
+import { descentProgress } from '../motion/descent';
+import { smoothStep } from '../../weather/clock';
 import type { XraySubject } from '../radiology';
 import { centreShot, pickupTime } from '../../crew/flight';
 import { lookAt, portraitMesh } from './eye';
 import { Reflection } from './mirror';
 import { dress, elastic, stretch } from './nerve';
-import { eyePose, freeEye, crashCord } from './projection';
+import { eyePose, freeEye, crashCord, type EyePose } from './projection';
 import { Tears } from './tears';
+
+// On a short flight a miss can leave only half a second for the
+// duck to appear. Bring the tear to its crest in the remaining space.
+// The catch, its verdict and the surrounding blink stay on their marks.
+function lastLook(p: EyePose, descent: number, reduced: boolean) {
+  if (!p.won && p.result > 0 && p.result < 0.43 && descent > 0.3) {
+    const rush = smoothStep(0.3, 0.63, descent);
+    const crest = 0.43 * (1 - (1 - p.result / 0.43) ** 3);
+    p.result += (crest - p.result) * rush;
+    p.tear = smoothStep(0.071, 0.43, p.result);
+  }
+  const exit = smoothStep(0.68, 0.96, descent);
+  p.open *= 1 - exit;
+  if (!reduced) p.blink += (1 - p.blink) * exit;
+  return exit;
+}
+
+// The spring takes over 120 units behind the driver and 112 above
+// it (trailingEye in crash/optic-nerve). Pull the balloon down to that
+// socket while the pony is still airborne, including on a backwards seek.
+function reel(
+  shot: ArcadeShot,
+  ball: NonNullable<ReturnType<typeof freeEye>>,
+  descent: number,
+) {
+  const pull = smoothStep(0.37, 0.99, descent);
+  if (!pull) return;
+  const { x, y, zoom } = shot;
+  // The pupil watches its tether as the rider finishes the last roll.
+  const gaze = Math.atan2(y - ball.y, x - ball.x);
+  ball.angle += (gaze - ball.angle) * smoothStep(0.37, 0.68, descent);
+  ball.x += (x - 120 * zoom - ball.x) * pull;
+  ball.y += (y - 112 * zoom - ball.y) * pull;
+  ball.root.x += (x - ball.root.x) * pull;
+  ball.root.y += (y - ball.root.y) * pull;
+  ball.size += (106 * zoom - ball.size) * pull;
+  ball.angle *= 1 - pull;
+}
 
 /** A photographer appears during the third catch. A perfect pirouette
  * takes his eye. After touchdown the same cord follows two real bodies. */
@@ -37,21 +77,33 @@ export class Eyewitness {
     this.reset();
   }
 
-  private pose(shot: ArcadeShot, s: GameState, r: XraySubject) {
+  private pose(
+    shot: ArcadeShot,
+    s: GameState,
+    r: XraySubject,
+    descent: number,
+  ) {
     const p = eyePose(shot, s, r.reduced);
-    this.sky.visible = this.iris.visible = !!p;
-    if (!p) return;
-    this.sky.alpha = r.reduced ? p.open : 1;
+    const exit = p ? lastLook(p, descent, r.reduced) : 1;
+    this.sky.visible = this.iris.visible = exit < 1;
+    if (!p || !this.sky.visible) return;
+    this.sky.alpha = r.reduced ? p.open : 1 - exit;
     const onCue = p.result < 0 && centreShot(s, pickupTime(s));
     lookAt(this.iris, p, onCue, r.reduced);
     this.film.reflect(r, p);
     this.tears.draw(shot, p, r.reduced, r.gentle, r.budget.density);
   }
 
-  private flight(shot: ArcadeShot, s: GameState, r: XraySubject) {
+  private flight(
+    shot: ArcadeShot,
+    s: GameState,
+    r: XraySubject,
+    descent: number,
+  ) {
     const ball = freeEye(shot, s, r.reduced);
     this.leash.visible = this.globe.visible = !!ball;
     if (!ball) return;
+    reel(shot, ball, descent);
     const { x, y, size, angle, alpha } = ball;
     this.globe.texture = r.gentle ? this.toy : this.eye;
     this.globe.position.set(x, y);
@@ -85,8 +137,9 @@ export class Eyewitness {
     if (!s.crew?.witness) return this.reset();
     dress(this.cable, this.nerve, r.gentle);
     if (s.phase !== 'flight') return this.crash(shot, s, r);
-    this.pose(shot, s, r);
-    this.flight(shot, s, r);
+    const descent = descentProgress(s);
+    this.pose(shot, s, r, descent);
+    this.flight(shot, s, r, descent);
   }
 
   reset() {

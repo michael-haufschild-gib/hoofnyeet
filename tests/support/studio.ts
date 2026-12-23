@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { HorseAudio } from '../../lib/game/audio';
 import type { AudioId } from '../../lib/game/catalogue/audio-assets';
+import type { TestContext } from 'node:test';
 
 class Parameter {
   value = 1;
@@ -114,6 +115,23 @@ export class Stage extends EventTarget {
   async close() {
     this.state = 'closed';
   }
+}
+
+/** Give the page an audio device. The result disposes a game and takes the
+ * device away again after the test. */
+export function plugIn(t: TestContext, device: typeof Stage, opened: Stage[]) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
+  Object.defineProperty(globalThis, 'AudioContext', {
+    configurable: true,
+    value: device,
+  });
+  return (game: { dispose(): void }) =>
+    t.after(() => {
+      game.dispose();
+      for (const stage of opened) stage.advance(0.1);
+      if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
+      else Reflect.deleteProperty(globalThis, 'AudioContext');
+    });
 }
 
 /** Install a temporary recording context for one test mix. */

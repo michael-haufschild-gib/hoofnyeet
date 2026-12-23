@@ -37,7 +37,7 @@ void test('a casual tapper and a button masher keep playing through the vault', 
   }
 });
 
-void test('a distracted thumb can beat the current tour even when the same late jump spent all three policies on v9', async () => {
+void test('only archived v10 forgives jumping after the current and v9 post deadlines', async () => {
   await initPhysics();
   // Each of these three different input streams includes a late reaction.
   const course = {
@@ -47,22 +47,24 @@ void test('a distracted thumb can beat the current tour even when the same late 
     seed: 15694,
     date: '2026-12-18',
   };
-  const now = await playTour(course);
+  const now = await playTour({ ...course, version: 10 });
   assert.equal(now.won, true);
   assert.equal(now.clears, 9);
   assert.equal(now.rows[0].distracted, true);
   for (const row of now.rows) assert.ok(!row.blockers.includes('jump-post'));
-  const result = await playTour({ ...course, version: 9 });
-  assert.equal(result.status, 'lost');
-  assert.equal(result.score, 0);
-  assert.equal(result.attempts, 3);
-  for (const [index, attempt] of result.rows.entries()) {
-    assert.equal(attempt.event, 1);
-    assert.equal(attempt.retry, index);
-    assert.equal(attempt.insurance, 2 - index);
-    assert.equal(attempt.distracted, true);
-    assert.deepEqual(attempt.blockers, ['jump-post']);
-    assert.equal(attempt.crew, 0);
+  for (const version of [9, 11]) {
+    const result = await playTour({ ...course, version });
+    assert.equal(result.status, 'lost');
+    assert.equal(result.score, 0);
+    assert.equal(result.attempts, 3);
+    for (const [index, attempt] of result.rows.entries()) {
+      assert.equal(attempt.event, 1);
+      assert.equal(attempt.retry, index);
+      assert.equal(attempt.insurance, 2 - index);
+      assert.equal(attempt.distracted, true);
+      assert.deepEqual(attempt.blockers, ['jump-post']);
+      assert.equal(attempt.crew, 0);
+    }
   }
 });
 

@@ -1,4 +1,5 @@
-import { test, expect, openTitleAt } from './fixtures';
+import { test, expect, openTitleAt, type Page } from './fixtures';
+import { isFestive } from '../../lib/game/festive/season';
 import type { GameController } from '../../lib/game/controller';
 declare global {
   interface Window {
@@ -76,27 +77,68 @@ test('automatic graphics scaling preserves game state, viewport, input targets a
     .toBe(false);
 });
 
-test('a 2x or 3x phone requests a single sharp copy of each title drawing', async ({
+async function expectSharpTitle(page: Page, widths: number[]) {
+  const art = await page
+    .locator('.cover-art :is(.wordmark, .boop) picture:not(.m-dressed) img')
+    .evaluateAll(async (images) => {
+      const sizes = [];
+      for (const image of images) {
+        const stage = image.closest('.wordmark, .boop');
+        if (!(image instanceof HTMLImageElement) || !stage)
+          throw new Error('Expected cover artwork');
+        await image.decode();
+        // The hidden pictures select atlases for both animated stages.
+        // Read the file directly to undo the browser's density correction.
+        const source = new Image();
+        source.src = image.currentSrc;
+        await source.decode();
+        sizes.push({
+          pixels: source.naturalWidth,
+          display: stage.clientWidth * devicePixelRatio,
+        });
+      }
+      return sizes;
+    });
+  expect(art.map((image) => image.pixels)).toEqual(widths);
+  for (const { pixels, display } of art)
+    expect(pixels).toBeGreaterThanOrEqual(display);
+}
+
+test('phones request a single sharp copy of each title drawing', async ({
   browser,
   baseURL,
-}) => {
-  for (const [density, widths] of [
-    [2, [608, 640]],
-    [3, [1088, 1200]],
-  ] as const) {
+}, info) => {
+  // Browser bars make the Pixel 7's viewport shorter than its screen.
+  // At this density the two heights straddle a wordmark candidate boundary.
+  const viewport = { width: 390, height: 844 };
+  const pixel = {
+    screen: { width: 412, height: 915 },
+    viewport: { width: 412, height: 839 },
+    deviceScaleFactor: 2.625,
+    isMobile: true,
+    hasTouch: true,
+    widths: [816, 864],
+  };
+  for (const { widths, ...device } of [
+    { viewport, deviceScaleFactor: 2, widths: [608, 640] },
+    { viewport, deviceScaleFactor: 3, widths: [1088, 1024] },
+    ...(info.project.name === 'chromium' ? [pixel] : []),
+  ]) {
     const page = await browser.newPage({
       baseURL,
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: density,
       ignoreHTTPSErrors: true,
+      ...device,
     });
     try {
       const downloads: string[] = [];
       const decorations: string[] = [];
       page.on('request', (request) => {
         const path = new URL(request.url()).pathname;
-        if (/^\/arcade\/(wordmark|buttercup)-/.test(path)) downloads.push(path);
-        if (/^\/arcade\/(arcade-icons|pasture-\d+|crew)\./.test(path))
+        if (/^\/arcade\/(wordmark-|buttercup-|festive-(head|stamp))/.test(path))
+          downloads.push(path);
+        if (
+          /^\/arcade\/(arcade-icons|(?:pasture|winter)-\d+|crew)\./.test(path)
+        )
           decorations.push(path);
       });
       await page.goto('/');
@@ -123,37 +165,25 @@ test('a 2x or 3x phone requests a single sharp copy of each title drawing', asyn
         ).length;
       });
       expect(matched).toBe(2);
-      const art = await page
-        .locator('.cover-art img')
-        .evaluateAll(async (images) => {
-          const sizes = [];
-          for (const image of images) {
-            if (!(image instanceof HTMLImageElement))
-              throw new Error('Expected cover artwork');
-            await image.decode();
-            // currentSrc is density corrected. Measure the selected file directly.
-            const source = new Image();
-            source.src = image.currentSrc;
-            await source.decode();
-            const width = Math.min(
-              image.clientWidth,
-              (image.clientHeight * source.naturalWidth) / source.naturalHeight,
-            );
-            sizes.push({
-              pixels: source.naturalWidth,
-              display: width * devicePixelRatio,
-            });
-          }
-          return sizes;
-        });
-      expect(art.map((image) => image.pixels)).toEqual(widths);
-      for (const { pixels, display } of art)
-        expect(pixels).toBeGreaterThanOrEqual(display);
-      expect(downloads).toHaveLength(2);
+      await expectSharpTitle(page, widths);
       expect(decorations.sort()).toEqual([
         expect.stringMatching(/^\/arcade\/arcade-icons\.(webp|avif)$/),
-        expect.stringMatching(/^\/arcade\/pasture-960\.(webp|avif)$/),
+        expect.stringMatching(
+          isFestive()
+            ? /^\/arcade\/winter-960\.(webp|avif)$/
+            : /^\/arcade\/pasture-960\.(webp|avif)$/,
+        ),
       ]);
+      if ('screen' in device) {
+        // Both files are still sharp on rotation. Keep the decoded copies.
+        const { width, height } = device.viewport;
+        await page.setViewportSize({ width: height, height: width });
+        await page.waitForFunction(
+          () => matchMedia('(orientation: landscape)').matches,
+        );
+        await expectSharpTitle(page, widths);
+      }
+      expect(downloads).toHaveLength(isFestive() ? 4 : 2);
     } finally {
       await page.close();
     }
@@ -176,7 +206,10 @@ test('poster motion pauses under Help, settles and sails again on a boop', async
               (a.effect?.getTiming().iterations ?? 1) > 1,
           ).length,
     );
-  expect(await moving()).toBe(9);
+  // The same finite cycle coordinates fourteen Spine tracks, three loose
+  // objects and five glints. Boop recoil and the visitor only play once.
+  const loops = 14 + 3 + 5;
+  expect(await moving()).toBe(loops);
   await page.getByRole('button', { name: 'How to play', exact: true }).click();
   const guide = page.getByRole('dialog', {
     name: 'How to play',
@@ -186,7 +219,7 @@ test('poster motion pauses under Help, settles and sails again on a boop', async
   expect(await moving()).toBe(0);
   await page.keyboard.press('Escape');
   await expect(guide).toHaveCount(0);
-  await expect.poll(moving).toBe(9);
+  await expect.poll(moving).toBe(loops);
   const boop = page.getByRole('button', { name: 'Boop Buttercup' });
   for (const call of ['B’GAWK!', 'OINK!']) {
     await sky.evaluate((scene) => {
@@ -197,7 +230,7 @@ test('poster motion pauses under Help, settles and sails again on a boop', async
     expect(await moving()).toBe(0);
     await boop.click();
     await expect(page.locator('.sky-surprise')).toHaveText(call);
-    expect(await moving()).toBe(9);
+    expect(await moving()).toBe(loops);
   }
 });
 

@@ -1,14 +1,20 @@
+import { carryMass } from './crash/encores/roll';
+import { injure } from './crash/injury/progression';
+import { Tumble } from './crash/injury/tumble';
+import { steerMove } from './special/moves';
+import { requestSpecial } from './special/press';
+import { kickSpecial } from './special/ground';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { Avalanche } from './crash/encores/avalanche';
 import type { CrashShow } from './catalogue/crash-show';
-import { answerAria } from './crash/encores/aria';
+import { answerAria, singFinale } from './crash/encores/aria';
 import { flip } from './crash/encores/pinball';
-import { callCrew, landingCast, rebound } from './crash/crew';
+import { landingCast, rebound } from './crash/crew';
 import { CATASTROPHES } from './catalogue/catastrophes';
 import { random } from './content';
 import { CRASH_DURATION, queueGrabAction } from './catalogue/escalation';
-import { createPiece, changePieceArt } from './crash/pieces';
-import type { Action, GameState } from './simulation';
+import { createPiece, changePieceArt, evictDebris } from './crash/pieces';
+import type { Action, Control, GameState } from './simulation';
 import { Abilities } from './crash/abilities';
 import { AftermathDirector } from './crash/aftermath';
 import { CollisionRouter } from './crash/collisions';
@@ -26,8 +32,9 @@ import {
   createCrashWorld,
   createRigJoint,
   orientRig,
+  rollOrigin,
 } from './crash/rig';
-import { SCALE, type CrashStage, type Piece } from './crash/stage';
+import type { CrashStage, Piece } from './crash/stage';
 
 export type { BodyPose, CrashFrame } from './crash/frame';
 
@@ -45,6 +52,7 @@ export { initPhysics } from './crash/rig';
  * they all reach back through.
  */
 export class CrashWorld implements CrashStage {
+  readonly rolling: boolean;
   world: RAPIER.World;
   readonly pieces = new Map<number, Piece>();
   readonly head: RAPIER.RigidBody;
@@ -69,16 +77,17 @@ export class CrashWorld implements CrashStage {
   private hazards: HazardDirector;
   private readonly avalanche?: Avalanche;
   private contacts: CollisionRouter;
+  private readonly tumble = new Tumble();
   private readonly s: GameState;
-  constructor(s: GameState) {
+  constructor(s: GameState, mode?: 'practice') {
     let world: RAPIER.World | undefined;
     try {
       this.s = s;
-      this.origin = s.impactX;
       this.show = landingCast(s);
+      this.rolling = !!this.show?.rolling;
+      this.origin = rollOrigin(s, this.rolling);
       this.rng = random(s.seed + s.disaster * 113);
-      this.kicks = s.equipment.includes('ghostly') ? 4 : 3;
-      world = createCrashWorld(s);
+      world = createCrashWorld(s, this.rolling);
       this.world = world;
       this.log = new CarnageLog(s, this);
       this.props = new PropDrops(s, this, this.log);
@@ -94,6 +103,7 @@ export class CrashWorld implements CrashStage {
         this.log,
         this.grabs,
         this.abilities,
+        this.avalanche?.footwork,
       );
       this.after = new AftermathDirector(s, this, this.log, this.props, quick);
       this.hazards = new HazardDirector(
@@ -118,10 +128,7 @@ export class CrashWorld implements CrashStage {
       orientRig(this, s);
       this.controlled = this.torso;
       this.hazards.boss = buildScenery(this, s);
-      if (quick || s.jumpMiss) {
-        this.kicks = 0;
-        this.abilities.use();
-      }
+      this.kicks = this.abilities.open(quick, mode === 'practice');
       this.momentum.rigPrize(this.show);
     } catch (error) {
       // A failed construction never hands the caller an instance to dispose.
@@ -140,6 +147,7 @@ export class CrashWorld implements CrashStage {
   }
   /** Points the camera and the controls at another body. */
   possess(body: RAPIER.RigidBody) {
+    if (this.rolling && body !== this.torso) carryMass(body, 74);
     this.controlled = body;
   }
   /** True when the run carries the named equipment. */
@@ -191,7 +199,8 @@ export class CrashWorld implements CrashStage {
     horse = false,
     boss = false,
   ): Piece {
-    if (this.pieces.size >= 80) this.evictDebris();
+    if (this.pieces.size >= 80)
+      evictDebris(this, this.props.prop, this.hazards);
     const p = createPiece(this.world, {
       part,
       x,
@@ -201,29 +210,12 @@ export class CrashWorld implements CrashStage {
       horse,
       boss,
       heavy: this.has('heavy'),
+      rolling: this.rolling,
       bounce: this.s.mod.bounce,
     });
     this.pieces.set(p.body.handle, p);
     this.colliders.set(p.body.collider(0).handle, p);
     return p;
-  }
-  private disposable(p: Piece) {
-    return (
-      !p.horse &&
-      !p.boss &&
-      !p.protected &&
-      !p.afterRole &&
-      p.body !== this.controlled &&
-      p !== this.props.prop &&
-      !this.hazards.owns(p)
-    );
-  }
-  private evictDebris() {
-    for (const piece of this.pieces.values()) {
-      if (!this.disposable(piece)) continue;
-      this.retire(piece);
-      return;
-    }
   }
   /**
    * Joints two bodies at anchors given in each body's own frame, in pixels.
@@ -248,10 +240,12 @@ export class CrashWorld implements CrashStage {
    * move. Inputs arriving mid-grab are queued until the grab lets go, and a
    * settled incident ignores them entirely.
    */
-  action(action: Action, released = false) {
+  action(action: Control, released = false) {
     if (this.s.jumpMiss) return;
-    if (this.show?.bank) return this.wager(action, this.show);
+    if (action !== 'special' && this.show?.bank)
+      return this.wager(action, this.show);
     if (this.momentum.settled || this.show?.stomp) return;
+    if (action === 'special') return requestSpecial(this.s);
     if (this.show && action === 'secondary' && !released)
       this.show = this.show.pinball
         ? flip(this.show, this.elapsed, this.log)
@@ -261,16 +255,11 @@ export class CrashWorld implements CrashStage {
   private wager(action: Action, show: CrashShow) {
     const next = this.momentum.bet(show, action);
     this.show = this.avalanche?.react(show, next, action) ?? next;
+    if (this.show !== show) steerMove(this.s, 'ground', action, this.elapsed);
   }
   private applyAction(action: Action) {
     if (this.show && action === 'secondary' && !this.abilities.ready) {
-      this.show = callCrew(
-        this.show,
-        this,
-        this.log,
-        this.s,
-        this.elapsed - this.abilities.at,
-      );
+      this.show = this.momentum.summon(this.show);
       return;
     }
     if (this.show && this.s.crew && action === 'primary' && this.kicks === 0) {
@@ -305,83 +294,88 @@ export class CrashWorld implements CrashStage {
     this.kickAt = this.elapsed;
     this.momentum.kick();
   }
+  private splat() {
+    if (
+      this.s.special?.pending &&
+      !this.show?.stomp &&
+      !this.momentum.settled
+    ) {
+      const cue = kickSpecial(this.s, this);
+      if (cue) this.avalanche?.footwork?.press('splat', cue);
+    }
+  }
   /**
    * Advances the incident by `dt` seconds: scripted beats, machine kinematics,
    * the solver, then the consequences of everything it touched. The order here
    * is the recorded order of an incident and is not safe to rearrange.
    */
   step(dt: number) {
+    this.splat();
     this.elapsed += dt;
     this.grabs.update();
-    this.log.flash = Math.max(0, this.log.flash - dt * 3);
     this.log.beat('disassembly', this.has('loose') ? 0.2 : 1.1, () => {
       this.disassemble();
     });
     const spec = CATASTROPHES[this.s.world][this.s.disaster % 4];
     this.hazards.update(spec, dt);
+    this.abilities.touchDown();
     this.abilities.releaseSpring();
-    this.log.beat('equipment-followup', 2.4, () => {
-      this.pianoFollowup();
-    });
-    this.log.beat('aftershock', 2, () => {
-      this.aftershock();
-    });
+    this.props.equipmentFollowup();
+    this.demolition.aftershock();
+    this.show = singFinale(
+      this.show,
+      this,
+      this.log,
+      this.momentum.stirred,
+      this.s.bill?.soloist,
+    );
     this.after.update(dt, this.show);
     this.abilities.applyAttraction(dt);
     this.abilities.releaseBlackhole();
     this.hazards.updateBosses(dt);
-    this.momentum.limitVelocity();
-    this.avalanche?.step(dt, this.hazards, this.after, this.show);
+    if (!this.rolling) this.momentum.limitVelocity();
+    this.avalanche?.step(dt, this.hazards, this.after, this.grabs, this.show);
     this.contacts.solve(spec, this.queue, this.colliders, this.avalanche);
+    this.hazards.recoil();
+    injure(this.s, this.log, this.show, this.elapsed);
     this.log.heckle(this.show);
-    this.resolvePendingCombinations();
+    this.contacts.resolveCombinations(this.encore);
     if (this.contacts.contactBreak && !this.demolition.broken)
       this.disassemble();
     this.grabs.settle();
     // Remove consumed bodies only after both Rapier event queues are drained.
     this.demolition.detonateDue();
     this.momentum.recover();
+    this.after.road?.step(dt, !!this.show?.stomp);
+    if (this.rolling && !this.show?.stomp) this.momentum.limitVelocity();
     // A missed falling helmet must not leave the playable soul ascending forever.
     if (this.elapsed >= CRASH_DURATION && this.controlled.gravityScale() < 0)
       this.controlled.setGravityScale(1, true);
-    this.show = this.momentum.update(dt, this.show, this.avalanche?.ready);
+    this.show = this.momentum.update(
+      dt,
+      this.show,
+      this.avalanche?.ready,
+      this.after.road?.chasing,
+    );
+    this.tumble.step(dt, this.s, this, this.log, this.show);
   }
-  private pianoFollowup() {
-    if (!this.has('piano')) return;
-    this.props.deliverProp('piano', 165, 155);
-  }
-  private aftershock() {
-    if (!this.has('aftershock')) return;
-    const at = this.controlled.translation();
-    this.burst(at.x * SCALE, at.y * SCALE, 15);
-  }
-  private resolvePendingCombinations() {
-    for (const combo of this.log.pendingCombinations) {
-      this.log.combination(combo.kind, combo.source.body, combo.target);
-      if (combo.kind === 'retina-zap') this.propel(9, 8, 20);
-      if (combo.kind === 'haunted-encore') {
-        this.encore();
-        this.log.verdictUntil = Math.max(
-          this.log.verdictUntil,
-          this.elapsed + 1.5,
-        );
-      }
-    }
-    this.log.pendingCombinations = [];
-  }
-  private encore() {
+  private readonly encore = () => {
     if (this.show?.stomp) return;
     if (this.show?.bank) this.momentum.haunt();
     else this.kicks = Math.min(5, this.kicks + 1);
-  }
+  };
   /** A changed outcome needs an immediate pose even between paints. */
   needsFrame(last: CrashFrame) {
     if (this.momentum.finished(this.show)) return true;
+    if (!this.show?.stomp?.strike && this.tumble.changed(last.tumble))
+      return true;
     return changedFrame(this.log, this.show, last);
   }
   /** The frame to paint, record and hand to the camera for this tick. */
   snapshot(): CrashFrame {
     return crashFrame(this, this.log, {
+      road: this.after.road?.snapshot(),
+      tumble: this.tumble.snapshot(this),
       settled: this.momentum.finished(this.show),
       broken: this.demolition.broken,
       game: this.s,
@@ -392,6 +386,7 @@ export class CrashWorld implements CrashStage {
       grab: this.grabs.grab,
       anchorX: this.after.anchorX,
       propId: this.props.prop?.body.handle,
+      field: this.hazards.field,
     });
   }
   /** Hands over the sounds queued since the last call. */

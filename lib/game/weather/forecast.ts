@@ -1,4 +1,6 @@
 import type { GameState } from '../game-state';
+import { isMatinee, type Matinee } from '../acts/openings';
+import type { AudioId } from '../catalogue/audio-assets';
 
 import type { Squall } from './clock';
 import type { FoleyId } from '../audio/foley';
@@ -8,7 +10,7 @@ const THUNDER_LAG = 0.43;
 const STRIKE_LAG = 0.14;
 const SOAK_AT = 1.57;
 
-function play(s: GameState, name: FoleyId, value = 1) {
+function play(s: GameState, name: FoleyId | AudioId, value = 1) {
   s.events.push({
     kind: 'weather',
     sound: name,
@@ -16,6 +18,57 @@ function play(s: GameState, name: FoleyId, value = 1) {
     x: s.x,
     y: s.y - 60,
   });
+}
+
+// Each takes a single already loaded recording. The launch twang stays
+// in front, and a missed approach gets the tiny failed version instead.
+const punctuate = {
+  whirlpool: 'water',
+  slicer: 'shave',
+  extractor: 'tooth-plink',
+  cookout: 'meat-slap',
+  slushie: 'wringer',
+  heartburn: 'lovelight',
+  grabber: 'stamp',
+  nappy: 'ufo-sneeze',
+  brass: 'honk',
+  overtime: 'boneclatter',
+  screening: 'receipt-rip',
+  flytrap: 'bouquet-chomp',
+  twister: 'sheep',
+  frosting: 'splat',
+  fuse: 'explosion',
+  peeper: 'giblet-pop',
+  jackpot: 'coin',
+  specimen: 'vacuum-pack',
+  disco: 'wobble',
+  haunting: 'soul-reject',
+} as const satisfies Record<Matinee, AudioId>;
+
+function firstRoll(s: GameState) {
+  if (s.phase !== 'flight' || s.crew?.gate !== 1) return;
+  const first = s.crew.last;
+  return first?.at === s.phaseTime ? first : undefined;
+}
+
+function matinee(s: GameState, stage: Matinee) {
+  if (s.phase === 'landing' && s.failed && s.phaseTime === 0)
+    return play(s, 'foley-flub', 0.58);
+  if (s.phase !== 'flight') return;
+  if (s.phaseTime === 0) {
+    if (s.bill?.stunt === 'solar' && s.quality > 0.68) s.vx += 69;
+    play(s, punctuate[stage], 0.35 + 0.22 * s.quality);
+  }
+  answer(s);
+}
+
+function answer(s: GameState) {
+  const rule = s.bill?.stunt;
+  const first = firstRoll(s);
+  if (!first?.points) return;
+  if (rule === 'cinema') s.vx += first.perfect ? 56 : 28;
+  if (rule === 'saucer' && s.phaseTime <= STRIKE_LAG + SOAK_AT)
+    s.vx += first.perfect ? 82 : 41;
 }
 
 function accelerate(s: GameState, saucer = false) {
@@ -115,9 +168,8 @@ function inspector(s: GameState) {
 
 function cinema(s: GameState) {
   if (s.phase === 'runup' && s.phaseTime === 0) play(s, 'foley-shutter', 0.64);
-  if (s.phase !== 'flight' || s.crew?.gate !== 1) return;
-  const first = s.crew.last;
-  if (first?.at !== s.phaseTime) return;
+  const first = firstRoll(s);
+  if (!first) return;
   if (first.points) {
     // Punch through to the next exposure with the first friend in tow.
     s.vx += first.perfect ? 56 : 28;
@@ -138,6 +190,7 @@ function solar(s: GameState) {
  * Each show responds at simulation time, even on a stalling phone. */
 export function forecast(s: GameState) {
   if (!s.reactive) return;
+  if (isMatinee(s.bill?.opening)) return matinee(s, s.bill.opening);
   switch (s.bill?.opening) {
     case undefined:
     case 'inspector':

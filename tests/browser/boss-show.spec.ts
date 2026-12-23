@@ -85,7 +85,6 @@ test('six boss cartoons have staged births, rooted props and recorded-clock play
         havoc: 600,
         bossHits: 9,
         caption: '',
-        flash: 0,
         synergy: '',
         carnage: {
           attachments: [],

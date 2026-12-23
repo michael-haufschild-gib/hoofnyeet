@@ -74,8 +74,9 @@ void test('changing the display rate never changes the launch, catches or touchd
     assert.deepEqual(sprint(hz), reference);
 });
 
-void test('the descent hammers into a readable hit and the rollout holds its pace through the boot', () => {
+void test('the archived v10 descent and rollout still use the original speed ramp', () => {
   const s = createGame();
+  s.contentVersion = 10;
   s.reactive = true;
   s.phase = 'flight';
   s.phaseTime = 3;

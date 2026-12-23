@@ -107,8 +107,9 @@ export function beginRun(
   if (!challenge) personalSetup(c, c.run);
   // Unscored Quick rematches keep the same venue and kit but book new acts.
   if (mode === 'quick' && c.run.target === undefined)
-    c.run.seed = c.repertoire.pick(c.run.seed);
+    c.run.seed = c.repertoire.pick(c.run.seed, c.run.contentVersion);
   c.state = createGame(c.state.round);
+  c.fresh = mode !== 'quick' || c.screen === 'home';
   c.screen = 'briefing';
   c.releaseAttempt();
   if (c.graphics?.ready) c.graphics.reset();

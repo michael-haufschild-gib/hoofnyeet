@@ -1,15 +1,10 @@
 import { Graphics, type Texture } from 'pixi.js';
 import { ActLayer } from '../act-layer';
+import { descentProgress } from '../motion/descent';
+import { smoothStep } from '../../weather/clock';
 import { GEESE, judged, JURY_EXIT } from '../../acts/jury';
-import {
-  buildJudge,
-  judgeCameo,
-  JURY_ENTRANCE,
-  juryLayout,
-  seatJudge,
-  type Judge,
-  type JuryShot,
-} from './paddles';
+import { buildJudge, judgeCameo, seatJudge, type Judge } from './paddles';
+import { JURY_ENTRANCE, juryLayout, type JuryShot } from './jury-seats';
 import type { GameState } from '../../simulation';
 import { TRICKS, routineJudges, type Routine } from '../../routine';
 import { juryReaction } from '../motion/jury-motion';
@@ -269,6 +264,12 @@ export class RoutineShow {
     this.front.show();
     this.front.position.copyFrom(frame.world);
     this.front.scale.set(frame.zoom);
+    // The solo juror skates back the way it came. The later panel
+    // and its crash-time cameos still follow their own marks.
+    const exit = smoothStep(0.51, 0.92, descentProgress(s));
+    if (exit === 1) return this.front.park();
+    this.front.alpha = frame.reduced ? 1 - exit : 1;
+    if (!frame.reduced) this.front.x += Math.min(160, frame.w * 0.31) * exit;
   }
   private panel(
     wreck: GameState['wreck'],
@@ -288,6 +289,7 @@ export class RoutineShow {
       const i = judge.goose.seat;
       seatJudge(judge, scores[i], age, time, reduced, layout, r.jury);
       reactJudge(judge, i, reaction, age, reduced, budget.density, gentle);
+      if (judge.plumage.visible) judge.plumage.follow(judge.bird);
     }
     return true;
   }

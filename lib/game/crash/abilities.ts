@@ -1,3 +1,4 @@
+import { smoothStep } from '../weather/clock';
 import { LandingKit } from '../equipment/landing';
 import { CRASH_DURATION } from '../catalogue/escalation';
 import type { GameState } from '../simulation';
@@ -25,6 +26,18 @@ export class Abilities {
     private demolition: Demolition,
   ) {
     this.kit = new LandingKit({ s, stage, log });
+  }
+  /** Only archived kicks use the stock of three or four. When
+   * rehearsing the signature art, open it immediately offstage. */
+  open(quick: boolean, practice: boolean) {
+    if (!quick && !this.s.jumpMiss) return this.stage.has('ghostly') ? 4 : 3;
+    if (!this.stage.rolling || practice) this.use();
+    return 0;
+  }
+  /** Show the first compression before the spring, horn or fuse answers it. */
+  touchDown() {
+    if (this.stage.rolling && this.ready && this.stage.elapsed >= 0.125)
+      this.use();
   }
   /** Spends the signature move and plays it out from the wreck's position. */
   use() {
@@ -58,6 +71,12 @@ export class Abilities {
   private abilityEject(at: { x: number; y: number }) {
     this.demolition.disassemble();
     this.stage.possess(this.stage.head);
+    if (!this.stage.rolling) this.positionHead(at);
+    this.stage.propel(8, 16, 25);
+    this.log.caption = 'FORWARD ALL MAIL TO MY HEAD.';
+    this.log.emit('eject');
+  }
+  private positionHead(at: { x: number; y: number }) {
     const head = this.stage.head.translation();
     const dx = Math.max(at.x, head.x) - head.x;
     const dy = at.y - 0.8 - head.y;
@@ -67,9 +86,6 @@ export class Abilities {
       const to = body.translation();
       body.setTranslation({ x: to.x + dx, y: to.y + dy }, true);
     }
-    this.stage.propel(8, 16, 25);
-    this.log.caption = 'FORWARD ALL MAIL TO MY HEAD.';
-    this.log.emit('eject');
   }
   private abilityHonk() {
     for (const p of this.stage.pieces.values())
@@ -80,21 +96,33 @@ export class Abilities {
     this.stage.propel(12, 6);
     this.log.caption = 'HONK IF YOU REQUIRE MEDICAL ATTENTION.';
     this.log.emit('honk');
-    this.log.flash = 0.5;
   }
   private abilityGhost(at: { x: number; y: number }) {
     const x = at.x * SCALE,
       y = at.y * SCALE;
+    const speed = this.stage.focus.linvel();
     const target = this.nearestProp(at);
+    const body =
+      target?.body ?? this.stage.spawn('ghost', x, y, 80, 100, true).body;
+    this.stage.possess(body);
+    if (this.stage.rolling) {
+      // A stray spirit keeps its flight. A stolen body contributes
+      // a little of its own momentum to the new trajectory.
+      const v = body.linvel();
+      const share = target ? 0.12 : 0;
+      body.setLinvel(
+        {
+          x: speed.x + share * (v.x - speed.x),
+          y: speed.y + share * (v.y - speed.y),
+        },
+        true,
+      );
+    }
     if (target) {
-      this.stage.possess(target.body);
       target.activated = true;
       target.tint = 0x91fff0;
-      this.stage.propel(8, 14, this.stage.has('ghostly') ? 25 : 18);
-    } else {
-      this.stage.possess(this.stage.spawn('ghost', x, y, 80, 100, true).body);
-      this.stage.propel(8, 14, 18);
     }
+    this.stage.propel(8, 14, target && this.stage.has('ghostly') ? 25 : 18);
     this.stage.spawn('ghost', x, y - 100, 80, 100, true);
     this.log.caption = 'NEW BODY. SAME TERRIBLE DRIVER.';
     this.log.emit('ghost');
@@ -120,7 +148,13 @@ export class Abilities {
         };
         return distance(a) - distance(b);
       })
-      .find((p) => !this.pinned(p));
+      .find((p) => {
+        const d = p.body.translation();
+        return (
+          (!this.stage.rolling || Math.hypot(d.x - at.x, d.y - at.y) < 2.4) &&
+          !this.pinned(p)
+        );
+      });
   }
   // A dynamic suit can still be pegged to the fence. It is fair game once
   // the peg releases, as are loose props reserved for later punchlines.
@@ -139,7 +173,8 @@ export class Abilities {
   }
   private abilitySpring() {
     this.springSpeed = Math.max(0, this.stage.focus.linvel().x);
-    this.stage.focus.setLinvel({ x: this.springSpeed * 0.6, y: 0 }, true);
+    if (!this.stage.rolling)
+      this.stage.focus.setLinvel({ x: this.springSpeed * 0.6, y: 0 }, true);
     // The spring releases after only 0.22s. Give it one line from impact.
     this.log.caption =
       (this.s.contentVersion ?? 0) < 10
@@ -195,18 +230,31 @@ export class Abilities {
     if (!this.attracting()) return;
     const center = this.stage.focus.translation();
     const reach = this.stage.has('magnet') ? 15 : 10;
+    const position = { x: 0, y: 0 };
     for (const p of this.stage.pieces.values()) {
       if (p.horse || p.boss) continue;
-      const v = p.body.translation(),
+      const v = p.body.translation(position),
         dx = center.x - v.x,
         dy = center.y - v.y,
         len = Math.max(1, Math.hypot(dx, dy));
-      if (len < reach)
-        p.body.applyImpulse(
-          { x: (dx / len) * dt * 25, y: (dy / len) * dt * 25 },
-          true,
-        );
+      if (len >= reach) continue;
+      this.pull(p, dx, dy, len, dt);
     }
+  }
+  private pull(p: Piece, dx: number, dy: number, len: number, dt: number) {
+    if (!this.stage.rolling) {
+      p.body.applyImpulse(
+        { x: (dx / len) * dt * 25, y: (dy / len) * dt * 25 },
+        true,
+      );
+      return;
+    }
+    // An eye is lighter than a piano. Don't fire it through the ribs
+    // like a bullet or keep driving a heap of jam up into the belly.
+    const pull =
+      (dt * Math.min(25, p.body.mass() * 19) * smoothStep(1.55, 3.8, len)) /
+      len;
+    if (pull) p.body.applyImpulse({ x: dx * pull, y: dy * pull }, true);
   }
   /** Collapses the singularity one second after it opened, once. */
   releaseBlackhole() {

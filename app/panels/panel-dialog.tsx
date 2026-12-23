@@ -1,9 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription } from './game-modal';
 import { CAMPAIGNS, campaignOf } from '@/lib/game/campaign';
 import { savedRun } from '@/lib/game/session/checkpoints';
 import { DailyPanel } from './daily-panel';
@@ -139,7 +135,7 @@ export function PanelDialog({
       }}
     >
       <DialogContent
-        className={dialogClassName(panel)}
+        className={dialogClassName(panel, view.save.reduced)}
         initialFocus={panel === 'help' ? helpFocus : undefined}
         showCloseButton={panel !== 'retire'}
         finalFocus={

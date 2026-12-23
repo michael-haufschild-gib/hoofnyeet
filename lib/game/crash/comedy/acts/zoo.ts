@@ -124,13 +124,13 @@ function wager(a: Act) {
   a.after(0.49, () => {
     if (!a.alive(player)) return;
     const mark = point(player);
+    fling(player, 12, -7, 8);
     const sleeve = a.toss(
       'tricep',
       shift(mark, -101, -53),
       129,
       [-18, -10, 17],
     );
-    fling(player, 12, -7, 8);
     a.paint('nerve', mark, 0.386, 153, [player, sleeve]);
     a.hit(sleeve, (p) => {
       a.sound('coin', p, 0.57);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
-import { until, untilGold } from './support/encore';
+import { until, untilGold, tumbleUntil } from './support/encore';
 import { FEATS } from '../lib/game/catalogue/stamps/feats';
 import { RINGS, ringAt } from '../lib/game/catalogue/encores/banking';
 import {
@@ -33,6 +33,12 @@ function targetCount(world: WorldId, team: number) {
     radio: team + 1,
     hatchery: 4,
     uranus: 5,
+    morgue: 2,
+    flume: 1,
+    aviary: 3,
+    crypt: 2,
+    noon: 4,
+    nebula: 5,
   };
   return hits[world];
 }
@@ -254,7 +260,7 @@ void test('spending early leaves the next bounce and boost choice alive instead 
         crash.action('primary');
       }
       if (spend) boost(crash);
-      if (skip) until(crash, ringAt(hits + skip - 1) + 0.49);
+      if (skip) tumbleUntil(crash, ringAt(hits + skip - 1) + 0.49);
       game.wreck = crash.snapshot();
       const receipt = stampProgress(stampCard(id, 'crash'), game);
       assert.equal(receipt.done, false, id);

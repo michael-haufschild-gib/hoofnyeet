@@ -16,6 +16,16 @@ import {
 const sprites: Record<string, string> = JSON.parse(
   await fs.readFile('public/art/sprites.json', 'utf8'),
 );
+const stamps = new Set([
+  'ink-trail',
+  'ink-gentle',
+  'ink-paper',
+  'ink-straw',
+  'ink-pool',
+  'ink-syrup1',
+  'ink-syrup2',
+  'ink-syrup3',
+]);
 const extras = [
   'brain',
   'heart',
@@ -51,6 +61,8 @@ void test('a live run and export share four sources for the full cast before the
       const { width, height } = await sharp(
         await blob.arrayBuffer(),
       ).metadata();
+      // The question whether this browser reads AVIF is not a picture.
+      if (width === 1) return { width, height, close: () => {} };
       decoded++;
       return { width, height, close: () => closed++ };
     },
@@ -106,6 +118,13 @@ void test('a live run and export share four sources for the full cast before the
   assert.equal(face.source, second.source);
   assert.notEqual(face, second);
   const splash = sprite(live.textures, 'splat');
+  for (const { source } of [face, splash]) {
+    assert.equal(source.autoGenerateMipmaps, true);
+    assert.equal(source.lodMaxClamp, 2);
+    assert.equal(source.style.mipmapFilter, 'nearest');
+    assert.equal(source.style.minFilter, 'linear');
+    assert.equal(source.style.magFilter, 'linear');
+  }
   assert.equal(splash, screen.splat);
   assert.notEqual(splash, clip.textures.splat);
   await Promise.all([loadBackdrop(live, 'moon'), loadBackdrop(clip, 'moon')]);
@@ -229,7 +248,8 @@ void test('power of two sheets keep clear gutters and lower transfer and decoded
       assert.equal(packed.has(key), false, key);
       const isSprite = key in sprites;
       const folder = isSprite ? 'sprites' : 'carnage';
-      assert.equal(manifest[key], '/art/' + folder + '/' + key + '.webp');
+      if (!stamps.has(key))
+        assert.equal(manifest[key], '/art/' + folder + '/' + key + '.webp');
       assert.ok(
         previous.every((other) => separate(rect, other)),
         key,
@@ -247,6 +267,7 @@ void test('power of two sheets keep clear gutters and lower transfer and decoded
     [1024, 1024, 4],
     [1024, 1024, 4],
   ]);
+  for (const key of stamps) assert.ok(packed.delete(key), key);
   assert.equal(packed.size, 61);
   assert.ok(bytes < 480 * 1024, bytes + ' shared prop bytes');
   const standalone: string[] = [];
@@ -288,12 +309,16 @@ function comparePaint(original: Buffer, frame: Buffer) {
   return { overlap: intersection / union, mean: error / (visible * 3) };
 }
 
-void test('packed frames retain the standalone silhouette and paint at an equal display size', async () => {
+async function verifyPaint(format: 'avif' | 'webp') {
+  let bytes = 0;
   for (const [name, frames] of Object.entries(maps)) {
-    const { data, info } = await sharp('public/arcade/' + name + '.webp')
+    const path = 'public/arcade/' + name + '.' + format;
+    bytes += (await fs.stat(path)).size;
+    const { data, info } = await sharp(path)
       .raw()
       .toBuffer({ resolveWithObject: true });
     for (const [key, rect] of Object.entries(frames)) {
+      if (stamps.has(key)) continue;
       const scale = Math.min(
         1,
         192 / Math.max(rect.logicalWidth, rect.logicalHeight),
@@ -315,4 +340,14 @@ void test('packed frames retain the standalone silhouette and paint at an equal 
       assert.ok(mean < 8, key + ' premultiplied colour error ' + mean);
     }
   }
+  return bytes;
+}
+
+void test('packed frames retain the standalone silhouette and paint at an equal display size', async () => {
+  const webp = await verifyPaint('webp');
+  const avif = await verifyPaint('avif');
+  assert.ok(
+    avif <= webp - 125 * 1024,
+    'Saved ' + (webp - avif) + ' prop bytes',
+  );
 });

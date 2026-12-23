@@ -1,10 +1,12 @@
 import type { Ability } from '../../catalogue/relics';
+import { gesturePhase } from '../../equipment/stunts';
 import {
   HOOFBEAT,
   hoofPosition,
   PAW_TIME,
   tauntProgress,
 } from '../../catalogue/encores/runway';
+import { AIR_TIME } from '../../data/takeoff';
 import { TRACK, type GameState } from '../../game-state';
 import { passengerTake } from '../../crew/reactions';
 import type { Trick } from '../../routine';
@@ -17,6 +19,8 @@ function mix(a: Stride, b: Stride, amount: number) {
   const keep = 1 - amount;
   for (const [i, angle] of a.legs.entries())
     a.legs[i] = keep * angle + amount * (b.legs[i] ?? angle);
+  for (const [i, value] of a.bend.entries())
+    a.bend[i] = keep * value + amount * (b.bend[i] ?? value);
   if (amount >= 0.5) a.folded = b.folded;
   a.body = keep * a.body + amount * b.body;
   a.head = keep * a.head + amount * b.head;
@@ -31,6 +35,8 @@ function mix(a: Stride, b: Stride, amount: number) {
 function accent(a: Stride, beat: Stride) {
   for (const [i, angle] of a.legs.entries())
     a.legs[i] = angle + (beat.legs[i] ?? 0);
+  for (const [i, value] of a.bend.entries())
+    a.bend[i] = value + (beat.bend[i] ?? 0);
   a.head += beat.head;
   a.tail += beat.tail;
   a.x += beat.x;
@@ -100,7 +106,7 @@ function sharedLeg(trick: Trick, index: number, angle: number) {
 
 function gesture(s: GameState) {
   const track = s.reactive ? turnTrack[s.ability] : 'somersault';
-  const pose = sample(track, s.flipProgress);
+  const pose = sample(track, gesturePhase(s));
   const trick = s.routine?.active?.trick;
   if (track === 'somersault' || !trick || trick === 'tuck') return pose;
   for (const [i, angle] of pose.legs.entries())
@@ -161,7 +167,11 @@ function vault(u: number, vy: number) {
 function takeoff(s: GameState, time: number) {
   const t = s.phaseTime;
   const { launchSpan, savedHop } = s;
-  const u = launchSpan ? 1 - (TRACK.trampoline - s.x) / launchSpan : t / 0.7;
+  const u = !launchSpan
+    ? t / 0.7
+    : (s.contentVersion ?? 0) >= 11
+      ? t / AIR_TIME
+      : 1 - (TRACK.trampoline - s.x) / launchSpan;
   let leap = vault(u, s.vy);
   if (savedHop && t - savedHop.at < 0.18) {
     const from = vault(savedHop.at / 0.7, savedHop.vy);

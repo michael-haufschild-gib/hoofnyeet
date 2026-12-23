@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { nativeActions, quickCountdown } from './inputs';
+import { runwayStep, nativeActions, quickCountdown } from './inputs';
 import { mediaPayload } from './proof';
 import { routineScore } from '../../lib/game/routine';
 import type { Container, WebGLRenderer } from 'pixi.js';
@@ -35,7 +35,7 @@ test('two native controls build a varied routine and the complete verdict stays 
         activeTrick: s.routine?.active?.trick,
       };
     });
-    if (s.phase === 'runup') await tap(s.jump ? 'secondary' : 'primary');
+    if (s.phase === 'runup') await runwayStep(page, tap, s.jump);
     if (s.phase === 'flight') {
       if (!s.active && (s.vy < 0 || s.y < -260)) await tap('secondary');
       if (
@@ -43,7 +43,8 @@ test('two native controls build a varied routine and the complete verdict stays 
         s.progress > 0.22 &&
         s.progress < 0.55 &&
         s.flaps > 0 &&
-        s.activeTrick !== 'star'
+        s.activeTrick !== 'star' &&
+        s.activeTrick !== 'bean'
       )
         await tap('primary');
     }
@@ -68,11 +69,15 @@ test('two native controls build a varied routine and the complete verdict stays 
     .toBe(1);
   const score = await page.evaluate(() => ({
     routine: window.__hoof.state.routine!,
+    beans: window.__hoof.state.equipment.includes('beans'),
     style: window.__hoof.state.style,
   }));
   expect(score.routine.completed).toBeGreaterThanOrEqual(2);
   expect(score.routine.bestChain).toBeGreaterThanOrEqual(2);
-  expect(score.routine.counts.star).toBeGreaterThan(0);
+  // Quick can deal the bean-powered mid-roll instead of the plain star.
+  expect(score.routine.counts[score.beans ? 'bean' : 'star']).toBeGreaterThan(
+    0,
+  );
   expect(score.style).toBe(routineScore(score.routine));
   expect(score.routine.settled).toBe(true);
   await expect(page.locator('.judge-card')).toHaveCount(3);

@@ -16,6 +16,12 @@ interface Shape {
  * physics instead.
  */
 export const drivenMechanisms: Mechanism[] = [
+  'slalom',
+  'waterslide',
+  'swoop',
+  'exhume',
+  'draw',
+  'whisk',
   'press',
   'chomp',
   'glove',
@@ -55,6 +61,9 @@ export function mechanismEntrance(
   const remaining = Math.min(1, -age / MACHINE_ENTRANCE);
   const offset = remaining * remaining * (3 - 2 * remaining);
   const side = [
+    'slalom',
+    'swoop',
+    'draw',
     'chomp',
     'glove',
     'roller',
@@ -253,6 +262,45 @@ const paths: Record<
     return {
       x: 427 + 169 * Math.sin(phase),
       y: floor - 80 * (1 + Math.cos(phase * 2)),
+    };
+  },
+  morgue: (t, floor) => {
+    const glide = Math.sin(t * 1.76);
+    return { x: 428 + 191 * glide, y: floor - 16 - 63 * glide ** 6 };
+  },
+  flume: (t, floor) => {
+    const wave = t * 1.24;
+    return {
+      x: 420 + 149 * Math.cos(wave),
+      y: floor - 160 * Math.max(0, Math.sin(wave * 2)) ** 2,
+    };
+  },
+  aviary: (t, floor) => {
+    const wing = t * 2.31;
+    return {
+      x: 436 + 108 * Math.sin(0.75 * wing),
+      y: floor - 117 - 58 * Math.cos(wing) - 25 * Math.sin(3 * wing),
+    };
+  },
+  crypt: (t, floor) => {
+    const burrow = t * 1.06;
+    return {
+      x: 450 - 154 * Math.sin(burrow),
+      y: floor - 151 * Math.sin(2 * burrow) ** 4,
+    };
+  },
+  noon: (t, floor) => {
+    const draw = Math.sin(t * 1.74);
+    return {
+      x: 430 + 174 * draw ** 3,
+      y: floor - 68 * Math.abs(Math.cos(3.83 * t)),
+    };
+  },
+  nebula: (t, floor) => {
+    const spin = 2.14 * t;
+    return {
+      x: 431 + 166 * Math.sin(spin),
+      y: floor - 96 - 84 * Math.cos(spin) + 12 * Math.sin(5 * spin),
     };
   },
 };

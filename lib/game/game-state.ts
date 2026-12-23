@@ -1,3 +1,4 @@
+import { disasterAt, type LandingWave } from './data/landing-plan';
 import {
   LANDINGS,
   chooseLanding,
@@ -6,6 +7,9 @@ import {
 } from './catalogue/landing-timeline';
 export { LANDINGS, chooseLanding, type LandingId };
 import type { FlightCrew } from './catalogue/crew';
+import { PHYSICS, TRACK } from './data/course-tuning';
+export { jumpTarget } from './data/takeoff';
+export { PHYSICS, TRACK, STEP, RINGS } from './data/course-tuning';
 import { CRASH_DURATION } from './catalogue/escalation';
 import { CONTENT_VERSION, modifiers } from './content';
 import type { Ability, Modifiers, WorldId } from './content';
@@ -14,27 +18,8 @@ export type { Hat } from './catalogue/cosmetics';
 import type { AirAct, Vault } from './acts/receipts';
 import { scoreJury } from './acts/jury';
 import { newRoutine, finishRoutine, type Routine } from './routine';
+import { reap, type Toll } from './mayhem/toll';
 
-/**
- * Fixed simulation timestep, in seconds. Every constant below is tuned for
- * this rate, and `createClock` only ever advances a run in whole steps of it.
- */
-export const STEP = 1 / 120;
-/**
- * Course geometry in world units, with the ground plane at y = 0 and y
- * negative upward: `start` is the pony's spawn x, `trampoline` the bed centre,
- * `width` the full bed span (a strike must cross within half of it) and
- * `surface` the height of the bed top. `compressionTime` is how many seconds
- * the bed spends loading and `compressionDepth` how far it sinks mid-load.
- */
-export const TRACK = {
-  start: 90,
-  trampoline: 1120,
-  width: 180,
-  surface: -46,
-  compressionTime: 0.48,
-  compressionDepth: 28,
-};
 /**
  * How far the bed has sunk below `TRACK.surface`, in world units: a half sine
  * peaking at `TRACK.compressionDepth` halfway through the load. Zero in every
@@ -46,32 +31,6 @@ export function trampolineDip(s: Pick<GameState, 'phase' | 'phaseTime'>) {
         TRACK.compressionDepth
     : 0;
 }
-/**
- * Run-up and flight tuning. Speeds are world units per second, accelerations
- * world units per second squared and durations seconds; y is negative upward,
- * so `jump`, `flapLift`, `ringLift` and `jetstreamAltitude` all point up.
- * `decay` is the run-up speed bled off per second without a tap,
- * `flightLiftScale` the fraction of the computed bounce that survives as
- * launch velocity, `flipTime` one unmodified rotation and `flapCooldown` the
- * enforced gap between two flaps.
- */
-export const PHYSICS = {
-  minSpeed: 95,
-  maxSpeed: 310,
-  tapBoost: 24,
-  decay: 48,
-  jump: -330,
-  approachGravity: 900,
-  gravity: 110,
-  flightLiftScale: 0.25,
-  flapLift: 47.5,
-  udderLift: 18,
-  ringLift: 16.25,
-  jetstreamAltitude: -320,
-  jetstreamBoost: 45,
-  flipTime: 0.85,
-  flapCooldown: 0.4,
-};
 /**
  * The run's state machine. `title` and `results` are the resting states the
  * player acts from; the rest run in listing order, with `replay` an optional
@@ -87,17 +46,7 @@ export type Phase =
   | 'landing'
   | 'replay'
   | 'results';
-export type { Action } from './acts/receipts';
-/**
- * World positions of the three delivery rings, in the order they are met.
- * Collection is a proximity test against these points, so moving one changes
- * the route every recorded incident was flown against.
- */
-export const RINGS = [
-  { x: 1790, y: -235 },
-  { x: 2700, y: -320 },
-  { x: 3850, y: -215 },
-];
+export type { Action, Control } from './acts/receipts';
 /**
  * True while the pony rides the high-altitude express lane: airborne, at or
  * above `PHYSICS.jetstreamAltitude` and still climbing. Drives cosmetic cues
@@ -145,10 +94,14 @@ export interface GameEvent {
   };
   carnage?: import('./catalogue/escalation').CarnageCue;
   sound?: string;
+  /** The supported shoe can replace or mute a collision without a second jolt. */
+  footstep?: import('./catalogue/shoes/footwear').Footstep;
   /** An equipped move owns this cue, even if scenery uses the same recording. */
   move?: true;
   /** The actor or a solver contact owns the picture for this sound. */
   foley?: true;
+  /** A visitor making contact on the road. */
+  storm?: true;
   freeze?: number;
   x: number;
   y: number;
@@ -164,6 +117,7 @@ export interface GameState {
   /** Live wing and wind-up beats are immutable across recorded poses. */
   vault?: Vault;
   airAct?: AirAct;
+  special?: import('./special/receipt').TrickState;
   /** Immutable interaction receipts; absent in older recordings. */
   combinations?: import('./catalogue/combinations').CombinationCue[];
   /** Present on recorded frames; outfit changes never rewrite earlier footage. */
@@ -182,6 +136,8 @@ export interface GameState {
   bossHits: number;
   maxFlaps: number;
   wreck: CrashFrame | null;
+  /** Spectators killed so far. Immutable, and absent on older footage. */
+  toll?: Toll;
   phase: Phase;
   phaseTime: number;
   time: number;
@@ -193,6 +149,8 @@ export interface GameState {
   musicStart?: number;
   paused: boolean;
   hitStop: number;
+  /** The exact input sample under a smoothly drawn runner. Paint only. */
+  runwayPin?: number;
   x: number;
   y: number;
   vx: number;
@@ -202,9 +160,9 @@ export interface GameState {
   quality: number;
   /** Signed error at the first bed contact, for direction on a rewind. */
   takeoffError?: number;
-  /** Horizontal distance of a guided leap, used for the pose and arrival. */
+  /** Distance to the centre at takeoff, only for a jump that reaches the bed. */
   launchSpan?: number;
-  /** Approach time and incoming velocity at a mid-jump RUN. */
+  /** Archived v10 rescue, with the incoming time and velocity. */
   savedHop?: { at: number; vx: number; vy: number };
   launched: boolean;
   flaps: number;
@@ -220,6 +178,8 @@ export interface GameState {
   crew?: FlightCrew;
   /** Per-attempt cast. Legacy clips keep their original acts. */
   bill?: import('./acts/casting').Playbill;
+  /** Set once, only when this optional illustration is ready before windup. */
+  wildFoot?: import('./catalogue/shoes/footwear').WildFoot;
   /** The private weather system, absent from older recordings. */
   weather?: import('./weather/clock').Squall;
   /** Furthest distance reached by the player, including the reactive crash. */
@@ -227,6 +187,8 @@ export interface GameState {
   /** Initial jump only; preserved when kicks and abilities extend the total. */
   flightDistance: number;
   maxHeight: number;
+  /** Already paid for this jetstream entry, even if a ring bobs the hooves. */
+  skim?: true;
   rings: number[];
   /** First lesson and limited tries wait for the player's first move. */
   firstRun?: 'waiting';
@@ -237,6 +199,12 @@ export interface GameState {
   taps: number;
   landing: LandingId;
   impactRotation: number;
+  /** Signed spin on the last airborne tick, in radians per second. */
+  impactSpin?: number;
+  /** Last airborne coordinate, before travelling into the landing tick. */
+  impactStartX?: number;
+  /** Upcoming obstacle positions, for painting the end of the arc. */
+  landingWave?: LandingWave;
   impactSpeed: number;
   impactX: number;
   failed: boolean;
@@ -323,8 +291,15 @@ export function startGame(s: GameState) {
   delete s.filmTime;
   delete s.musicStart;
   delete s.airAct;
+  delete s.special;
   delete s.vault;
   delete s.launchSpan;
+  delete s.takeoffError;
+  delete s.skim;
+  delete s.impactSpin;
+  delete s.impactStartX;
+  delete s.landingWave;
+  delete s.wildFoot;
   delete s.savedHop;
   delete s.firstRun;
   delete s.runOnGo;
@@ -365,37 +340,6 @@ export function say(s: GameState, message: string, duration = 1.5) {
   s.message = message;
   s.messageTime = duration;
 }
-// Natural time to meet the descending bed with the original take-off speed.
-const AIR_TIME =
-  (-PHYSICS.jump +
-    Math.sqrt(
-      PHYSICS.jump ** 2 + 2 * PHYSICS.approachGravity * TRACK.surface,
-    )) /
-  PHYSICS.approachGravity;
-
-/** Today's arrow is a reminder. After the first gallop tap, any jump reaches
- * the bed. Archived events retain their painted take-off interval. */
-export function jumpTarget(
-  s: Pick<GameState, 'speed' | 'x'> &
-    Partial<Pick<GameState, 'reactive' | 'contentVersion'>>,
-) {
-  const guided = modernRun(s);
-  const center = TRACK.trampoline - s.speed * AIR_TIME;
-  const post = TRACK.trampoline - TRACK.width / 2;
-  const start = guided
-    ? post - s.speed * 0.95
-    : Math.min(center - 55, post - s.speed * 0.42);
-  const end = guided ? post : Math.min(center + 65, post);
-  return {
-    guided,
-    center,
-    start,
-    end,
-    ready: s.x >= start && s.x < end,
-    late: s.x >= end,
-  };
-}
-
 function missedJump(s: GameState, failed: boolean) {
   if (!failed || (s.contentVersion ?? 0) < 8) return;
   if (s.phase === 'runup') return 'post';
@@ -423,7 +367,8 @@ export function land(s: GameState, failed = false, reason = '') {
   s.distance = failed ? 0 : Math.max(0, (s.x - TRACK.trampoline) / 10);
   s.flightDistance = s.distance;
   s.impactX = s.x;
-  if (s.reactive) s.disaster = (s.disaster + Math.floor(s.distance / 100)) % 4;
+  if (s.reactive) s.disaster = disasterAt(s.disaster, s.distance);
+  delete s.landingWave;
   s.impactRotation = s.rotation;
   s.impactSpeed = Math.hypot(s.vx, s.vy);
   s.landing = failed ? 'accordion' : selectLanding(s);
@@ -455,6 +400,7 @@ export function applyCrashFrame(s: GameState, wreck: CrashFrame) {
   s.havoc = wreck.havoc;
   s.bossHits = wreck.bossHits;
   trackCrashDistance(s, wreck.focusX);
+  reap(s, wreck);
   if (
     !s.failed &&
     wreck.settled &&

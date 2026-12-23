@@ -1,5 +1,9 @@
+import { crossing, toe } from './acts/crossing';
+import { spraySound } from './audio/mix/runway';
+import { beforeMotion, fireSpring, requestSpecial } from './special/press';
+import { billedMouth } from './acts/mouths';
 import { actVault, vaultActive, vaultLaunch } from './acts/vault';
-import { GOLD_QUALITY } from './catalogue/encores/runway';
+import { FUMBLE_QUALITY, GOLD_QUALITY } from './data/takeoff';
 import { forecast } from './weather/forecast';
 import { sting } from './equipment/air';
 import { boardingOrder } from './catalogue/crew';
@@ -18,6 +22,7 @@ import {
   STEP,
   TRACK,
   type Action,
+  type Control,
   type GameState,
   type Phase,
 } from './game-state';
@@ -40,6 +45,7 @@ export {
 } from './game-state';
 export type {
   Action,
+  Control,
   GameEvent,
   GameState,
   Hat,
@@ -52,8 +58,7 @@ export function canQueueRun(s: GameState) {
   return s.phase === 'countdown' && (s.contentVersion ?? 0) >= 10;
 }
 
-/** A thumb can supply the missing RUN for the whole early hop.
- * Close to the post, even a zero-tap jump is already guided. */
+/** Archived v10 challenges alone allow an airborne RUN to redirect a hop. */
 export function canSaveJump(s: GameState) {
   return (
     s.phase === 'approach' &&
@@ -76,6 +81,8 @@ function guide(s: GameState) {
 function leap(s: GameState) {
   const cue = jumpTarget(s);
   if (cue.guided && (s.taps || cue.ready)) return guide(s);
+  if ((s.contentVersion ?? 0) >= 11 && cue.ready)
+    s.launchSpan = TRACK.trampoline - s.x;
   s.vx = s.speed;
   s.vy = PHYSICS.jump;
 }
@@ -119,12 +126,17 @@ function actRunup(s: GameState, action: Action) {
  * or bites through the vault, and flaps or rolls in flight. Presses are ignored while paused, and
  * native auto-repeat is ignored. The session repeats held gallops on fixed ticks.
  */
-export function act(s: GameState, action: Action, repeated = false) {
+export function act(s: GameState, action: Control, repeated = false) {
   if (s.paused || repeated) return;
+  if (action === 'special') return requestSpecial(s);
   if (s.phase === 'title' || s.phase === 'results') {
     if (action === 'primary') startGame(s);
     return;
   }
+  playMove(s, action);
+}
+
+function playMove(s: GameState, action: Action) {
   if (s.phase === 'runup' || canQueueRun(s) || canSaveJump(s))
     return actRunup(s, action);
   if (vaultActive(s)) return actVault(s, action);
@@ -145,11 +157,21 @@ function stepCountdown(s: GameState) {
   }
 }
 
+function crossRoad(s: GameState, first: number) {
+  for (let i = 0; i < 2; i++) {
+    const line = crossing(s.seed, i);
+    if (first < line && s.x + toe >= line)
+      spraySound(s, i === 0 ? 'crossing' : 'skid', line, 0);
+  }
+}
+
 /** Run-up speed decays unless the player keeps mashing; the trampoline is fatal. */
 function stepRunup(s: GameState, dt: number) {
   s.speed = Math.max(PHYSICS.minSpeed, s.speed - PHYSICS.decay * dt);
   s.vx = s.speed;
+  const first = s.x + toe;
   s.x += s.vx * dt;
+  if ((s.contentVersion ?? 0) >= 11) crossRoad(s, first);
   if (s.x >= TRACK.trampoline - TRACK.width / 2)
     land(s, true, 'THE TRAMPOLINE IS NOT A DOOR.');
 }
@@ -166,13 +188,17 @@ function landOnTrampoline(s: GameState, crossing: number) {
     (s.contentVersion ?? 0) >= 9 ? Math.round(dx * 1e7) / 1e7 : dx;
   s.quality = Math.max(0, 1 - Math.abs(s.takeoffError) / (TRACK.width / 2));
   phase(s, 'compression');
+  spraySound(s, 'bed');
   if ((s.contentVersion ?? 0) >= 9) strikeSound(s);
   say(s, s.quality > 0.68 ? 'ABSOLUTELY BOING-TIFUL!' : 'WE HAVE LIFTOFF!', 2);
 }
 
-// A wordless verdict during the compression, before the boing.
+// What bit her, and a wordless verdict during the compression.
 function strikeSound(s: GameState) {
-  if (s.quality < GOLD_QUALITY && s.quality > 0.37) return;
+  const { bite } = billedMouth(s.bill);
+  if (bite)
+    s.events.push({ kind: 'crew', x: s.x, y: s.y, sound: bite, value: 0.8 });
+  if (s.quality < GOLD_QUALITY && s.quality > FUMBLE_QUALITY) return;
   const sound = s.quality >= GOLD_QUALITY ? 'whoop' : 'fumble';
   s.events.push({ kind: 'crew', x: s.x, y: s.y, sound, value: 0.68 });
 }
@@ -188,6 +214,14 @@ function surfaceX(s: GameState, oldX: number, oldY: number, dt: number) {
   return oldX + (s.vx * (Math.sqrt(vy * vy + 2 * g * dy) - vy)) / g;
 }
 
+// The swept contact decides the hit. Only a takeoff inside the green
+// window gets a tolerance for accumulated roundoff at the exact lip.
+function onBed(s: GameState, x: number) {
+  const error = Math.abs(x - TRACK.trampoline);
+  const timed = (s.contentVersion ?? 0) >= 11 && s.launchSpan !== undefined;
+  return error <= TRACK.width / 2 + (timed ? 1e-7 : 0);
+}
+
 /** The arc between jumping and hitting the trampoline, or the ground. */
 function stepApproach(s: GameState, dt: number) {
   const { x: oldX, y: oldY } = s;
@@ -196,8 +230,7 @@ function stepApproach(s: GameState, dt: number) {
   s.vy += PHYSICS.approachGravity * dt;
   if (oldY <= TRACK.surface && s.y >= TRACK.surface && s.vy > 0) {
     const crossing = surfaceX(s, oldX, oldY, dt);
-    if (Math.abs(crossing - TRACK.trampoline) <= TRACK.width / 2)
-      landOnTrampoline(s, crossing);
+    if (onBed(s, crossing)) landOnTrampoline(s, crossing);
   }
   if (s.phase === 'approach' && s.y >= 0 && s.vy > 0)
     land(
@@ -219,8 +252,10 @@ function stepCompression(s: GameState) {
   // The gate layout is pitched for this arc. Carry the full extra energy
   // into ground speed without sailing over the first two delivery rings.
   vaultLaunch(s);
+  fireSpring(s);
   sting(s);
   s.launched = true;
+  delete s.toll;
   s.crew = boardingOrder(s.world, s.seed);
   phase(s, 'flight');
   event(s, 'bounce', s.quality);
@@ -279,6 +314,7 @@ export function stepGame(s: GameState, dt = STEP) {
     s.hitStop = Math.max(0, s.hitStop - dt);
     return;
   }
+  beforeMotion(s, actRunup);
   s.time += dt;
   // Keep the band and the pony moving, but let the player start the race.
   if (s.firstRun && s.phase === 'runup') return;
@@ -313,11 +349,16 @@ function tickLength(s: GameState, pace?: (game: GameState) => number) {
 export function createClock() {
   let accumulator = 0;
   return {
+    /** Wall time earned toward the next tick, available only for drawing. */
+    get remainder() {
+      return Math.max(0, accumulator);
+    },
     advance(
       s: GameState,
       seconds: number,
       afterStep?: (wallSeconds: number) => void,
       pace?: (game: GameState) => number,
+      beforeStep?: (game: GameState) => void,
     ) {
       // Keep the fraction earned before pause. At 144 Hz that can hold
       // almost a complete physics tick. Paused wall time earns nothing.
@@ -329,6 +370,9 @@ export function createClock() {
       while (accumulator > 0) {
         const span = tickLength(s, pace);
         if (accumulator + 1e-10 < span) break;
+        // Bracket the last individual stride even when a tap changed
+        // speed midway through the refresh. No tick keeps the same pair.
+        beforeStep?.(s);
         stepGame(s);
         afterStep?.(span);
         accumulator -= span;

@@ -15,10 +15,11 @@ test('the Tour offers every pair at once without loading their arenas', async ({
   const group = page.getByRole('group', { name: 'Level pair' });
   const select = (name: string) =>
     group.getByRole('button', { name, exact: true });
-  await expect(group.getByRole('button')).toHaveCount(3, { timeout: 3000 });
+  await expect(group.getByRole('button')).toHaveCount(4, { timeout: 3000 });
   for (const [name, selected, next] of [
     ['Borrowed Farm', 'Farm + Candy', 'Glue + Chapel'],
-    ['Glue Lagoon', 'Glue + Chapel', 'Reef + Supper'],
+    ['Glue Lagoon', 'Glue + Chapel', 'Toe Tag + Flume'],
+    ['Toe Tag Alps', 'Toe Tag + Flume', 'Reef + Supper'],
     ['Royal Flush Reef', 'Reef + Supper', 'Farm + Candy'],
   ] as const) {
     await expect(
@@ -44,6 +45,7 @@ test('the Tour offers every pair at once without loading their arenas', async ({
               b.right <= innerWidth,
               b.top >= 0,
               b.bottom <= innerHeight,
+              img !== null || el.scrollWidth <= el.clientWidth + 1,
               el.contains(
                 document.elementFromPoint(
                   b.x + b.width / 2,
@@ -63,4 +65,44 @@ test('the Tour offers every pair at once without loading their arenas', async ({
   ).toBeVisible();
   expect(WORLDS.filter((w) => loaded.has(w.art)).map((w) => w.id)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('the same UTC day can reopen both archived and new invitations on their own course', async ({
+  page,
+}, info) => {
+  await smallPhone(page, info.project.name);
+  for (const [v, seed, pairs, id] of [
+    [10, 3672535949, 56, 'chapel'],
+    [11, 2282636964, 63, 'flume'],
+  ] as const) {
+    const world = WORLDS.find((entry) => entry.id === id);
+    if (!world) throw Error('Missing stop ' + id);
+    const day = 'mode=daily&date=2026-12-24&target=1981';
+    await page.goto(`/?${day}&v=${v}&seed=${seed}&pairs=${pairs}`);
+    await page.waitForFunction(() => window.__hoof?.ready);
+    await expect(page.locator('.level-pairs')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play ' + world.name }).click();
+    await page.waitForFunction(() => {
+      const game = window.__hoof;
+      return game.screen === 'game' && game.ready;
+    });
+    const live = await page.evaluate(() => {
+      const { world, contentVersion } = window.__hoof.state;
+      return { world, contentVersion };
+    });
+    expect(live).toEqual({ world: id, contentVersion: v });
+    await page.reload();
+    await page.waitForFunction(() => window.__hoof?.ready);
+    const restored = await page.evaluate(() => {
+      const run = window.__hoof.run;
+      return [
+        run?.world,
+        run?.contentVersion,
+        run?.target,
+        run?.pairs,
+        run?.route,
+      ];
+    });
+    expect(restored).toEqual([id, v, 1981, pairs, [id]]);
+  }
 });

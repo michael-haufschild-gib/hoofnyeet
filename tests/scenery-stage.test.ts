@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import test, { type TestContext } from 'node:test';
-import { withMediumPrecision } from './support/medium-precision';
+import test from 'node:test';
+import { theatre } from './support/theatre';
 import {
   Container,
   type MeshGeometry,
   Rectangle,
-  Sprite,
   Texture,
   TextureSource,
   WebGPURenderer,
@@ -13,48 +12,6 @@ import {
 import { GROUND_Y } from '../lib/game/art/geometry';
 import { SHOULDER } from '../lib/game/art/running-lane';
 import { StageScenery } from '../lib/game/effects/scenery/stage';
-import { createGame } from '../lib/game/game-state';
-
-function theatre(t: TestContext) {
-  const paper = new Sprite();
-  const r = {
-    w: 800,
-    h: 430,
-    zoom: 1,
-    world: { x: -2180, y: 350 },
-    budget: { density: 1, resolution: 1 },
-    background: new Container(),
-    sideshow: new Container(),
-    bgSprites: [paper] as const,
-    reduced: false,
-  };
-  const art = new Texture({
-    source: new TextureSource({ width: 1536, height: 1024 }),
-  });
-  const stage = withMediumPrecision(() => new StageScenery(r, art));
-  t.after(() => {
-    if (!stage.view.destroyed) stage.dispose();
-    r.background.destroy({ children: true });
-    art.destroy(true);
-  });
-  paper.position.set(-133, -300);
-  paper.width = 1200;
-  paper.height = 800;
-  const s = createGame();
-  s.phase = 'landing';
-  s.impactX = 2500;
-  s.impactSpeed = 1055;
-  s.phaseTime = 0.28;
-  s.sceneTime = 40.5;
-  function vector(name: string): Float32Array {
-    const group = stage.view.shader?.resources.paper;
-    const value = group?.uniforms[name];
-    if (!(value instanceof Float32Array))
-      assert.fail('Missing uniform ' + name);
-    return value;
-  }
-  return { r, s, paper, stage, art, vector };
-}
 
 function layout(grid: MeshGeometry) {
   return Object.entries(grid.attributes).map(
@@ -140,8 +97,6 @@ void test('camera pans and odd aspect ratios preserve exact painted UVs, includi
   const sheet = vector('uSheet');
   const plane = vector('uPlane');
   const grid = stage.view.geometry;
-  const print = vector('uInk');
-  assert.equal(print[0], 1, 'medium precision GPUs must use the one-tap path');
   for (const [w, h] of [
     [844, 294],
     [320, 480],
@@ -169,7 +124,6 @@ void test('camera pans and odd aspect ratios preserve exact painted UVs, includi
       );
       assert.equal(vector('uPlane'), plane);
       assert.equal(vector('uSheet'), sheet);
-      assert.equal(vector('uInk'), print);
       assert.equal(stage.view.geometry, grid);
     }
   }
@@ -188,7 +142,7 @@ void test('camera pans and odd aspect ratios preserve exact painted UVs, includi
   stage.draw(s);
   assert.equal(stage.view.shader?.resources.uTexture, dot.source);
   assert.deepEqual(plane.slice(2), new Float32Array([0.5, 0.5]));
-  assert.ok([...sheet, ...plane, ...print].every(Number.isFinite));
+  assert.ok([...sheet, ...plane].every(Number.isFinite));
   const region = new Texture({
     source: art.source,
     frame: new Rectangle(0, 0, 120, 80),
@@ -303,11 +257,6 @@ void test('reduced movement and the lowest budget preserve a storm tint without 
   r.budget.density = 0.55;
   stage.draw(s, 0.8);
   assert.equal(stage.view.visible, true);
-  assert.equal(
-    vector('uInk')[0],
-    0,
-    'weather alone must not pay for the second texture tap',
-  );
 });
 
 void test('the first painted pose exercises the storm shader on the actual stage, once per context', (t) => {
@@ -345,7 +294,6 @@ void test('the first painted pose exercises the storm shader on the actual stage
     assert.equal(stage.view.geometry.getSize(), 49 * 37);
     assert.equal(stage.view.geometry.indices.length, 48 * 36 * 6);
     assert.ok(stage.view.width <= 8 && stage.view.height <= 8);
-    assert.equal(vector('uInk')[0], 0);
     assert.equal(vector('uCloud')[1], 0);
     assert.equal(vector('uCloud')[2], 1, 'all six warmup pixels');
     stage.draw(s);

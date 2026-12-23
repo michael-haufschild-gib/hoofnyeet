@@ -8,6 +8,7 @@ import { SCALE } from '../lib/game/crash/stage';
 import { STEP } from '../lib/game/simulation';
 import { until } from './support/encore';
 import { drop, underMachine } from './support/landing';
+import { emptyRoad } from './support/road';
 
 const launch = { speed: 270, quality: 0.94, version: 10 };
 
@@ -329,4 +330,34 @@ void test('farting steers a jam under the piano but only a rider earns the secon
   const delivered = w.snapshot();
   assert.equal(delivered.bossHits, 2);
   assert.equal(delivered.show?.bounces, 1);
+});
+
+void test('every SPLAT lands while pinned, but tapping the same spot cannot renew the run indefinitely', async (t) => {
+  await initPhysics();
+  emptyRoad(t);
+  const { state, wreck } = drop({
+    ...launch,
+    version: 11,
+    world: 'flume',
+    catches: 0,
+  });
+  t.after(() => wreck.dispose());
+  for (let i = 0; i < 90; i++) wreck.step(STEP);
+  trap(wreck);
+  const start = wreck.elapsed;
+  let presses = 0;
+  for (let i = 0; i < 660; i++) {
+    const tap = i % 28 === 0;
+    if (tap) wreck.action('special');
+    wreck.step(STEP);
+    if (tap) assert.equal(state.special?.use, ++presses);
+    const show = wreck.snapshot().show;
+    if (show?.stomp) {
+      assert.ok(presses >= 6);
+      assert.ok(wreck.elapsed - start < 3.5);
+      assert.equal(show.bounces, 0);
+      return;
+    }
+  }
+  assert.fail('a pinned rider got permanent immunity from the boot');
 });

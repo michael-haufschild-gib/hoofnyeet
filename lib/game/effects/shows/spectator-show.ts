@@ -2,6 +2,7 @@ import { Graphics, type Sprite } from 'pixi.js';
 import { GROUND_Y, artFoot } from '../../art/geometry';
 import type { CarnageCue } from '../../catalogue/escalation';
 import { ease } from '../motion/easing';
+import { solid } from '../motion/exit';
 import { spectatorPose } from '../motion/spectator-motion';
 import { tourSpectator } from './tour-spectators';
 import type { SpectatorKit, GuestBeat as Pose } from './tour-stunts';
@@ -108,10 +109,9 @@ export class SpectatorShow {
         a + t * 5,
         Math.min(1, (1.7 - t) * 3),
       );
-      if (!this.reduced)
-        this.g
-          .ellipse(xx + 8, yy + 9, 4, 7)
-          .fill({ color: this.red, alpha: this.opacity });
+      this.g
+        .ellipse(xx + 8, yy + 9, 4, 7)
+        .fill({ color: this.red, alpha: this.opacity });
     }
   }
   private flash(x: number, y: number, power: number) {
@@ -471,7 +471,7 @@ export class SpectatorShow {
   ) {
     const p = spectatorPose(cue, time, reduced, bounds);
     if (!p) return;
-    this.g.alpha = p.alpha;
+    this.g.alpha = reduced ? p.alpha : solid(p.alpha);
     this.gentle = gentle;
     this.reduced = reduced;
     this.red = gentle ? 0xa472e5 : 0xbd1742;

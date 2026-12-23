@@ -1,4 +1,5 @@
-import { CrashWorld } from '../../lib/game/crash';
+import { CrashWorld, initPhysics } from '../../lib/game/crash';
+import { supportedStomp } from '../../lib/game/catalogue/wreck';
 import type { Playbill } from '../../lib/game/acts/casting';
 import { modifiers, type WorldId } from '../../lib/game/content';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import {
   createGame,
   jumpTarget,
   startGame,
+  STEP,
   type GameState,
 } from '../../lib/game/simulation';
 import {
@@ -35,6 +37,12 @@ type Options = {
   finale?: Playbill['finale'];
   impact?: Pick<GameState, 'vx' | 'vy' | 'disaster'>;
 };
+
+/** Start a rolling, unassisted crash from an isolated renderer fixture. */
+export async function rollingDrop() {
+  await initPhysics();
+  return { ...drop({ version: 11, catches: 0 }), step: STEP };
+}
 
 export function drop({
   world = 'farm',
@@ -80,6 +88,29 @@ export function drop({
     bill: { opening: 'solar', apex: 'vortex', finale },
   });
   return { wreck: new CrashWorld(state), state };
+}
+
+// Let the real support tick place the print. Tests can check the saved
+// round or use the same instant centred on the actual point of impact.
+export function supportedLanding(version: 10 | 11) {
+  const { state, wreck } = drop({ version, catches: 0 });
+  try {
+    for (let i = 0; i < 3200; i++) {
+      wreck.step(STEP);
+      if (!wreck.drain().some((e) => e.sound === 'wallop')) continue;
+      const frame = wreck.snapshot();
+      const hit = supportedStomp(frame);
+      if (!hit) continue;
+      state.wreck = frame;
+      return {
+        state,
+        frame: { ...frame, time: hit.at, focusX: hit.x, focusY: hit.y },
+      };
+    }
+    assert.fail('No supported strike in v' + version);
+  } finally {
+    wreck.dispose();
+  }
 }
 
 /** A Carnival arrival rounded to the stage pixel. The moving machine

@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  Container,
   Mesh,
   Sprite,
-  type Container,
+  Texture,
   type GenerateTextureOptions,
 } from 'pixi.js';
 import { initPhysics } from '../lib/game/crash';
 import type { Ability } from '../lib/game/content';
 import { crashFace, flightFace } from '../lib/game/equipment/expressions';
 import { Players } from '../lib/game/effects/gear/players';
+import { GearShow } from '../lib/game/effects/gear/stage';
 import { PLATES } from '../lib/game/effects/gear/plates';
 import { billing, hasPlate } from '../lib/game/effects/gear/motion';
 import { applyCrashFrame, createGame } from '../lib/game/simulation';
@@ -38,13 +40,25 @@ void test('a burst leaves no idle crowd attached, and a reverse seek reuses the 
   }
   const peak = show(60);
   assert.equal(peak.length, 60);
+  let changes = 0;
+  players.view.on('childAdded', () => changes++);
+  players.view.on('childRemoved', () => changes++);
+  show(55);
+  show(60);
+  assert.equal(changes, 0);
   assert.equal(show(2).length, 2);
   assert.ok(players.view.children.length <= 34);
+  assert.equal(show(0).length, 0);
+  assert.equal(players.view.children.length, 0);
+  assert.equal(changes, peak.length);
+  show(0);
+  assert.equal(changes, peak.length);
   assert.deepEqual(
     show(60).map((p) => p.uid),
     peak.map((p) => p.uid),
   );
   assert.equal(show(0).length, 0);
+  assert.equal(players.view.children.length, 0);
   players.dispose();
   assert.ok(peak.every((p) => p.destroyed));
 });
@@ -156,6 +170,37 @@ void test('each new power submits a single private plate. Discard interrupted pr
   assert.equal(files.releases.closed, files.releases.read);
 });
 
+void test('no two performances of one power print the same plate, and each run starts with another', async (t) => {
+  await initPhysics();
+  const show = new GearShow({});
+  t.after(() => show.dispose());
+  const { wreck, state } = drop({ ability: 'cod', version: 9 });
+  t.after(() => wreck.dispose());
+  applyCrashFrame(state, wreck.snapshot());
+  const frame = state.wreck;
+  if (!frame) assert.fail('Expected a landing');
+  const scene = new Container();
+  const lens = { world: { x: 0, y: 0 }, reduced: false, gentle: false };
+  const punch = (n: number, seed: number) => {
+    const gearCues = Array.from({ length: n }, (_, i) => {
+      return { item: 'cod' as const, at: i, intensity: 1, points: 0 };
+    });
+    const s = { ...state, seed, wreck: { ...frame, time: n - 0.8, gearCues } };
+    show.draw({ ...lens, scene, budget: { density: 1 } }, s, shot);
+    const plate = show.view.getChildByLabel('power-cod', true);
+    if (!(plate instanceof Mesh) || !plate.visible) assert.fail('No plate');
+    return Number(plate.shader?.resources.projectionInk.uniforms.uPaper[3]);
+  };
+  assert.deepEqual(
+    [1, 2, 3, 4].map((n) => punch(n, 8)),
+    [0, 1, 2, 3],
+  );
+  assert.deepEqual(
+    [4, 5, 6, 7].map((seed) => punch(1, seed)),
+    [0, 1, 2, 3],
+  );
+});
+
 void test('expressions track perfect catches and defence of the accumulated charge. Gentle plays without exposed organs', async () => {
   const s = createGame();
   Object.assign(s, { phase: 'flight', vy: 180 });
@@ -207,4 +252,38 @@ void test('the target for a signature is in screen pixels, independent of camera
     assert.ok(hero.ay > base.top && hero.ay < base.bottom);
     assert.equal(billing({ ...base, zoom: 1.2 }, false).size, hero.size);
   }
+});
+
+void test('a spray outside the lens leaves room for the next burst, including mirrored, stretched and rotating corners', (t) => {
+  const p = new Players({ orb: Texture.WHITE });
+  t.after(() => p.dispose());
+  const paint = (screen?: typeof shot) => {
+    p.begin(0.35, false, 0, screen);
+    for (let i = 0; i < 64; i++) {
+      p.print('orb', -1000, 42, 50, i);
+      p.strip(62, -93, 71, 2, i, 0xffffff, 1);
+    }
+    p.print('orb', -20, 10, 32, Math.PI / 4);
+    p.print('orb', shot.w + 33, 120, 20, 0, 1, -2, 0.5);
+    p.print('orb', 10, -46, 48, 0.01, 1, 1, 2);
+    p.strip(73, shot.h + 21, 47, 6, Math.PI / 2, 0xffffff, 1);
+    p.print('orb', -23, -24, 40, 1);
+    p.print('orb', shot.x, shot.y, 16);
+    p.end();
+    return p.view.children.filter((c) => c.visible);
+  };
+  const cast = paint(shot);
+  assert.deepEqual(
+    cast.map((c) => c.x),
+    [-20, shot.w + 33, 10, 73, shot.x],
+  );
+  const ids = cast.map((c) => c.uid);
+  const local = paint();
+  assert.equal(local.length, 38);
+  assert.equal(local[0]?.x, -1000);
+  assert.deepEqual(
+    paint(shot).map((c) => c.uid),
+    ids,
+  );
+  assert.equal(paint({ ...shot, w: 40, h: 32 }).length, 2);
 });

@@ -31,7 +31,10 @@ function bounds() {
     return box;
   };
   const interview = read('.curtain-call');
-  const line = read('#interview-answer');
+  const face = read('.curtain-art');
+  const reply = document.querySelector('#interview-answer');
+  if (!reply) throw Error('Missing interview');
+  const line = reply.getBoundingClientRect();
   const space = read('.result-screen');
   const brand = read('.brand');
   const sound = read('.header-actions');
@@ -40,12 +43,25 @@ function bounds() {
     line.top + line.height / 2,
   );
   const clear = line.bottom <= space.top || line.right <= space.left;
+  const controls = document.querySelectorAll('.topbar button');
+  const targets = [...controls].every((button) => {
+    const b = button.getBoundingClientRect();
+    const center = document.elementFromPoint(
+      b.x + b.width / 2,
+      b.y + b.height / 2,
+    );
+    const min = window.innerWidth === 320 ? 44 : 34;
+    return b.width >= min && b.height >= min && button.contains(center);
+  });
   return {
     text:
+      Number.parseFloat(getComputedStyle(reply).fontSize) >= 12 &&
       line.width > 50 &&
       line.height > 9 &&
       line.top >= 0 &&
       line.bottom <= window.innerHeight,
+    portrait: face.width >= 32 && face.height >= 32,
+    controls: controls.length === 3 && targets,
     hit: !!hit?.closest('.curtain-call'),
     edges: line.left >= 0 && line.right <= window.innerWidth,
     size: interview.height >= 42 && interview.width >= 44,
@@ -63,6 +79,7 @@ test('on short phones the interview still fits between controls, including the f
   const errors = await answer(page);
   const mic = page.getByRole('button', { name: 'Interview Midnight Snack' });
   for (const [width, height] of [
+    [320, 450],
     [320, 568],
     [360, 640],
     [375, 667],
@@ -80,6 +97,8 @@ test('on short phones the interview still fits between controls, including the f
       const fit = await page.evaluate(bounds);
       expect(fit, width + ' by ' + height + ' line ' + i).toEqual({
         text: true,
+        portrait: true,
+        controls: true,
         hit: true,
         edges: true,
         size: true,
@@ -104,6 +123,11 @@ test('the horse reacts on the mic, keeping the score and visible tap target fixe
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const costumes: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/arcade/curtain-'))
+      costumes.push(request.url());
+  });
   const errors = await answer(page);
   const mic = page.getByRole('button', { name: 'Interview Midnight Snack' });
   const answerBox = page.locator('.result-screen');
@@ -118,14 +142,29 @@ test('the horse reacts on the mic, keeping the score and visible tap target fixe
   const before = await answerBox.boundingBox();
   await mic.press('Enter');
   await expect(mic).toHaveAccessibleDescription('She hit the high C.');
-  const moving = await mic
-    .locator('.curtain-art')
-    .evaluate((el) =>
-      el
-        .getAnimations({ subtree: true })
-        .some((a) => a.playState === 'running'),
+  const figure = mic.locator('.interview-sprite');
+  await expect(figure).toHaveAttribute('data-skin', /^midnight-/);
+  const pose = await figure.evaluate((el) => {
+    const sheet = el.querySelector('img')?.currentSrc;
+    if (!sheet) throw Error('No costume loaded');
+    const ink = Array.from(el.querySelectorAll('i')).filter((part) =>
+      getComputedStyle(part).backgroundImage.includes(sheet),
     );
-  expect(moving).toBe(true);
+    const moving = el
+      .getAnimations({ subtree: true })
+      .filter(
+        (run) => run.playState === 'running' && run instanceof CSSAnimation,
+      )
+      .map((run) => run.effect?.getTiming().iterations ?? 1);
+    return {
+      attachments: ink.length,
+      loops: moving.sort((a, b) => a - b),
+      sheet,
+    };
+  });
+  expect(pose.attachments).toBe(3);
+  expect(pose.loops).toEqual([1, 2, 2]);
+  expect(costumes).toEqual([pose.sheet]);
   expect(await answerBox.boundingBox()).toEqual(before);
   expect(errors).toEqual([]);
 });

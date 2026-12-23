@@ -27,7 +27,7 @@ function danceQuote(scene: GameState['wreck']) {
   return CREW[partner.friend].name + ' led. I was the floor.';
 }
 
-/** No sheet transfer during gameplay. Ask for one finished portrait here. */
+/** Select the single costume sheet for this interview after play stops. */
 export function publicityStill(
   game: GameState,
   champion: boolean,
@@ -47,7 +47,9 @@ export function publicityStill(
   const mood = record ? 'cup' : (opening?.mood ?? expression(game, champion));
   return {
     opening,
-    src: '/arcade/' + role + '-' + mood + '.webp',
+    mood,
+    skin: pony + '-' + mood,
+    src: '/arcade/' + role + '-' + mood + '.webp?rig=1',
     comments: replies.captions[pony][mood],
   };
 }
@@ -97,6 +99,12 @@ const scalps: Record<WorldId, string> = {
   radio: 'I scratched his cock. Twice.',
   hatchery: 'My egg just called me a cunt.',
   uranus: 'I ripped him a second orbit.',
+  morgue: 'I’ve just been discharged. Mostly from the nose.',
+  flume: 'Nobody said the shallow end was live.',
+  aviary: 'I tucked her beak in for her.',
+  crypt: 'She can have the family jewels. I use a spare.',
+  noon: 'I shot first. From both ends.',
+  nebula: 'I gave him a good whisking.',
 };
 
 function defeat(game: GameState, run: RunState, pony: PonyId): Interview {

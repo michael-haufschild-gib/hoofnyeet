@@ -25,7 +25,7 @@ function laundry(a: Act, at: Spot) {
       if (!a.alive(customer)) return;
       const q = point(customer);
       const bow = a.toss('ribbon', shift(q, 0, -69), 96, [6, -11, 11]);
-      a.hinge(customer, bow, [0, -63], [0, 9], 0.61);
+      if (a.alive(customer)) a.hinge(customer, bow, [0, -63], [0, 9], 0.61);
       a.sound('coin', q, 0.43);
     });
   });

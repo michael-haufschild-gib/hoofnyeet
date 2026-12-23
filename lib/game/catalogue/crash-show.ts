@@ -162,6 +162,10 @@ export interface Polka {
 
 /** Immutable action receipts shared by all frames until the next input. */
 export interface CrashShow {
+  /** The wreck arrived under its own momentum, without the old running start. */
+  rolling?: true;
+  /** Landing second at which the late singer took the stage. */
+  curtain?: number;
   antics?: Antics;
   link?: Link;
   bank?: Bank;

@@ -54,6 +54,7 @@ test('full incident exports the actual routine, paired ability, guest act and sh
     let crash: CrashSimulation | undefined,
       clock = 0,
       impactAt = 0,
+      nextBounce = 0,
       boosted = false;
     try {
       for (let tick = 0; tick < 4000; tick++) {
@@ -80,9 +81,13 @@ test('full incident exports the actual routine, paired ability, guest act and sh
             crash = new CrashWorld(state) as CrashSimulation;
             impactAt = clock;
           }
-          // One real bounce and a linked spend, followed by the automatic finale.
+          // Earn the late guest appearance with a string of bounces and
+          // linked boosts. Let the normal finale close the full-length run.
           const show = state.wreck?.show;
-          if (show && !show.bounces) crash.action('primary');
+          if (show && crash.elapsed >= nextBounce) {
+            crash.action('primary');
+            nextBounce = crash.elapsed + 1.19;
+          }
           if (show?.bank?.pot && crash.elapsed >= 0.5)
             crash.action('secondary');
           if (state.time > previous) crash.step(sim.STEP);
@@ -257,13 +262,10 @@ test('full incident exports the actual routine, paired ability, guest act and sh
       });
       await opening;
       const payoff = samples.find((s) => s.phase === 'payoff');
-      if (!payoff)
-        throw new Error(
-          'Missing shoe after ' +
-            lastScene +
-            's in ' +
-            samples.map((q) => q.phase).join(', '),
-        );
+      if (!payoff) {
+        const phases = samples.map((q) => q.phase).join(', ');
+        throw new Error(`Missing shoe after ${lastScene}s in ${phases}`);
+      }
       const decoded = document.createElement('canvas');
       const ctx = decoded.getContext('2d');
       if (!ctx) throw new Error('Cannot inspect decoded video');
@@ -301,11 +303,7 @@ test('full incident exports the actual routine, paired ability, guest act and sh
         encoded: reader.result,
         mime: blob.type,
         bytes: blob.size,
-        foundRoutine: found.has('routine'),
-        foundPair: found.has('pair'),
-        foundJury: found.has('jury'),
-        foundEncore: found.has('guest'),
-        foundStrike: found.has('payoff'),
+        phases: [...found].sort(),
         events: events.filter((e) => e.sound === 'gas-spring'),
         rendered: renderedEvents.filter((e) => e.sound === 'gas-spring'),
         sounded: soundedEvents.filter((e) => e.sound === 'gas-spring'),
@@ -319,11 +317,7 @@ test('full incident exports the actual routine, paired ability, guest act and sh
       c.setExporting(false);
     }
   });
-  expect(report.foundRoutine).toBe(true);
-  expect(report.foundPair).toBe(true);
-  expect(report.foundJury).toBe(true);
-  expect(report.foundEncore).toBe(true);
-  expect(report.foundStrike).toBe(true);
+  expect(report.phases).toEqual(['guest', 'jury', 'pair', 'payoff', 'routine']);
   expect(report.completed).toBeGreaterThanOrEqual(3);
   expect(report.lastScene).toBeGreaterThanOrEqual(14);
   expect(report.lastRecorded).toBe(report.lastFrame);

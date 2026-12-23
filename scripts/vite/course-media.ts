@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { COMPANY } from '../../lib/game/catalogue/encores/company';
+import { hasSlimPrint } from '../../lib/game/data/slim-prints';
 import { looseSpritePaths } from '../../lib/game/data/sprite-list';
 import type { Plugin } from 'vite';
-import { soundBanks } from './sound-banks';
+import { soundBanks, stuntBanks, injuryBanks } from './sound-banks';
 import { songPrint, type SongPrint } from './song-prints';
 
 /** Independent revisions allow an unchanged atlas or sample to stay cached
@@ -26,7 +27,10 @@ export function courseMedia() {
     .filter(
       (file) =>
         company.has(file) ||
-        /^(?:(?:kit|grudge|lodger|rail|fan)-.+|understudies|broadside|faces)\.webp$/.test(
+        /^props-[a-f\d]{12}\.avif$/.test(file) ||
+        (file.endsWith('.avif') &&
+          hasSlimPrint('/arcade/' + file.replace(/avif$/, 'webp'))) ||
+        /^(?:(?:kit|ground|grudge|jaw|lodger|mayhem|party|rail|fan|offcut|solo|special|stomp|wipeout)-.+|understudies|broadside|faces|butchery)\.webp$/.test(
           file,
         ),
     )
@@ -51,7 +55,13 @@ export function courseMedia() {
       return [path, path + '?v=' + version];
     }),
   );
-  return { urls, prints, banks: soundBanks(tracks) };
+  return {
+    urls,
+    prints,
+    banks: soundBanks(tracks),
+    stunts: stuntBanks(tracks),
+    injuries: injuryBanks(tracks),
+  };
 }
 
 /** Vite rewrites public CSS references here. The renderer and mixer construct
@@ -70,10 +80,11 @@ export function versionCourseMedia() {
         JSON.parse(readFileSync(manifest, 'utf8')),
         'Invalid public/art/sprites.json. Check required keys and sprite paths.',
       );
-      const { urls, prints, banks } = courseMedia();
+      const { urls, prints, banks, stunts, injuries } = courseMedia();
       const songs = Array.from(prints.values());
-      sounds = [...songs, ...banks];
-      const recordings = banks.map(({ fileName, lengths }) => [
+      const effects = [...banks, ...stunts, ...injuries];
+      sounds = [...songs, ...effects];
+      const recordings = effects.map(({ fileName, lengths }) => [
         '/' + fileName,
         lengths,
       ]);

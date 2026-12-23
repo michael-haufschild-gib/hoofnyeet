@@ -10,6 +10,7 @@ import { createGame } from '../lib/game/game-state';
 import { paintTerrain } from '../lib/game/renderer/course-layer';
 import type { WorldId } from '../lib/game/content';
 import { EXPRESSIONS } from '../lib/game/equipment/expressions';
+import { isFestive } from '../lib/game/festive/season';
 
 async function trip(t: TestContext, scale: number) {
   const { r, restore } = theatre(t);
@@ -94,10 +95,15 @@ void test('the upload queue contains pictures, never the ground and recolours al
   await prepare('farm');
   if (!r.textures.head) assert.fail('Missing pony image');
   assert.ok(uploads.includes(r.textures.head.source));
-  assert.equal(r.paletteTextures.size, EXPRESSIONS.length + 8);
+  // In winter the bare ears for Santa's hat are recoloured too.
+  const ears = isFestive() ? 1 : 0;
+  assert.equal(r.paletteTextures.size, EXPRESSIONS.length + 13 + ears);
+  assert.ok(
+    [...r.paletteTextures.keys()].some((key) => key.endsWith(':flatButtercup')),
+  );
   assert.equal(
     new Set([...r.paletteTextures.values()].map((t) => t.source)).size,
-    8,
+    9 + ears,
   );
   for (const picture of [
     ...r.terrainTextures.values(),
@@ -115,7 +121,7 @@ void test('both leg shapes warm in one coat print and release exactly once on re
   const { r, prepare, restore, prints } = await trip(t, 2);
   await prepare('farm');
   const warmed = prints();
-  const legs = ['bentLeg', 'straightLeg'] as const;
+  const legs = ['bentLeg', 'straightLeg', 'nearStraight', 'nearBent'] as const;
   const pair = legs.map((name) => {
     const base = r.textures[name];
     const ready = r.paletteTextures.get('pistachio:' + name);
@@ -130,6 +136,7 @@ void test('both leg shapes warm in one coat print and release exactly once on re
   const [bent, straight] = pair;
   if (!straight || !bent) assert.fail('Missing leg pair');
   const { source } = straight;
+  assert.ok(pair.every((t) => t.source === source));
   assert.equal(bent.source, source);
   assert.ok(straight.frame.bottom + 2 <= bent.frame.top);
   assert.ok(bent.frame.bottom <= source.height);
@@ -198,7 +205,7 @@ void test('an interrupted leg print leaves both original atlas frames usable on 
     return r.ponyTexture(name, 'midnight');
   });
   assert.equal(pair[0]?.source, pair[1]?.source);
-  assert.equal(r.paletteTextures.size, 2);
+  assert.equal(r.paletteTextures.size, 4);
 });
 
 void test('a long tour bounds the ground cache while preserving the current view, retries and original print density', async (t) => {
@@ -259,7 +266,7 @@ void test('all twelve standard density strips fit without reprinting a revisit',
   }
 });
 
-void test('eighteen venues share twelve standard prints without evicting the displayed strip', async (t) => {
+void test('twenty-four venues share twelve standard prints without evicting the displayed strip', async (t) => {
   const { r, prepare } = await trip(t, 1);
   const { WORLDS } = await import('../lib/game/content');
   await prepare('farm');

@@ -28,6 +28,9 @@ export class CarnageAnatomyShow {
     const w = s.wreck;
     if (!w?.carnage) return;
     const byId: Bodies = new Map(w.bodies.map((b) => [b.id, b]));
+    // The torn coat has its own animated neck, flanks and leashes.
+    // A second set of attachments would run back to the discarded bones.
+    if (w.tumble) return this.lasso(w, byId);
     for (const a of w.carnage.attachments) this.strand(a, byId);
     for (const b of w.bodies) this.wound(b, s);
     this.lasso(w, byId);

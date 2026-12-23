@@ -21,12 +21,12 @@ void test('every course has two practice cards and a distinct combined boss card
     STAMP_REWARDS.map((r) => r.id),
     ['parasite', 'aquarium', 'choir', 'godhead'],
   );
-  assert.equal(new Set(stamps).size, 54);
+  assert.equal(new Set(stamps).size, 72);
   assert.deepEqual(stampTotals(stamps), {
-    flight: 18,
-    crash: 18,
-    boss: 18,
-    total: 54,
+    flight: 24,
+    crash: 24,
+    boss: 24,
+    total: 72,
   });
   for (const { id, act } of WORLDS) {
     for (const [index, kind] of kinds.entries()) {

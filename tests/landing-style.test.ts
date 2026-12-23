@@ -293,7 +293,7 @@ void test('a previous revision or a nonreactive performance retains its interrup
   }
 });
 
-void test('all twelve local flight challenges pay through normal inputs at 15 Hz on standard and one-flap rules', async () => {
+void test('all eighteen local flight challenges pay through normal inputs at 15 Hz on standard and one-flap rules', async () => {
   await initPhysics();
   for (const { id } of WORLDS) {
     if (!isKitWorld(id)) continue;

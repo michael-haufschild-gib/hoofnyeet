@@ -1,3 +1,4 @@
+import { phraseAge, RISE } from '../../catalogue/encores/chorus';
 import { sceneTime } from '../../catalogue/encores/pace';
 import { curtain } from '../../art/optics';
 import type { Duet } from '../../catalogue/crash-show';
@@ -10,13 +11,20 @@ import {
 import type { ArcadeShot } from '../../crew/staging';
 import { elapsed, smoothStep } from '../../weather/clock';
 import { clamp } from '../motion/easing';
+import type { Soloist } from '../../acts/soloists';
+import { belt, mouthOf } from './guest-voice';
 
 // The print is 720 ms long. Align the vibrating vowel to both recordings
 // even when a seek drops us halfway through the second syllable.
-function sing(t: number, reduced: boolean, notes: ReturnType<typeof score>) {
+function sing(
+  t: number,
+  reduced: boolean,
+  notes: ReturnType<typeof score>,
+  entry?: number,
+) {
   let voice = 0;
   for (const note of notes) {
-    const age = (t - note.start) * ariaRate(note.take);
+    const age = phraseAge(t, entry, note) * ariaRate(note.take);
     const tremolo = reduced ? 1 : 0.95 + 0.05 * Math.sin(age * 44);
     const vowel =
       smoothStep(0.058, 0.31, age) * (1 - smoothStep(0.55, 0.72, age));
@@ -60,6 +68,9 @@ function place(shot: ArcadeShot, stretch: number, lift: number) {
   return { x: w * side, y, size: size * stretch, tall };
 }
 
+/** The open vowel of the lady with the pearls. */
+const LIPS = { x: 0.008, y: 0.14 };
+
 /** All motion is derived from simulation seconds. No spring state,
  * previous direction or wall-clock time survives a seek. */
 export function operaPose(
@@ -69,13 +80,19 @@ export function operaPose(
   reduced: boolean,
   quick = false,
   compressed = false,
+  entry?: number,
+  guest?: Soloist,
 ) {
-  const script = sceneTime(time, compressed);
+  const script =
+    entry === undefined ? sceneTime(time, compressed) : time + (RISE - entry);
   if (!duet || script < 8.56 || script >= 14.76) return;
   const motion = Number(!reduced);
   const reaction = response(duet, time);
   const { wince, gasp, gargle } = reaction;
-  const voice = sing(time, reduced, score(quick, compressed));
+  const voice =
+    guest && entry !== undefined
+      ? belt(guest, entry, time)
+      : sing(time, reduced, score(quick, compressed), entry);
   const rise = curtain(script);
   const wobble = Math.sin((time - 9.31) * 9.3);
   const stretch =
@@ -88,8 +105,10 @@ export function operaPose(
   return {
     ...placeOnStage,
     ...reaction,
+    mouth: guest ? mouthOf(guest) : LIPS,
     time,
     script,
+    entry,
     quick,
     duet,
     motion,
@@ -104,10 +123,11 @@ export function operaPose(
 /** The same blocking drives the bellows, soloist, gloves and both jaws. */
 export type OperaPose = NonNullable<ReturnType<typeof operaPose>>;
 
-function lip({ x, y, size, angle }: OperaPose) {
+/** The same mouth socket catches the winged passenger and drops the dentures. */
+export function lip({ x, y, size, angle, mouth }: OperaPose) {
   return {
-    x: x + size * (0.008 - 0.14 * Math.sin(angle)),
-    y: y + size * 0.14 * Math.cos(angle),
+    x: x + size * (mouth.x - mouth.y * Math.sin(angle)),
+    y: y + size * mouth.y * Math.cos(angle),
   };
 }
 
@@ -119,7 +139,8 @@ function chase(shot: ArcadeShot, p: OperaPose) {
   const toward = p.ready ? smoothStep(0, 0.65, elapsed(time, start)) : 0;
   const off = 1 - smoothStep(13.28, 13.83, p.script);
   const across = p.reduced ? 0 : toward * off;
-  const baseX = x + size * (0.51 - 0.16 * tall);
+  const out = x > shot.w / 2 ? -1 : 1;
+  const baseX = x + out * size * (0.51 - 0.16 * tall);
   const baseY = y + size * (0.34 + 0.12 * tall);
   const aimX = shot.x - 98 * shot.zoom;
   const aimY = Math.max(shot.top + 26, shot.y - 135 * shot.zoom);

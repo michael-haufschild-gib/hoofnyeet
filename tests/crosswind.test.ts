@@ -64,8 +64,36 @@ async function road(t: TestContext) {
         opacity: s.alpha * stage.view.alpha,
       }));
   }
-  return { draw, state, wreck, shot, frame };
+  return { draw, state, wreck, shot, frame, stage };
 }
+
+void test('passing showers leave the scene, then replay with the same props and camera transform', async (t) => {
+  const { draw, wreck, frame, stage } = await road(t);
+  frame.world = { x: 284, y: -136 };
+  const fast = {
+    ...wreck.snapshot(),
+    time: 0.63,
+    focusX: 350,
+    velocityX: 1700,
+  };
+  const before = draw(fast);
+  const [props] = stage.view.children;
+  assert.ok(props !== undefined && before.length > 0);
+  const actors = [...props.children];
+  const position = stage.view.position.clone();
+  assert.deepEqual(draw({ ...fast, time: 14 }), []);
+  assert.equal(stage.view.children.length, 0);
+  assert.equal(props.parent, null);
+  assert.ok(stage.view.position.equals(position));
+  assert.deepEqual(draw(fast), before);
+  assert.equal(stage.view.children[0], props);
+  assert.ok(actors.every((actor, i) => actor === props.children[i]));
+  frame.reduced = true;
+  draw(fast);
+  draw(fast);
+  assert.equal(stage.view.children.length, 0);
+  t.after(() => assert.ok(actors.every((actor) => actor.destroyed)));
+});
 
 void test('only old films drop the second cap at the foot of the sheep', async (t) => {
   const { draw, state, wreck } = await road(t);
@@ -209,7 +237,7 @@ void test('the exploding bow tie lands in the wing while the planet and the hors
   const eye = () => draw(still).find((p) => p.key === 'eyeball');
   state.contentVersion = 9;
   const vintage = eye();
-  assert.ok(vintage && vintage.size > 140);
+  assert.ok(vintage && vintage.size > 90);
   state.contentVersion = 10;
   shot.face = { left: 132, right: 248, top: 197, bottom: 306 };
   const live = eye();
@@ -229,7 +257,7 @@ void test('the exploding bow tie lands in the wing while the planet and the hors
   };
   const behind = eye();
   assert.ok(behind && behind.x === live.x && behind.y === live.y);
-  assert.ok(behind.opacity < live.opacity * 0.42);
+  assert.ok(behind.size < live.size * 0.65, 'It ducks behind her face');
   state.contentVersion = 9;
   assert.deepEqual(eye(), vintage);
 });

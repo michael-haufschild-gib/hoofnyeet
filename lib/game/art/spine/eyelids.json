@@ -1,0 +1,146 @@
+{
+  "skeleton": {
+    "spine": "4.2.00",
+    "x": -96,
+    "y": -96,
+    "width": 192,
+    "height": 192,
+    "images": "./images/"
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "near",
+      "parent": "root",
+      "x": 15.76,
+      "y": 14.75
+    },
+    {
+      "name": "far",
+      "parent": "root",
+      "x": 65.95,
+      "y": 14.75
+    }
+  ],
+  "slots": [
+    {
+      "name": "near",
+      "bone": "near",
+      "attachment": "nearLid"
+    },
+    {
+      "name": "far",
+      "bone": "far",
+      "attachment": "farLid"
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "near": {
+          "nearLid": {
+            "y": -21.56,
+            "width": 53.92,
+            "height": 43.12
+          }
+        },
+        "far": {
+          "farLid": {
+            "y": -16.17,
+            "width": 44.8,
+            "height": 32.34
+          }
+        }
+      }
+    }
+  ],
+  "animations": {
+    "blink": {
+      "bones": {
+        "near": {
+          "scaley": [
+            {
+              "time": 0,
+              "value": 0.47
+            },
+            {
+              "time": 0.026,
+              "value": 0.6
+            },
+            {
+              "time": 0.056,
+              "value": 0.91
+            },
+            {
+              "time": 0.072,
+              "value": 1.035
+            },
+            {
+              "time": 0.095,
+              "value": 1
+            },
+            {
+              "time": 0.146,
+              "value": 1
+            },
+            {
+              "time": 0.17,
+              "value": 0.96
+            },
+            {
+              "time": 0.2,
+              "value": 0.61
+            },
+            {
+              "time": 0.221,
+              "value": 0.47
+            }
+          ]
+        },
+        "far": {
+          "scaley": [
+            {
+              "time": 0,
+              "value": 0.53
+            },
+            {
+              "time": 0.013,
+              "value": 0.54
+            },
+            {
+              "time": 0.04,
+              "value": 0.66
+            },
+            {
+              "time": 0.075,
+              "value": 1.02
+            },
+            {
+              "time": 0.102,
+              "value": 1
+            },
+            {
+              "time": 0.155,
+              "value": 1
+            },
+            {
+              "time": 0.182,
+              "value": 0.9
+            },
+            {
+              "time": 0.211,
+              "value": 0.58
+            },
+            {
+              "time": 0.221,
+              "value": 0.53
+            }
+          ]
+        }
+      }
+    }
+  }
+}

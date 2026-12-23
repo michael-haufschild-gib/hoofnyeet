@@ -1,6 +1,7 @@
 import { Sprite, Graphics, type Renderer, type Texture } from 'pixi.js';
 import { printTexture } from './shaders/texture-print';
 import { touchesView, type WorldView } from '../art/visibility';
+import { shrink, solid } from './motion/exit';
 import { impactMote, type MoteMotion } from './motion/impact-motion';
 import type { GameEvent, GameState } from '../simulation';
 
@@ -9,15 +10,38 @@ export interface Mote extends MoteMotion {
   sprite: Sprite;
 }
 
-/** Debris silhouettes: soft round dust, a four-point sparkle, a hard shard. */
+/** Debris silhouettes: a rolled puff, a four-point sparkle, a hard shard. */
 export type MoteKind = 'dust' | 'shard' | 'star';
 
 const TEXTURE_INDEX: Record<MoteKind, number> = { dust: 0, star: 1, shard: 2 };
 
+const INK = 0x3a1c36;
+
+/** A rolled puff, flat where it left the ground. */
+function puff() {
+  const lobes = [
+    [13, 41, 11],
+    [23, 27, 15],
+    [42, 24, 17],
+    [53, 40, 10],
+    [33, 41, 13],
+  ] as const;
+  const g = new Graphics();
+  for (const [x, y, r] of lobes) g.circle(x, y, r + 2.6).fill(INK);
+  for (const [x, y, r] of lobes) g.circle(x, y, r).fill(0xffffff);
+  for (const [x, y, r] of lobes) g.circle(x, y + 3, r - 3).fill(0xe9dccb);
+  for (const [x, y, r] of lobes) g.circle(x - 1, y - 1, r - 3.4).fill(0xffffff);
+  return g
+    .moveTo(30, 33)
+    .bezierCurveTo(28, 20, 47, 17, 47, 28)
+    .bezierCurveTo(47, 34, 39, 34, 39, 29)
+    .stroke({ color: INK, width: 2, cap: 'round' });
+}
+
 /** Draw the three debris silhouettes in sprite order on this context. */
 export function printDebris(renderer: Renderer) {
   const shapes = [
-    new Graphics().circle(16, 16, 15).fill(0xffffff),
+    puff(),
     new Graphics().star(16, 16, 4, 15, 4).fill(0xffffff),
     new Graphics().poly([0, 0, 19, 4, 7, 17]).fill(0xffffff),
   ];
@@ -75,19 +99,20 @@ export function sparkleCue(e: GameEvent, sound: string) {
 }
 
 /**
- * Shape for piece `index` of one impact spread: the first eight are heavy
+ * Shape for piece `index` of one impact spread: the first four are puffs of
  * dust, and the rest alternate shards with an occasional sparkle so the throw
  * reads as wreckage instead of confetti.
  */
 export function debrisKind(index: number): MoteKind {
-  return index < 8 ? 'dust' : index % 4 === 0 ? 'star' : 'shard';
+  return index < 4 ? 'dust' : index % 4 === 0 ? 'star' : 'shard';
 }
 
 /**
- * Four-colour impact palette cycled by piece `index`. Candy mode swaps the
- * single blood red for pink and leaves the other three untouched.
+ * The puffs keep the colour of the road. The wreckage cycles through four
+ * colours, and candy mode swaps its single blood red for pink.
  */
 export function debrisTint(index: number, gentle: boolean) {
+  if (debrisKind(index) === 'dust') return index % 2 ? 0xf3e2c6 : 0xffffff;
   return [0xffdd65, 0xf2b278, gentle ? 0xff8dd9 : 0xe46a53, 0x83cfaa][
     index % 4
   ];
@@ -124,15 +149,16 @@ export function poseMotes(motes: Mote[], time: number, view?: WorldView) {
     if (!pose || !m.sprite.visible) continue;
     m.sprite.position.set(pose.x, pose.y);
     m.sprite.rotation = pose.angle;
-    m.sprite.alpha = pose.alpha;
+    m.sprite.alpha = solid(pose.alpha);
     // Set both axes in one transform update, including non-square shards.
     const { width, height } = m.sprite.texture.orig;
-    m.sprite.scale.set(pose.size / width, pose.size / height);
+    const size = pose.size * shrink(pose.alpha);
+    m.sprite.scale.set(size / width, size / height);
   }
   motes.length = live;
 }
 
-/** Dust drifts upward on a slight rise, grows as it thins, and barely spins. */
+/** Dust drifts upward on a slight rise, swells, and barely spins. */
 function dustMote(
   sprite: Sprite,
   x: number,
@@ -142,8 +168,8 @@ function dustMote(
   rng: () => number,
 ): Mote {
   const speed = 30 + rng() * 80;
-  const size = 18 + rng() * 24;
-  const angle = rng() * 6.28;
+  const size = 24 + rng() * 26;
+  const angle = 0.6 * rng() - 0.3;
   return {
     sprite,
     born,
@@ -155,9 +181,9 @@ function dustMote(
     vy: -25 - rng() * 70,
     gravity: -20,
     size,
-    grow: 2.7,
+    grow: 2.1,
     spin: 0.3,
-    opacity: 0.35,
+    opacity: 1,
   };
 }
 

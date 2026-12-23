@@ -1,5 +1,6 @@
 import { openBoarding } from '../crew/flight';
 import type { GameState } from '../game-state';
+import { openingRule } from './openings';
 
 /** The whale empties its lungs at one of three points in the launch.
  * Use a different seed digit from the booking and the first sky animal. */
@@ -14,7 +15,7 @@ export const BREATH = 0.57;
  * whale so the next act can offer its own action. Older rides keep the
  * timed breath that determined their original speed. */
 export function bubbleCue(s: GameState) {
-  if (s.bill?.opening !== 'bubbles' || !s.crew || s.crew.bubble) return;
+  if (openingRule(s.bill) !== 'bubbles' || !s.crew || s.crew.bubble) return;
   if (s.phase !== 'flight' || !s.flaps || s.flapCooldown > 0) return;
   const since = s.phaseTime - soapWindow(s);
   if (openBoarding(s)) return since > BREATH ? 'stored' : 'now';

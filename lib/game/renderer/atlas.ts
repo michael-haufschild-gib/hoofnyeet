@@ -1,16 +1,27 @@
+import retakes from '../special/retakes.json';
+import { quietSheets } from '../special/costumes';
 import { WORLDS } from '../content';
+import { WILD_FEET, type Foot } from '../catalogue/shoes/footwear';
+import accessories from '../effects/viscera/foot-props.json';
+import { rivalPart } from '../art/rivals/company';
 import { portraits } from '../crew/boss/portrait';
 import { GEESE } from '../acts/jury';
 import { COMPANY, DRESS_REHEARSAL } from '../catalogue/encores/company';
 import { Texture, Rectangle } from 'pixi.js';
 import { KITS, type KitWorld, TRACKSIDE_FANS } from '../catalogue/kits';
 import { EXPRESSIONS } from '../equipment/expressions';
+import passengers from '../art/passengers-frames.json';
+import surrender from '../art/surrender-frames.json';
 import bandwagon from '../art/bandwagon-frames.json';
 import crew from '../art/crew-frames.json';
 import gnashers from '../art/gnashers-frames.json';
 import weather from '../art/weather-frames.json';
 import cargo from '../art/cargo-frames.json';
 import propFrames from '../art/prop-frames.json';
+import mayhem from '../mayhem/frames.json';
+import party from '../mayhem/party/frames.json';
+import monsters from '../art/jaws/monsters.json';
+import soloists from '../effects/opera/soloist-frames.json';
 
 type Frames = Record<
   string,
@@ -53,7 +64,11 @@ function previewFrames(): Frames {
 }
 
 /** The default sheet and each recolour share this physical cell layout. */
-export const faceFrames = costume(EXPRESSIONS, 192);
+export const faceFrames: Frames = {
+  ...costume(EXPRESSIONS, 192),
+  nearLid: { left: 6, top: 1926, width: 65, height: 52 },
+  farLid: { left: 86, top: 1926, width: 54, height: 39 },
+};
 
 /** Common course sheets indexed by their public short name. */
 export const sheets: Record<string, Frames> = {
@@ -63,10 +78,19 @@ export const sheets: Record<string, Frames> = {
   gnashers,
   bandwagon,
   faces: faceFrames,
+  surrender,
+  passengers,
   understudies: previewFrames(),
-  'kit-pulp': costume(
-    ['bloodCrown', 'clot', 'skidmark', 'angrySteak', 'splinter', 'bloodshot'],
-    192,
+  'kit-pulp': {
+    ...costume(
+      ['bloodCrown', 'clot', 'skidmark', 'angrySteak', 'splinter', 'bloodshot'],
+      192,
+    ),
+    flatButtercup: { left: 4, top: 388, width: 344, height: 84 },
+  },
+  'kit-lens': costume(
+    ['heckleFinger', 'fist', 'thumbsup', 'openPalm', 'elbowBone', 'redGlove'],
+    88,
   ),
   'kit-dental': costume(
     ['upperBite', 'muleBoot', 'madMolar', 'lowerBite', 'muleJet', 'holyMolar'],
@@ -135,6 +159,26 @@ function venue(key: KitWorld) {
   return costume(Object.values(KITS[key]), 224);
 }
 
+const specials: Record<`special-${string}`, Frames> = Object.fromEntries(
+  [...WORLDS.map(({ id }) => id), 'air', 'ground'].map((id) => [
+    'special-' + id,
+    costume(
+      Array.from(
+        { length: Object.prototype.hasOwnProperty.call(retakes, id) ? 12 : 9 },
+        (_, i) => 'special-' + id + '-' + i,
+      ),
+      128,
+    ),
+  ]),
+);
+
+Object.assign(
+  specials,
+  Object.fromEntries(
+    Object.entries(quietSheets).map(([id, names]) => [id, costume(names, 96)]),
+  ),
+);
+
 const venues = {
   'kit-reef': venue('reef'),
   'kit-feast': venue('feast'),
@@ -148,6 +192,12 @@ const venues = {
   'kit-radio': venue('radio'),
   'kit-hatchery': venue('hatchery'),
   'kit-uranus': venue('uranus'),
+  'kit-morgue': venue('morgue'),
+  'kit-flume': venue('flume'),
+  'kit-aviary': venue('aviary'),
+  'kit-crypt': venue('crypt'),
+  'kit-noon': venue('noon'),
+  'kit-nebula': venue('nebula'),
 } satisfies Record<`kit-${KitWorld}`, Frames>;
 
 const challengers: Record<`grudge-${string}`, Frames> = Object.fromEntries(
@@ -158,6 +208,57 @@ const rails: Record<`rail-${string}`, Frames> = Object.fromEntries(
   WORLDS.map(({ id }) => [
     'rail-' + id,
     { [id + 'Rail']: { left: 0, top: 0, width: 1024, height: 64 } },
+  ]),
+);
+
+/** The paintings of what lies under each road. */
+const grounds: Record<`ground-${string}`, Frames> = Object.fromEntries(
+  WORLDS.map(({ id }) => [
+    'ground-' + id,
+    { ['ground-' + id]: { left: 0, top: 0, width: 1536, height: 453 } },
+  ]),
+);
+
+function shoeProps(id: Foot, top: number): Frames {
+  return Object.fromEntries(
+    accessories[id].map((name, i) => [
+      'sole-' + id + '-' + name,
+      { left: i * 128, top, width: 128, height: 96 },
+    ]),
+  );
+}
+
+const guests: Record<`stomp-${string}`, Frames> = Object.fromEntries(
+  WILD_FEET.map((id) => [
+    'stomp-' + id,
+    {
+      ['stomp-' + id]: { left: 0, top: 0, width: 448, height: 448 },
+      ...shoeProps(id, 448),
+    },
+  ]),
+);
+
+// The roadside ambush, the tread and its props share a local texture.
+// All regions retire alongside the venue's background.
+const offcuts: Record<`offcut-${string}`, Frames> = Object.fromEntries(
+  WORLDS.map(({ id }) => [
+    'offcut-' + id,
+    {
+      ['offcut-' + id]: { left: 0, top: 0, width: 256, height: 256 },
+      ['joint-' + id]: { left: 0, top: 256, width: 256, height: 160 },
+      ...Object.fromEntries(
+        Array.from({ length: 6 }, (_, i) => [
+          rivalPart(id, i),
+          {
+            left: 256 + (i % 2) * 128,
+            top: Math.floor(i / 2) * 128,
+            width: 128,
+            height: 128,
+          },
+        ]),
+      ),
+      ...shoeProps(id, 416),
+    },
   ]),
 );
 
@@ -221,9 +322,12 @@ export const guestSheets = Object.assign(
       'frank',
     ]),
   },
-  challengers,
-  rails,
-  fans,
+  Object.assign(
+    Object.assign({}, challengers, specials),
+    Object.assign({}, mayhem, party, monsters),
+    soloists,
+  ),
+  Object.assign(Object.assign({}, rails, grounds, guests), offcuts, fans),
 );
 
 /** Drop frame subscriptions without destroying the shared underlying sources. */

@@ -1,8 +1,13 @@
+import { expectCourseTextures } from './scene-fixture';
 import { test, expect, expectWholeStage } from './fixtures';
 
 declare global {
   interface Window {
-    __stuckPixels?: { image: HTMLImageElement; interrupt: () => void };
+    __stuckPixels?: {
+      image: HTMLImageElement;
+      othersDone: () => boolean;
+      interrupt: () => void;
+    };
     __stuckPhysics?: { signal?: AbortSignal | null; interrupt: () => void };
   }
 }
@@ -18,15 +23,24 @@ test('without ImageBitmap a stalled portrait can retry and the old image cannot 
   await page.addInitScript(() => {
     Object.defineProperty(window, 'createImageBitmap', { value: undefined });
     const native = Reflect.get(HTMLImageElement.prototype, 'decode');
+    let decoding = 0;
     HTMLImageElement.prototype.decode = function (this: HTMLImageElement) {
       const decoded: Promise<void> = Reflect.apply(native, this, []);
-      if (window.__stuckPixels || !this.src.endsWith('/art/sprites/torso.webp'))
-        return decoded;
+      if (
+        window.__stuckPixels ||
+        !this.src.endsWith('/art/sprites/torso.webp')
+      ) {
+        decoding++;
+        return decoded.finally(() => {
+          decoding--;
+        });
+      }
       return decoded.then(
         () =>
           new Promise<void>((_, reject) => {
             window.__stuckPixels = {
               image: this,
+              othersDone: () => decoding === 0,
               interrupt: () => reject(new Error('Late image interruption')),
             };
           }),
@@ -35,7 +49,9 @@ test('without ImageBitmap a stalled portrait can retry and the old image cannot 
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Pony & hats', exact: true }).click();
-  await page.waitForFunction(() => !!window.__stuckPixels);
+  // A successful sibling renews the shared inactivity deadline. Advance
+  // the clock only once the torso is the sole unfinished decode.
+  await page.waitForFunction(() => window.__stuckPixels?.othersDone());
   await page.clock.fastForward(20_001);
   const retry = page.getByRole('button', { name: 'Retry preview' });
   await expect(retry).toBeVisible();
@@ -115,6 +131,7 @@ test('a stalled engine download aborts before a successful retry on the same cou
   expect(held.attempt).toBe(0);
   await page.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
   await page.waitForFunction(() => window.__hoof.screen === 'game');
+  await expectCourseTextures(page);
   const resumed = await page.evaluate(() => {
     window.__stuckPhysics?.interrupt();
     const game = window.__hoof;

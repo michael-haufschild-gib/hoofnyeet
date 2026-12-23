@@ -156,7 +156,7 @@ void test('a packed gallop plays ignition, jump and tenor in sync with the archi
 });
 
 void test('guided takeoff keeps the actual ballistic launch vector through the first playback tick', () => {
-  const source = attempt(18);
+  const source = attempt(18, true, undefined, 10);
   const at = source.frames.find((s) => s.phase === 'approach');
   if (!at) assert.fail('No launch');
   assert.notEqual(at.vy, PHYSICS.jump);

@@ -158,14 +158,21 @@ test('a loaded impact hits immediately, cuts through a pile and follows the cart
     sound('explosion');
     const heard = active('hide-scrape') && !active('explosion');
     audio.reset();
-    const onsets = wet.map((id) => {
+    // A WebKit buffer can include 26 ms of silent encoder padding. Listen
+    // to the first 25 ms the sampler actually plays, including its offset.
+    const graphPath = '/lib/game/audio/graph.ts';
+    const { playBuffer, Voices } = await import(graphPath);
+    const onsets = [];
+    for (const id of wet) {
       const buffer = probe.buffers.get(id);
       if (!buffer) throw Error('Missing ' + id);
-      const attack = buffer
-        .getChannelData(0)
-        .subarray(0, Math.floor(0.025 * buffer.sampleRate));
-      return attack.some((n) => Math.abs(n) > 0.01);
-    });
+      const mix = new OfflineAudioContext(1, 1200, 48000);
+      const bus = mix.createGain();
+      bus.connect(mix.destination);
+      playBuffer(mix, bus, new Voices(), buffer, id, 1, 1);
+      const attack = (await mix.startRendering()).getChannelData(0);
+      onsets.push(attack.some((n) => Math.abs(n) > 0.01));
+    }
     sound('hide-scrape', 0.34);
     sound('meat-slap', 0.65);
     sound('gut-bomb');

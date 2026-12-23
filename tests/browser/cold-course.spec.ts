@@ -1,3 +1,4 @@
+import { expectCourseTextures } from './scene-fixture';
 import { test, expect } from './fixtures';
 import { COMPANY } from '../../lib/game/catalogue/encores/company';
 import props from '../../lib/game/art/prop-frames.json' with { type: 'json' };
@@ -5,17 +6,19 @@ import props from '../../lib/game/art/prop-frames.json' with { type: 'json' };
 test.use({ preload: false });
 const sheet = Object.entries(props).find(([, frames]) => 'heart' in frames);
 if (!sheet) throw new Error('Missing heart from course sheets');
-const heart = 'arcade/' + sheet[0] + '.webp';
+const heart = 'arcade/' + sheet[0] + '.{avif,webp}';
 const stretch = 'audio/tissue-stretch.mp3';
 
 test('a cold course waits for both illustrations and decoded sound before spending an attempt', async ({
   page,
 }) => {
   const image = Promise.withResolvers<void>();
+  const prints: string[] = [];
   const sound = Promise.withResolvers<void>();
   const cast = Promise.withResolvers<void>();
   const mix = Promise.withResolvers<void>();
   await page.route('**/' + heart, async (route) => {
+    prints.push(route.request().url());
     cast.resolve();
     await image.promise;
     await route.continue();
@@ -52,29 +55,12 @@ test('a cold course waits for both illustrations and decoded sound before spendi
     page.getByText('Preparing course', { exact: true }),
   ).not.toBeVisible();
   expect(await page.evaluate(() => window.__hoof.run?.attempt)).toBe(1);
-  // Only optional artwork may start streaming after the first playable
-  // frame. A mandatory texture still in Pixi's queue is a cold-start bug.
-  const queued = await page.evaluate(() =>
-    window.__hoof.renderer.app.renderer.prepare
-      .getQueue()
-      .map((entry) =>
-        'label' in entry && entry.label
-          ? new URL(entry.label, document.baseURI).pathname
-          : 'unlabelled',
-      ),
-  );
+  expect(prints).toHaveLength(1);
+  expect(prints[0]).toMatch(/\.avif$/);
   const sheets = Object.keys(COMPANY).map(
     (name) => '/arcade/' + name + '.webp',
   );
-  expect(queued.filter((url) => !sheets.includes(url))).toEqual([]);
-  expect(queued.length).toBeLessThanOrEqual(3);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => window.__hoof.renderer.app.renderer.prepare.getQueue().length,
-      ),
-    )
-    .toBe(0);
+  await expectCourseTextures(page, sheets);
 });
 
 for (const asset of [heart, stretch]) {

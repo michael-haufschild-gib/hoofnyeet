@@ -1,65 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { ChickenRun } from '../app/screens/rehearsal';
+import { bounceCue, lessonAdvice } from '../app/arcade/skill-progress';
 import { juryAdvice } from '../app/scoreboard/geese';
-import { MOVES } from '../lib/game/equipment/second';
 import type { Verdict } from '../lib/game/acts/jury';
-import { RELICS } from '../lib/game/catalogue/relics';
 import { createGame } from '../lib/game/simulation';
-import { defaultSave } from '../lib/game/storage';
-import { words } from './support/scorecard';
+import { plate, results, words } from './support/scorecard';
 
-function guide(ability: string, contentVersion = 10, passives: string[] = []) {
-  return words(
-    renderToStaticMarkup(
-      createElement(ChickenRun, {
-        save: defaultSave(),
-        assisted: true,
-        keyboard: {
-          choose: () => assert.fail('Showing a guide cannot choose a key'),
-        },
-        contentVersion,
-        kit: { ability, passives },
-      }),
-    ),
-  );
-}
-
-void test('each real kit teaches the same two positions through takeoff, riders and wreck', () => {
-  for (const relic of RELICS) {
-    if (!relic.ability) continue;
-    const line = guide(relic.id);
-    const { air, ground } = MOVES[relic.ability];
-    assert.match(line, /BUCK.*speed.*BITE.*lift/);
-    assert.ok(line.includes(air + ' for riders'), line);
-    assert.ok(line.includes(ground + ' for speed'), line);
-    assert.match(line, /FLAP.*SPIT.*HONK.*BOUNCE.*charge/);
-    assert.doesNotMatch(line, /Roll to recruit|on green|gold|timing/);
+void test('a new tumble teaches free hops and airborne actions while the old challenge still needs a tap', () => {
+  for (const version of [10, 11]) {
+    const round = plate(0, true, version);
+    const bank = {
+      state: 'banked' as const,
+      pot: 0,
+      turn: 0,
+      untimed: true as const,
+    };
+    round.show.bank = bank;
+    const first = words(results(round));
+    bank.turn = 1;
+    const next = words(results(round));
+    if (version === 10) {
+      assert.match(first, /Tap BOUNCE to start/);
+      assert.match(next, /Keep bouncing/);
+      continue;
+    }
+    assert.match(
+      first,
+      /bounces on her own.*Left lifts.*Right farts her forward/,
+    );
+    assert.match(next, /SPLAT.*roll on the rise.*dive on the drop/);
   }
 });
 
-void test('an assisted first thumb can tap to start or hold to keep running', () => {
-  const line = guide('ghost');
-  assert.match(line, /Jump any time ← \/ A or left click Tap left/);
-  assert.match(line, /Tap or hold Run → \/ D or right click Hold right/);
-  assert.doesNotMatch(line, /Hold left|Tap right/);
-});
-
-void test('a bean-loaded pony explains the actual wing move', () => {
-  const line = guide('ghost', 10, ['beans']);
-  assert.match(line, /FART BOOST.*SPIT.*HONK.*PHASE/);
-  assert.doesNotMatch(line, /FLAP/);
-});
-
-void test('the older chicken still explains the green launch and original air controls', () => {
-  for (const version of [7, 8, 9]) {
-    const line = guide('ghost', version);
-    assert.match(line, /Jump on green.*Tap left.*Flap for lift/);
-    assert.match(line, /Hold to run.*Hold right.*Roll to recruit/);
-    assert.doesNotMatch(line, /BUCK|BITE|PHASE/);
-  }
+void test('a hands-free rebound still needs a scored press for the Tour objective', () => {
+  const { game, show, goal } = plate(1, true, 11);
+  if (!game.wreck) assert.fail('No tumble');
+  game.wreck.time = 1;
+  game.ability = 'ghost';
+  game.reactive = true;
+  show.rolling = true;
+  show.bank = { state: 'live', pot: 0, turn: 0, untimed: true };
+  assert.match(bounceCue(game, goal) ?? '', /BOUNCE ×1.*LEFT LIFTS/);
+  assert.match(lessonAdvice(game, goal) ?? '', /Tap BOUNCE for lift/);
+  show.bounces = 1;
+  game.distance = 0;
+  assert.match(lessonAdvice(game, goal) ?? '', /Left lifts.*Right.*gas.*HAUNT/);
 });
 
 const verdict: Verdict = {
@@ -105,8 +90,10 @@ void test('a filthy run gets a tally and an action specific to the weak side', (
     juryAdvice({ ...game, ability: 'spring' }, spent),
     /Tap right again after POGO.*FART/,
   );
+  const none = { ...spent, bounces: 0 };
+  assert.match(juryAdvice(game, none), /Tap right to FART forward/);
   assert.match(
-    juryAdvice(game, { ...spent, bounces: 0 }),
+    juryAdvice({ ...game, contentVersion: 10 }, none),
     /Tap right on dirt to FART/,
   );
 });

@@ -6,6 +6,7 @@ import { SceneLayers, RenderStage, type CourseKit } from './renderer/layers';
 export type { CourseKit } from './renderer/layers';
 import { loadStep } from './load-step';
 import { CompanyArt } from './renderer/company-art';
+import { ShoeRack } from './renderer/wreck/shoe-rack';
 import { TextureUploads } from './renderer/texture-uploads';
 import {
   prepareDisplay,
@@ -35,8 +36,8 @@ import {
   terrainTexture,
 } from './renderer/textures';
 import { composeFrame } from './renderer/frame';
-import { paintBodies } from './renderer/wreck-layer';
-import { prepareCourseLabels } from './renderer/course-layer';
+import { warmWreck } from './renderer/wreck-layer';
+import { prepareCourseLabels } from './renderer/course/signs';
 
 /**
  * Owns the Pixi display and paints one simulation frame onto the canvas.
@@ -60,6 +61,7 @@ export class GameRenderer extends RenderStage {
   }
   private creating?: Promise<void>;
   private assembling?: Promise<void>;
+  private restored = false;
 
   private async createStage() {
     await this.app.init({
@@ -130,10 +132,10 @@ export class GameRenderer extends RenderStage {
 
   // Back cancels only the optional warmup, never the shared art.
   private warmCanvas(launch?: CourseLaunch) {
-    if (!launch || launch.signal.aborted || this.disposed) return;
-    this.createGraphics(() =>
-      prepareDisplay(this.app.renderer, launch.kit?.bill),
-    );
+    if (!launch) return;
+    const context = this.uploads;
+    const submit = <T>(draw: () => T) => this.createGraphics(draw, context);
+    return prepareDisplay(this, launch, submit);
   }
 
   private checkGraphics(context = this.uploads) {
@@ -182,7 +184,14 @@ export class GameRenderer extends RenderStage {
     return prepareHeadwear(this, hat);
   }
 
-  /** Prepares every hat a recording wears, so replay playback never stalls. */
+  private readonly shoes = new ShoeRack();
+
+  /** Optional wildcards use a single independent print after launch. */
+  prepareFoot(id?: GameState['wildFoot']) {
+    return this.shoes.book(this, id);
+  }
+
+  /** Prepares every hat and guest shoe a recording wears. */
   async prepareOutfits(
     frames: readonly GameState[],
     limitMs = frames.length === 1 ? 850 : 1650,
@@ -191,7 +200,8 @@ export class GameRenderer extends RenderStage {
     const tasks = Array.from(hats, (hat) => this.prepareHat(hat));
     if ((frames[0]?.contentVersion ?? 0) >= 9)
       tasks.push(this.company.forFilm(this, limitMs));
-    await Promise.all(tasks);
+    const guest = frames.find((f) => f.wildFoot)?.wildFoot;
+    await Promise.all([...tasks, this.prepareFoot(guest)]);
   }
 
   /**
@@ -203,8 +213,11 @@ export class GameRenderer extends RenderStage {
    */
   async loadWorld(id: WorldId, kit?: CourseKit | 'preview') {
     await loadBackdrop(this, id, kit);
-    if (kit !== 'preview' && this.ready && !this.disposed)
+    if (kit !== 'preview' && this.ready && !this.disposed) {
       this.sideshow.prepare(id, this.textures);
+      this.roadshow.prepare(id, this.textures);
+      this.special.prepare(id);
+    }
   }
 
   /** Loads the guest cloud that lives outside the atlas. */
@@ -239,6 +252,10 @@ export class GameRenderer extends RenderStage {
           () => this.atmosphere.primeDisplay(this.app.renderer, id),
           context,
         );
+      // Start this optional sheet alongside course art. Let its upload
+      // share the warm-up when it arrives in time for the first frame.
+      const ink = this.clinic.prepare(this, bill?.wipeout, pony);
+      const coat = this.anatomy.reserve(this, pony, bill);
       const kit = { ability, bill, equipment };
       await Promise.all([this.loadWorld(id, kit), this.prepareHat(this.hat)]);
       if (this.disposed || cancelled?.aborted) return;
@@ -252,8 +269,8 @@ export class GameRenderer extends RenderStage {
       progress(0.8);
       // Prepare performs deferred GPU uploads in small batches.
       // Do not send existing Text nodes through Pixi 8.16 Prepare: its text hook
-      // recreates their batch data. Course labels are already rendered on the
-      // title with resident fonts and are reused unchanged across worlds.
+      // recreates their batch data. The mileage pool keeps its fonts and
+      // only changes the text when a slot reaches a new world position.
       await context.warm(this.app.renderer.prepare, artwork);
       if (cancelled?.aborted || this.disposed) return;
       this.createGraphics(
@@ -263,31 +280,19 @@ export class GameRenderer extends RenderStage {
       await context.settle(this.app.renderer, cancelled, freshSky);
       if (cancelled?.aborted || this.disposed) return;
       this.checkGraphics(context);
+      this.company.prioritize(bill);
+      const house = this.deluge?.balcony.stock.reserve(this, bill);
+      // A replay cut can open directly on the last bruise.
+      if (!cancelled) await Promise.all([ink, coat, house]);
       progress(1);
     } finally {
       release();
     }
   }
 
-  /** Dress the first physics sample on the still empty stage. This runs the
-   * skin, tissue and spray code without presenting a frame, moving the camera
-   * or touching an existing picture. Discard the skins and clear the pools. */
+  /** Prepare the first detached pose under the course loader. */
   prepareLanding(s: GameState) {
-    if (
-      !this.ready ||
-      this.disposed ||
-      !this.carnageEffects ||
-      this.lastTime !== null ||
-      this.bodySprites.size
-    )
-      return;
-    try {
-      paintBodies(this, s, true);
-      this.carnageEffects.update(s, this);
-    } finally {
-      paintBodies(this, s, false);
-      this.carnageEffects.reset();
-    }
+    warmWreck(this, s);
   }
 
   /** Cached ground strip for a world, generated on first use. */
@@ -338,7 +343,7 @@ export class GameRenderer extends RenderStage {
   }
 
   /** Rebuilds every GPU-owned resource after a lost WebGL context. */
-  restoreGraphics() {
+  restoreGraphics(frame?: GameState) {
     if (!this.appCreated) return;
     this.checkGraphics();
     this.budget.resetSampling();
@@ -346,6 +351,10 @@ export class GameRenderer extends RenderStage {
     // On GPUs with larger sprite batches, clear every cached slot before the
     // first restored draw so image-backed spectators and text upload again.
     this.app.renderer.resetState();
+    // The hidden display can finish before the rest of the artwork arrives.
+    // Its submission belongs to the lost context even on this first launch.
+    this.uploads.dispose();
+    this.uploads = new TextureUploads();
     if (!this.ready) return;
     // Canvas text releases its rasterization canvas after uploading. Drop its
     // managed GPU references so the original labels are rasterized again.
@@ -354,12 +363,14 @@ export class GameRenderer extends RenderStage {
     // GPU-generated textures have no image source to upload after context loss.
     this.terrainTextures.reset();
     releasePalettes(this);
-    this.uploads.dispose();
-    this.uploads = new TextureUploads();
     this.streamCompany(false);
     this.hatLoading.clear();
     this.preparedHats.clear();
-    restoreEffects(this);
+    this.createGraphics(() => {
+      restoreEffects(this);
+      if (frame) preparePipelines(this, frame.world, frame, false);
+    });
+    this.restored = true;
   }
 
   /** Clears every transient effect so the next frame starts a fresh shot. */
@@ -379,9 +390,11 @@ export class GameRenderer extends RenderStage {
     this.gearShow?.reset();
     if (this.riot) this.riot.air.view.visible = false;
     this.riot?.reset();
+    this.mayhem?.reset();
     this.weather?.reset();
     this.projection.reset();
     this.sideshow.visible = false;
+    this.roadshow.visible = false;
     this.combinationShow?.reset();
   }
 
@@ -416,10 +429,17 @@ export class GameRenderer extends RenderStage {
     // A direct seek can beat the asynchronous return of a distant cast.
     // Its rig retains the original frames, whose pixels are still decoding.
     if (this.dormantVenues.has(s.world)) return;
-    composeFrame(this, s, dt, time);
+    this.company.paint(composeFrame, this, s, dt, time);
     this.lastTime = time;
     const proof = this.weather?.firstPaint(this.scene);
     try {
+      // On the first draw after context loss Firefox can sample a newly
+      // restored mipmapped atlas before settling its sampler. Submit the
+      // same display list once more without advancing effects or physics.
+      if (this.restored) {
+        this.app.render();
+        this.restored = false;
+      }
       this.app.render();
     } finally {
       proof?.destroy();

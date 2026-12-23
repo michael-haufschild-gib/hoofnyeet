@@ -13,9 +13,30 @@ function pixels(texture: Texture) {
  * reproduce precisely the same antialiased pixels. */
 export class TerrainPrints extends Map<WorldId, Texture> {
   private readonly density = new Map<WorldId, number>();
+  private readonly painted = new Set<WorldId>();
 
   resolution(id: WorldId) {
     return this.density.get(id);
+  }
+
+  /** The painting under the road can arrive after the first print. */
+  current(id: WorldId, art?: Texture) {
+    const print = this.get(id);
+    if (!print || !art || this.painted.has(id)) return print;
+    this.density.set(id, print.source.resolution);
+    this.delete(id);
+    print.destroy(true);
+    return undefined;
+  }
+
+  keep(id: WorldId, print: Texture, art?: Texture) {
+    this.set(id, print);
+    if (art) this.painted.add(id);
+    else this.painted.delete(id);
+  }
+
+  isPainted(id: WorldId) {
+    return this.painted.has(id);
   }
 
   /** Reclaim the oldest prints while the next course loads. Protect the

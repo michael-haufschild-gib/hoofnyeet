@@ -3,16 +3,27 @@ import { openFrozenScene } from './scene-fixture';
 import type { GameState } from '../../lib/game/game-state';
 import type { Container, WebGLRenderer } from 'pixi.js';
 
+test.use({ preload: false });
+
 test('a cut from the Martian pilot to the silent picture and back replays both performances exactly', async ({
   page,
 }) => {
   const assets: string[] = [];
   page.on('request', (req) => {
-    const path = new URL(req.url()).pathname;
+    const path = new URL(req.url()).pathname.replace(/avif$/, 'webp');
     if (path.startsWith('/arcade/kit-')) assets.push(path);
   });
   const faults = await openFrozenScene(page);
   expect(assets).toEqual([]);
+  // Separate the real cold title from the common sheets assembled when
+  // the renderer is first needed. Neither can fetch a guest's costume.
+  await page.evaluate(async () => {
+    await window.__hoof.prepareRenderer();
+  });
+  const common = ['dental', 'heckle', 'jury', 'lens', 'pulp'].map(
+    (name) => '/arcade/kit-' + name + '.webp',
+  );
+  expect(assets.toSorted()).toEqual(common);
   const proof = await page.evaluate(async () => {
     const r = window.__hoof.renderer;
     const sim = '/lib/game/simulation.ts';
@@ -120,7 +131,7 @@ test('a cut from the Martian pilot to the silent picture and back replays both p
     exact: true,
     error: 0,
   });
-  expect(assets).toEqual([
+  expect(assets.slice(common.length)).toEqual([
     '/arcade/kit-saucer.webp',
     '/arcade/kit-cinema.webp',
   ]);

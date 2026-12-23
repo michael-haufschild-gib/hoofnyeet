@@ -88,8 +88,8 @@ export function clipWindow(recording: Recording, requested?: number) {
 }
 
 /**
- * Prefer the recorded punchline once the prop has arrived and the impact
- * flash has cleared. Late rebounds may leave that set far behind the player.
+ * Prefer the recorded punchline once the prop has arrived. Late rebounds may
+ * leave that set far behind the player.
  */
 function photoPriority(frame: GameState) {
   const wreck = frame.wreck;
@@ -100,10 +100,10 @@ function photoPriority(frame: GameState) {
   if (scene && Math.abs(scene.x - wreck.focusX) < 600) {
     const beat = scene.encore ? ENCORE_PAYOFF + 0.3 : SIDESHOW_PUNCHLINE + 0.65;
     const gap = Math.abs(wreck.time - scene.at - beat);
-    if (gap < 0.5) return 100 - gap - wreck.flash;
+    if (gap < 0.5) return 100 - gap;
   }
   // Vintage footage may have no recorded stage cues. Catch the first gag.
-  return 10 - Math.abs(wreck.time - 5.3) - wreck.flash;
+  return 10 - Math.abs(wreck.time - 5.3);
 }
 
 /** Keep an actual sample so its original outfit, caption and effects agree. */

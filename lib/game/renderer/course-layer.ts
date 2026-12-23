@@ -1,56 +1,20 @@
 import { shortCut, cueAt } from '../catalogue/encores/pace';
-import { Sprite, Text } from 'pixi.js';
+import { Sprite, type Text } from 'pixi.js';
 import { TRACK, type GameState } from '../simulation';
-import { worldById } from '../content';
 import { SHOULDER } from '../art/running-lane';
+import { bedrock } from '../art/terrain';
+import { markerRoom } from './course/signs';
 import { GROUND_Y } from '../art/geometry';
+import { plantFlag } from './course/landing-flag';
 import { trampolineInView } from '../art/trampoline';
 import { touchesView } from '../art/visibility';
 import { terrainTexture } from './textures';
+import { hasLandingDisplay } from './display-pipelines';
 import type { CrashFrame } from '../crash';
 import type { RenderStage } from './layers';
 
 /** The prop-and-rope state a landing leaves behind once the pony stops. */
 type Aftermath = NonNullable<CrashFrame['aftermath']>;
-
-/** Adds one course sign in world coordinates, retained for the whole session. */
-function courseSign(
-  r: RenderStage,
-  text: string,
-  x: number,
-  y: number,
-  size = 20,
-  color = '#315343',
-) {
-  const t = new Text({
-    text,
-    style: {
-      fontFamily: 'Lilita One',
-      fontSize: size,
-      fill: color,
-      stroke: { color: '#fff6d8', width: 3 },
-      align: 'center',
-    },
-  });
-  t.anchor.set(0.5);
-  t.position.set(x, y);
-  r.decor.addChild(t);
-  r.labels.push(t);
-}
-
-/**
- * Creates the course signage once and reuses it for every later course.
- *
- * The wording never varies by world, and re-rasterising resident text costs a
- * visible stall, so a second call does nothing.
- */
-export function prepareCourseLabels(r: RenderStage) {
-  // These signs have the same wording in every world.
-  if (r.labels.length) return;
-  courseSign(r, 'NO REFUNDS BEYOND THIS POINT', 580, 65, 14);
-  for (let i = 1; i < 16; i++)
-    courseSign(r, `${i * 100} m`, TRACK.trampoline + i * 1000, 45, 17);
-}
 
 /**
  * Tiles the ground strip across the visible span, growing the pool only when a
@@ -60,8 +24,10 @@ export function prepareCourseLabels(r: RenderStage) {
  */
 export function paintTerrain(r: RenderStage, s: GameState, left: number) {
   const texture = terrainTexture(r, s.world);
-  // Warm the unbatched track on the first draw, including after context loss.
-  const warm = r.terrainTiles[0]?.texture !== texture;
+  // The hidden landing pass already primes the unbatched ground shader.
+  // Drawing a redundant offscreen fill only on frame one breaks the crowd
+  // batch there, changing its sampler slots and WebKit's mip interpolation.
+  const warm = r.terrainTiles[0]?.texture !== texture && !hasLandingDisplay(r);
   const tileCount = Math.ceil((r.w + 64) / r.zoom / 1024) + 1;
   while (r.terrainTiles.length < tileCount) {
     const tile = new Sprite();
@@ -78,7 +44,7 @@ export function paintTerrain(r: RenderStage, s: GameState, left: number) {
     (r.w + 64) / r.zoom,
     Math.max(1, r.h / r.zoom - depth),
   );
-  r.groundBase.tint = worldById(s.world).ground;
+  r.groundBase.tint = bedrock(s.world, r.terrainTextures.isPainted(s.world));
   // Keep the seam measurable below the shaken viewport, with two pixels of bleed.
   r.groundBase.renderable =
     warm || r.world.y + r.groundBase.y * r.zoom <= r.h + 2;
@@ -90,34 +56,6 @@ export function paintTerrain(r: RenderStage, s: GameState, left: number) {
     p.position.set(Math.floor(left / 1024) * 1024 + i * 1024, top);
     p.width = 1024;
     p.height = height;
-  }
-}
-
-/**
- * Counter-scales the course signs so they stay readable at any zoom, and lifts
- * them clear of the runway story and crash commentary.
- *
- * Only distance markers survive the launch; the instructional signs belong to
- * the run-up and are hidden once the pony is airborne.
- */
-export function layoutLabels(
-  r: RenderStage,
-  s: GameState,
-  title: boolean,
-  groundY: number,
-) {
-  const markerScale = Math.min(1.25 / r.zoom, Math.max(1, 0.55 / r.zoom));
-  for (const label of r.labels) {
-    const distanceMarker = /^\d/.test(label.text);
-    label.scale.set(markerScale);
-    label.y = Math.min(
-      distanceMarker ? 45 : 65,
-      (r.h - r.captionInset - groundY - 10) / r.zoom - label.height / 2,
-    );
-    label.visible =
-      !title &&
-      (distanceMarker || !s.launched) &&
-      touchesView(r, label.x, label.y, label.width / 2, label.height / 2);
   }
 }
 
@@ -136,6 +74,18 @@ export function beginTrack(
   r.track.begin(s, left, left + (r.w + 64) / r.zoom, time, r.reduced, shared);
 }
 
+function archivedPost(r: RenderStage, x: number) {
+  if (!touchesView(r, x, GROUND_Y - 19 / r.zoom, 3 / r.zoom, 30 / r.zoom))
+    return;
+  r.track
+    .moveTo(x, GROUND_Y + 8 / r.zoom)
+    .lineTo(x, GROUND_Y - 46 / r.zoom)
+    .stroke({ color: 0xfff8e8, width: 5 / r.zoom })
+    .moveTo(x, GROUND_Y + 8 / r.zoom)
+    .lineTo(x, GROUND_Y - 46 / r.zoom)
+    .stroke({ color: 0xc96040, width: 2 / r.zoom });
+}
+
 /** Marks where the flight ended, which a failed run never earns. */
 export function paintLanding(r: RenderStage, s: GameState, crash: boolean) {
   const label = r.landingLabel;
@@ -145,22 +95,71 @@ export function paintLanding(r: RenderStage, s: GameState, crash: boolean) {
   }
   // Show where the jump ended while kicks and rebounds extend the total.
   const x = s.impactX;
-  if (touchesView(r, x, GROUND_Y - 19 / r.zoom, 3 / r.zoom, 30 / r.zoom)) {
-    r.track
-      .moveTo(x, GROUND_Y + 8 / r.zoom)
-      .lineTo(x, GROUND_Y - 46 / r.zoom)
-      .stroke({ color: 0xfff8e8, width: 5 / r.zoom })
-      .moveTo(x, GROUND_Y + 8 / r.zoom)
-      .lineTo(x, GROUND_Y - 46 / r.zoom)
-      .stroke({ color: 0xc96040, width: 2 / r.zoom });
-  }
+  const timed = (s.contentVersion ?? 0) >= 11;
+  const room = markerRoom(r, s, r.world.y + GROUND_Y * r.zoom);
+  const rail = GROUND_Y + Math.max(0, Math.min(13, room - 34)) / r.zoom;
+  const flag = timed && plantFlag(r, s, rail);
+  if (!timed) archivedPost(r, x);
   label.text = `JUMP · ${(s.flightDistance ?? s.distance).toFixed(1)} m`;
   label.scale.set(1 / r.zoom);
-  label.position.set(x + 8 / r.zoom, GROUND_Y - 46 / r.zoom);
+  // The front edge of the track stays clear of the falling pony.
+  label.position.set(
+    x + 8 / r.zoom,
+    timed ? rail + 6 / r.zoom : GROUND_Y - 46 / r.zoom,
+  );
   // The caption is left aligned. Its trailing digits can outlive the pole.
   const w = label.width / 2,
     h = label.height / 2;
   label.visible = touchesView(r, label.x + w, label.y + h, w, h);
+  if (flag || (timed && label.visible))
+    clearFlagSpace(r, x, label.x + w * 2, rail, room);
+}
+
+/** Keep the post and the marker at their world coordinates. Stack a
+ * coincident number under the cloth when the shoulder is deep enough. */
+function belowFlag(sign: Text, u: number, top: number, room: number) {
+  const depth = (room - 11) * u - (top - GROUND_Y);
+  if (depth < 15.5 * u) {
+    sign.visible = false;
+    return;
+  }
+  sign.scale.set(sign.scale.x * Math.min(1, depth / sign.height));
+  sign.y = top + sign.height / 2;
+}
+
+function besideFlag(
+  r: RenderStage,
+  sign: Text,
+  left: number,
+  right: number,
+  room: number,
+) {
+  const tucked = sign.x - left <= right - sign.x ? left : right;
+  sign.pivot.x = (sign.x - tucked) / sign.scale.x;
+  sign.visible =
+    room > 32 &&
+    touchesView(r, tucked, sign.y, sign.width / 2, sign.height / 2);
+}
+
+function clearFlagSpace(
+  r: RenderStage,
+  x: number,
+  end: number,
+  rail: number,
+  room: number,
+) {
+  const u = 1 / r.zoom;
+  const top = rail + 34 * u;
+  for (const sign of r.labels) {
+    if (!sign.visible || sign.y - sign.height / 2 > top) continue;
+    const half = sign.width / 2;
+    const left = x - 47 * u - half;
+    const right = end + 5 * u + half;
+    if (sign.x <= left || sign.x >= right) continue;
+    // A stacked sign needs its 16px face and 11px margin below the flag.
+    if (room < 74) besideFlag(r, sign, left, right, room);
+    else belowFlag(sign, u, top, room);
+  }
 }
 
 /** Draws the finish-line tape either still strung or snapped in two. */

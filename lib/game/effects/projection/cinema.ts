@@ -1,6 +1,8 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
+import { openingFade, shareSky } from '../../acts/curtain';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
+import { shrink, solid } from '../motion/exit';
 import { FILTER_VERTEX } from '../shaders/filter-vertex';
 import { FIRE_HASH } from '../shaders/fire-noise';
 import { proceduralProgram, SceneFilter } from '../shaders/procedural-program';
@@ -22,14 +24,23 @@ function aperture(r: Picture, s: GameState, strip: Strip) {
   return (113 * zoom) / Math.min(r.w, r.h);
 }
 
-function lens(r: Picture, p: Strip, clock: number) {
+function lens(r: Picture, p: Strip, clock: number, room: number) {
   const tall = r.h > r.w * 1.09;
-  const span = Math.min(tall ? r.w * 0.56 : r.w * 0.243, r.h * 0.358);
+  const span = Math.min(
+    tall ? r.w * (0.56 - 0.156 * room) : r.w * 0.243,
+    r.h * 0.358,
+  );
   const { arrival, aloft } = p;
   const inFrame = r.reduced ? 1 : arrival;
-  const size = span * (0.46 + 0.54 * inFrame) * (1 - 0.24 * aloft);
+  const size =
+    span *
+    (0.46 + 0.54 * inFrame) *
+    (1 - 0.24 * aloft) *
+    (r.reduced ? 1 : shrink(p.exit));
   const x =
-    (tall ? r.w * (0.39 - 0.19 * aloft) : r.w * (0.225 - 0.068 * aloft)) -
+    (tall
+      ? r.w * (0.39 - 0.19 * aloft - 0.139 * room * (1 - aloft))
+      : r.w * (0.225 - 0.068 * aloft)) -
     size * (1 - inFrame);
   const y =
     Math.min(r.h * 0.427, r.hudInset + size * (tall ? 1.02 : 0.63)) +
@@ -87,12 +98,20 @@ export class Cinema {
   }
 
   draw(r: Picture, s: GameState, now: number) {
+    const light = 1 - openingFade(s);
+    if (!light) return;
     const strip = splice(s, r.reduced);
     if (!strip || strip.exit <= 0) return;
     const clock = r.reduced ? 0 : now;
-    const { size, x, y, shoot, sink } = lens(r, strip, clock);
+    const { size, x, y, shoot, sink } = lens(
+      r,
+      strip,
+      clock,
+      shareSky(s, r.reduced),
+    );
     this.view.visible = true;
-    this.view.alpha = strip.arrival * strip.exit;
+    const shown = strip.arrival * strip.exit * light;
+    this.view.alpha = r.reduced ? shown : solid(shown);
     const headX = r.world.x + r.pony.x * r.world.scale.x;
     const headY = r.world.y + r.pony.y * r.world.scale.y;
     const turn = r.reduced ? 0 : smoothStep(0.32, 0.97, strip.returned);
@@ -102,7 +121,7 @@ export class Cinema {
     if (strip.fade <= 0 || strip.cover <= 0) return;
     const fx = this.filter;
     const controls = fx.resources.nitrate.uniforms;
-    controls.uStock.set([clock, strip.cover, strip.fade, s.seed % 2]);
+    controls.uStock.set([clock, strip.cover, strip.fade * light, s.seed % 2]);
     controls.uLamp.set([
       (x + size * 0.4) / r.w,
       (y + size * 0.036) / r.h,

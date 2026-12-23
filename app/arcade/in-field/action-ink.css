@@ -1,0 +1,13 @@
+/* One strip of three marks: jump, special, run. */
+.action-ink {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  background: url('/arcade/kit-actions.webp') 0 50% / 300% 100% no-repeat;
+}
+.action-ink[data-mark='special'] {
+  background-position-x: 50%;
+}
+.action-ink[data-mark='run'] {
+  background-position-x: 100%;
+}

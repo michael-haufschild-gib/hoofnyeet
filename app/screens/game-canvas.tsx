@@ -9,7 +9,12 @@ import {
   releaseFieldPointer,
 } from '@/lib/game/session/session-input';
 import { padSide, runwayKeys } from '@/lib/game/session/bindings';
-import { guestAction } from '@/lib/game/session/guest-action';
+import { guestAction, rollingAction } from '@/lib/game/session/guest-action';
+import {
+  allowMiddleClick,
+  blockScroll,
+  cancelPress,
+} from '../arcade/in-field/pad-input';
 import type { ControllerRef } from './types';
 
 function replayKey(
@@ -27,23 +32,42 @@ function replayKey(
   }
 }
 
+function tapTarget(
+  game: NonNullable<ControllerRef['current']>,
+  e: PointerEvent<HTMLCanvasElement>,
+) {
+  const { state, renderer } = game;
+  if (state.phase === 'flight')
+    return guestAction(
+      e,
+      e.currentTarget.getBoundingClientRect(),
+      renderer,
+      renderer.cast.parade,
+    );
+  if (
+    state.phase === 'landing' &&
+    state.wreck?.show?.rolling &&
+    e.button === 0 &&
+    (e.pointerType === 'touch' || e.pointerType === 'pen')
+  )
+    return rollingAction(
+      e,
+      e.currentTarget.getBoundingClientRect(),
+      renderer,
+      state.wreck,
+    );
+  return;
+}
+
 function pickAction(
   game: NonNullable<ControllerRef['current']>,
   e: PointerEvent<HTMLCanvasElement>,
 ) {
-  if (
-    game.state.phase === 'flight' &&
-    e.pointerType !== 'mouse' &&
-    game.graphics?.ready
-  ) {
-    const guest = guestAction(
-      e,
-      e.currentTarget.getBoundingClientRect(),
-      game.renderer,
-      game.renderer.cast.parade,
-    );
-    if (guest) return guest;
+  if (e.pointerType !== 'mouse' && game.graphics?.ready) {
+    const action = tapTarget(game, e);
+    if (action) return action;
   }
+  if (e.button === 1 && !allowMiddleClick(game)) return;
   const side = fieldAction(e, e.currentTarget, !!game.state.wreck?.show?.bank);
   return side && padSide(side, runwayKeys(game.state));
 }
@@ -98,10 +122,21 @@ export function GameCanvas({
       }}
       onPointerMove={(e) => {
         const game = controller.current;
-        if (game) mouseChord(game, 'field', e, runwayKeys(game.state));
+        if (game)
+          mouseChord(
+            game,
+            'field',
+            e,
+            runwayKeys(game.state),
+            allowMiddleClick(game),
+          );
       }}
       onPointerUp={release}
-      onPointerCancel={() => controller.current?.cancelPointer()}
+      onPointerCancel={(e) =>
+        cancelPress(controller.current, e.pointerId, 'field')
+      }
+      onAuxClick={(e) => blockScroll(e, controller)}
+      onMouseDown={(e) => blockScroll(e, controller)}
       onLostPointerCapture={release}
       onContextMenu={(e) => e.preventDefault()}
     />

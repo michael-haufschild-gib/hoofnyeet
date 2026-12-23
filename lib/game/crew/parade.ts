@@ -1,3 +1,4 @@
+import { Passenger } from '../art/spine/passenger';
 import { signature } from '../equipment/second';
 import { ActLayer } from '../effects/act-layer';
 import { RollDial } from './roll-dial';
@@ -9,7 +10,11 @@ import {
   type Recruitment,
 } from '../catalogue/crew';
 import { targetQueen } from './rally';
+import { descentProgress, peelOff } from '../effects/motion/descent';
+import { popped } from '../mayhem/balloon';
+import { smoothStep } from '../weather/clock';
 import { Tribunal } from './tribunal';
+import { beyondFace } from './sightlines';
 import { Skipper } from './skipper';
 import { PHYSICS, type GameState } from '../simulation';
 import {
@@ -56,7 +61,7 @@ export class Parade {
   readonly cue = inkTitle('ROLL!', 28);
   private readonly riders = Array.from({ length: 6 }, (_, index) => ({
     index,
-    sprite: rider(),
+    sprite: new Passenger(),
     prop: rider(),
   }));
   private readonly ribbon = colorStreak();
@@ -150,14 +155,10 @@ export class Parade {
     this.board(t.boarding);
     const onTarget = t.open && centreShot(s, until);
     const friend = arrivingFriend(crew);
-    const color = this.bubble.draw(
-      t,
-      this.art[friend],
-      CREW[friend].color,
-      onTarget,
-      this.reservation(s, crew, open),
-      reduced,
-    );
+    const age = this.reservation(s, crew, open);
+    this.bubble.guest.draw(this.art, friend, s, reduced, age);
+    const ink = CREW[friend].color;
+    const color = this.bubble.draw(t, ink, onTarget, age, reduced);
     if (!shot.live)
       this.targetWords(shot, s, t, crew.gate, until, color, reduced);
     return t.boarding;
@@ -211,10 +212,11 @@ export class Parade {
     density: number,
   ) {
     const time = s.phaseTime;
+    const descent = descentProgress(s);
     this.ribbon.visible = crew.streak >= 3;
     if (this.ribbon.visible) {
       this.ribbon.position.set(shot.x, shot.y);
-      this.ribbon.alpha = 0.55;
+      this.ribbon.alpha = 0.55 * (1 - descent) ** 2;
       this.ribbon.scale.set(
         Math.max(0.4, shot.x / 550),
         Math.max(0.6, shot.subjectZoom ?? shot.zoom),
@@ -230,7 +232,9 @@ export class Parade {
         continue;
       }
       const p = wingPose(shot, index, seat.at, time, reduced, group);
-      sprite.texture = this.art[seat.friend] ?? Texture.EMPTY;
+      if (descent) peelOff(p, index, descent, reduced);
+      const quiet = reduced || density < 0.5;
+      sprite.draw(this.art, seat.friend, s, quiet, time - seat.at, index);
       sprite.position.set(p.x, p.y);
       sprite.setSize(p.width, p.height);
       sprite.rotation = p.angle;
@@ -313,21 +317,20 @@ export class Parade {
   }
 
   private horn(shot: ArcadeShot, age: number, reduced: boolean) {
-    this.note.visible =
-      age >= 0 && age < 0.45 && !this.reward.visible && !this.cue.visible;
-    if (!this.note.visible) return;
-    this.note.alpha = Math.min(1, (0.45 - age) * 5);
-    this.note.rotation = reduced ? 0 : -0.16;
-    this.note.tint = INK.lemon;
+    const { note } = this;
+    note.visible =
+      age >= 0 && age < 0.6 && !this.reward.visible && !this.cue.visible;
+    if (!note.visible) return;
+    note.rotation = reduced ? 0 : -0.16 + Math.sin(age * 46) * 0.07;
+    note.tint = INK.lemon;
+    note.alpha = 1;
+    const size = Math.min(1.5, shot.w / 380);
     const lane = this.skipper.lettering(shot);
-    sticker(
-      this.note,
-      shot,
-      lane.x,
-      shot.y,
-      lane.reach + (reduced ? 0 : age * 28),
-      Math.min(1.06, shot.w / 448),
-    );
+    const drift = reduced ? 0 : age * 90;
+    sticker(note, shot, lane.x, shot.y, lane.reach, size);
+    const spot = beyondFace(shot, 40 + drift, note);
+    if (spot) note.position.copyFrom(spot);
+    note.scale.set(note.scale.x * popped(age, 0.6, reduced));
   }
 
   /** Reconstruct a complete shot, even on the first visible replay frame. */
@@ -352,8 +355,13 @@ export class Parade {
     this.skipper.draw(shot, s, reduced, density, this.art.herring);
     this.catch(shot, s, crew, reduced, density);
     this.horn(shot, s.phaseTime - crew.honkAt, reduced);
+    // Fade receipts with their passengers. A lit offer stays tappable.
+    const fade = 1 - smoothStep(0.71, 0.98, descentProgress(s));
+    this.pop.view.alpha *= fade;
+    this.note.alpha *= fade;
+    this.reward.alpha *= fade;
     this.tribunal?.clear(shot, this.reward);
-    this.tribunal?.clear(shot, this.note);
+    this.tribunal?.clear(shot, this.note, true);
     this.tribunal?.clear(shot, this.cue, true);
   }
 
@@ -367,6 +375,7 @@ export class Parade {
 
   /** No per-flight history is kept between views. */
   reset() {
+    this.bubble.visible = false;
     this.action = undefined;
     this.wake.park();
     this.front.park();

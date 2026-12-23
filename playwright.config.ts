@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { localUrl } from './scripts/local-url.mjs';
+
+// Software drawing reaches five frames a second, too slow for a timed jump.
+// Without a graphics card Chromium falls back to it by itself.
+const graphicsCard = { args: ['--enable-gpu'] };
+
 export default defineConfig({
   testDir: './tests/browser',
   timeout: 60000,
@@ -25,6 +30,7 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 1000 },
+        launchOptions: graphicsCard,
       },
     },
     {
@@ -51,6 +57,7 @@ export default defineConfig({
         ...devices['Pixel 7'],
         viewport: { width: 915, height: 412 },
         defaultBrowserType: 'chromium',
+        launchOptions: graphicsCard,
       },
     },
   ],

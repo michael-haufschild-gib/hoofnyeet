@@ -1,4 +1,4 @@
-import { expectGallop, quickCountdown } from './inputs';
+import { waitForTakeoff, expectGallop, quickCountdown } from './inputs';
 import { test, expect, openArena, type Page } from './fixtures';
 import { course, stage } from './result-field';
 
@@ -27,21 +27,22 @@ test('a returning player can mix both pairs from gallop through the crash', asyn
   await quickCountdown(page);
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   const caps = page.locator('.pad-inputs kbd');
-  await expect(caps).toHaveText(['← / A', '→ / D']);
+  await expect(caps).toHaveText(['← / A', '↑ / W', '→ / D']);
   await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(0);
   await page.keyboard.down('ArrowRight');
   await page.waitForFunction(() => window.__hoof.state.taps >= 3);
+  await expect(caps).toHaveText(['←', '↑', '→']);
+  await waitForTakeoff(page);
   await page.keyboard.up('ArrowRight');
-  await expect(caps).toHaveText(['←', '→']);
   await page.keyboard.press('a');
   await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
-  await expect(caps).toHaveText(['A', 'D']);
+  await expect(caps).toHaveText(['A', 'W', 'D']);
   await page.keyboard.press('a');
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => window.__hoof.state.flips > 0);
-  await expect(caps).toHaveText(['←', '→']);
+  await expect(caps).toHaveText(['←', '↑', '→']);
   expect(await page.evaluate(() => window.__hoof.state.airAct?.wings)).toBe(1);
   if (info.project.name === 'chromium')
     await page.screenshot({ path: info.outputPath('horizontal.png') });
@@ -73,11 +74,11 @@ test('holding D from the countdown reaches full gallop without firing a move aft
   expect(sides).toEqual([true, false]);
   await page.keyboard.down('d');
   await expectGallop(page, 6);
-  await expect(pads.last()).not.toHaveCSS('transform', 'none');
-  await expect(pads.first()).toHaveCSS('transform', 'none');
-  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'D']);
+  await expect(pads.last()).toHaveAttribute('data-held', '');
+  await expect(pads.first()).not.toHaveAttribute('data-held', '');
+  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'W', 'D']);
   expect(await page.evaluate(() => window.__hoof.playInput)).toBe('keyboard');
-  await page.waitForFunction(() => window.__hoof.snapshot().jump.ready);
+  await waitForTakeoff(page);
   const run = await page.evaluate(() => {
     const s = window.__hoof.state;
     return { speed: s.speed, taps: s.taps, phase: s.phase };
@@ -88,8 +89,8 @@ test('holding D from the countdown reaches full gallop without firing a move aft
   expect(run.taps).toBeGreaterThan(13);
   await expect(pads.first()).toHaveAccessibleName('BUCK');
   await expect(pads.last()).toHaveAccessibleName('BITE');
-  await expect(pads.last()).toHaveCSS('transform', 'none');
-  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'D']);
+  await expect(pads.last()).not.toHaveAttribute('data-held', '');
+  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'W', 'D']);
   await page.waitForFunction(
     () =>
       window.__hoof.state.phase === 'flight' &&
@@ -195,7 +196,8 @@ test('hold Run through loading to start a Tour gallop', async ({ page }) => {
   expect(run.taps).toBeGreaterThan(1);
   expect(run.input).toBe('keyboard');
   expect(run.held).toEqual(['KeyD']);
-  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'D']);
+  await expect(page.locator('.pad-inputs kbd')).toHaveText(['A', 'W', 'D']);
+  await waitForTakeoff(page);
   await page.keyboard.up('d');
   await page.keyboard.press('ArrowLeft');
   await page.waitForFunction(() => window.__hoof.state.phase === 'flight');

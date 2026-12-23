@@ -3,7 +3,9 @@ import { isKitWorld } from '../catalogue/kits';
 import { GATE } from '../catalogue/crew';
 import { RHYTHM } from '../catalogue/crash-show';
 import type { GameState } from '../game-state';
-import { SCORE_SECONDS } from './score';
+
+/** Eight bars, with every gate on beat one of its bar. */
+export const SCORE_SECONDS = GATE.gap * 8;
 
 /** Playback instruction for one recorded frame. Offset is in buffer seconds,
  * elapsed in simulation seconds, speed in buffer seconds per audio second. */

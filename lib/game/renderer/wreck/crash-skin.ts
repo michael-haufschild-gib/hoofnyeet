@@ -41,6 +41,13 @@ export class CrashSkin extends Container {
   private patch?: ReturnType<typeof cloth>;
   private ink?: FaceInk;
   private print?: Sprite;
+  private rider?: Container;
+
+  /** The actor belongs to the renderer and can transfer to the sole. */
+  carry(rider: Container) {
+    if (rider.parent !== this) this.addChild(rider);
+    this.rider = rider;
+  }
   private flattened = false;
   get texture() {
     return this.art.texture;
@@ -88,7 +95,13 @@ export class CrashSkin extends Container {
     return this.ink;
   }
 
-  bend(w: CrashFrame, b: BodyPose, reduced: boolean, ink?: InkStage) {
+  bend(
+    w: CrashFrame,
+    b: BodyPose,
+    reduced: boolean,
+    ink?: InkStage,
+    offsets?: Float32Array,
+  ) {
     const pose = reduced ? undefined : strain(w, b);
     if (pose) this.position.set(b.x + pose.dx, b.y + pose.dy);
     this.art.visible = !pose && !ink;
@@ -96,7 +109,7 @@ export class CrashSkin extends Container {
       if (this.patch) this.patch.visible = false;
       const face = this.cutout();
       selectProgram(ink.app.renderer, face.view.shader);
-      face.dress(this.texture, w, reduced, ink.zoom, this, pose);
+      face.dress(this.texture, w, reduced, ink.zoom, this, pose, offsets);
       return;
     }
     if (this.ink) this.ink.view.visible = false;
@@ -138,6 +151,7 @@ export class CrashSkin extends Container {
 
   override destroy(options?: DestroyOptions) {
     if (this.destroyed) return;
+    if (this.rider?.parent === this) this.rider.removeFromParent();
     this.patch?.geometry.destroy();
     this.ink?.dispose();
     super.destroy(options ?? { children: true });

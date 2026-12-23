@@ -42,12 +42,17 @@ void test('the green stripe leads to the real bed and stops before the solid lip
   }
 });
 
-void test('after a single RUN tap every jump from the start to the lip launches, even with wildly different speeds', () => {
+void test('archived v10 only, after a single RUN tap every jump from the start to the lip launches, even with wildly different speeds', () => {
   const post = TRACK.trampoline - TRACK.width / 2;
   for (const speed of [PHYSICS.minSpeed, 179, 245, PHYSICS.maxSpeed]) {
     for (const x of [TRACK.start, 220, 560, 810, 900, 1007, post - 0.01]) {
       const s = createGame();
-      Object.assign(s, { phase: 'runup', reactive: true, x });
+      Object.assign(s, {
+        phase: 'runup',
+        contentVersion: 10,
+        reactive: true,
+        x,
+      });
       act(s, 'primary');
       s.speed = speed;
       const before = s.x;
@@ -72,10 +77,15 @@ void test('after a single RUN tap every jump from the start to the lip launches,
   }
 });
 
-void test('new jump cue lasts a full casual reaction, archived jumps and intentional false starts still play', () => {
+void test('v10 jump cue lasts a full casual reaction, archived jumps and intentional false starts still play', () => {
   for (const speed of [95, 204, 310]) {
     const s = createGame();
-    Object.assign(s, { phase: 'runup', reactive: true, speed });
+    Object.assign(s, {
+      phase: 'runup',
+      contentVersion: 10,
+      reactive: true,
+      speed,
+    });
     const gate = jumpTarget(s);
     assert.ok((gate.end - gate.start) / speed >= 0.85);
     s.x = gate.start + 0.1;

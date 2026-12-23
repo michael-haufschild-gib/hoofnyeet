@@ -5,7 +5,7 @@ import {
   tourViewports,
   type Page,
 } from './fixtures';
-import type { Container, Text, WebGLRenderer } from 'pixi.js';
+import type { WebGLRenderer } from 'pixi.js';
 import type { WorldId } from '../../lib/game/content';
 
 async function visibleAction(page: Page, selector: string) {
@@ -219,6 +219,7 @@ test('close-up replay distance markers remain inside the action above captions',
     const sim = await import(simPath);
     const physics = await import(crashPath);
     const c = window.__hoof;
+    const r = c.renderer;
     c.setExporting(true);
     const s = sim.createGame();
     Object.assign(s, {
@@ -227,6 +228,7 @@ test('close-up replay distance markers remain inside the action above captions',
       launched: true,
       x: sim.TRACK.trampoline + 3000,
       impactX: sim.TRACK.trampoline + 3000,
+      flightDistance: 300,
       vx: 500,
       vy: 400,
       landing: 'ballet',
@@ -239,34 +241,36 @@ test('close-up replay distance markers remain inside the action above captions',
       [720, 1160],
       [1280, 620],
       [915, 260],
+      [390, 734],
+      [320, 435],
     ]) {
-      c.renderer.resize(width, height, 0);
-      c.renderer.reset();
-      c.renderer.draw(s, 1, 0);
-      const labels: { text: string; top: number; bottom: number }[] = [];
-      const visit = (node: Container) => {
-        const text = (node as Text).text;
-        if (typeof text === 'string' && /^\d+ m$/.test(text)) {
-          const b = node.getBounds();
-          if (b.x + b.width > 0 && b.x < width)
-            labels.push({ text, top: b.y, bottom: b.y + b.height });
-        }
-        for (const child of node.children) visit(child);
-      };
-      visit(c.renderer.app.stage);
-      frames.push({
-        width,
-        height,
-        labels,
-        ground: c.renderer.framing!.ground,
-      });
+      r.resize(width, height, 0);
+      r.reset();
+      r.draw(s, 1, 0);
+      const jump = r.landingLabel.getBounds();
+      const labels = r.labels
+        .filter((p) => p.visible && /^\d+ m$/.test(p.text))
+        .map((p) => {
+          const b = p.getBounds();
+          return {
+            text: p.text,
+            top: b.minY,
+            bottom: b.maxY,
+            inside: b.maxX > 0 && b.minX < width,
+            clear: !b.rectangle.intersects(jump.rectangle),
+          };
+        })
+        .filter((p) => p.inside);
+      frames.push({ width, height, labels, ground: r.framing!.ground });
     }
     crash.dispose();
     return frames;
   });
   for (const frame of frames) {
     expect(frame.labels.length, JSON.stringify(frame)).toBeGreaterThan(0);
+    expect(frame.labels.map((sign) => sign.text)).toContain('300 m');
     for (const label of frame.labels) {
+      expect(label.clear).toBe(true);
       expect(label.top).toBeGreaterThan(frame.ground);
       expect(label.bottom).toBeLessThanOrEqual(frame.height - 10);
     }
@@ -313,7 +317,6 @@ test('a completed tour with all equipment slots keeps replay and sharing visible
         havoc: 3555,
         bossHits: 14,
         caption: 'BOSS LIABILITY: 14 CONFIRMED INCIDENTS.',
-        flash: 0,
         synergy: '',
       };
       c.screen = 'results';

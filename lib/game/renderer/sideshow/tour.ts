@@ -1,3 +1,4 @@
+import { lastShows } from './fourth-shows';
 import { Container } from 'pixi.js';
 import { KITS, type KitWorld } from '../../catalogue/kits';
 import { lateShows } from './late-shows';
@@ -277,4 +278,5 @@ export const tourActs: Record<KitWorld, (art: SkyArt) => SkyAct> = {
   gut,
   clock,
   ...lateShows,
+  ...lastShows,
 };

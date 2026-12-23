@@ -1,12 +1,17 @@
 // Measure uncached title interactivity, settled GPU traffic and the first tap.
 // pnpm build && HOOF_PREVIEW_URL=http://... node scripts/profile-home.mjs
 import { chromium } from '@playwright/test';
-import { trackPreviewAssets } from './browser-assets.mjs';
+import { seedPreview, trackPreviewAssets } from './browser-assets.mjs';
 import { localUrl } from './local-url.mjs';
 
 const runs = Number(process.env.HOOF_RUNS ?? 3);
 const throttle = Number(process.env.HOOF_CPU_RATE ?? 4);
-const browser = await chromium.launch({ args: ['--mute-audio'] });
+const browser = await chromium.launch({
+  args:
+    process.env.HOOF_GPU === '1'
+      ? ['--mute-audio', '--enable-gpu']
+      : ['--mute-audio'],
+});
 
 function installCounters() {
   const gl = { calls: 0, points: 0, uploads: 0 };
@@ -46,17 +51,14 @@ function observeQuickPlay() {
     const measure = () => {
       const ms = performance.now() - start;
       if (
-        times.tapToPracticeMs === undefined &&
-        document.querySelector('[aria-label="Practice running"]:enabled') &&
-        document.querySelector('[aria-label="Practice jumping"]:enabled')
+        times.tapToCardMs === undefined &&
+        document.querySelector('.start-card .start-steps')
       )
-        times.tapToPracticeMs = ms;
+        times.tapToCardMs = ms;
       const game =
         document.querySelector('.arena.screen-game:not([data-preparing])') &&
         document.querySelector('.action-pad.primary');
-      const go = document.querySelector(
-        '.first-run-guide .arcade-button:enabled',
-      );
+      const go = document.querySelector('.start-card .arcade-button:enabled');
       if (!game || go?.textContent.trim() !== 'LET’S GO') {
         requestAnimationFrame(measure);
         return;
@@ -83,7 +85,7 @@ async function launch(page, mobile) {
   else await quick.click();
   await page.waitForFunction(() => window.hoofProbe.launch);
   const times = await page.evaluate(() => window.hoofProbe.launch);
-  if (times.tapToPracticeMs === undefined)
+  if (times.tapToCardMs === undefined)
     throw new Error('The first launch omitted the practice pads.');
   return times;
 }
@@ -128,6 +130,7 @@ async function run(mobile) {
     const failed = [];
     page.on('pageerror', (error) => failed.push(error.message));
     const track = trackPreviewAssets(page, failed);
+    await seedPreview(page);
     await page.addInitScript(installCounters);
     await page.goto(localUrl('preview'));
     await page.waitForFunction(() => window.hoofProbe.ready);
@@ -136,17 +139,20 @@ async function run(mobile) {
     const title = await track();
     result.titleRequests = title.requests;
     result.titleBytes = title.bytes;
+    result.titleTransfer = title.transferred;
     Object.assign(result, await launch(page, mobile));
     const before = await track();
     if (before.fullSheets)
       throw new Error('Full company sheets arrived before first play.');
     result.beforeStartBytes = before.bytes;
+    result.beforeStartTransfer = before.transferred;
     result.beforeStartRequests = before.requests;
     const go = page.getByRole('button', { name: 'LET’S GO', exact: true });
     if (mobile) await go.tap();
     else await go.click();
     const refined = await track({ refined: true });
     result.refinedCourseBytes = refined.bytes;
+    result.refinedCourseTransfer = refined.transferred;
     result.refinedCourseRequests = refined.requests;
     result.fullSheets = refined.fullSheets;
     if (failed.length) throw new Error(failed.join('\n'));

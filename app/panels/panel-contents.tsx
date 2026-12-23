@@ -11,8 +11,10 @@ import type { useClipExport } from '../screens/use-clip-export';
 import type { IncidentShelf } from './use-incidents';
 import type { ViewState } from '@/lib/game/controller';
 import type { ReplacementChoice } from '../equipment-choice';
+import '../quick/world-grid.css';
 import '../quick/free-play.css';
 import './settings.css';
+import '../post/destinations.css';
 import './scrapbook.css';
 import './studio.css';
 

@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { INK } from '../../crew/ink';
+import { solid } from '../motion/exit';
 import { wrist, type Operation } from './blocking';
 
 /** Resolve a lazy kit as a unit. No partial cutout is built while a load
@@ -174,7 +175,7 @@ export class Surgeon {
       this.drops,
       ...this.bands,
     ])
-      part.alpha = p.finish;
+      part.alpha = p.s.yank ? solid(p.finish) : 1;
   }
 }
 

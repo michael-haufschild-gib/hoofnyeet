@@ -106,14 +106,17 @@ void test('the mouth opens on green, ejects its loose gold filling on launch and
   });
   draw();
   const atLaunch = [molar.x, molar.y, molar.rotation, upper.y];
+  const order = view.children.slice();
   assert.ok(molar.visible && molar.x > fitted + 28 && molar.y < upper.y - 20);
   r.world.x = -3200;
   draw();
   assert.equal(view.visible, false);
+  assert.equal(view.children.length, 0);
   s.phaseTime = 1.7;
   r.world.x = -TRACK.trampoline + 220;
   draw();
   assert.equal(view.visible, true);
+  assert.deepEqual(view.children, order);
   assert.equal(molar.visible, false);
   s.phaseTime = 0.23;
   draw();
@@ -121,7 +124,10 @@ void test('the mouth opens on green, ejects its loose gold filling on launch and
   r.reduced = true;
   draw();
   assert.equal(molar.visible, false);
+  r.world.x = -3200;
+  draw();
   r.dispose();
+  assert.ok(order.every((p) => p.destroyed));
 });
 
 void test('the enamel promise folds out of the approach, then flips over on a miss', async (t) => {

@@ -4,7 +4,7 @@ import { JUMP_MISSES } from '@/lib/game/catalogue/jump-miss';
 import { bankPads } from './in-field/bank-pads';
 import { air } from './flight-pads';
 import { pad, type PadState } from './pad';
-export type { PadMove, PadState } from './pad';
+export type { PadState } from './pad';
 import { vaultActive } from '@/lib/game/acts/vault';
 import { CREW } from '@/lib/game/catalogue/crew';
 import {
@@ -28,9 +28,14 @@ import {
 } from '@/lib/game/simulation';
 import type { CrashFrame } from '@/lib/game/crash/frame';
 
-function jumpHint(ready: boolean, guided: boolean, taps: number) {
+function jumpHint(
+  ready: boolean,
+  gate: ReturnType<typeof jumpTarget>,
+  taps: number,
+) {
   if (ready) return 'NOW!';
-  if (!guided) return 'Aim for gold';
+  if (!gate.guided)
+    return gate.center >= gate.end ? 'Hold RUN for speed' : 'Aim for gold';
   return taps ? 'Let it rip!' : 'Run for power';
 }
 
@@ -55,7 +60,7 @@ function runup(game: GameState, assisted: boolean) {
   const secondary = pad(
     'jump',
     'JUMP',
-    jumpHint(ready, jump.guided, game.taps),
+    jumpHint(ready, jump, game.taps),
     ready,
     !active,
   );

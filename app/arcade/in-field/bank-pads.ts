@@ -30,16 +30,13 @@ function rightDetail(bank: Bank, time: number) {
   return bank.turn ? 'Bounce to fill' : 'Bounce first';
 }
 
-// Keep the two names and pictures in order while only the live move
-// owns the control. The pile at the end has no more charges to offer.
 function floorPad(
   live: boolean,
   charged: boolean,
   power: PadState,
   free: PadState,
 ): PadState {
-  if (!live) return free;
-  return { ...(charged ? power : free), alternatives: [power, free] };
+  return live && charged ? power : free;
 }
 
 function floorPads(

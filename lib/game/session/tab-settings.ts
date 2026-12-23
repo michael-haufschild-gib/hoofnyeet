@@ -1,4 +1,5 @@
 import type { SaveData } from '../storage';
+import { isBinding, type Binding } from './bindings';
 
 /** Saved settings a player may change from the interface. */
 export type PreferenceKey =
@@ -10,8 +11,8 @@ export type PreferenceKey =
   | 'challenge'
   | 'assisted'
   | 'gentle'
-  | 'primaryKey'
-  | 'secondaryKey';
+  | 'guide'
+  | Binding;
 
 type Option = PreferenceKey | 'campaign';
 
@@ -26,10 +27,11 @@ export class TabSettings {
 
   edit<K extends Option>(save: SaveData, key: K, value: SaveData[K]) {
     this.edits.add(key);
-    // Bindings are a pair. Mixing two separate maps can assign one key twice.
-    if (key === 'primaryKey' || key === 'secondaryKey') {
+    // A key map is one setting. Mixing two maps can assign one key twice.
+    if (isBinding(key)) {
       this.edits.add('primaryKey');
       this.edits.add('secondaryKey');
+      this.edits.add('specialKey');
     }
     return { ...save, [key]: value };
   }
@@ -41,12 +43,14 @@ export class TabSettings {
       challenge: save.challenge,
       effects: save.effects,
       gentle: save.gentle,
+      guide: save.guide,
       hat: save.hat,
       music: save.music,
       pony: save.pony,
       primaryKey: save.primaryKey,
       reduced: save.reduced,
       secondaryKey: save.secondaryKey,
+      specialKey: save.specialKey,
     };
   }
 

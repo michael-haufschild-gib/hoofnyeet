@@ -22,9 +22,20 @@ export function detachTarget(source: TextureSource, release: Release) {
 // Pixi 8.16 registers one detach callback when it creates the target.
 // Observe that exact registration before the first bind. Never pick an
 // existing listener on the source or assume that it has no other owners.
-function bindPrint(renderer: WebGLRenderer, surface: RenderTexture) {
+function bindPrint(
+  renderer: WebGLRenderer,
+  surface: RenderTexture,
+  keep: boolean,
+) {
   const { source } = surface;
-  if (!source.antialias || !renderer.context.supports.msaa) return;
+  if (!source.antialias) return;
+  // Pixi inherits canvas antialiasing even for single-sample targets.
+  // Clear it on the new texture before WebGL1 binds the framebuffer.
+  if (!renderer.context.supports.msaa) {
+    source.antialias = false;
+    return;
+  }
+  if (!keep) return;
   const slot = source.listenerCount('destroy');
   renderer.renderTarget.getRenderTarget(surface);
   return source.listenerCount('destroy') === slot + 1
@@ -47,7 +58,7 @@ function generate(renderer: Renderer, picture: Picture, keep: boolean) {
       if (surface || container !== root || !(target instanceof RenderTexture))
         return;
       surface = target;
-      if (keep) release = bindPrint(renderer, surface);
+      release = bindPrint(renderer, surface, keep);
     },
   };
   const runner = renderer.runners.prerender;

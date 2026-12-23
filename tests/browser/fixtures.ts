@@ -1,4 +1,8 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import { isFestive } from '../../lib/game/festive/season';
+
+/** What a pony without any hat of her own wears. */
+export const BARE_HEAD = isFestive() ? ['santa-hat'] : [];
 
 /** Test audio may feed a recording track, but never the computer's speakers. */
 export const test = base.extend<{ firstRun: boolean; preload: boolean }>({
@@ -18,7 +22,7 @@ export const test = base.extend<{ firstRun: boolean; preload: boolean }>({
           const save = JSON.parse(localStorage.getItem(key) || '{"version":2}');
           localStorage.setItem(
             key,
-            JSON.stringify({ ...save, controlsSeen: true }),
+            JSON.stringify({ guide: false, ...save, controlsSeen: true }),
           );
         } catch {
           /* Tests for unavailable storage retain their explicit setup. */
@@ -70,6 +74,7 @@ export async function expectWholeStage(page: Page) {
     const order = [
       r.scene,
       r.breakout,
+      r.deluge?.road.front,
       r.routineShow.front,
       r.playerMarker.parent,
       r.cast.overlay,
@@ -78,16 +83,33 @@ export async function expectWholeStage(page: Page) {
       order.findIndex((layer) => node === layer),
     );
   });
-  expect(layers).toEqual([0, 1, 2, 3, 4]);
+  expect(layers).toEqual([0, 1, 2, 3, 4, 5]);
 }
 
 /** Capture errors before the first script and open a ready test arena. */
-export async function openArena(page: Page) {
-  const errors: string[] = [];
+export async function openArena(page: Page, path = '/', errors: string[] = []) {
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
+  await page.goto(path);
   await page.waitForFunction(() => window.__hoof?.ready);
   return errors;
+}
+
+/** The same, for drawing tests: a shader that fails to compile only prints. */
+export async function openStudio(page: Page) {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  return openArena(page, '/', errors);
+}
+
+/** The start card opens at once and explains the controls while the course
+ * is still loading behind it. */
+export async function courseBehindCard(page: Page) {
+  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await page.waitForFunction(
+    () => window.__hoof.screen === 'game' && window.__hoof.ready,
+  );
 }
 
 /** The title is interactive once its menu session has started at this size. */

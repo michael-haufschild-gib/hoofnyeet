@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { landingOnly, landingQueue } from '../../lib/game/audio/mix/landing';
+import { wipeouts, injuryBank } from '../../lib/game/crash/injury/catalogue';
+import { voices } from '../../lib/game/special/bank';
 import {
   sharedRecordings,
   type AudioId,
@@ -24,11 +27,32 @@ function pack(tracks: Map<string, Buffer>, cues: readonly AudioId[]) {
  * Leave optional effects and alternative verdicts as individual samples. */
 export function soundBanks(tracks: Map<string, Buffer>) {
   const { opening, shared } = sharedRecordings();
-  const lanes = opening.length - 1;
-  return [
-    opening,
-    ...Array.from({ length: lanes }, (_, i) =>
-      shared.filter((_, n) => n % lanes === i),
-    ),
-  ].map((ids) => pack(tracks, ids));
+  const launch = shared.filter((id) => !landingOnly(id));
+  const impact = landingQueue(shared);
+  return [opening, ...split(launch, 3), ...split(impact, 2)].map((ids) =>
+    pack(tracks, ids),
+  );
+}
+
+function split(files: readonly AudioId[], count: number) {
+  return Array.from({ length: count }, (_, i) =>
+    files.filter((_, n) => n % count === i),
+  );
+}
+
+/** One optional download for the chosen injury, regardless of venue. */
+export function injuryBanks(tracks: Map<string, Buffer>) {
+  return wipeouts.map((id) => pack(tracks, injuryBank(id)));
+}
+
+/** Three local stunts travel together with each venue. Only the six
+ * shared encores can play on every course. Keeping the two banks
+ * independent lets the next venue reuse the first round's cast. */
+export function stuntBanks(tracks: Map<string, Buffer>) {
+  const local = [...voices];
+  const encore = local.splice(54, 6);
+  const banks = [pack(tracks, encore)];
+  for (let i = 0; i < local.length; i += 3)
+    banks.push(pack(tracks, local.slice(i, i + 3)));
+  return banks;
 }

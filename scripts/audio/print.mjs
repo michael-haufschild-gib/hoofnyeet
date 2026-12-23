@@ -1,16 +1,17 @@
-// FFMPEG=... node scripts/audio/print.mjs [audition directory]
+// FFMPEG=... node scripts/audio/print.mjs [--mobile | --freestyle] [audition directory]
 // Authoring only. Production ships stand-alone mixes, never the raw sources.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { bookEffects, mobileTake } from './mobile.mjs';
 import { chairs, singers, squash } from './pit.mjs';
 
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
 const root = resolve(import.meta.dirname, '../..');
 const flags = process.argv.slice(2);
 const output = resolve(
-  flags.find((v) => v !== '--freestyle') ?? resolve(root, 'public/audio'),
+  flags.find((v) => !v.startsWith('--')) ?? resolve(root, 'public/audio'),
 );
 const manifest = resolve(root, 'public/audio/manifest.json');
 const data = JSON.parse(readFileSync(manifest, 'utf8'));
@@ -29,7 +30,7 @@ function render(args, input) {
   return execFileSync(ffmpeg, ['-v', 'error', '-y', ...args], { input });
 }
 
-function decode(file, filter = 'anull') {
+function decode(file, filter = 'anull', channels = 1) {
   const raw = render([
     '-i',
     file,
@@ -38,7 +39,7 @@ function decode(file, filter = 'anull') {
     '-ar',
     String(rate),
     '-ac',
-    '1',
+    String(channels),
     '-f',
     'f32le',
     '-',
@@ -173,21 +174,24 @@ function takeMix(source, effect) {
   ];
 }
 
-function print(a) {
+function print(a, mobile) {
   const fresh = a.id === 'squish';
   const effect = take(a.id);
   const source =
-    effect?.originalPath ?? (fresh ? newTake.originalPath : dir + a.filename);
+    mobile?.source ??
+    effect?.originalPath ??
+    (fresh ? newTake.originalPath : dir + a.filename);
   const dest = resolve(output, a.filename);
+  const channels = String(mobile?.channels ?? 1);
   const encode = [
     '-ar',
     String(rate),
     '-ac',
-    '1',
+    channels,
     '-codec:a',
     'libmp3lame',
     '-b:a',
-    microphone(a.id),
+    mobile?.bitrate ?? microphone(a.id),
     '-map_metadata',
     '-1',
     dest,
@@ -198,26 +202,46 @@ function print(a) {
     Object.assign(a, newTake);
     render(['-i', resolve(root, source), '-af', squash, ...encode]);
   } else {
-    const pcm = play(a, source);
+    const pcm = mobile?.pcm ?? play(a, source);
     render(
-      ['-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', '-', ...encode],
-      Buffer.from(pcm.buffer),
+      [
+        '-f',
+        'f32le',
+        '-ar',
+        String(rate),
+        '-ac',
+        channels,
+        '-i',
+        '-',
+        ...encode,
+      ],
+      Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
     );
   }
-  inspect(a, dest, source, effect, fresh);
+  inspect(a, dest, source, effect, fresh, mobile);
 }
 
-function inspect(a, dest, source, effect, fresh) {
-  const decoded = decode(dest);
+function mastering(effect, fresh, mobile) {
+  if (mobile) return mobile.normalization;
+  if (effect)
+    return 'Mono, low cut at 65 Hz, treble roll-off at 5400 Hz. See levelDB for mix gain.';
+  if (fresh)
+    return 'Low cut, gentle low-mid lift, treble roll-off and 8.5 dB attenuation.';
+  return 'Pitch, filter and local overdubs, RMS balanced with 5.5 dB of headroom before encoding.';
+}
+
+function inspect(a, dest, source, effect, fresh, mobile) {
+  const channels = mobile?.channels ?? 1;
+  const decoded = decode(dest, 'anull', channels);
   const { peak, rms } = meter(decoded);
   if (!(peak <= 0.631 && rms > 0.01))
     throw Error(a.id + ' failed peak or silence check');
-  const duration = Number((decoded.length / rate).toFixed(3));
+  const duration = Number((decoded.length / channels / rate).toFixed(3));
   const original =
     effect || fresh
       ? a.originalDuration
       : (a.decodedContentDuration ?? a.duration);
-  if (Math.abs(duration - original) > 0.006)
+  if (Math.abs(duration - (mobile?.duration ?? original)) > 0.006)
     throw Error(a.id + ' changed length');
   const print = readFileSync(dest);
   delete a.normalizationGainDB;
@@ -225,18 +249,14 @@ function inspect(a, dest, source, effect, fresh) {
   Object.assign(a, {
     bytes: print.length,
     sampleRate: rate,
-    channels: 1,
+    channels,
     codec: 'mp3',
     duration,
     decodedContentDuration: duration,
     peakDBFS: db(peak),
     meanDBFS: db(rms),
     verified: true,
-    normalization: effect
-      ? 'Mono, low cut at 65 Hz, treble roll-off at 5400 Hz. See levelDB for mix gain.'
-      : fresh
-        ? 'Low cut, gentle low-mid lift, treble roll-off and 8.5 dB attenuation.'
-        : 'Pitch, filter and local overdubs, RMS balanced with 5.5 dB of headroom before encoding.',
+    normalization: mastering(effect, fresh, mobile),
     mix: {
       source,
       recipe: 'scripts/audio/print.mjs',
@@ -246,19 +266,26 @@ function inspect(a, dest, source, effect, fresh) {
   });
 }
 
-addTakes();
-for (const a of data.artifacts)
-  if (
-    take(a.id) ||
-    (!flags.includes('--freestyle') &&
-      (Object.hasOwn(chairs, a.id) || a.id === 'squish'))
+if (!flags.includes('--mobile')) addTakes();
+if (!flags.includes('--freestyle')) bookEffects(data.artifacts);
+for (const a of data.artifacts) {
+  const mobile = flags.includes('--freestyle')
+    ? undefined
+    : mobileTake(a, decode, meter, rate);
+  if (mobile) print(a, mobile);
+  else if (
+    !flags.includes('--mobile') &&
+    (take(a.id) ||
+      (!flags.includes('--freestyle') &&
+        (Object.hasOwn(chairs, a.id) || a.id === 'squish')))
   )
     print(a);
+}
 data.verification.count = data.artifacts.length;
 data.totalBytes = data.artifacts.reduce((n, item) => n + item.bytes, 0);
 data.verification.totalBytes = data.totalBytes;
 data.modelNote =
-  'The original sound effect tool omitted model IDs. The custard boot and freestyle recordings used eleven_text_to_sound_v2. Per-file mix notes supersede the original mastering defaults.';
+  'The original sound effect tool omitted model IDs. The custard boot, freestyle and mobile overdubs used eleven_text_to_sound_v2. Per-file mix notes supersede the original mastering defaults.';
 writeFileSync(
   resolve(output, 'manifest.json'),
   JSON.stringify(data, null, 2) + '\n',

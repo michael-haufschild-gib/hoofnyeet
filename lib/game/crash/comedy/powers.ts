@@ -1,3 +1,4 @@
+import { kickLift } from '../encores/roll';
 import type { Ability } from '../../catalogue/relics';
 import { type Act, fling, point, shift, type Spot, weight } from './act';
 
@@ -6,6 +7,11 @@ type Power = (a: Act, level: number) => void;
 function launch(a: Act, lift: number, spin: number) {
   const p = a.stage.focus;
   const v = p.linvel();
+  if (a.stage.rolling) {
+    p.setLinvel({ x: v.x, y: v.y + kickLift(a.stage, v.y, lift) }, true);
+    p.setAngvel(p.angvel() + spin * 0.36, true);
+    return;
+  }
   p.setLinvel({ x: v.x, y: Math.min(v.y, -lift) }, true);
   p.setAngvel(spin, true);
 }
@@ -38,8 +44,9 @@ const catapult: Power = (a, level) => {
 
 const flock: Power = (a, level) => {
   const aim = a.lead(0.13);
+  const live = a.stage.rolling;
   const chief = a.toss('goose', shift(aim, 36, -67), 131, [
-    a.forward * 0.61,
+    live ? Math.max(14, a.forward + 8) : a.forward * 0.61,
     -3,
     -4,
   ]);
@@ -52,7 +59,7 @@ const flock: Power = (a, level) => {
       i % 2 ? 'officeGoose' : 'fireGoose',
       shift(aim, 142 + 95 * i, -142 - i * 27),
       107,
-      [-20 - i, 12, 2.1 - i],
+      [live ? Math.max(15, a.forward + 4 + i * 2) : -20 - i, 12, 2.1 - i],
     );
     member.activated = true;
   }
@@ -137,16 +144,17 @@ const chew: Power = (a, level) => {
     'jaws',
     shift(aim, 160, -63),
     154 + level * 12,
-    [-30, 9, -6],
+    // On a live run the teeth chew a path through the next obstacle.
+    // A pair fired back into the driver used to swallow the whole kick.
+    a.stage.rolling ? [Math.max(22, a.forward + 15), -2, 6] : [-30, 9, -6],
   );
   a.hit(bite, (at, p) => {
     a.blood(at, p, 1.38);
     a.paint('mince', at, 0.64, 136);
     a.moveSound('teethchomp', at);
     a.toss('bone', shift(at, 12, -110), 78, [8, -14, 11]);
-    if (!p || p.horse || p.boss || p.protected || p.body === a.stage.focus)
-      return;
-    if (p.afterRole || p.detonateAt || !p.body.isDynamic()) return;
+    // Throwing the bone can evict the very morsel the jaws just hit.
+    if (!p || !a.loose(p)) return;
     a.stage.reskin(p, 'sausage', 96, 72);
     fling(p, 19, -11, 7);
   });

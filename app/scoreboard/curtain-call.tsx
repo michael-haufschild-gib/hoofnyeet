@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { publicityStill, eyewitnessQuote } from './interviews';
 import { Mic } from 'lucide-react';
 import { FriendArt, Sticker } from '../arcade/sticker';
@@ -99,6 +99,36 @@ const reports: Record<WorldId, readonly string[]> = {
     'We found life on Uranus.',
     'It asked us for some privacy.',
     'And a copy of yesterday’s paper.',
+  ],
+  morgue: [
+    'Doctor Frostbite checked for a pulse.',
+    'He found three under the bed.',
+    'We’re keeping the bouncy one.',
+  ],
+  flume: [
+    'They fished the toaster out.',
+    'It coughed up a wedding ring.',
+    'She said yes.',
+  ],
+  aviary: [
+    'The dove left a little something.',
+    'On the bronze horse.',
+    'They’ve had to close the square.',
+  ],
+  crypt: [
+    'The family came to the reading.',
+    'The worm left it all to himself.',
+    'Both halves are suing.',
+  ],
+  noon: [
+    'They met at high noon.',
+    'Only one of them drew.',
+    'The other one coloured it in.',
+  ],
+  nebula: [
+    'They found a planet full of life.',
+    'They whisked it for a bit.',
+    'Now there’s enough for everyone.',
   ],
 };
 
@@ -203,16 +233,35 @@ function Prop({ game, portrait, gentle }: Still) {
 function Portrait({ portrait, index, ...props }: Still & { index: number }) {
   const act = index ? undefined : portrait.opening?.act;
   const pose = index ? (index % 2 ? 'lean' : 'snap') : (act ?? 'pose');
+  const sheet: CSSProperties & { '--costume': string } = {
+    '--costume': 'url("' + portrait.src + '")',
+  };
   return (
     <span className="curtain-art" data-pose={pose} aria-hidden="true">
       <span className="interview-portrait">
-        <img
-          width={512}
-          height={512}
-          src={portrait.src}
-          alt=""
-          draggable={false}
-        />
+        <span
+          className="interview-sprite"
+          data-skin={portrait.skin}
+          data-mood={portrait.mood}
+          style={sheet}
+        >
+          <img
+            width={512}
+            height={512}
+            src={portrait.src}
+            alt=""
+            draggable={false}
+          />
+          <span className="m-bow" key={index}>
+            <i className="m-belly" />
+            <span className="m-nod">
+              <i className="m-smile" />
+              <span className="m-prize">
+                <i className="m-prop" />
+              </span>
+            </span>
+          </span>
+        </span>
       </span>
       {act && (
         <span className="interview-prop">

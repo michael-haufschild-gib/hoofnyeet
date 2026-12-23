@@ -69,6 +69,12 @@ const business = {
   radio: ['record', 'skull', 0.273, 0.779],
   hatchery: ['bootegg', 'sock', 0.441, 0.344],
   uranus: ['turd', 'tissue', 0.201, 0.163],
+  morgue: ['tagged', 'mitten', 0.25, 0.674],
+  flume: ['sourdough', 'loofah', 0.445, 0.265],
+  aviary: ['wreath', 'plume', 0.196, 0.512],
+  crypt: ['sarcophagus', 'gobbet', 0.345, 0.448],
+  noon: ['spittoon', 'rowel', 0.208, 0.424],
+  nebula: ['yolkship', 'whisk', 0.529, 0.225],
 } as const;
 
 void test('the first prop stays in the painted claw, snout or mouth even after the boss rolls', (t) => {

@@ -11,7 +11,12 @@ const viewport = {
 const touch = process.env.HOOF_MOBILE === '1';
 const output = `output/playwright/review-${viewport.width}x${viewport.height}`;
 await fs.mkdir(output, { recursive: true });
-const browser = await chromium.launch({ args: ['--mute-audio'] });
+const browser = await chromium.launch({
+  args:
+    process.env.HOOF_GPU === '1'
+      ? ['--mute-audio', '--enable-gpu']
+      : ['--mute-audio'],
+});
 try {
   const context = await browser.newContext({
     ignoreHTTPSErrors: true,
@@ -25,7 +30,7 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(localUrl());
-  await page.waitForFunction(() => window.__hoof?.ready);
+  await page.waitForFunction(() => window.__hoof);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   await page.getByRole('button', { name: 'LET’S GO', exact: true }).click();
   await page.locator('canvas').focus();
@@ -36,7 +41,11 @@ try {
       const pad = page.locator(
         `.action-pad.${primary ? 'primary' : 'secondary'}`,
       );
-      const box = await pad.boundingBox();
+      // A stomp can have closed the controls by the time the native
+      // touch is sent. A missing pad is an ordinary transition to results.
+      if (!(await pad.isVisible())) return;
+      const box = await pad.boundingBox({ timeout: 250 }).catch(() => null);
+      if (!box) return;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     } else await page.keyboard.press(primary !== run ? 'a' : 'd');
   };

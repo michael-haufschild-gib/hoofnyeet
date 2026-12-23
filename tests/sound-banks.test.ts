@@ -1,74 +1,18 @@
-import test, { type TestContext } from 'node:test';
+import test from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { HorseAudio } from '../lib/game/audio';
+import { casting } from '../lib/game/acts/casting';
+import { actsFor } from '../lib/game/special/bank';
+import { bootSounds } from '../lib/game/catalogue/shoes/footwear';
 import { levelAudio } from '../lib/game/catalogue/audio-assets';
 import { createGame } from '../lib/game/game-state';
-import { courseMedia, versionCourseMedia } from '../scripts/vite/course-media';
+import { media, quick, signature, booked } from './support/audio/production';
 
-const quick = { mode: 'quick', equipment: ['spring'] } as const;
 const farm = levelAudio('farm', false, quick);
-const media = courseMedia();
-const rows = versionCourseMedia().config().define.__HOOF_SOUND_BANKS__;
 const opening = media.banks[0];
 if (!opening) throw new Error('Missing launch bank');
 const firstPath = '/' + opening.fileName;
-const signature = (take: Uint8Array) =>
-  createHash('sha256').update(take).digest('hex');
-
-function booked(t: TestContext) {
-  const requests: string[] = [];
-  const decoded: string[] = [];
-  const buffers = new Map<string, AudioBuffer>();
-  const audio = new HorseAudio();
-  // The mixer still owns decoding. Native decoders take the input buffer.
-  Object.assign(audio, {
-    buffers,
-    context: {
-      state: 'running',
-      decodeAudioData: async (data: ArrayBuffer) => {
-        decoded.push(signature(new Uint8Array(data)));
-        structuredClone(data, { transfer: [data] });
-        return { duration: 30 };
-      },
-      createBuffer: (_channels: number, size: number) => ({
-        getChannelData: () => new Float32Array(size),
-      }),
-      close: async () => {},
-    },
-  });
-  const name = '__HOOF_SOUND_BANKS__';
-  Reflect.set(globalThis, name, JSON.parse(rows));
-  t.after(() => {
-    audio.dispose();
-    Reflect.deleteProperty(globalThis, name);
-  });
-  const files = new Map<string, Uint8Array<ArrayBuffer>>();
-  for (const bank of media.banks)
-    files.set('/' + bank.fileName, Uint8Array.from(bank.source));
-  const blocked = new Map<
-    string,
-    (signal?: AbortSignal | null) => Promise<Response>
-  >();
-  t.mock.method(
-    globalThis,
-    'fetch',
-    async (url: string, options?: RequestInit) => {
-      requests.push(url);
-      const wait = blocked.get(url);
-      if (wait) return wait(options?.signal);
-      return new Response(
-        files.get(url) ?? Uint8Array.from(readFileSync('public' + url)),
-      );
-    },
-  );
-  const start = (progress?: (p: number) => void, signal?: AbortSignal) =>
-    audio.prepareLevel('farm', false, progress, signal, undefined, quick);
-  return { audio, requests, decoded, files, buffers, blocked, start };
-}
-
 void test('production Quick opens six launch sounds together then overlaps the song with shared effects', async (t) => {
   const { requests, decoded, files, start } = booked(t);
   const progress: number[] = [];
@@ -85,7 +29,10 @@ void test('production Quick opens six launch sounds together then overlaps the s
   );
   assert.equal(requests[1], '/audio/farm.mp3');
   assert.equal(requests.length, 9);
-  for (const path of files.keys()) assert.ok(requests.includes(path), path);
+  for (const { fileName } of media.banks)
+    assert.ok(requests.includes('/' + fileName), fileName);
+  for (const { fileName } of media.stunts)
+    assert.ok(!requests.includes('/' + fileName), fileName);
   assert.deepEqual(
     progress,
     farm.map((_, i) => (i + 1) / farm.length),
@@ -94,6 +41,17 @@ void test('production Quick opens six launch sounds together then overlaps the s
     signature(readFileSync('public/audio/' + id + '.mp3')),
   );
   assert.deepEqual(decoded.sort(), originals.sort());
+  const bytes = requests.reduce(
+    (n, path) =>
+      n +
+      (
+        files.get(path) ??
+        media.prints.get(path)?.source ??
+        readFileSync('public' + path)
+      ).length,
+    0,
+  );
+  assert.ok(bytes < 820 * 1024, 'Quick + Spring + the production farm loop');
   const transfers = requests.length;
   await start();
   assert.equal(requests.length, transfers);
@@ -231,4 +189,109 @@ void test('a new course adopts in-flight effects and selects its own song', asyn
   assert.equal(requests.includes('/audio/farm.mp3'), false);
   assert.ok(buffers.has('candy'));
   assert.ok(levelAudio('candy', false, quick).every((id) => buffers.has(id)));
+});
+
+void test('the first round adds two stunt transfers, then only the next trio and its footsteps', async (t) => {
+  const { audio, requests, buffers, start } = booked(t);
+  const transfers = () => requests.filter((path) => path.endsWith('.bin'));
+  await start();
+  requests.length = 0;
+  await audio.prepareComedy(11);
+  assert.equal(transfers().length, 2);
+  assert.deepEqual(
+    requests.filter((path) => path.includes('special-')),
+    [],
+  );
+  for (const id of [...actsFor('farm'), ...bootSounds('farm')])
+    assert.ok(buffers.has(id), id);
+  requests.length = 0;
+  await audio.prepareComedy(11);
+  assert.equal(requests.length, 0);
+  buffers.delete('special-01');
+  await audio.prepareComedy(11);
+  assert.deepEqual(requests, ['/audio/special-01.mp3']);
+  await audio.prepareLevel(
+    'moon',
+    false,
+    undefined,
+    undefined,
+    undefined,
+    quick,
+  );
+  requests.length = 0;
+  await audio.prepareComedy(11);
+  assert.equal(transfers().length, 1);
+  for (const id of [...actsFor('moon'), ...bootSounds('moon')])
+    assert.ok(buffers.has(id), id);
+});
+
+void test(
+  'a stalled encore never gates a launch or evicts its shoe and injury from the mix',
+  { timeout: 10000 },
+  async (t) => {
+    const { audio, buffers, requests, blocked, files } = booked(t);
+    const encore = media.stunts[0];
+    if (!encore) assert.fail('Missing encore');
+    const url = '/' + encore.fileName;
+    const held = Promise.withResolvers<Response>();
+    let progress = 0,
+      beganAt = 0;
+    blocked.set(url, () => {
+      beganAt = progress;
+      return held.promise;
+    });
+    const booking = t.mock.method(audio, 'prepareComedy');
+    const bill = { ...casting(117, 0, 11), wipeout: 'pilot' as const };
+    await audio.prepareLevel(
+      'farm',
+      false,
+      (p) => {
+        progress = p;
+      },
+      undefined,
+      bill,
+      quick,
+      11,
+    );
+    assert.equal(progress, 1);
+    assert.ok(beganAt > 0.5 && beganAt < 1, String(beganAt));
+    assert.equal(booking.mock.callCount(), 1);
+    assert.equal(buffers.has('special-55'), false);
+    held.resolve(new Response(files.get(url)));
+    await booking.mock.calls[0]?.result;
+    assert.equal(requests.filter((p) => p === url).length, 1);
+    for (const id of [
+      ...actsFor('farm'),
+      ...bootSounds('farm'),
+      'wipeout-pilot',
+      'recoil-pilot',
+      'belch-pilot',
+    ])
+      assert.ok(buffers.has(id), id);
+    const transfers = requests.length;
+    await audio.prepareComedy(11);
+    assert.equal(requests.length, transfers);
+  },
+);
+
+void test('a cancelled start cannot book its extra stunt banks', async (t) => {
+  const { audio, blocked, start } = booked(t);
+  const booking = t.mock.method(audio, 'prepareComedy');
+  const back = new AbortController();
+  const delayed = Promise.withResolvers<Response>();
+  blocked.set(firstPath, () => delayed.promise);
+  const previous = audio.prepareLevel(
+    'farm',
+    false,
+    undefined,
+    back.signal,
+    undefined,
+    quick,
+    11,
+  );
+  back.abort();
+  delayed.resolve(new Response('discard'));
+  await previous;
+  await start();
+  assert.equal(booking.mock.callCount(), 0);
 });

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { anatomy, road, sole, theatre, venues } from './tour-stage';
 
-void test('twelve guests lose control of their own luggage and reveal the local prop on the punchline', (t) => {
-  assert.equal(venues.length, 12);
+void test('eighteen guests lose control of their own luggage and reveal the local prop on the punchline', (t) => {
+  assert.equal(venues.length, 18);
   for (const id of venues) {
     const { draw, actor, actors, kit, front } = theatre(t, id);
     draw('guest', 0.75);
@@ -136,7 +136,7 @@ void test('spectators keep both flanks clear, survive backward seeks and freeze 
           );
         }
         draw('guest', 4.7);
-        assert.deepEqual(picture(), result);
+        assert.deepEqual(picture(), result, id + ' guest seek ' + seed);
         assert.deepEqual(arrival, receipt);
         draw('guest', 6.21);
         assert.equal(pool.visible, 0);

@@ -9,16 +9,18 @@ import { CrashWorld, initPhysics } from '../lib/game/crash';
 import { spendKicks, until } from './support/encore';
 import { RINGS } from '../lib/game/catalogue/encores/banking';
 import {
-  earnedStamps,
+  STAMP_REWARDS,
   stageStamp,
   stampCard,
   stampProgress,
 } from '../lib/game/catalogue/mastery';
 import { WORLDS } from '../lib/game/content';
 import { applyCrashFrame, createClock } from '../lib/game/simulation';
+import { defaultSave, finishRound, readSave } from '../lib/game/storage';
 import { takeoff, flyLesson, flyLoose } from './support/mastery';
+import { kinds, outing, stamps } from './support/stamp-books';
 
-void test('all eighteen lessons can catch a boss guest and earn the aerial stamp at phone cadence, with one wing or a heavy jetpack', () => {
+void test('all 24 lessons can catch a boss guest and earn the aerial stamp at phone cadence, with one wing or a heavy jetpack', () => {
   for (const { id } of WORLDS)
     for (const hz of [15, 60])
       for (const kit of [
@@ -69,9 +71,10 @@ void test('alternating slow or frantic thumbs earn each flight card through wipe
   }
 });
 
-void test('one thumb alternating pads every five phone frames clears the real wreck and pays every combined boss stamp', async () => {
+void test('one thumb alternating pads every five phone frames earns all 72 stamps and keeps the hats after reload', async () => {
   await initPhysics();
-  for (const { id, act } of WORLDS) {
+  let save = defaultSave();
+  for (const { id } of WORLDS) {
     const game = flyLoose(id, 15, true, 5);
     const crash = new CrashWorld(game);
     try {
@@ -85,18 +88,20 @@ void test('one thumb alternating pads every five phone frames clears the real wr
       const show = game.wreck?.show;
       assert.equal(show?.bounces, RINGS.count, id);
       assert.ok((show?.bank?.boosts?.length ?? 0) > 1, id);
-      const run = {
-        status: 'playing',
-        mode: 'tour',
-        stage: act * 3 + 2,
-        world: id,
-        contentVersion: game.contentVersion,
-      };
-      assert.deepEqual(earnedStamps(run, game), [id + ':boss'], id);
+      // Grade the same real receipts against all three contracts.
+      for (const kind of kinds) {
+        const { run } = outing(id, kind);
+        save = finishRound(save, { ...game, boss: kind === 'boss' }, run);
+        assert.equal(save.stamps.at(-1), id + ':' + kind, id);
+      }
     } finally {
       crash.dispose();
     }
   }
+  const loaded = readSave({ getItem: () => JSON.stringify(save) });
+  assert.deepEqual(loaded.stamps, stamps);
+  for (const { id } of STAMP_REWARDS)
+    assert.equal(loaded.hats.includes(id), true, id);
 });
 
 void test('every v7 crash card accepts a real tap sequence without a special guest act, bonus equipment or leaked replay receipts', async () => {

@@ -1,12 +1,17 @@
+import { MUSIC_AUDIO } from '../lib/game/audio/mix/backing';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { EFFECT_AUDIO, MUSIC_AUDIO } from '../lib/game/catalogue/audio-assets';
+import { actsFor, voices } from '../lib/game/special/bank';
+import { WORLDS } from '../lib/game/content';
+import { wipeouts } from '../lib/game/crash/injury/catalogue';
+import { EFFECT_AUDIO } from '../lib/game/catalogue/audio-assets';
 import { companySheets, guestSheets, sheets } from '../lib/game/renderer/atlas';
 import { songPrint } from '../scripts/vite/song-prints';
 import { courseMedia, versionCourseMedia } from '../scripts/vite/course-media';
 import { spritePaths } from '../lib/game/renderer/asset-loading';
+import { hasSlimPrint } from '../lib/game/data/slim-prints';
 import sprites from '../public/art/sprites.json';
 
 const loose = [
@@ -59,9 +64,17 @@ void test('development validates packed paths before loading loose art and picks
 
 void test('packed frames, guest costumes, lodgers and every recorded sound have matching production media revisions', () => {
   const { urls, prints } = courseMedia();
-  const paths = [
+  const recorded = [
     '/arcade/crew.avif',
     '/arcade/faces.avif',
+    '/arcade/butchery.webp',
+    ...Object.keys(sheets)
+      .filter((name) => name.startsWith('props-'))
+      .map((name) => '/arcade/' + name + '.avif'),
+    '/arcade/kit-actions.webp',
+    ...WORLDS.map(({ id }) => '/arcade/stomp-' + id + '.webp'),
+    '/arcade/stomp-santa.webp',
+    ...wipeouts.map((id) => '/arcade/wipeout-' + id + '.webp'),
     ...[
       ...Object.keys(sheets),
       ...Object.keys(companySheets),
@@ -77,6 +90,12 @@ void test('packed frames, guest costumes, lodgers and every recorded sound have 
       (name) => '/audio/' + name + '.mp3',
     ),
   ];
+  // Of the jaws and the backdrops only the AVIF has a revision.
+  const jaws = '/arcade/giggle-guts.webp';
+  const slim = [...recorded, jaws, ...WORLDS.map(({ art }) => art)]
+    .filter(hasSlimPrint)
+    .map((path) => path.replace(/webp$/, 'avif'));
+  const paths = [...recorded, ...slim];
   assert.deepEqual(Object.keys(urls).sort(), paths.sort());
   for (const path of paths) {
     const song = prints.get(path);
@@ -141,3 +160,35 @@ function boundary(stream: Buffer, count: number) {
   }
   return at;
 }
+
+void test('each venue selects a complete trio and the same six cold encores', () => {
+  const media = courseMedia();
+  const all = media.stunts.flatMap((bank) => bank.lengths.map(([id]) => id));
+  assert.equal(all.length, voices.length);
+  assert.deepEqual(new Set(all), new Set(voices));
+  for (const { id } of WORLDS) {
+    const booked = new Set<string>(actsFor(id));
+    const selected = media.stunts.filter((bank) =>
+      bank.lengths.every(([key]) => booked.has(key)),
+    );
+    assert.deepEqual(
+      selected.map((bank) => bank.lengths.length),
+      [6, 3],
+      id,
+    );
+    for (const { fileName, lengths, source } of selected) {
+      assert.equal(
+        fileName,
+        'assets/effects-' +
+          createHash('sha256').update(source).digest('hex').slice(0, 12) +
+          '.bin',
+      );
+      assert.deepEqual(
+        source,
+        Buffer.concat(
+          lengths.map(([key]) => readFileSync('public/audio/' + key + '.mp3')),
+        ),
+      );
+    }
+  }
+});

@@ -1,3 +1,6 @@
+import { specialPad } from '@/lib/game/special/pad';
+import { keyLabel, outerPad, runwayKeys } from '@/lib/game/session/bindings';
+import { controlPair } from './pads';
 import type { ViewState } from '@/lib/game/controller';
 import { CONTENT_VERSION } from '@/lib/game/content';
 import type { Derived } from '../screens/derive-view';
@@ -18,7 +21,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '../panels/game-modal';
 
 function releasedInside(e: PointerEvent<HTMLButtonElement>, id: number | null) {
   if (id !== e.pointerId) return false;
@@ -98,6 +101,35 @@ function PauseOptions({
   );
 }
 
+function PauseLegend({ view }: { view: ViewState }) {
+  const { game, save, keyPair: pair } = view;
+  const middle = specialPad(game);
+  if (!middle || view.playback) return null;
+  const pads = controlPair(game, true, save.gentle);
+  const runway = runwayKeys(game);
+  return (
+    <div className="pause-legend">
+      <span>
+        {pads[outerPad('primary', runway)].label}
+        <kbd>{keyLabel(save, 'primary', { pair })}</kbd>
+      </span>
+      <span>
+        {middle.label}
+        <kbd>{keyLabel(save, 'special', { pair })}</kbd>
+      </span>
+      <span>
+        {pads[outerPad('secondary', runway)].label}
+        <kbd>{keyLabel(save, 'secondary', { pair })}</kbd>
+      </span>
+      <small>
+        {runway
+          ? 'Hold RUN. Tap JUMP or YEET on green. Aim for gold!'
+          : 'Tap the middle for another trick. Either side steers it.'}
+      </small>
+    </div>
+  );
+}
+
 /** Pause without losing the current jump, flight or rebound. */
 export function PauseScreen({
   view,
@@ -169,6 +201,7 @@ export function PauseScreen({
             stamps={save.stamps}
             contractClear={derived.contractClear}
           />
+          <PauseLegend view={view} />
           <QuickLedger run={run} />
         </div>
       </DialogContent>

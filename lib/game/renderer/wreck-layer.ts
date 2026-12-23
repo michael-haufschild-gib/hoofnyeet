@@ -4,7 +4,9 @@ import { runOver } from '../effects/riot/treads';
 import { vibrato } from '../effects/riot/singers';
 import { brakeAt } from '../catalogue/encores/banking';
 import { crashFace } from '../equipment/expressions';
-import { Texture } from 'pixi.js';
+import type { Texture } from 'pixi.js';
+import { bodyArt, partTexture } from './wreck/debris';
+import { lightTrap } from './wreck/trap-light';
 import { LongNeck } from '../art/spine/neck';
 import { CrashSkin } from './wreck/crash-skin';
 import { touchesView } from '../art/visibility';
@@ -26,21 +28,6 @@ function supportsHat(part: string): part is HeadArt {
   );
 }
 
-/** Debris parts the gentle setting redraws as skeletal stand-ins. */
-const TAME_PARTS = ['jam', 'skeleton', 'bone'];
-
-/** Sprite substitutes for debris the pony atlas has no artwork for. */
-const BODY_ALIASES: Record<string, string> = {
-  donut: 'jaws',
-  tnt: 'cube',
-  lollipop: 'bone',
-  glove: 'helmet',
-  officeGoose: 'goose',
-  ufo: 'helmet',
-  reaper: 'ghost',
-  rescue: 'baler',
-};
-
 function buried(s: GameState, wreck: CrashFrame) {
   return (
     (s.contentVersion ?? 0) >= 9 &&
@@ -61,22 +48,10 @@ export function paintMarker(r: RenderStage, s: GameState, crash: boolean) {
   marker.draw(r, s.wreck, body, body ? bodyArt(r, body.part) : '');
 }
 
-/** Chooses the artwork key for one debris part under the gentle setting. */
-function bodyArt(r: RenderStage, part: string) {
-  if (!r.gentle) return part;
-  if (part === 'teeth') return 'jaws';
-  if (part === 'sausage') return 'wedge';
-  if (part === 'eye' || part.startsWith('eyeball-')) return 'beachBall';
-  if (!part.startsWith('skeletal') && !TAME_PARTS.includes(part)) return part;
-  return part.includes('leg') ? 'straightLeg' : 'cube';
-}
-
-/** Dresses and places one debris sprite, creating it on the part's first frame. */
-function placeBody(r: RenderStage, b: BodyPose, depth: number, face?: string) {
+function mountBody(r: RenderStage, b: BodyPose) {
   let sprite = r.bodySprites.get(b.id);
   if (!sprite) {
     sprite = new CrashSkin();
-    r.actors.addChild(sprite);
     r.bodySprites.set(b.id, sprite);
   }
   // A tumbling plank can extend half its diagonal in either direction.
@@ -85,12 +60,30 @@ function placeBody(r: RenderStage, b: BodyPose, depth: number, face?: string) {
   sprite.alpha = b.alpha;
   sprite.visible =
     b.alpha > 0 && (supportsHat(b.part) || touchesView(r, b.x, b.y, radius));
-  if (!sprite.visible) return;
-  const key = face ?? bodyArt(r, b.part);
+  // Keep the pooled skin for a returning camera without transforming its
+  // hidden paint on every shake. Depth restores its place on a rewind.
+  if (!sprite.visible) {
+    sprite.removeFromParent();
+    return;
+  }
+  if (!sprite.parent) r.actors.addChild(sprite);
+  return sprite;
+}
+
+/** Dresses and places one debris sprite, creating it on the part's first frame. */
+function placeBody(
+  r: RenderStage,
+  b: BodyPose,
+  depth: number,
+  face?: string,
+  replacement?: Texture,
+  welt?: Texture,
+) {
+  const sprite = mountBody(r, b);
+  if (!sprite) return;
   const art =
-    r.ponyTexture(key) ??
-    r.textures[BODY_ALIASES[key] ?? 'cube'] ??
-    Texture.EMPTY;
+    replacement ??
+    (b.part === 'torso' && welt ? welt : partTexture(r, b.part, face));
   sprite.zIndex = depth;
   sprite.position.set(b.x, b.y);
   sprite.rotation = b.angle;
@@ -121,7 +114,7 @@ function depth(
 
 function faceOf(b: BodyPose, wreck: CrashFrame, face?: string, rival?: string) {
   if (b.boss) return rival;
-  return b.id === wreck.headId && supportsHat(b.part) ? face : undefined;
+  return headSlot(wreck, b) ? face : undefined;
 }
 
 // The loose head can fly back over the wreck even after the final brake.
@@ -146,8 +139,12 @@ function feature(r: RenderStage, s: GameState, wreck: CrashFrame) {
  * Pixi only re-sorts on depth changes. */
 export function paintBodies(r: RenderStage, s: GameState, crash: boolean) {
   const wreck = crash ? s.wreck : null;
+  const actor = r.clinic?.begin(r, s, wreck);
+  const pelt = r.anatomy?.begin(r, wreck);
   if (wreck) {
-    paintCast(r, s, wreck);
+    if (wreck.field) lightTrap(r, wreck);
+    paintCast(r, s, wreck, actor, pelt);
+    pelt?.draw(r, wreck);
     if (s.equipment.includes('long')) wreckNeck(r, wreck);
     else if (r.longNeck) r.longNeck.visible = false;
   }
@@ -188,6 +185,17 @@ function sing(
   if (!reduced && b.part === 'banshee') sprite.scale.y *= vibrato(wreck, b);
 }
 
+function headSlot(w: CrashFrame, b: BodyPose) {
+  return b.id === w.headId && supportsHat(b.part);
+}
+
+function liveJaw(w: CrashFrame, b: BodyPose, loose?: boolean) {
+  return (
+    loose ||
+    (w.show?.rolling && b.id === w.headId && b.part === 'surprisedHead')
+  );
+}
+
 function inkStage(r: RenderStage, loose?: boolean) {
   return loose && r.appCreated && 'gl' in r.app.renderer ? r : undefined;
 }
@@ -198,24 +206,42 @@ function bossArt(r: RenderStage, s: GameState, wreck: CrashFrame) {
   return key && r.textures[key] ? key : undefined;
 }
 
-function paintCast(r: RenderStage, s: GameState, wreck: CrashFrame) {
+function paintCast(
+  r: RenderStage,
+  s: GameState,
+  wreck: CrashFrame,
+  actor: ReturnType<RenderStage['clinic']['begin']>,
+  pelt: ReturnType<RenderStage['anatomy']['begin']>,
+) {
   const focus = buried(s, wreck) ? undefined : controlledBody(wreck);
   const face = feature(r, s, wreck);
   const rival = bossArt(r, s, wreck);
+  const welt = r.anatomy?.opening(s, r);
   let index = 0;
   for (const b of wreck.bodies) {
     const loose = looseHead(s, wreck, b);
+    const head = headSlot(wreck, b);
     const order = depth(b, focus, wreck, index++);
     const sprite = placeBody(
       r,
       b,
       loose ? wreck.bodies.length * 2 + 3 : order,
       faceOf(b, wreck, face, rival),
+      actor?.skin(r, b, head),
+      welt,
     );
     if (!sprite) continue;
-    if (loose) dressJaw(r, wreck, sprite);
+    // A replay can seek from the hidden rib cage back to an intact rig.
+    sprite.renderable = pelt?.shard(r, wreck, b, sprite) ?? true;
+    if (liveJaw(wreck, b, loose)) dressJaw(r, wreck, sprite);
     sing(sprite, r.reduced, wreck, b);
-    sprite.bend(wreck, b, r.reduced, inkStage(r, loose));
+    sprite.bend(
+      wreck,
+      b,
+      r.reduced,
+      inkStage(r, loose),
+      actor?.bend(b, head, sprite),
+    );
   }
   paintStains(r, wreck);
   if (!r.reduced) runOver(r.bodySprites, wreck);
@@ -317,15 +343,6 @@ export function stepParticles(r: RenderStage, dt: number) {
   });
 }
 
-/** Paints the full-screen impact flash, which reduced motion suppresses. */
-export function paintFlash(r: RenderStage, s: GameState) {
-  r.screenFx.clear();
-  if (!r.reduced && s.wreck && s.wreck.flash > 0)
-    r.screenFx
-      .rect(0, 0, r.w, r.h)
-      .fill({ color: 0xfff0bc, alpha: s.wreck.flash * 0.25 });
-}
-
 /**
  * Advances every effect owner for the frame, in the order their layers are
  * painted.
@@ -348,4 +365,25 @@ export function updateEffects(r: RenderStage, s: GameState, time: number) {
   r.routineShow.update(s, time, r);
   r.combinationShow.update(s, time, r.gentle, r.reduced, r.budget.density);
   r.carnageEffects.update(s, r);
+}
+
+/** Dress the first physics sample on the still empty stage. This runs the
+ * skin, tissue and spray code without presenting a frame, moving the camera
+ * or touching an existing picture. Discard the skins and clear the pools. */
+export function warmWreck(r: RenderStage, s: GameState) {
+  if (
+    !r.ready ||
+    r.disposed ||
+    !r.carnageEffects ||
+    r.lastTime !== null ||
+    r.bodySprites.size
+  )
+    return;
+  try {
+    paintBodies(r, s, true);
+    r.carnageEffects.update(s, r);
+  } finally {
+    paintBodies(r, s, false);
+    r.carnageEffects.reset();
+  }
 }

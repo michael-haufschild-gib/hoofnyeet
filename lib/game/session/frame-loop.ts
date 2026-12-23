@@ -1,8 +1,20 @@
-import { applyImpactFreeze, sceneRate, stampScore } from '../data/motion-clock';
+import type { PlayInput } from './model';
+import {
+  applyImpactFreeze,
+  paceFor,
+  sceneRate,
+  stampScore,
+} from '../data/motion-clock';
 import { timing } from './action-time';
-import { gallop } from './gallop';
+import { inMotion } from './motion';
+import { gallop, ride } from './gallop';
 import { recordPose } from './capture';
-import { applyCrashFrame, type GameState, STEP } from '../simulation';
+import {
+  applyCrashFrame,
+  type GameState,
+  type Control,
+  STEP,
+} from '../simulation';
 import { trackCrashDistance } from '../game-state';
 import { focusX } from '../crash/frame';
 import { checkpointMiss, completeRound } from './session-progress';
@@ -20,9 +32,14 @@ const EVENT_LIMIT = 1500;
  * during a reactive landing, where the hit stop is legible.
  */
 export function drainEvents(c: GameSession) {
-  const events = [...c.state.events, ...(c.crash?.drain() ?? [])];
+  const events = c.state.events;
+  const impacts = c.crash?.drain();
+  if (!events.length && !impacts?.length) return false;
   c.state.events = [];
-  if (events.length) c.pictureTime = undefined;
+  if (impacts?.length) events.push(...impacts);
+  // A pile-up can emit scores of crunches. Let visual effects collect
+  // until the next paint. Presses and the final strike still bypass it.
+  if (!inMotion(c.state)) c.pictureTime = undefined;
   for (const e of events) {
     const renderer = c.renderer;
     const recorded = renderer.captureEvent(e, c.state);
@@ -34,7 +51,7 @@ export function drainEvents(c: GameSession) {
   }
   if (c.recordedEvents.length > EVENT_LIMIT)
     c.recordedEvents.splice(0, c.recordedEvents.length - EVENT_LIMIT);
-  return events.length > 0;
+  return true;
 }
 
 /**
@@ -109,6 +126,7 @@ function stepCrash(c: GameSession, scheduled: boolean) {
   if (!c.crash) {
     checkpointMiss(c);
     c.crash = new c.physics(state);
+    if (c.crash.rolling) c.motion.contact(c.crash.snapshot());
   }
   if (state.time > c.previousSimTime) {
     // Only when another step follows can we know a pose went unseen.
@@ -157,6 +175,7 @@ function waiting(c: GameSession) {
     s.phase === 'runup' &&
     s.firstRun === 'waiting' &&
     !s.runOnGo &&
+    !s.special?.pending &&
     c.ready &&
     !c.playback &&
     !s.hitStop &&
@@ -170,21 +189,33 @@ function publishFrame(c: GameSession, now: number, changed: boolean) {
   c.lastPublish = now;
 }
 
-function paintCurrent(c: GameSession, render: GameState, dt: number) {
+function paintCurrent(
+  c: GameSession,
+  render: GameState,
+  dt: number,
+  cue = false,
+) {
   // A hit stop or a refresh between fixed ticks can leave the exact previous
   // picture on screen. Audio, input, capture and HUD clocks still run. Replay
-  // has its own interpolated clock and always presents its current sample.
-  if (c.playback || c.pictureTime !== c.state.time) {
-    c.renderer.draw(render, c.state.paused ? 0 : dt, render.time);
-    if (
-      !c.state.paused &&
-      c.screen === 'game' &&
-      (render.contentVersion ?? 0) >= 9 &&
-      c.renderer.initialized
-    )
-      c.renderer.streamCompany(true);
-    c.pictureTime = c.state.time;
-  }
+  // has its own interpolated clock, even while the live clock is stopped.
+  const moving = !c.playback && inMotion(render);
+  if (!c.playback && !moving && c.pictureTime === c.state.time) return;
+  const span = c.renderer.budget.presentation(
+    c.state.paused ? 0 : dt,
+    cue || c.pictureTime === undefined || waiting(c),
+    moving,
+  );
+  if (span === undefined) return;
+  const pose = c.playback ? render : c.motion.view(render, c.clock.remainder);
+  c.renderer.draw(pose, span, pose.time);
+  if (
+    !c.state.paused &&
+    c.screen === 'game' &&
+    (render.contentVersion ?? 0) >= 9 &&
+    c.renderer.initialized
+  )
+    c.renderer.streamCompany(true);
+  c.pictureTime = c.state.time;
 }
 
 /**
@@ -198,20 +229,27 @@ function presentFrame(c: GameSession, now: number, dt: number) {
   const previous = c.state.phase;
   const cue = timing(c.state);
   if (c.ready && c.state.phase !== 'replay') {
-    c.clock.advance(c.state, dt, (step) => stepSimulation(c, step), sceneRate);
+    c.clock.advance(
+      c.state,
+      dt,
+      (step) => stepSimulation(c, step),
+      paceFor(c.save),
+      c.motion.capture,
+    );
     sampleCrash(c);
   }
   if (c.state.phase !== 'replay') drainEvents(c);
   if (c.state.phase === 'results' && previous !== 'results') completeRound(c);
   const render = playbackFrame(c, dt);
-  paintCurrent(c, render, dt);
+  const changed = previous !== c.state.phase || cue !== timing(c.state);
+  paintCurrent(c, render, dt, changed);
   if (c.playback?.ended && !c.state.paused) {
     c.skipReplay();
     c.audio.tick(c.state);
     return;
   }
   c.audio.tick(render);
-  publishFrame(c, now, previous !== c.state.phase || cue !== timing(c.state));
+  publishFrame(c, now, changed);
 }
 
 function presentStill(c: GameSession) {
@@ -327,4 +365,22 @@ export function advanceFrame(c: GameSession, now: number) {
   if (settled(c)) return presentWaiting(c, dt);
   if (!c.state.paused || c.pictureTime !== c.state.time)
     presentFrame(c, now, dt);
+}
+
+/** Sample a control exactly once, even if it arrived between two ticks. */
+export function pressControl(
+  c: GameSession,
+  action: Control,
+  source: PlayInput,
+) {
+  finishWaiting(c);
+  c.pictureTime = undefined;
+  void c.audio.unlock();
+  if (c.state.phase === 'landing' && c.crash) {
+    c.crash.action(action);
+    applyCrashFrame(c.state, c.crash.snapshot());
+  } else ride(c, action, source);
+  drainEvents(c);
+  recordPose(c);
+  c.publish();
 }

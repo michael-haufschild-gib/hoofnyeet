@@ -1,36 +1,19 @@
 import { Container, Graphics, Sprite, type Texture, type Text } from 'pixi.js';
 import type { RoyalCourt } from '../catalogue/crew';
 import type { GameState } from '../game-state';
-import { elapsed, smoothStep } from '../weather/clock';
+import { smoothStep } from '../weather/clock';
 import { INK } from './ink';
-import { laundry, Magistrate } from './magistrate';
-import { SESSION, TOSS, targetQueen } from './rally';
+import { laundry, Magistrate, royalBench } from './magistrate';
+import { TOSS, targetQueen } from './rally';
 import type { ArcadeShot } from './sightlines';
 
-function seats(shot: ArcadeShot, court: RoyalCourt, t: number) {
-  const { w, h, bottom, top } = shot;
-  const size = Math.min(172, w * 0.267, Math.max(36, (bottom - top) * 0.289));
-  const gap =
-    w < h * 1.42
-      ? Math.min(w * 0.301, size * 1.35)
-      : Math.min(w * 0.17, Math.max(size * 1.62, w * 0.155));
-  const crown = court.hits.find((h) => h.seat === court.queen);
-  const age = elapsed(t, crown?.at);
-  const leave =
-    age >= 0
-      ? smoothStep(0.77, 1.07, age)
-      : smoothStep(0.08, 0.54, t - court.since - SESSION);
-  return {
-    x: w * 0.517,
-    y: bottom - size * 0.67,
-    size,
-    gap,
-    age,
-    alpha: 1 - leave,
-  };
-}
+type Row = ReturnType<typeof royalBench>;
 
-type Row = ReturnType<typeof seats>;
+// The guide, thrown pair, hydraulic wave and the crown must all hit
+// the same moving seat. The archived throw also uses fractional lanes.
+function place(row: Row, lane: number) {
+  return row.gap * (lane - 1) + (lane === 1 ? row.middle : 0);
+}
 
 function pull(shot: ArcadeShot, angle: number, version = 0) {
   const z = shot.subjectZoom ?? shot.zoom;
@@ -95,7 +78,7 @@ function sling(
   const arch = 4 * u * (1 - u);
   const width = start.width * (1 - u) + row.size * (0.64 * u + 0.24 * arch);
   const r = width * 0.71 + 2;
-  const endX = row.x + row.gap * (lane - 1);
+  const endX = row.x + place(row, lane);
   const endY = row.y - 0.34 * row.size;
   const right = preview ? lane === 2 : start.x >= shot.x;
   const side = right ? 1 : -1;
@@ -127,7 +110,7 @@ function arc(
   const arch = 4 * u * (1 - u);
   const end = Math.round(lane);
   const x = lane + (end - lane) * smoothStep(0.47, 1, u);
-  const dx = row.x + row.gap * (x - 1) - start.x;
+  const dx = row.x + place(row, x) - start.x;
   return {
     x: start.x + dx * u + arch * row.size * 0.29 * Math.sin(start.angle),
     y: start.y + fall * u - arch * Math.max(0, Math.min(48, fall * 0.26)),
@@ -165,7 +148,7 @@ function soar(p: Sprite, i: number, row: Row, shot: ArcadeShot, royal: number) {
   const side = i % 2 ? -1 : 1;
   const sail = 0.055 + (0.89 * ((i * 11 + royal * 3) % 18)) / 17;
   const rise = 0.26 + 0.282 * (0.5 + 0.5 * Math.sin(11 * i));
-  const start = row.x + row.gap * (royal - 1);
+  const start = row.x + place(row, royal);
   const x =
     start + (sail * w - start) * smoothStep(0, 0.74, u) + side * 0.09 * u * w;
   const y = row.y - (bottom - top) * u * (rise * 4 * (1 - u) - u * 0.36);
@@ -199,6 +182,7 @@ export class Tribunal {
   );
   private readonly art: Record<string, Texture>;
   private right = 0;
+  private floor?: number;
   private hornRelease = false;
   constructor(art: Record<string, Texture>) {
     this.art = art;
@@ -212,19 +196,21 @@ export class Tribunal {
     this.bench.position.set(row.x, row.y);
     this.right = row.x + row.gap + row.size * 0.63;
     this.bench.scale.set(row.size / 100);
-    const stride = (row.gap * 100) / row.size;
-    this.ring.x = (court.queen - 1) * stride;
+    this.ring.x = (place(row, court.queen) * 100) / row.size;
     this.ring.y = -11;
     for (const [index, judge] of this.panel.entries()) {
-      judge.view.x = (index - 1) * stride;
+      judge.view.x = (place(row, index) * 100) / row.size;
+      const next = index + Math.sign(court.queen - index);
+      const span = Math.abs(place(row, index) - place(row, next));
       judge.draw(
         court,
         this.art,
         s.seed,
         s.phaseTime,
         reduced,
-        stride,
+        (span * 100) / row.size,
         (s.contentVersion ?? 0) >= 10,
+        row.dive,
       );
     }
   }
@@ -294,9 +280,11 @@ export class Tribunal {
     const court = s.crew?.rally;
     if (!court || s.phase !== 'flight') {
       this.view.visible = this.sling.visible = false;
+      this.floor = undefined;
       return;
     }
-    const row = seats(shot, court, s.phaseTime);
+    const row = royalBench(shot, court, s, reduced);
+    this.floor = row.floor;
     this.view.visible = this.sling.visible = row.alpha > 0;
     if (!this.view.visible) return;
     this.view.alpha = this.sling.alpha = row.alpha;
@@ -315,8 +303,8 @@ export class Tribunal {
   /** The guest bubble still finishes on the pony. Limit its bow above
    * a judge on the narrowest stretches of a landscape flight. */
   approach(shot: ArcadeShot) {
-    if (!this.view.visible || shot.bottom - shot.top > 170) return shot;
-    return { ...shot, bottom: this.bench.y - this.bench.scale.y * 58 };
+    if (this.floor === undefined || shot.bottom - shot.top > 170) return shot;
+    return { ...shot, bottom: this.floor };
   }
 
   // A horn can release the elastic on the same tick. Keep its shout

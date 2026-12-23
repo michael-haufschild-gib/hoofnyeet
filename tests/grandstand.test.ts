@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { Sprite, Texture } from 'pixi.js';
+import { Audience } from '../lib/game/art/spine/audience';
+import sheet from '../lib/game/art/spine/audience.json';
 import { createGame } from '../lib/game/game-state';
 import { boardingOrder, passGate, GATE } from '../lib/game/catalogue/crew';
 import { crashLineup } from '../lib/game/catalogue/crash-show';
@@ -8,7 +10,33 @@ import { WORLDS } from '../lib/game/content';
 import { Grandstand } from '../lib/game/renderer/grandstand';
 import { KITS, kitFor, TRACKSIDE_FANS } from '../lib/game/catalogue/kits';
 
-function testScene() {
+void test('the two-sided audience grid keeps every Spine quad in order and alternates winding across its diagonal', () => {
+  for (const type of ['crowd', 'eel', 'bird', 'machine'] as const) {
+    const skin = sheet.skins.find((s) => s.name === type);
+    if (!skin) assert.fail('No skin for ' + type);
+    const triangles = skin.attachments.paint.paint.triangles.slice();
+    const fan = new Audience(type);
+    try {
+      const indices = fan.geometry.indices;
+      assert.equal(indices.length, triangles.length);
+      assert.equal(indices.length % 6, 0);
+      for (let i = 0; i < indices.length; i += 6) {
+        const first = triangles.slice(i, i + 3);
+        const other = triangles.slice(i + 3, i + 6);
+        assert.equal(new Set([...first, ...other]).size, 4);
+        assert.deepEqual(Array.from(indices.slice(i, i + 6)), [
+          ...first,
+          ...other.reverse(),
+        ]);
+      }
+      assert.deepEqual(skin.attachments.paint.paint.triangles, triangles);
+    } finally {
+      fan.destroy();
+    }
+  }
+});
+
+function testScene(t?: TestContext) {
   const arena = new Grandstand();
   const cast = [
     ...TRACKSIDE_FANS.map((name) => name + 'Fan'),
@@ -43,6 +71,10 @@ function testScene() {
     arena.seats
       .filter((p) => p.visible)
       .map((p) => [p.texture.label, p.x, p.y, p.width, p.height, p.rotation]);
+  t?.after(() => {
+    arena.destroy({ children: true });
+    for (const texture of Object.values(view.textures)) texture.destroy(false);
+  });
   return { arena, view, draw, state, shot };
 }
 
@@ -128,7 +160,6 @@ void test('a good roll sends a wave along the fence, an empty bubble does not', 
     havoc: 0,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
   draw();
@@ -171,11 +202,7 @@ void test('reduced motion stops all crowd swaying and the same pool survives rou
 });
 
 void test('home crowds toss a souvenir over their own rail on cheers and catch it again in replay', (t) => {
-  const { arena, view, draw, state } = testScene();
-  t.after(() => {
-    arena.destroy({ children: true });
-    for (const texture of Object.values(view.textures)) texture.destroy(false);
-  });
+  const { arena, view, draw, state } = testScene(t);
   const airborne = () =>
     arena.children.filter(
       (p): p is Sprite =>
@@ -232,4 +259,40 @@ void test('home crowds toss a souvenir over their own rail on cheers and catch i
     arena.children.filter((p) => p.label === 'souvenir').length <=
       Math.ceil(arena.seats.length / 3),
   );
+});
+
+void test('each post and its spectator stay in place when a landing changes direction', (t) => {
+  const { arena, view, draw, state } = testScene(t);
+  state.contentVersion = 11;
+  const seen = new Map<number, number>();
+  let repeats = 0;
+  for (const [x, zoom] of [
+    [7074, 0.55],
+    [7318, 1.13],
+    [7556, 0.92],
+    [7283, 0.58],
+    [7074, 0.55],
+  ] as const) {
+    Object.assign(view, { cameraX: x, zoom });
+    state.phase = seen.size ? 'landing' : 'flight';
+    draw();
+    for (const item of [...arena.rails, ...arena.seats]) {
+      if (!item.visible) continue;
+      const place = arena.x + item.x * arena.scale.x;
+      assert.equal(
+        place,
+        item.x,
+        'the painted post must be at its course position',
+      );
+      if (seen.has(item.x)) {
+        assert.equal(place, seen.get(item.x));
+        repeats++;
+      }
+      seen.set(item.x, place);
+    }
+  }
+  assert.ok(repeats > 16);
+  state.contentVersion = 10;
+  draw();
+  assert.equal(arena.x, view.cameraX * (1 - arena.scale.x));
 });

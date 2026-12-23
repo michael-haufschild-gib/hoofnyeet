@@ -26,6 +26,12 @@ void test('each host deploys a different hand-drawn physics prop and never consu
     radio: 'mic',
     hatchery: 'spur',
     uranus: 'corn',
+    morgue: 'gelato',
+    flume: 'duckfloat',
+    aviary: 'urn',
+    crypt: 'lastwill',
+    noon: 'canbeans',
+    nebula: 'butterpat',
   };
   for (const { id } of WORLDS) {
     const c = wreck(id, 2);
@@ -42,12 +48,18 @@ void test('each host deploys a different hand-drawn physics prop and never consu
       assert.equal(first.show?.calls, 1);
       assert.equal(first.show?.waiting.length, 1);
       assert.equal(before.show?.waiting.length, 2);
-      const member = first.bodies.find((b) => b.part === friend);
-      const prop = first.bodies.find((b) => b.part === cargo[id]);
+      // Some scenery shares a passenger's sprite, e.g. the Aviary urn.
+      // Inspect this delivery by its physics handles, not an old prop.
+      const onStage = new Set(before.bodies.map((body) => body.id));
+      const delivery = first.bodies.filter((body) => !onStage.has(body.id));
+      const member = delivery.find((b) => b.part === friend);
+      const props = delivery.filter((b) => b.part === cargo[id]);
+      const prop = props[0];
       if (!member || !prop) assert.fail(`Missing rider or cargo in ${id}`);
       assert.equal(first.show?.lastCall?.bodyId, member.id);
       assert.equal(c.pieces.get(member.id)?.activated, true);
-      assert.equal(c.pieces.get(prop.id)?.activated, true);
+      for (const carried of props)
+        assert.equal(c.pieces.get(carried.id)?.activated, true, id);
       assert.equal(first.havoc, before.havoc, 'no contact yet');
       for (let tap = 0; tap < 12; tap++) c.action('secondary');
       assert.equal(c.snapshot().show?.calls, 1);

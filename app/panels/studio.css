@@ -49,7 +49,7 @@
   max-width: 100%;
   cursor: pointer;
   font:
-    900 16px/1.2 Nunito,
+    900 16px/1.2 var(--copy),
     sans-serif;
   border: 2px solid;
   border-radius: 11px;

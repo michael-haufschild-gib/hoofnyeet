@@ -2,11 +2,17 @@ import type { RenderStage } from './layers';
 import type { GameState } from '../simulation';
 import { TITLE_PONY_X } from '../camera';
 import { weatherLight } from '../weather/clock';
-import { frameShot, paintBackdrop, poseSubject } from './camera-stage';
+import {
+  frameShot,
+  paintBackdrop,
+  poseSubject,
+  rattle,
+  steady,
+} from './camera-stage';
+import { layoutLabels } from './course/signs';
 import { plantHooves } from './pony-rig';
 import {
   beginTrack,
-  layoutLabels,
   paintAftermath,
   paintBestMarker,
   paintLanding,
@@ -16,7 +22,6 @@ import { paintProps, paintRings, paintShadows } from './crowd-layer';
 import {
   paintBodies,
   paintCrashHat,
-  paintFlash,
   paintMarker,
   stepParticles,
   updateEffects,
@@ -34,7 +39,8 @@ export function composeFrame(
   const crash = !!s.wreck && ['landing', 'results', 'replay'].includes(s.phase),
     title = s.phase === 'title';
   const ponyX = title ? TITLE_PONY_X : s.x;
-  r.pony.visible = !crash;
+  // Every layer below measures the unshaken picture.
+  steady(r);
   const rig = poseSubject(r, s, time, crash, title, ponyX);
   const bottom = frameShot(r, s, dt, time, rig);
   plantHooves(r, s, bottom);
@@ -53,26 +59,30 @@ export function composeFrame(
   paintAftermath(r, s, time, crash);
   r.gnashers?.draw(r.track, s, r.reduced, r);
   r.crowdLayer.draw(r, s, time);
+  r.mayhem?.draw(r, s);
   paintProps(r, s, time, title);
   paintRings(r, s, time, title, crash);
   paintBestMarker(r);
   paintShadows(r, s, crash, ponyX);
+  r.waitingProps.draw(r, s);
   const action = r.monocle?.draw(r, s, crash) ?? s;
   r.jet?.draw(r, crash ? s.wreck : null);
-  paintMarker(r, action, crash);
   paintBodies(r, action, crash);
+  // The locator hugs this frame's costume and joint deformation on a seek.
+  paintMarker(r, action, crash);
   paintCrashHat(r, action, time, crash);
   stepParticles(r, dt);
-  paintFlash(r, s);
   const shot = r.cast.measure(r, action);
   updateEffects(r, action, time);
   const room = r.impactEffects.breach;
-  r.cast.draw(r, action, room.cutaway, shot);
+  r.cast.draw(r, action, room.cutaway, shot, r.clinic.imprint(r, action));
+  r.clinic.finish(r, action, shot);
   r.impactEffects.nuclear.supper(r, r.cast.invasion?.view);
   r.deluge?.draw(r, s, r.cast.lastShot);
   r.riot?.air.draw(r, action);
   const wreck = crash ? action.wreck : null;
   r.riot?.draw(r, wreck, room.open);
+  r.special.draw(r, action);
   r.breakout.follow(r, wreck, room.open, r.cast.encore);
   r.gearShow?.draw(r, action, r.cast.lastShot);
   // Leave the room free of grade cards and stage signs.
@@ -83,4 +93,5 @@ export function composeFrame(
   r.scenery?.light(weather);
   r.sideshow.draw(r, s, time, weather);
   r.projection.draw(r, s, time);
+  if (!r.reduced) rattle(r, s);
 }

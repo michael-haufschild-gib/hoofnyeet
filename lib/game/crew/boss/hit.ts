@@ -27,6 +27,12 @@ const cameo: Record<WorldId, string> = {
   radio: KITS.radio.bonus,
   hatchery: KITS.hatchery.guest,
   uranus: KITS.uranus.guest,
+  morgue: KITS.morgue.bonus,
+  flume: KITS.flume.guest,
+  aviary: KITS.aviary.bonus,
+  crypt: KITS.crypt.guest,
+  noon: KITS.noon.bonus,
+  nebula: KITS.nebula.bonus,
 };
 
 /** A small TV can show only the boss and the last actor in the joke. */

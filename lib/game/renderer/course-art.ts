@@ -13,7 +13,7 @@ import { hatAsset, hatById } from '../catalogue/cosmetics';
 import type { Playbill } from '../acts/casting';
 import type { Hat } from '../simulation';
 import type { CourseKit, RenderStage } from './layers';
-import { prepareTargets } from './display-pipelines';
+import { prepareLandingDisplay, prepareTargets } from './display-pipelines';
 import { courseCast, loadGuests, loadVenue } from './visitors';
 import { spritePaths } from './asset-loading';
 import { loadStep } from '../load-step';
@@ -21,7 +21,7 @@ import { loadStep } from '../load-step';
 /** Decode the complete cast and both label faces once before scene assembly. */
 export async function loadArtwork(
   r: RenderStage,
-  preparing?: () => void,
+  preparing?: () => void | Promise<void>,
 ): Promise<Record<string, Texture>> {
   const art = r.artwork;
   const paths = await loadStep('Sprite list', spritePaths, art.signal);
@@ -112,7 +112,9 @@ export function preparePipelines(
   launch: boolean,
 ) {
   const { ability, bill } = kit;
+  prepareLandingDisplay(r, id, kit);
   prepareTargets(r.app.renderer, r, id, kit);
+  r.deluge?.prepare(r.app.renderer);
   r.combinationShow.prepare(r.app.renderer);
   if (bill?.finale === 'invasion') {
     const show = (r.cast.invasion ??= r.own(new Invasion(r.textures)));
@@ -125,6 +127,7 @@ export function preparePipelines(
     r.gearShow?.prepare(r.app.renderer, ability);
   }
   r.riot?.prepare(r.app.renderer, r);
+  r.mayhem?.prepare(r.app.renderer);
   r.weather?.prepare(r.app.renderer, bill, r.cast?.opera?.singer);
   r.projection.prepare(r, r.app.renderer, bill);
   r.scenery?.prepare(r.app.renderer);

@@ -3,6 +3,8 @@ import type { ArcadeShot } from '../../crew/sightlines';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { TIES } from '../../catalogue/encores/surgery';
 import { smoothStep } from '../../weather/clock';
+import { ActLayer } from '../act-layer';
+import { solid } from '../motion/exit';
 import {
   operatingPose,
   onCoat,
@@ -112,15 +114,13 @@ class Ward {
   draw(shot: ArcadeShot, w: CrashFrame, p: Operation) {
     this.surgeon.draw(p);
     const { seat, finish, motion } = p;
-    const box = finish * smoothStep(1.0, 0.3, p.transfer);
+    const box = motion ? 1 : finish * smoothStep(1.0, 0.3, p.transfer);
     this.tray.alpha = this.spool.alpha = box;
     this.tray.scale.set(seat.size / 256);
-    this.tray.position.set(
-      seat.x,
-      seat.y + 0.47 * seat.size * motion * (1 - p.open),
-    );
+    this.tray.position.set(seat.x, seat.y - seat.size * p.rattle);
     this.tray.rotation =
       motion * (Math.sin(p.time * 12) * 0.016 - 0.12 * p.turn);
+    this.thread.view.alpha = solid(finish);
     this.thread.begin(seat.size);
     const end = chain(shot, w, p, this.thread);
     const start = spool(this.spool, p);
@@ -133,7 +133,7 @@ class Ward {
 /** Assemble the operating table only on its first actual performance.
  * Geometry stays bounded and all motion is random-access crash time. */
 export class OperatingTheatre {
-  readonly view = new Container({ label: 'stitch-up' });
+  readonly view = new ActLayer({ label: 'stitch-up' });
   private readonly art: Record<string, Texture>;
   private kit?: SewingKit;
   private ward?: Ward;
@@ -157,15 +157,17 @@ export class OperatingTheatre {
     if (!w?.show?.surgery) return this.reset();
     const p = operatingPose(shot, w, reduced, reserved);
     if (!p) return this.reset();
+    // A replacement kit must retire the old props, even after an idle spell.
+    this.view.resume();
     if (!this.ward || this.kit?.surgeon !== this.art.surgeon) this.arrange();
     if (!this.ward) return this.reset();
     this.view.visible = true;
-    this.view.alpha = p.open * (p.s.yank ? 1 : p.finish);
+    this.view.alpha = p.fade;
     this.ward.draw(shot, w, p);
   }
 
   reset() {
-    this.view.visible = false;
+    this.view.park();
   }
 
   dispose() {

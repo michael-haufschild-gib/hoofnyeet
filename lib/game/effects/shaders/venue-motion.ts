@@ -1,7 +1,6 @@
-/** Three light cards are registered to the actual painting. The little
- * travelling silhouettes also work when a portrait crop hides a landmark.
- * uPrint carries the panned origin and size of that painting in CSS pixels. */
-export const VENUE_CARDS = `
+/** Venue and road cards share the panned origin and size of their actual
+ * painting in CSS pixels, and the same replay clock and quiet centre. */
+export const LANDMARKS = `
 uniform vec4 uPrint;
 
 vec2 mark(float x,float y){
@@ -13,6 +12,15 @@ float cycle(float turns){
   return turn*fract(uField.z*turns);
 }
 
+float distant(float x){
+  return .178+.548*smoothstep(.046,.366,abs(x-.438));
+}
+`;
+
+/** Three lights track the print. The travelling silhouettes also work
+ * when a portrait crop hides a landmark. */
+export const VENUE_CARDS = `
+${LANDMARKS}
 vec2 landmarks(float i,float beat){
   float h=uPrint.w;
   float swing=sin(beat*9.);
@@ -62,11 +70,6 @@ vec2 landmarks(float i,float beat){
     return place(ring,vec2(h*.059),angle,smoothstep(-.2,.12,orbit.y),pulse);
   }
   return place(mark(.683,.203),h*vec2(.212,.082),.52,.71,cycle(7.));
-}
-
-// Leave the foreground horse a quieter patch of sky.
-float distant(float x){
-  return .178+.548*smoothstep(.046,.366,abs(x-.438));
 }
 
 // Rings part, turn and overlap in pairs. Keeping each pair adjacent in

@@ -79,12 +79,10 @@ void main(){
   float edges=fray(13.*sheet)+.22;
   if(uScale>.5)edges+=.42*(fray(41.*sheet)-.5);
   float tear=(edges-.68)*.109;
-  // A compressed wave travels to the edge, followed by the torn film.
-  float wave=smoothstep(0.,.46,age);
+  // The picture bulges once ahead of the tear. It keeps its own colours.
   float hit=smoothstep(.0,.08,age)*(1.-smoothstep(.45,.62,age));
-  float rim=rho-(.79*wave-.025);
-  float energy=(1.-smoothstep(0.,.161,abs(rim)))*hit;
-  float bulge=(.274*energy+.033*hit)*sin(rim*21.-.69);
+  float rim=rho-.79*smoothstep(0.,.46,age)+.025;
+  float bulge=.052*(1.-smoothstep(0.,.21,abs(rim)))*hit;
   float radius=.625*smoothstep(.085,.489,age)-.095;
   float opening=rho-radius+tear;
   float stripY=uv.y+.152-1.42*smoothstep(.785,1.283,age)+tear*.64+.034*dir.x;
@@ -102,26 +100,14 @@ void main(){
   float reseal=step(stripY,-opening);
   vec2 drag=mix(dir,vec2(.12,1.),reseal);
   vec2 jolt=vec2(.02,-.031)*sin((age-1.11)*17.)*smoothstep(1.11,1.23,age)*(1.-smoothstep(1.25,1.5,age));
-  vec2 displaced=uv + (dir*bulge + drag*(.057*roll)+jolt)/span;
+  vec2 displaced=uv + (drag*(.057*roll)-dir*bulge+jolt)/span;
   vec2 tr=vFilterSize.xy*vFilterSize.zw;
   vec2 sampleUV=displaced*tr;
   vec4 source=texture(uTexture,clamp(sampleUV,uInputClamp.xy,uInputClamp.zw));
-  float heat=energy*.83+.47*roll;
-  if (uScale>.8 && heat>.03) {
-    vec2 split=dir*(.014*heat)*tr/span;
-    source.r=texture(uTexture,clamp(sampleUV+split,uInputClamp.xy,uInputClamp.zw)).r;
-    source.b=texture(uTexture,clamp(sampleUV-split,uInputClamp.xy,uInputClamp.zw)).b;
-  }
   vec3 paper=vec3(1.,.963,.714);
   vec3 fire=mix(vec3(1.,.313,.024),vec3(.313,1.,.726),uMint);
   vec3 soot=vec3(.18,.024,.117);
-  float t=smoothstep(.08,.43,rho);
   vec3 col=source.rgb;
-  float trail=max(.0,1.-smoothstep(.09,.52,age));
-  float luminous=dot(col,vec3(.23,.63,.14));
-  vec3 negative=mix(soot,paper,1.-smoothstep(.36,.64,luminous));
-  col=mix(col,negative,smoothstep(.02,.145,age)*trail*(1.-.25*t));
-  col+=fire*(.53*energy);
   col=mix(col,soot,.67*roll);
   col=mix(col,mix(fire,paper,reseal),singe);
   col=mix(col,mix(paper,soot,reseal),seam);

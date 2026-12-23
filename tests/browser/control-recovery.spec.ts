@@ -1,8 +1,9 @@
 import type { WebGLRenderer } from 'pixi.js';
 import { expect, openArena, test, type Page } from './fixtures';
-import { quickCountdown, resumePlay } from './inputs';
+import { waitForTakeoff, quickCountdown, resumePlay } from './inputs';
 import { course, location, stage } from './result-field';
 import { quiet } from '../../lib/game/catalogue/encores/antics';
+import { TRACK } from '../../lib/game/simulation';
 
 async function begin(page: Page, assisted = true) {
   await openArena(page);
@@ -29,6 +30,7 @@ test('left click jumps while the right mouse button holds Run on either surface'
     await page.mouse.move(point.x, point.y);
     await page.mouse.down({ button: 'right' });
     await page.waitForFunction(() => window.__hoof.state.taps >= 3);
+    await waitForTakeoff(page);
     await page.mouse.down({ button: 'left' });
     await page.waitForFunction(() =>
       window.__hoof.recordedEvents.some((e) => e.kind === 'jump'),
@@ -36,6 +38,9 @@ test('left click jumps while the right mouse button holds Run on either surface'
     expect(await page.evaluate(() => window.__hoof.state.phase)).toBe(
       'approach',
     );
+    expect(
+      await page.evaluate(() => window.__hoof.state.launchSpan),
+    ).toBeGreaterThanOrEqual(TRACK.width / 2);
     await page.mouse.up({ button: 'right' });
     await expect
       .poll(() =>
@@ -49,17 +54,25 @@ test('left click jumps while the right mouse button holds Run on either surface'
   }
 });
 
-test('the Run button ignores a middle click and accepts a right click', async ({
+test('a right click starts Run and a middle click arms YEET on the same button', async ({
   page,
 }, info) => {
   test.skip(info.project.name.startsWith('phone'), 'Requires a physical mouse');
   await begin(page, false);
   const { x, y } = await centre(page, '.action-pad.primary');
-  await page.mouse.click(x, y, { button: 'middle' });
-  expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(0);
   await page.mouse.click(x, y, { button: 'right' });
   expect(await page.evaluate(() => window.__hoof.state.phase)).toBe('runup');
+  await waitForTakeoff(page);
+  await page.mouse.click(x, y, { button: 'middle' });
+  await page.waitForFunction(() => window.__hoof.state.phase === 'approach');
+  expect(
+    await page.evaluate(() => window.__hoof.state.special?.armedAt),
+  ).toBeGreaterThanOrEqual(0);
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(1);
+  await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
+  expect(
+    await page.evaluate(() => window.__hoof.state.special?.cue?.stage),
+  ).toBe('spring');
 });
 
 test('a capture request ignored by the device gives one tap without leaving assisted Run stuck', async ({
@@ -173,15 +186,21 @@ test('field shortcuts still work after tabbing onto the live controls', async ({
   await expect(resume).toHaveCount(0);
   const run = page.locator('.action-pad.primary');
   await run.focus();
+  // Count the two shortcuts independently of auto-gallop on a slow frame.
+  await page.evaluate(() => window.__hoof.setExporting(true));
   await page.keyboard.press('d');
   await page.keyboard.press('ArrowRight');
   expect(await page.evaluate(() => window.__hoof.state.taps)).toBe(2);
+  await page.evaluate(() => window.__hoof.setExporting(false));
   await page.keyboard.press('Escape');
   await expect(resume).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(resume).toHaveCount(0);
   await page.locator('.action-pad.secondary').focus();
+  await page.keyboard.down('d');
+  await waitForTakeoff(page);
   await page.keyboard.press('ArrowLeft');
+  await page.keyboard.up('d');
   await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
   await run.focus();
   await page.keyboard.press('d');
@@ -211,7 +230,7 @@ test('graphics loss keeps remapping in front until Settings closes', async ({
   await page.waitForFunction(() => window.__hoof.graphicsLost);
   await expect(remap).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(remap).toContainText('· Space');
+  await expect(remap.locator('kbd')).toHaveText('Space');
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   const retry = page.getByRole('button', { name: 'RELOAD GAME' });
   await expect(retry).toBeFocused();

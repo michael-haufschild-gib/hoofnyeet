@@ -2,6 +2,7 @@ import { Container, Mesh, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 import { prepareMesh } from '../shaders/prepare-pipelines';
 import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
+import { shrink, solid } from '../motion/exit';
 import { hasPlate, type Power, type Stage, type performance } from './motion';
 import { PLATES } from './plates';
 
@@ -74,6 +75,7 @@ export class Screen {
     frame: NonNullable<ReturnType<typeof performance>>,
     strength: number,
     gentle: boolean,
+    encore: number,
   ) {
     const { size, s, side } = stage;
     const print = this.mesh(id);
@@ -83,16 +85,18 @@ export class Screen {
     print.visible = true;
     print.position.set(s.x, s.y);
     const shape = id === 'dentures' || id === 'frog' ? 1.35 : 1.03;
-    const height = size * frame.pop * 2.22;
-    print.scale.set(height * shape * (id === 'frog' ? side : 1), height);
+    const facing = id === 'frog' ? side : id === 'cod' ? -side : 1;
+    const height = size * frame.pop * 2.22 * shrink(frame.alpha);
+    print.scale.set(height * shape * facing, height);
     print.rotation = id === 'disco' ? 0.07 * frame.squash : 0;
-    print.alpha = frame.alpha;
+    print.alpha = solid(frame.alpha);
     uniforms.uAct[0] = frame.t;
     uniforms.uAct[1] = frame.hit;
     uniforms.uAct[2] = strength;
     uniforms.uAct[3] = frame.age;
     uniforms.uPaper[0] = Number(gentle);
     uniforms.uPaper[1] = 1.54 / Math.max(height, 1);
+    uniforms.uPaper[3] = encore;
   }
   restoreGraphics() {
     this.proof?.destroy();

@@ -13,6 +13,8 @@ import { SCALE, underSole, type CrashStage, type Piece } from './stage';
  * is added. Only scalar readings from the game and abilities are published.
  */
 export interface FrameParts {
+  road?: CrashFrame['road'];
+  tumble?: CrashFrame['tumble'];
   settled: boolean;
   broken: boolean;
   kicks: number;
@@ -23,6 +25,7 @@ export interface FrameParts {
   grab?: GrabState;
   anchorX?: number;
   propId?: number;
+  field?: CrashFrame['field'];
 }
 
 function copyGrab(grab: GrabState | undefined) {
@@ -50,7 +53,7 @@ function tether(stage: CrashStage, piece: Piece) {
 function socket(stage: CrashStage, parts: FrameParts, piece: Piece) {
   if (piece.body !== stage.head || stage.focus === stage.head)
     return stage.torso;
-  return parts.game.contentVersion === 10 && parts.show?.bank
+  return (parts.game.contentVersion ?? 0) >= 10 && parts.show?.bank
     ? stage.focus
     : stage.torso;
 }
@@ -87,6 +90,8 @@ export function changedFrame(
   return (
     log.events.length > 0 ||
     last.havoc !== log.havoc ||
+    last.carnage?.wound !== log.wound ||
+    last.carnage?.retort !== log.retort ||
     last.bossHits !== log.bossHits ||
     last.show !== show
   );
@@ -133,12 +138,13 @@ function cast(
   const elastic = stage.has('rubber');
   const bodies: CrashFrame['bodies'] = [];
   const crushed =
-    parts.game.contentVersion === 10 && !!parts.show?.stomp?.strike;
+    (parts.game.contentVersion ?? 0) >= 10 && !!parts.show?.stomp?.strike;
   let attachments = log.attachments;
   let attached = 0;
+  // Only the scalar coordinates escape into a recorded pose.
+  const cursor = { x: 0, y: 0 };
   for (const p of stage.pieces.values()) {
-    // Each translation crosses into Rapier and returns a fresh vector.
-    const at = p.body === stage.focus ? center : p.body.translation();
+    const at = p.body === stage.focus ? center : p.body.translation(cursor);
     bodies.push(bodyPose(stage, p, at, crushed));
     if (!crushed && parts.broken && attached < 5 && tether(stage, p)) {
       attachments = bindLimb(
@@ -169,6 +175,9 @@ export function crashFrame(
   const velocity = focus.linvel();
   const { bodies, attachments, crushed } = cast(stage, log, parts, center);
   return {
+    ...(parts.road && !crushed && { road: parts.road }),
+    ...(parts.tumble && !crushed && { tumble: parts.tumble }),
+    ...(parts.field && !crushed && { field: parts.field }),
     sketches: log.sketches,
     gearCues: log.gearCues,
     combinations: log.combinations,
@@ -178,6 +187,9 @@ export function crashFrame(
     carnage: {
       cues: log.carnage,
       trauma: log.trauma || undefined,
+      ...(log.wound && { wound: log.wound }),
+      ...(log.retort && { retort: log.retort }),
+      ...(log.spill && { spill: log.spill }),
       grab: copyGrab(parts.grab),
       attachments,
     },
@@ -199,7 +211,6 @@ export function crashFrame(
     bossHits: score.bossHits,
     bossHit: score.bossHit,
     caption: log.commentary(parts.show),
-    flash: log.flash,
     synergy: '',
     aftermath: aftermath(stage, parts),
   };

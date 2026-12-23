@@ -1,3 +1,4 @@
+import type { Footwork } from './encores/footwork';
 import { launchPower } from '../catalogue/encores/runway';
 import type RAPIER from '@dimforge/rapier2d-compat';
 import {
@@ -16,8 +17,8 @@ import type { Action, GameState } from '../simulation';
 import * as banking from '../catalogue/encores/banking';
 import { callCrew, rebound } from './crew';
 import { beginStomp, stepStomp } from './stomp';
-import { Stillness } from './comedy/stillness';
-import { SCALE } from './stage';
+import { Stillness, rigSupported } from './comedy/stillness';
+import { Runout, shove, airDrag } from './encores/roll';
 import { followThrough, upstroke } from './encores/rhythm';
 import type { Link } from '../catalogue/encores/link';
 import { Thrust } from './encores/boost';
@@ -28,20 +29,20 @@ import { runTable, flip } from './encores/pinball';
 import type { Abilities } from './abilities';
 import type { GrabDirector } from './grab';
 import type { CarnageLog } from './log';
-import type { CrashStage } from './stage';
+import { SCALE, type CrashStage } from './stage';
 
-/**
- * The wreck's forward-motion budget and the clock that decides when the run is
- * over. A kick or a blast buys a boost that decays over 0.65 s; the wreck only
- * counts as settling while it is slow, unheld, and actually resting on
- * something, and the incident ends after `CRASH_SETTLE_SECONDS` of that.
- */
+/** Run the physical impulses and the wager on the same clock. The
+ * earlier challenges have a protected boost window. New runs can spend
+ * an entire kick on the next wall, including the first hit. */
 export class Momentum {
   boostUntil = -1;
   private boostSpeed = 0;
   private retired = false;
+  /** The last time any of the three buttons did something. */
+  stirred = -10;
   private readonly thrust: Thrust;
-  private readonly rest = new Stillness();
+  private readonly footwork?: Footwork;
+  private readonly rest: Stillness | Runout;
   private quiet = 0;
   nerve?: OpticNerve;
   private swing?: RAPIER.ImpulseJoint;
@@ -53,7 +54,10 @@ export class Momentum {
     private log: CarnageLog,
     private grabs: GrabDirector,
     private abilities: Abilities,
+    footwork?: Footwork,
   ) {
+    this.footwork = footwork;
+    this.rest = stage.rolling ? new Runout() : new Stillness();
     this.thrust = new Thrust(
       (s.contentVersion ?? 0) >= 9 ? launchPower(s) : undefined,
       s.seed,
@@ -86,6 +90,8 @@ export class Momentum {
   /** Restarts the settling clock because something loud just happened. */
   stir() {
     this.quiet = 0;
+    this.stirred = this.stage.elapsed;
+    if (this.rest instanceof Runout) this.rest.press(this.stage.elapsed);
   }
   /** Offer the spent primary pad a final trade of forward speed for impact. */
   startStomp(show: CrashShow, kicks: number) {
@@ -152,7 +158,14 @@ export class Momentum {
     crew: NonNullable<GameState['crew']>,
     scored: boolean,
   ) {
-    show = rebound(show, this.stage, this.log, crew, this.s.mod.kick * 1.22);
+    show = rebound(
+      show,
+      this.stage,
+      this.log,
+      crew,
+      this.s.mod.kick * 1.22,
+      this.footwork,
+    );
     if (scored) {
       show = this.escort(show);
       this.swing = keepSwing(this.stage, this.swing, show);
@@ -169,15 +182,19 @@ export class Momentum {
     const { stage, log } = this;
     this.boostUntil = this.thrust.ignite(stage, log, paid, push, link);
   }
-  private escort(show: CrashShow) {
+  /** The next passenger answers the last power that was fired. */
+  summon(show: CrashShow) {
     const { stage, log, s } = this;
+    return callCrew(show, stage, log, s, stage.elapsed - this.abilities.at);
+  }
+  private escort(show: CrashShow) {
+    const { stage, log } = this;
     this.grabs.breakFree();
     this.nerve?.wind();
     this.puff();
     if (show.surgery) show = this.stitch(show);
     if (show.pinball) show = flip(show, stage.elapsed, log);
-    if (show.waiting.length)
-      show = callCrew(show, stage, log, s, stage.elapsed - this.abilities.at);
+    if (show.waiting.length) show = this.summon(show);
     if (show.bounces === 1 && stage.has('ghostly')) this.haunt();
     return show;
   }
@@ -188,45 +205,51 @@ export class Momentum {
     this.boostUntil = Math.max(this.boostUntil, this.thrust.haunt(this.stage));
   }
 
-  /** Let only the followed body exceed the ordinary 32 m/s speed limit.
-   * Loose scenery keeps its full impulse. */
+  /** The articulated body keeps the entry speed and the full sweep of
+   * its limbs. Earlier challenges protected only the driver on a boost. */
   limitVelocity() {
-    const focus = this.stage.focus;
-    const ceiling = -16 * Math.sqrt(this.s.mod.gravity);
-    for (const piece of this.stage.pieces.values()) {
-      const body = piece.body;
-      if (!piece.horse && body !== focus) continue;
-      const v = body.linvel();
-      const limit = body === focus ? this.thrust.limit(this.stage.elapsed) : 32;
-      if (v.y < ceiling || Math.abs(v.x) > limit)
-        body.setLinvel(
-          {
-            x: Math.max(-32, Math.min(limit, v.x)),
-            y: Math.max(ceiling, v.y),
-          },
-          true,
-        );
+    const { focus, head } = this.stage;
+    if (this.stage.rolling) {
+      airDrag(focus);
+      if (head !== focus) airDrag(head);
+      return;
     }
+    this.thrust.boundRig(this.stage, this.s.mod.gravity);
   }
 
   /** An airborne wreck can be done once the last decision has played out. */
   finished(show?: CrashShow) {
-    return show?.bank
-      ? banking.bankSettled(
-          show.bank,
-          this.stage.elapsed,
-          show.stomp,
-          this.thrust.rhythm ? 1.01 : undefined,
-        )
-      : this.settled;
+    if (!show?.bank) return this.settled;
+    return banking.bankSettled(
+      show.bank,
+      this.stage.elapsed,
+      show.stomp,
+      this.thrust.rhythm ? 1.01 : undefined,
+    );
   }
 
-  private expire(show: CrashShow, permit: boolean) {
+  private canStop(live: boolean, chasing: boolean) {
+    if (!this.stage.rolling) return true;
+    return (
+      live &&
+      !chasing &&
+      this.stage.elapsed >= this.boostUntil &&
+      !this.abilities.pending() &&
+      !this.grabs.pending &&
+      !this.grabs.grab
+    );
+  }
+
+  private expire(show: CrashShow, permit: boolean, chasing: boolean) {
     const { bank, antics } = show;
     if (!bank || show.stomp) return show;
     const now = this.stage.elapsed;
     const spent = now >= this.thrust.paidUntil;
-    const idle = antics && this.rest.idle(this.stage, antics) && spent;
+    const idle =
+      antics &&
+      this.rest.idle(this.stage, antics) &&
+      spent &&
+      this.canStop(bank.state === 'live', chasing);
     // A late ghost or a falling instrument can score and hit the pile, but
     // must not start the motor again after the last paid charge runs out.
     if (
@@ -273,7 +296,7 @@ export class Momentum {
     return this.sutures.update(this.stage, this.log, show);
   }
   /** Follow the finisher and advance the ordinary settling clock after physics. */
-  update(dt: number, show?: CrashShow, permit = true) {
+  update(dt: number, show?: CrashShow, permit = true, chasing = false) {
     if (!show && this.s.jumpMiss && this.stage.elapsed >= 0.21) {
       this.grabs.breakFree();
       return beginStomp(this.stage, this.log);
@@ -282,26 +305,27 @@ export class Momentum {
     this.swing = swingJoint(this.stage, this.swing, show?.polka, dt);
     if (show?.surgery) show = this.stitch(show);
     if (show?.pinball) show = runTable(show, this.stage, this.log);
-    if (show?.bank) show = this.expire(show, permit);
+    if (show?.bank) show = this.expire(show, permit, chasing);
     else this.quiet = this.grounded() ? this.quiet + dt : 0;
-    if (show?.stomp && !show.stomp.strike)
-      return stepStomp(
-        this.stage,
-        this.log,
-        show,
-        show.stomp,
-        this.s.contentVersion,
-      );
-    return show;
+    if (!show?.stomp) return show;
+    return stepStomp(
+      this.stage,
+      this.log,
+      show,
+      show.stomp,
+      this.s.contentVersion,
+      this.s,
+    );
   }
-  /**
-   * Sets the whole connected rig moving at `forward` m/s plus its own forward
-   * speed, capped at 32, and at least `lift` m/s upward, then opens a 0.65 s
-   * window in which that speed is protected.
-   */
+  /** Pass a spring, kick or blast through the articulated rig. */
   propel(forward: number, lift: number, minimumSpeed = 0) {
     if (this.retired) return;
     this.quiet = 0;
+    if (this.stage.rolling) {
+      shove(this.stage, forward, lift, minimumSpeed, this.s.mod.gravity);
+      this.boostUntil = Math.max(this.boostUntil, this.stage.elapsed + 0.18);
+      return;
+    }
     const v = this.stage.focus.linvel();
     const velocity = {
       x: Math.min(32, Math.max(minimumSpeed, Math.max(0, v.x) + forward)),
@@ -328,6 +352,7 @@ export class Momentum {
   recover() {
     if (this.retired) return;
     if (this.thrust.drive(this.stage)) return;
+    if (this.stage.rolling) return;
     if (this.grabs.grab || this.stage.elapsed >= this.boostUntil) return;
     const v = this.stage.focus.linvel();
     const minimum =
@@ -350,36 +375,7 @@ export class Momentum {
       this.stage.elapsed < this.boostUntil
     )
       return false;
-    const v = this.stage.focus.linvel();
-    if (
-      Math.hypot(v.x, v.y) >= 0.45 ||
-      Math.abs(this.stage.focus.angvel()) >= 0.65
-    )
-      return false;
-    // A walking cube stands on attached legs, not its own collider. Follow
-    // only live joints so detached debris cannot make an airborne head land.
-    const connected = this.stage.connectedBodies();
-    let supported = false;
-    for (const body of connected.values())
-      if (this.restingOn(connected, body)) supported = true;
-    return supported;
-  }
-  private restingOn(
-    connected: Map<number, RAPIER.RigidBody>,
-    body: RAPIER.RigidBody,
-  ) {
-    // Rapier traps on collider(0) for joint anchors such as the fence peg.
-    if (body.numColliders() === 0) return false;
-    const collider = body.collider(0);
-    let supported = false;
-    this.stage.world.contactPairsWith(collider, (other) => {
-      if (connected.has(other.parent()?.handle ?? -1)) return;
-      this.stage.world.contactPair(collider, other, (manifold) => {
-        if (manifold.numContacts() && Math.abs(manifold.normal().y) > 0.35)
-          supported = true;
-      });
-    });
-    return supported;
+    return rigSupported(this.stage);
   }
   /** True once the incident is over and the run may move on. */
   get settled() {

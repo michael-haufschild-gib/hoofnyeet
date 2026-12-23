@@ -64,6 +64,10 @@
   aspect-ratio: 1;
   flex: none;
   background: url('/arcade/kit-jury.webp') left top / 300% 200% no-repeat;
+  background-image: image-set(
+    url('/arcade/kit-jury.avif') type('image/avif'),
+    url('/arcade/kit-jury.webp') type('image/webp')
+  );
   height: clamp(32px, 4.8vh, 62px);
   margin: 0 0 -0.4em;
   transition: transform 0.18s ease-out;
@@ -419,7 +423,7 @@
     padding-block: 12px 15px;
   }
 }
-@media (max-height: 610px) and (max-width: 509px) {
+@media (max-height: 745px) and (max-width: 509px) {
   .result-screen:has(.live-jury) {
     padding: 6px 10px 11px;
     gap: 6px;

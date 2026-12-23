@@ -1,3 +1,4 @@
+import { steerMove } from '../special/moves';
 import { scoreJury } from './jury';
 import { launchStunt } from '../equipment/stunts';
 import { popBubble } from './shampoo';
@@ -136,11 +137,21 @@ function wing(s: GameState) {
 
 /** Any additional turn press tightens this roll and winds the next one.
  * One queued move is the limit, however many thumbs are on the screen. */
-export function actFlight(s: GameState, action: Action) {
+function interpret(s: GameState, action: Action) {
   if (action === 'primary') return wing(s);
   if (s.flipActive) return wind(s, 'wind');
   wind(s, 'roll');
   startFlip(s);
+}
+
+/** Count the side of a successful airborne action after resolving its normal effect. */
+export function actFlight(s: GameState, action: Action) {
+  const before = s.airAct;
+  const flaps = s.flaps;
+  const rolling = s.flipActive;
+  interpret(s, action);
+  if (s.airAct !== before || s.flaps !== flaps || s.flipActive !== rolling)
+    steerMove(s, 'air', action, s.time);
 }
 
 /** A queued turn has to travel a full revolution like any other trick.

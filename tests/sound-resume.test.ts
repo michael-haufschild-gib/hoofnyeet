@@ -101,7 +101,7 @@ void test('a paused unmute starts the six attacks on Resume and queues the song 
   opening.resolve();
   await turn();
   assert.equal(requests[6], song);
-  assert.deepEqual(requests, [...files, ...CROSSOVER_AUDIO]);
+  assert.deepEqual(requests, [...files, ...CROSSOVER_AUDIO, 'bent-axle']);
 });
 
 void test('restoring an older invitation leaves the crossover cast off the queue', async (t) => {

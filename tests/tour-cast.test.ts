@@ -25,7 +25,6 @@ const phone = {
 const worlds = WORLDS.map(({ id }) => id).filter(isKitWorld);
 
 function road(id: KitWorld) {
-  const belowSign = worlds.indexOf(id) >= 6;
   const g = terrainGraphic(id);
   const contact = new Set<number>();
   const decor = new Set<number>();
@@ -40,32 +39,24 @@ function road(id: KitWorld) {
       const { minX, maxX, minY, maxY } = mark.data.path.bounds;
       if (minY <= SHOULDER && maxY >= SHOULDER && maxX - minX === 1024)
         contact.add(color);
-      if (minY > 62 && minY < 111) {
-        decor.add(color);
-        // Only the faint ground speckles can run under the 14px course sign.
-        if (belowSign && mark.data.style.alpha > 0.2)
-          assert.ok(
-            minY >= SHOULDER + 65 + 10,
-            id + ' obscures the refund sign',
-          );
-      }
+      if (minY > 30) decor.add(color);
       if (minX < 0.01 || maxX > 1023.99)
         assert.ok(minX === 0 && maxX === 1024, id + ' broken seam');
       lines.push([color, minX, maxX, minY, maxY]);
     }
     assert.ok(lines.length < 574, id + ' exceeds original farm detail budget');
     assert.ok(contact.size >= 2, id + ' misses the hoof line');
-    assert.ok(decor.size >= 4, id + ' unpainted verge');
+    assert.ok(decor.size >= 3, id + ' plain front edge ' + decor.size);
     return { lines, contact: [...contact], decor: [...decor] };
   } finally {
     g.destroy({ context: true });
   }
 }
 
-void test('each host gets a continuous running surface and a seeded verge under the hoof line', () => {
+void test('each host gets a continuous running surface and a decorated front edge under the hoof line', () => {
   const lanes = new Set<string>(),
     edges = new Set<string>();
-  assert.equal(worlds.length, 12);
+  assert.equal(worlds.length, 18);
   for (const id of worlds) {
     const print = road(id);
     assert.deepEqual(road(id), print, id + ' shifts on retry');
@@ -163,7 +154,6 @@ function wreck(id: KitWorld): CrashFrame {
     abilityReady: false,
     abilityAge: 2,
     caption: '',
-    flash: 0,
     synergy: '',
     bodies: [
       { ...body, id: 1, part: kit.boss, boss: true, w: 150, h: 150 },

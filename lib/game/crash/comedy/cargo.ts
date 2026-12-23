@@ -100,7 +100,13 @@ function cargo(a: Act) {
   const first = Math.floor(a.roll() * pantry.length);
   const other =
     (first + 1 + Math.floor(a.roll() * (pantry.length - 1))) % pantry.length;
-  return [...(pantry[first] ?? pantry[1]), ...(pantry[other] ?? pantry[0])];
+  const picks = [
+    ...(pantry[first] ?? pantry[1]),
+    ...(pantry[other] ?? pantry[0]),
+  ];
+  return a.stage.rolling
+    ? picks.map((item) => (item === 'rescue' ? 'drum' : item))
+    : picks;
 }
 
 const fromWest = [
@@ -130,12 +136,12 @@ export function bookends(a: Act, at: Spot) {
     const options = side === direction ? fromWest : fromEast;
     const key = options[Math.floor(a.roll() * options.length)] ?? 'baler';
     const x = at.x + side * (445 + a.roll() * 67);
-    const truck = a.toss(key, { x, y: -85 }, 180 + a.roll() * 29, [
-      -side * (17.8 + a.roll() * 2.7),
-      0,
-      0,
-      2,
-    ]);
+    const truck = a.toss(
+      a.stage.rolling && key === 'rescue' ? 'washer' : key,
+      { x, y: -85 },
+      180 + a.roll() * 29,
+      [-side * (17.8 + a.roll() * 2.7), 0, 0, 2],
+    );
     weight(truck, 2.7, 0.8);
     truck.body.setLinearDamping(1.72);
     truck.body.collider(0).setRestitution(0.02);

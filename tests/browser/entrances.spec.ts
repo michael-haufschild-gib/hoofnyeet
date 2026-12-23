@@ -56,7 +56,6 @@ test('a nuclear camera pullback cannot materialize the arriving encore inside th
       havoc: 20,
       bossHits: 0,
       caption: '',
-      flash: 0,
       synergy: '',
       carnage: {
         cues: [

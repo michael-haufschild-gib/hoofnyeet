@@ -5,16 +5,6 @@
     "count": 3
   },
   {
-    "file": "lib/game/art/geometry.ts",
-    "code": "TS18048",
-    "count": 4
-  },
-  {
-    "file": "lib/game/art/headwear.ts",
-    "code": "TS1294",
-    "count": 1
-  },
-  {
     "file": "lib/game/art/headwear.ts",
     "code": "TS2532",
     "count": 1
@@ -80,19 +70,9 @@
     "count": 3
   },
   {
-    "file": "lib/game/crash/rig.ts",
-    "code": "TS2345",
-    "count": 1
-  },
-  {
-    "file": "lib/game/crash/rig.ts",
-    "code": "TS2532",
-    "count": 4
-  },
-  {
     "file": "lib/game/effects/combustion.ts",
     "code": "TS18048",
-    "count": 6
+    "count": 5
   },
   {
     "file": "lib/game/effects/combustion.ts",
@@ -112,11 +92,6 @@
   {
     "file": "lib/game/effects/nuclear.ts",
     "code": "TS1294",
-    "count": 1
-  },
-  {
-    "file": "lib/game/effects/perk-effects.ts",
-    "code": "TS2345",
     "count": 1
   },
   {
@@ -192,12 +167,7 @@
   {
     "file": "lib/game/renderer/pony-rig.ts",
     "code": "TS18048",
-    "count": 12
-  },
-  {
-    "file": "lib/game/renderer/pony-rig.ts",
-    "code": "TS2345",
-    "count": 1
+    "count": 11
   },
   {
     "file": "lib/game/renderer/pony-rig.ts",
@@ -412,11 +382,6 @@
   {
     "file": "tests/browser/spray.spec.ts",
     "code": "TS2769",
-    "count": 1
-  },
-  {
-    "file": "tests/browser/terrain.spec.ts",
-    "code": "TS2532",
     "count": 1
   },
   {

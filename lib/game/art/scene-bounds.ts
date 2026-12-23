@@ -28,7 +28,7 @@ export interface SceneSubjects {
 // from touchdown so severance cannot reverse the camera for one frame.
 function rollingFace(s: GameState, w: CrashFrame) {
   if (
-    s.contentVersion !== 10 ||
+    (s.contentVersion ?? 0) < 10 ||
     !w.show?.bank?.untimed ||
     w.headId === undefined
   )

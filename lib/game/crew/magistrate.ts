@@ -2,7 +2,11 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { RoyalCourt } from '../catalogue/crew';
 import { elapsed, smoothStep } from '../weather/clock';
 import { INK, inkTitle } from './ink';
-import { prize, RIPPLE_GAP } from './rally';
+import type { GameState } from '../game-state';
+import { descentProgress } from '../effects/motion/descent';
+import { solid } from '../effects/motion/exit';
+import { prize, RIPPLE_GAP, SESSION, TOSS } from './rally';
+import type { ArcadeShot } from './sightlines';
 
 const dark = { color: INK.plum, width: 3.7, join: 'round' as const };
 
@@ -13,6 +17,55 @@ export function laundry(
   turn: number,
 ) {
   return art[(seed ^ turn) & 1 ? 'briefs' : 'knickers'] ?? Texture.EMPTY;
+}
+
+/** Seat the court in the lower rail. On descent the middle judge
+ * slides towards the right, opening a space for the diving pony. */
+export function royalBench(
+  shot: ArcadeShot,
+  court: RoyalCourt,
+  s: GameState,
+  reduced: boolean,
+) {
+  const { w, h, bottom, top } = shot;
+  const t = s.phaseTime;
+  const size = Math.min(172, w * 0.267, Math.max(36, (bottom - top) * 0.289));
+  const gap =
+    w < h * 1.42
+      ? Math.min(w * 0.301, size * 1.35)
+      : Math.min(w * 0.17, Math.max(size * 1.62, w * 0.155));
+  const crown = court.hits.find((h) => h.seat === court.queen);
+  const age = elapsed(t, crown?.at);
+  const leave =
+    age >= 0
+      ? smoothStep(0.77, 1.07, age)
+      : smoothStep(0.08, 0.54, t - court.since - SESSION);
+  // Retreat into the distance before the hooves reach the row. A pair
+  // already in the air buys the crown its splat and the neighbours a beat.
+  const close = descentProgress(s);
+  const toss = elapsed(t, court.shot?.at);
+  const wave = TOSS + RIPPLE_GAP * 2;
+  const hold =
+    smoothStep(0, 0.085, toss) *
+    (1 - smoothStep(wave + 0.08, wave + 0.47, toss));
+  const dip = smoothStep(0.45 + hold * 0.22, 0.81 + hold * 0.17, close);
+  const shrink = Math.min(size * 0.49, size - 28);
+  const fan = smoothStep(0.015, 0.52, close);
+  const scale = size - shrink * fan;
+  const dive = reduced ? 0 : dip * (1 - hold * 0.86);
+  const sink = reduced ? 0 : leave * 1.2;
+  return {
+    x: w * 0.517,
+    y: bottom - scale * (0.67 - sink - dive * 1.52),
+    size: scale,
+    dive,
+    // Keep the exact line of approach of a tappable guest on short screens.
+    floor: leave < 1 ? bottom - size * 0.67 - (size / 100) * 58 : undefined,
+    gap: gap * (1 + 0.16 * fan),
+    middle: gap * 0.54 * fan,
+    age,
+    alpha: (reduced ? 1 - leave : solid(1 - leave)) * (1 - dip),
+  };
 }
 
 function paddle() {
@@ -185,7 +238,7 @@ export class Magistrate {
     bowl.position.set(5 + spin * side * 32, 16 + dip * 6 + spin * 56);
     bowl.rotation = side * spin * 4.8;
     bowl.setSize(94 + dip * 18, 94 - dip * 23);
-    bowl.alpha = 1 - smoothStep(0.43, 0.76, age);
+    bowl.alpha = solid(1 - smoothStep(0.43, 0.76, age));
   }
 
   private eject(t: number, age: number, reduced: boolean) {
@@ -230,6 +283,34 @@ export class Magistrate {
     gain.rotation = reduced ? 0 : -0.12;
   }
 
+  private bob(
+    t: number,
+    since: number,
+    age: number,
+    reduced: boolean,
+    dive: number,
+  ) {
+    const { seat } = this;
+    const entry = t - since - seat * 0.053;
+    const arrive = smoothStep(0, 0.32, entry);
+    const sway = reduced ? 0 : Math.sin(t * 4 + seat * 2) * 3;
+    const spring = reduced
+      ? 0
+      : Math.sin(Math.PI * smoothStep(0.19, 0.52, entry));
+    this.view.visible = entry >= 0 && age < 0.92;
+    // They shoot up from below the rail, in one piece from the start.
+    this.view.alpha =
+      (reduced ? arrive : 1) * solid(1 - smoothStep(0.68, 0.92, age));
+    // The middle bowl drops first. Its neighbours tip over the two
+    // outside edges, carrying their signed paddles with them.
+    this.view.y =
+      sway +
+      (reduced ? 0 : 115 * (1 - arrive)) -
+      spring * 13 +
+      dive * (seat === 1 ? 30 : -15);
+    this.view.rotation = (seat - 1) * dive * 0.46;
+  }
+
   /** The gavel and coronet move with the robe. The trousers travel with the head. */
   draw(
     court: RoyalCourt,
@@ -239,19 +320,12 @@ export class Magistrate {
     reduced: boolean,
     gap: number,
     wantsPants: boolean,
+    dive: number,
   ) {
     const { seat } = this;
     const hit = court.hits.find((h) => h.seat === seat);
     const age = elapsed(t, hit?.at);
-    const entry = t - court.since - seat * 0.053;
-    const arrive = smoothStep(0, 0.32, entry);
-    const sway = reduced ? 0 : Math.sin(t * 4 + seat * 2) * 3;
-    const spring = reduced
-      ? 0
-      : Math.sin(Math.PI * smoothStep(0.19, 0.52, entry));
-    this.view.visible = entry >= 0 && age < 0.92;
-    this.view.alpha = arrive * (1 - smoothStep(0.68, 0.92, age));
-    this.view.y = sway + (reduced ? 0 : 115 * (1 - arrive)) - spring * 13;
+    this.bob(t, court.since, age, reduced, dive);
     this.star.visible = age >= 0 && age <= 0.34 && !reduced;
     this.star.position.set(-5, -18);
     this.star.scale.set(0.9 + 0.4 * smoothStep(0, 0.17, age));

@@ -1,3 +1,4 @@
+import { lateArrivals } from './fourth-guests';
 import { KITS, type KitWorld } from '../../catalogue/kits';
 import { CREAM, INK } from '../slapstick/carnage-brush';
 import { lateGuests } from './late-guests';
@@ -260,6 +261,7 @@ const scenes: Record<KitWorld, (k: SpectatorKit, p: Pose) => void> = {
   gut,
   clock,
   ...lateGuests,
+  ...lateArrivals,
 };
 
 /** The sampled pose is disposable. On reduced motion hold one tableau per

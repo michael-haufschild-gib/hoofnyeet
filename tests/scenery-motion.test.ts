@@ -150,7 +150,6 @@ void test('landing, early miss, timed rebound and final stomp select their own c
     havoc: 715,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
   show.lastTap = { x: 1250, y: -81, at: 2.4, index: 0, grade: 'early' };

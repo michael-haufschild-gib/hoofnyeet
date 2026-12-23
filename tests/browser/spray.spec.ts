@@ -1,17 +1,11 @@
-import { test, expect } from './fixtures';
+import { test, expect, openStudio } from './fixtures';
 import type { GameState } from '../../lib/game/simulation';
 import type { SprayEffects } from '../../lib/game/effects/spray-effects';
 
 test('illustrated spray follows flight, lands as splats and keeps eyes, teeth and world debris', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openStudio(page);
   const proof = await page.evaluate(async () => {
     const path = '/lib/game/simulation.ts';
     const { createGame } = await import(path);
@@ -55,7 +49,6 @@ test('illustrated spray follows flight, lands as splats and keeps eyes, teeth an
       havoc: 20,
       bossHits: 0,
       caption: '',
-      flash: 0,
       synergy: '',
       carnage: {
         attachments: [],

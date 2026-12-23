@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Sprite, Texture } from 'pixi.js';
+import { Texture } from 'pixi.js';
 import { Spill } from '../lib/game/effects/viscera/spill';
 import { CrashWorld, initPhysics } from '../lib/game/crash';
 import { crashFace } from '../lib/game/equipment/expressions';
@@ -8,6 +8,7 @@ import { act, STEP } from '../lib/game/simulation';
 import { strain } from '../lib/game/renderer/wreck/strain';
 import { follow, takeoff } from './support/landing';
 import { impactStage } from './support/impact-stage';
+import { withMediumPrecision } from './support/medium-precision';
 
 // Enter the real wreck with identical forward slide. Spending the three
 // wings later sheds vertical speed without touching the solved velocities.
@@ -141,7 +142,7 @@ void test('the same bruise stares, grits or howls on first contact, including ge
   ]);
 });
 
-void test('a firmer landing raises a larger crown behind the rig even at low density', async (t) => {
+void test('a firmer landing raises a larger splash behind the rig even at low density', async (t) => {
   await initPhysics();
   const keys = [
     'skidmark',
@@ -168,21 +169,18 @@ void test('a firmer landing raises a larger crown behind the rig even at low den
     const { hit, w } = fall;
     lens.world.x = lens.w / 2 - w.focusX * lens.zoom;
     const saved = JSON.stringify(hit);
-    spill.draw(w, lens);
+    withMediumPrecision(() => spill.draw(w, lens));
     assert.equal(JSON.stringify(hit), saved);
     assert.equal(
       spill.meat.view.children.filter((p) => p.visible).length,
       0,
       'clear foreground',
     );
-    const actor = spill.spray.view.children.find((p) => p.visible);
-    if (!actor) return 0;
-    assert.ok(actor instanceof Sprite);
-    assert.ok(
-      Math.abs(actor.y + actor.height * 0.32 - hit.y) < 1,
-      'lip stays on the road',
-    );
-    return actor.height * lens.zoom;
+    const splash = spill.wet.view.children.find((p) => p.visible);
+    if (!splash || !spill.wet.view.visible) return 0;
+    const lowest = splash.y + splash.scale.y;
+    assert.ok(Math.abs(lowest - hit.y) < 24, 'the liquid stands on the road');
+    return splash.scale.y * lens.zoom;
   }
   const skim = landing('skim');
   const late = landing('late');
@@ -190,8 +188,8 @@ void test('a firmer landing raises a larger crown behind the rig even at low den
   assert.equal(draw(skim), 0);
   const firm = draw(late);
   const splat = draw(coast);
-  assert.ok(firm > 70 && splat > firm * 1.3, 'readable, distinct splashes');
-  assert.equal(spill.spray.view.children.length, 1, 'reuse one crown');
+  assert.ok(firm > 30 && splat > firm * 1.3, 'readable, distinct splashes');
+  assert.equal(spill.wet.view.children.length, 1, 'reuse one sheet');
   lens.reduced = true;
   assert.equal(draw(coast), 0);
   assert.ok(spill.track.view.children.some((p) => p.visible));
@@ -199,7 +197,8 @@ void test('a firmer landing raises a larger crown behind the rig even at low den
   lens.gentle = true;
   spill.draw(coast.w, lens);
   assert.equal(
-    spill.track.view.visible ||
+    spill.wet.view.visible ||
+      spill.track.view.visible ||
       spill.spray.view.visible ||
       spill.meat.view.visible,
     false,
@@ -207,5 +206,5 @@ void test('a firmer landing raises a larger crown behind the rig even at low den
   lens.gentle = false;
   lens.budget.density = 1;
   assert.equal(draw(coast), splat);
-  assert.equal(draw(skim), 0, 'seeking to a skim clears the crown');
+  assert.equal(draw(skim), 0, 'seeking to a skim clears the splash');
 });

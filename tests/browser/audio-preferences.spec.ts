@@ -46,8 +46,9 @@ test('muting each sound bus stays absolute through dense impact ducking and late
   expect(proof.unmuted[1]).toBe(1);
 });
 
-test('the title Mute button creates no audio device and a later mute puts it back to sleep', async ({
+test('a title silenced by the browser offers sound, and Mute puts the audio device back to sleep', async ({
   page,
+  browserName,
 }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
@@ -56,12 +57,11 @@ test('the title Mute button creates no audio device and a later mute puts it bac
     name: 'Enable sound',
     exact: true,
   });
-  await mute.click();
-  await expect(enable).toBeVisible();
-  expect(await page.evaluate(() => window.__hoof.audio.context === null)).toBe(
-    true,
-  );
-  await enable.click();
+  // Playwright's WebKit takes opening a page for a gesture and plays at once.
+  if (browserName !== 'webkit') {
+    await expect(mute).toHaveCount(0);
+    await enable.click();
+  }
   await page.waitForFunction(
     () => window.__hoof.audio.context?.state === 'running',
   );

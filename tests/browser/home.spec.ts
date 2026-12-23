@@ -75,7 +75,7 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
         pageHeight: document.documentElement.scrollHeight,
         pageWidth: document.documentElement.scrollWidth,
         pony: box('.boop'),
-        pose: box('.boop img').transform,
+        pose: box('.boop .m-sail').transform,
         title: box('.arcade-logo img'),
         buttons: [
           '.record-button',
@@ -126,7 +126,7 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
     await expect
       .poll(() =>
         page
-          .locator('.boop img')
+          .locator('.boop .m-sail')
           .evaluate((el) => getComputedStyle(el).transform),
       )
       .not.toBe(frame.pose);
@@ -146,25 +146,33 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
       page.getByRole('group', { name: 'How to play' }),
     ).toBeVisible();
     const touch = info.project.name.startsWith('phone');
-    for (const input of ['Tap left', 'Tap right']) {
+    for (const input of ['Tap left', 'Tap middle', 'Tap right']) {
       if (touch)
         await expect(page.getByText(input, { exact: true })).toBeVisible();
       else await expect(page.getByText(input, { exact: true })).toBeHidden();
     }
-    for (const mouse of ['or left click', 'or right click']) {
+    for (const mouse of [
+      'or left click',
+      'or middle click',
+      'or right click',
+    ]) {
       if (touch)
         await expect(page.getByText(mouse, { exact: true })).toBeHidden();
       else await expect(page.getByText(mouse, { exact: true })).toBeVisible();
     }
     await expect(page.locator('.guide-action > b')).toHaveText([
-      'Run',
       'Jump',
+      'Yeet',
+      'Run',
       'Buck',
+      'Yeet',
       'Bite',
       'Flap',
+      'Stunt',
       'Air trick',
       'Bounce',
-      'Power',
+      'Splat',
+      'Fart',
     ]);
 
     if (width >= 1400) {
@@ -174,9 +182,13 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
         .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(text).toBeGreaterThanOrEqual(20);
     }
-    await expect(
-      guide.getByText('Every BOUNCE lands perfectly.'),
-    ).toBeVisible();
+    await expect(guide.getByText('She bounces on her own.')).toBeVisible();
+    await expect(guide).toContainText(
+      'Left lifts her. Right farts her forward.',
+    );
+    await expect(guide).toContainText(
+      'SPLAT to roll as she rises or dive as she falls.',
+    );
     await page.keyboard.press('Escape');
     await expect(guide).toHaveCount(0);
   }
@@ -186,8 +198,11 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
   await expect(page.locator('.sky-surprise')).toHaveText('OINK!');
   await help.click();
   await page.evaluate(() => {
-    window.__hoof.setPreference('primaryKey', 'KeyA');
-    window.__hoof.setPreference('secondaryKey', 'KeyW');
+    window.__hoof.setBindings({
+      primaryKey: 'KeyA',
+      secondaryKey: 'KeyW',
+      specialKey: 'ArrowUp',
+    });
   });
   await expect(page.locator('.guide-keyboard .guide-key.primary')).toHaveText(
     'W',
@@ -199,7 +214,7 @@ test('illustrated title buttons stay clear of the flying pony and help teaches t
   await expect(guide).toHaveCount(0);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
   const inputs = page.locator('.pad-inputs');
-  await expect(inputs).toHaveCount(2);
+  await expect(inputs).toHaveCount(3);
   for (const input of await inputs.all()) {
     if (info.project.name.startsWith('phone')) await expect(input).toBeHidden();
     else await expect(input).toBeVisible();
@@ -240,9 +255,14 @@ test('Help explains both directions and scrolls with keys on short desktop scree
   const body = page.locator('.dialog-body');
   await expect(body.locator('.guide-inputs kbd')).toHaveText([
     '← / A',
+    '↑ / W',
     '→ / D',
   ]);
-  await expect(body.locator('.guide-after kbd')).toHaveText(['← / A', '→ / D']);
+  await expect(body.locator('.guide-after kbd')).toHaveText([
+    '← / A',
+    '↑ / W',
+    '→ / D',
+  ]);
   await expect(body.locator('.guide-pause')).toContainText('Esc or P');
   await page.screenshot({ path: info.outputPath('controls.png') });
   await expect(body).toBeFocused();
@@ -269,7 +289,7 @@ test('the animated title stays responsive with idle shader owners', async ({
 }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__hoof?.ready);
-  const owner = await page.locator('.boop img').evaluate(async (image) => {
+  const owner = await page.locator('.boop .m-sail').evaluate(async (image) => {
     const c = window.__hoof;
     const before = c.state.time;
     const nextFrame = () => new Promise(requestAnimationFrame);

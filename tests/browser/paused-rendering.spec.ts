@@ -71,11 +71,15 @@ test('paused play stops redundant painting while resize, outfits and resume stil
   expect(await page.evaluate(() => window.__pausedPaints)).toBe(resized);
 
   const oldImage = await page.evaluate(() => window.__pausedPixels);
-  await page.evaluate(() => {
+  const equipped = await page.evaluate(() => {
     const c = window.__hoof;
-    c.save.hats.push('party');
-    c.setPreference('hat', 'party');
+    // Surprise Funeral already puts a party cap on the default helmet.
+    // The bundled crown changes the silhouette even on that Quick deal.
+    c.save.hats.push('crown');
+    c.setPreference('hat', 'crown');
+    return c.renderer.hat;
   });
+  expect(equipped).toBe('crown');
   await expect
     .poll(() => page.evaluate(() => window.__pausedPaints))
     .toBeGreaterThan(resized);

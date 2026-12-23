@@ -134,10 +134,10 @@ function groom(a: Act) {
   a.hit(dog, (at) => {
     if (!a.loose(dog)) return;
     a.sound('receipt-rip', at);
-    const coat = a.toss('panicWool', shift(at, 17, -83), 145, [14, -17, 6]);
-    a.paint('lint', at, 0.62, 181, [coat]);
     a.stage.reskin(dog, 'skeleton', 139, 139);
     fling(dog, -13, -5, -11);
+    const coat = a.toss('panicWool', shift(at, 17, -83), 145, [14, -17, 6]);
+    a.paint('lint', at, 0.62, 181, [coat]);
     a.after(0.32, () => {
       if (!a.alive(coat)) return;
       const fur = point(coat);
@@ -163,7 +163,7 @@ function bathBomb(a: Act) {
     a.sound('gas-spring', q);
     // The plug is a duck. The duck is towing its own bathtub.
     const duck = a.toss('quack', shift(q, 105, -28), 129, [31, -19, 12, 1.9]);
-    a.hinge(bath, duck, [75, -25], [-30, 3], 0.18);
+    if (a.alive(bath)) a.hinge(bath, duck, [75, -25], [-30, 3], 0.18);
     if (p?.horse) a.blood(q, p, 1.73);
   });
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Graphics, Sprite } from 'pixi.js';
+import { Graphics } from 'pixi.js';
 import {
   boardingOrder,
   GATE,
@@ -90,8 +90,8 @@ void test('a turn before the bubble appears visibly reserves the guest without m
     const { bubble, dial, cue } = parade;
     assert.equal(parade.action, 'secondary');
     assert.equal(dial.visible || cue.visible, false);
-    const guest = bubble.children.find((p) => p instanceof Sprite);
-    if (!(guest instanceof Sprite)) assert.fail('Missing guest sprite');
+    const { guest } = bubble;
+    assert.equal(guest.parent, bubble);
     const strokes = bubble.children.filter((p) => p instanceof Graphics);
     const bounds = bubble.getBounds();
     assert.ok(Math.abs(bounds.left + bounds.right - 2 * bubble.x) < 2);

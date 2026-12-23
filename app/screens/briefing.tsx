@@ -109,6 +109,12 @@ const conditions: Record<WorldId, string> = {
   radio: 'Light headwind',
   hatchery: 'Boot up the arse',
   uranus: 'Low gravity',
+  morgue: 'Ski lift',
+  flume: 'Fast stream',
+  aviary: 'Crosswind',
+  crypt: 'Heavy drop',
+  noon: 'Headwind',
+  nebula: 'Long float',
 };
 
 /** One selectable level, tinted with the world's own colour. */
@@ -213,7 +219,10 @@ function RouteFootnote({
         </span>
       )}
       {run.target !== undefined && (
-        <span>{holdRun(run) ? 'Hold to run' : 'Tap to run'}</span>
+        <span>
+          {holdRun(run) ? 'Hold to run' : 'Tap to run'}
+          {run.contentVersion >= 11 && ' · JUMP or YEET on green'}
+        </span>
       )}
       {run.mode !== 'quick' && (
         <span>

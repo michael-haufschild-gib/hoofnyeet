@@ -37,8 +37,8 @@ export class Riot {
   private readonly front: Players;
   constructor(art: Record<string, Texture>) {
     this.air = new Airshow(art);
-    this.back = new Players(art);
-    this.front = new Players(art);
+    this.back = new Players(art, true);
+    this.front = new Players(art, true);
     this.wings.addChild(this.lights.back, this.back.view);
     this.apron.addChild(this.lights.front, this.front.view, this.lights.gloss);
     this.reset();

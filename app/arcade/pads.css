@@ -1,192 +1,157 @@
-/* Stable hit boxes, even while keys change meaning. */
+/* Keep the finger targets still. Only the printed cap travels on a press. */
 .play-controls {
-  --key-height: clamp(76px, 11vh, 112px);
+  --key-height: clamp(76px, 11vh, 108px);
+  --push: 4px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(10px, 1.35vw, 23px);
-  padding: 10px var(--safe-right)
-    max(16px, calc(env(safe-area-inset-bottom) + 8px)) var(--safe-left);
-  box-shadow: 0 -3px 0 var(--ink);
-  background: linear-gradient(#63295c, #381438);
+  gap: clamp(4px, 1.3vw, 22px);
+  padding: 7px var(--safe-right)
+    max(10px, calc(env(safe-area-inset-bottom) + 5px)) var(--safe-left);
+  background: linear-gradient(#522142, #2e112d);
+  box-shadow: 0 -3px var(--ink);
   touch-action: none;
 }
-
-.action-pad {
-  --light: #69ebff;
-  --main: #38c6ff;
-  --base: #2d8ed4;
-  --edge-color: #aef8ff;
-  --push: 5px;
+.play-controls[data-special] {
+  grid-template-columns: minmax(0, 1fr) 30% minmax(0, 1fr);
+}
+.play-controls > button {
+  --cap: url('/arcade/pad-blue.webp');
+  --flat: #21e6cd;
+  --top: calc(var(--key-height) * 0.13);
+  --end: min(28%, var(--key-height) * 0.48);
+  --bottom: calc(var(--key-height) * 0.23);
+  box-sizing: border-box;
   position: relative;
-  touch-action: none;
-  display: flex;
-  align-items: center;
-  gap: clamp(10px, 1.4vw, 22px);
-  padding: 0 clamp(16px, 2.3vw, 45px) 4px;
-  height: var(--key-height);
-  border: var(--border) solid var(--ink);
-  border-radius: clamp(14px, 1.9vw, 28px);
-  color: var(--ink);
-  text-align: left;
-  line-height: 1;
-  background: linear-gradient(var(--light), var(--main) 76%);
-  box-shadow:
-    inset 0 -7px var(--base),
-    inset 0 4px var(--edge-color),
-    0 var(--push) var(--ink);
-  transition: none;
   isolation: isolate;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(6px, 1vw, 16px);
+  touch-action: none;
+  color: var(--ink);
+  height: var(--key-height);
+  padding: 0 7% calc(var(--key-height) * 0.116);
+  background: none;
+  border: none;
+  border-radius: min(26%, 54px) / 42%;
+  box-shadow: none;
+  text-align: center;
+  line-height: 1;
+  transition: none;
 }
-
-.action-pad:last-child {
-  --light: #fff575;
-  --main: #ffce31;
-  --edge-color: #fffcb0;
-  --base: #f69226;
+.play-controls > button::before,
+.play-controls > button::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
 }
-.action-pad.hot {
-  --light: #d6ff6a;
-  --main: #9dfa54;
-  --edge-color: #f2ffaf;
-  --base: #4dc659;
+.play-controls > button::before {
+  inset: 5% 4% 14%;
+  background: var(--flat);
+  border-radius: inherit;
+  z-index: -2;
 }
-.action-pad:disabled {
-  --light: #e7c6df;
-  --main: #d6a8ce;
-  --edge-color: #ffeafc;
-  --base: #a175a4;
+.play-controls > button::after {
+  z-index: -1;
+  inset: 0;
+  border-image: var(--cap) 29 112 52 fill / var(--top) var(--end) var(--bottom)
+    stretch;
 }
-.action-pad:enabled:focus-visible:active,
-.action-pad[data-held] {
-  box-shadow:
-    inset 0 -3px var(--base),
-    inset 0 3px var(--edge-color);
-  transform: translateY(var(--push));
+.play-controls > .action-pad:last-child {
+  --cap: url('/arcade/pad-orange.webp');
+  --flat: #ff9211;
 }
-.action-pad:focus-visible {
-  outline: 3px solid white;
+.play-controls > .special-pad {
+  --cap: url('/arcade/pad-gold.webp');
+  --flat: #ffdd05;
+}
+.play-controls > button.hot:enabled {
+  --cap: url('/arcade/pad-green.webp');
+  --flat: #a5ed0b;
+}
+.play-controls > button:disabled {
+  opacity: 0.65;
+}
+.play-controls > button:focus-visible {
+  outline: solid 3px var(--cream);
   outline-offset: 1px;
 }
-.action-pad .pad-icon {
-  flex: 0 0 auto;
-  font-size: clamp(42px, 4.5vw, 66px);
-  display: grid;
-  place-items: center;
-  width: 1em;
-  height: 1em;
+.play-controls > button > *,
+.play-controls > button::after {
+  pointer-events: none;
 }
-.pad-icon svg {
-  height: 0.79em;
-  width: 0.79em;
-  filter: drop-shadow(0 2px 0 var(--edge-color));
+.play-controls > button:is([data-held], :focus-visible:active) > *,
+.play-controls > button:is([data-held], :focus-visible:active)::after {
+  translate: 0 var(--push);
+  transition: none;
 }
-.pad-icon img {
-  width: 1em;
-  height: 1em;
-  object-fit: contain;
+@media (prefers-reduced-motion: no-preference) {
+  .is-active:not(.reduced-motion)
+    .play-controls
+    > button:where(:not([data-held], :active))
+    > *,
+  .is-active:not(.reduced-motion)
+    .play-controls
+    > button:where(:not([data-held], :active))::after {
+    transition: translate 125ms cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
 }
 .pad-label {
   min-width: 0;
 }
 .pad-label b {
   display: block;
-  font: 400 clamp(24px, 2.5vw, 40px)/0.99 var(--display);
-  text-shadow: 0 0.055em var(--edge-color);
+  font: 400 clamp(18px, 5.7vw, min(4.12vh, 40px))/0.99 var(--display);
+  text-shadow: 0 0.055em #fff9;
   text-wrap: balance;
 }
 .compact .pad-label b {
-  font-size: clamp(17px, 1.9vw, 30px);
+  font-size: clamp(15px, 4.3vw, min(3.3vh, 30px));
 }
-.action-pad small {
-  display: block;
-  font-size: clamp(12px, 1vw, 16px);
-  font-weight: 900;
-  line-height: 1.2;
-  margin-top: 3px;
-}
-/* Each move stays beside its own picture. Only the ink changes hands. */
-.pad-label[data-moves] {
-  display: grid;
-  gap: 2px;
-}
-.pad-label[data-moves] b {
-  display: flex;
-  align-items: center;
-  gap: 0.22em;
-  font-size: clamp(16px, min(5.2vw, (var(--key-height) - 36px) / 2.6), 31px);
-  padding: 0 0.3em 0 0.12em;
-  white-space: nowrap;
-  text-shadow: none;
-}
-.pad-label[data-moves] .pad-icon {
-  font-size: 1.3em;
-}
-.pad-label [data-selected='true'] {
-  background: var(--ink);
-  color: var(--cream);
-  border-radius: 0.28em;
-}
-.pad-label [data-selected='false'] {
-  opacity: 0.52;
-}
-/* Reserve the same line for the live count, power and fallback move.
-   Hold both pictures still when a tap turns a charge into a punch. */
-.pad-label[data-moves] small {
-  min-width: 9.6em;
-  margin-top: 0;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-@media (min-width: 1100px), (min-width: 500px) and (max-height: 480px) {
-  .pad-label[data-moves] {
-    column-gap: 8px;
-  }
-  .pad-label[data-moves] small {
-    grid-row: 1 / 3;
-    grid-column: 2;
-    align-self: center;
-    min-width: 0;
-    width: 8em;
-    white-space: normal;
-  }
+.action-pad[data-long] .pad-label b {
+  font-size: clamp(13px, 3.6vw, min(2.9vh, 26px));
 }
 .pad-inputs {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  margin-left: auto;
-  white-space: nowrap;
+  display: none;
 }
-.action-pad kbd {
-  display: inline-block;
-  font: 400 clamp(15px, 1.45vw, 21px)/1 var(--display);
-  background: var(--cream);
-  padding: 3px 8px;
-  border: 2px solid var(--ink);
-  box-shadow: 0 2px var(--ink);
-  border-radius: 7px;
-}
-.pad-inputs small {
-  font-size: 12px;
-  margin-top: 6px;
+@media (any-pointer: fine) and (min-width: 561px) and (min-height: 481px) {
+  .play-controls .pad-label b {
+    font-size: clamp(19px, min(4vw, 4.12vh), 40px);
+  }
+  .play-controls .compact .pad-label b {
+    font-size: clamp(15px, min(2.85vw, 3.3vh), 30px);
+  }
+  .play-controls [data-long] .pad-label b {
+    font-size: clamp(13px, min(2.45vw, 2.9vh), 26px);
+  }
+  .pad-inputs {
+    display: block;
+  }
+  .play-controls kbd {
+    display: block;
+    padding: 0.21em 0.4em;
+    font: 800 clamp(12px, 1.14vw, 18px)/1 var(--display);
+    border: 2px solid currentColor;
+    border-radius: 0.35em;
+    background: #ffffff5c;
+    box-shadow: 0 1px currentColor;
+    white-space: nowrap;
+  }
 }
 .pad-charge {
-  -webkit-appearance: none;
   appearance: none;
+  -webkit-appearance: none;
   position: absolute;
-  z-index: -1;
-  bottom: 2px;
+  bottom: 24%;
   height: 4px;
-  left: 6%;
-  width: 88%;
-  background: transparent;
+  left: 24%;
+  width: 52%;
   border: none;
-  border-radius: 6px;
+  background: #30052640;
+  border-radius: 5px;
   overflow: hidden;
-  pointer-events: none;
 }
 .pad-charge::-webkit-progress-bar {
   background: transparent;
@@ -199,114 +164,21 @@
   background: var(--ink);
   border-radius: 5px;
 }
-@media (max-width: 740px) {
-  .pad-inputs small {
-    display: none;
-  }
-  .action-pad {
-    padding-inline: 12px;
-    gap: 7px;
-  }
-}
-@media (any-pointer: coarse), (max-width: 560px) {
-  .pad-inputs {
-    display: none;
-  }
-  .action-pad {
-    justify-content: center;
-    gap: 7px;
-  }
-}
 @media (max-width: 600px) {
   .play-controls {
-    --key-height: clamp(73px, 11vh, 94px);
-    gap: 8px;
-    padding-top: 8px;
-  }
-  .action-pad {
-    padding: 0 8px 4px;
-    gap: 6px;
-  }
-  .action-pad .pad-icon {
-    font-size: clamp(29px, 8vw, 41px);
-  }
-  .pad-label b {
-    font-size: clamp(19px, 5.7vw, 28px);
-  }
-  .compact .pad-label b {
-    font-size: clamp(15px, 4.3vw, 21px);
-  }
-  .action-pad small {
-    font-size: clamp(10px, 2.85vw, 13px);
-    line-height: 1.08;
-  }
-}
-@media (max-width: 365px) {
-  .action-pad {
-    padding-inline: 5px;
-  }
-  .action-pad .pad-icon {
-    font-size: 26px;
-  }
-  .compact .pad-icon {
-    display: none;
-  }
-}
-@media (max-height: 480px) and (orientation: landscape) {
-  .play-controls {
-    --key-height: clamp(52px, 14vh, 65px);
-    padding-top: 4px;
-    padding-bottom: max(9px, env(safe-area-inset-bottom));
-  }
-  .action-pad {
+    --key-height: clamp(62px, 19.4vw, 89px);
     --push: 3px;
-    padding: 0 10px 3px;
-    border-radius: 14px;
+  }
+}
+@media (max-height: 480px) {
+  .play-controls {
+    --key-height: clamp(49px, 14vh, 65px);
+    --push: 2px;
+    padding-top: 4px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
   }
   .pad-label b {
-    font-size: 21px;
-  }
-  .compact .pad-label b {
-    font-size: 17px;
-  }
-  .action-pad .pad-icon {
-    font-size: 34px;
-  }
-  .pad-label[data-moves] b {
-    font-size: clamp(15px, 3.5vh, 18px);
-  }
-  .pad-label[data-moves] .pad-icon {
-    font-size: 1.17em;
-  }
-  .action-pad small {
-    font-size: 11px;
-    margin-top: 1px;
-  }
-  .action-pad kbd {
-    font-size: 13px;
-  }
-  .pad-inputs small {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .is-active:not(.reduced-motion) .action-pad.hot > .pad-icon,
-  .is-active:not(.reduced-motion)
-    .action-pad.hot
-    [data-selected='true']
-    .pad-icon {
-    animation: pad-copy 0.26s ease-out;
-  }
-}
-@keyframes pad-copy {
-  from {
-    transform: rotate(-9deg) scale(0.86);
-  }
-  55% {
-    transform: rotate(4deg) scale(1.11);
-  }
-  to {
-    transform: rotate(0deg) scale(1);
+    font-size: clamp(17px, 5.9vh, 26px);
   }
 }
 .post-match {
@@ -350,8 +222,6 @@
   letter-spacing: 0.01em;
   gap: 0.38em;
 }
-.last-bow i {
-  font-style: normal;
-  font-size: 0.63em;
+.last-bow svg {
   color: #ffdb3d;
 }

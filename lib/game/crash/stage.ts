@@ -23,7 +23,7 @@ export interface Piece {
   boss: boolean;
   activated: boolean;
   impactSpeed: number;
-  /** Rapier returns a detached vector before the solver resolves contact. */
+  /** One detached velocity per body, refreshed just before each solver step. */
   arrival?: RAPIER.Vector;
   detonateAt?: number;
   moveBlast?: true;
@@ -42,6 +42,7 @@ export interface Piece {
  * seconds since impact. `CrashWorld` is the only implementation.
  */
 export interface CrashStage {
+  readonly rolling?: boolean;
   readonly world: RAPIER.World;
   readonly pieces: Map<number, Piece>;
   readonly focus: RAPIER.RigidBody;

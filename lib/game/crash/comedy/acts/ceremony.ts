@@ -182,13 +182,13 @@ function armistice(a: Act) {
     if (!a.alive(hands)) return;
     const q = point(hands);
     a.sound('receipt-rip', q, 0.66);
+    fling(hands, -14, -11, 14);
     for (const side of [-1, 1]) {
       const p = shift(q, side * 111, 0);
       const arm = a.toss('tricep', p, 139, [side * 16, -13, side * 11]);
       a.blood(p, arm, 1.36);
       a.paint('nerve', p, 0.288, 98, [hands, arm]);
     }
-    fling(hands, -14, -11, 14);
   });
 }
 

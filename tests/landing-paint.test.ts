@@ -3,9 +3,14 @@ import test, { type TestContext } from 'node:test';
 import { DOMAdapter, Texture } from 'pixi.js';
 import { CrashWorld } from '../lib/game/crash';
 import { CarnageEffects } from '../lib/game/effects/slapstick/carnage-effects';
+import { createGame } from '../lib/game/game-state';
+import { poseSubject } from '../lib/game/renderer/camera-stage';
+import { paintBodies } from '../lib/game/renderer/wreck-layer';
 import { CrashSkin } from '../lib/game/renderer/wreck/crash-skin';
 import { newRun } from '../lib/game/run';
+import { theatre } from './renderer-theatre';
 import { arena } from './support/arena';
+import { pile } from './support/marker';
 
 async function stage(t: TestContext) {
   const run = newRun('quick', 762817929);
@@ -36,7 +41,6 @@ async function stage(t: TestContext) {
     effects.dispose();
     effects.front.destroy({ children: true });
     effects.behind.destroy({ children: true });
-    effects.screen.destroy({ context: true });
     r.app.stage.destroy({ children: true });
   });
   const clean = effects.stats();
@@ -129,4 +133,26 @@ void test('a previous picture and its sprites survive preparing another course',
   assert.equal(r.bodySprites.get(9), old);
   assert.equal(old.destroyed, false);
   old.destroy();
+});
+
+void test('disposing mid-crash retires the parked rig and every offscreen skin', async (t) => {
+  const { r } = theatre(t);
+  await r.load();
+  const s = createGame();
+  s.phase = 'landing';
+  s.wreck = pile();
+  r.world.x = -4000;
+  poseSubject(r, s, s.time, true, false, s.x);
+  paintBodies(r, s, true);
+  const skins = [...r.bodySprites.values()];
+  assert.equal(skins.length, s.wreck.bodies.length);
+  assert.equal(r.pony.parent, null);
+  assert.equal(r.bodySprites.get(7)?.parent, null);
+  assert.equal(r.bodySprites.get(12)?.parent, r.actors);
+  const coat = r.pony.getChildByLabel('spine-body');
+  r.dispose();
+  assert.equal(coat?.destroyed, true);
+  assert.equal(r.pony.destroyed, true);
+  assert.equal(r.bodySprites.size, 0);
+  assert.ok(skins.every((body) => body.destroyed));
 });

@@ -64,7 +64,6 @@ function landed() {
     havoc: game.havoc,
     bossHits: game.bossHits,
     caption: '',
-    flash: 0,
     synergy: '',
     show,
   };

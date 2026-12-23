@@ -5,7 +5,8 @@ import {
   type Texture,
   type Renderer,
 } from 'pixi.js';
-import { RINGS, type GameEvent, type GameState } from '../simulation';
+import { deliveryRings } from '../data/course-tuning';
+import type { GameEvent, GameState } from '../simulation';
 import type { CrashFrame } from '../catalogue/wreck';
 import { inkTitle } from '../crew/ink';
 import { drawBoostWord, type ImpactShot } from './impact-caption';
@@ -191,7 +192,7 @@ export class PerkEffects {
     reduced: boolean,
     density: number,
   ) {
-    if (!this.bursts.length) return;
+    if (!this.bursts.length && !this.puffs[0]?.parent) return;
     let cursor = 0;
     let kept = 0;
     let boost: GameEvent | undefined;
@@ -203,13 +204,21 @@ export class PerkEffects {
       if (age >= 0.08) boost = event;
     }
     this.bursts.length = kept;
-    // The pool fills from the front. Leave live sprites in Pixi's draw list.
+    this.mountPuffs(cursor > 0);
     let puff = this.puffs[cursor];
     while (puff?.visible) {
       puff.visible = false;
       puff = this.puffs[++cursor];
     }
     return boost;
+  }
+
+  // Keep one fixed pool through a burst, even when Reduced toggles. Move it
+  // off the camera tree as a unit when the last cloud has evaporated.
+  private mountPuffs(active: boolean) {
+    if (active === !!this.puffs[0]?.parent) return;
+    if (active) this.behind.addChild(...this.puffs, this.weather);
+    else for (const puff of this.puffs) puff.removeFromParent();
   }
 
   /** Poses this burst's puffs starting at pool index `cursor` and returns the
@@ -228,8 +237,10 @@ export class PerkEffects {
       : Math.ceil((event.propulsion!.power > 1 ? 8 : 6) * density);
     for (let i = 0; i < count; i++) {
       const at = propulsionPuff(event, i, time);
-      if (!at || cursor >= this.puffs.length) continue;
-      posePuff(this.puffs[cursor++], at, readable, reduced);
+      const puff = this.puffs[cursor];
+      if (!at || !puff) continue;
+      posePuff(puff, at, readable, reduced);
+      cursor++;
     }
     return cursor;
   }
@@ -307,7 +318,10 @@ export class PerkEffects {
    * units, which is how the honey upgrade advertises its pull. */
   private honeyThreads(s: GameState, x: number, y: number) {
     const g = this.trails;
-    for (const ring of RINGS.filter((_, i) => !s.rings.includes(i))) {
+    const rings = deliveryRings(s);
+    for (let i = 0; i < rings.length; ++i) {
+      const ring = rings[i];
+      if (!ring || s.rings.includes(i)) continue;
       if (Math.hypot(s.x - ring.x, s.y - ring.y) > 220) continue;
       g.moveTo(x + 20, y + 10)
         .quadraticCurveTo((x + ring.x) / 2, y - 70, ring.x, ring.y)
@@ -374,6 +388,7 @@ export class PerkEffects {
   }
 
   dispose() {
+    for (const puff of this.puffs) puff.destroy();
     this.exhaust.dispose();
   }
 }

@@ -42,6 +42,9 @@ export interface EyeYoYo {
  * as immutable; the world hands out a fresh frame per call.
  */
 export interface CrashFrame {
+  road?: import('./encores/road').RoadFrame;
+  tumble?: import('../crash/injury/coat').TumblePose;
+  field?: import('../data/trap-field').TrapField;
   sketches?: readonly import('./encores/riot').Direction[];
   gearCues?: readonly import('../equipment/cues').GearCue[];
   combinations?: CombinationCue[];
@@ -70,7 +73,6 @@ export interface CrashFrame {
   /** Latest distinct contact on the crash clock. Absent until hit and on old films. */
   bossHit?: Readonly<{ at: number; id: number; hits: number }>;
   caption: string;
-  flash: number;
   synergy: string;
   aftermath?: {
     id: LandingId;
@@ -89,4 +91,17 @@ export function controlledBody(wreck: CrashFrame) {
     } else if (b.x === wreck.focusX && b.y === wreck.focusY) return b;
   }
   return undefined;
+}
+
+/** The same solver receipt drives the wet stomp and the brief recoil.
+ * A cut from a later shot must never borrow an unrelated contact. */
+export function supportedStomp(w: CrashFrame) {
+  const strike = w.show?.stomp?.strike;
+  const cues = w.carnage?.cues;
+  if (!strike || !cues) return;
+  for (let i = cues.length - 1; i >= 0; i--) {
+    const cue = cues[i];
+    if (cue?.contact?.boot && cue.at === strike.at) return cue;
+  }
+  return;
 }

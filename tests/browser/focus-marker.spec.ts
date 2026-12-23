@@ -64,7 +64,6 @@ test('the player, marker lettering and rebound prompt all paint through an opaqu
       havoc: 90,
       bossHits: 0,
       caption: '',
-      flash: 0,
       synergy: '',
     };
     s.wreck = pile;

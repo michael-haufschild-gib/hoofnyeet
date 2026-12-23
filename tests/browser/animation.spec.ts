@@ -102,13 +102,6 @@ test('contact shaders and debris keep identical poses at different rendering rat
   const report = await stage.evaluate(({ r, createGame, read }) => {
     const fx = r.impactEffects;
     const poses = [];
-    const lens = fx.lens.filter;
-    let passes = 0;
-    const apply = lens.apply.bind(lens);
-    lens.apply = (...args) => {
-      passes++;
-      apply(...args);
-    };
     const events = [
       {
         id: 'clock-land',
@@ -150,40 +143,23 @@ test('contact shaders and debris keep identical poses at different rendering rat
         state.sceneTime = time;
         r.draw(state, 1 / fps, 100 + time);
       }
-      if (!fx.lens.filter.enabled)
-        throw new Error('Contact refraction was not rendered');
+      if (fx.lens.filter.enabled)
+        throw new Error('A plain contact paid for a full-screen pass');
       const pose = read();
       r.event(events[1]);
       r.draw(state, 0, 999);
       poses.push([pose, read()]);
     }
-    passes = 0;
-    r.app.render();
-    const enabled = passes;
-    lens.enabled = false;
-    r.app.render();
-    lens.apply = apply;
     r.reset();
-    return {
-      poses,
-      enabled,
-      disabled: passes - enabled,
-      reset: {
-        motes: read().motes.length,
-        lens: fx.lens.filter.enabled,
-      },
-    };
+    return { poses, left: read().motes.length };
   });
   await stage.dispose();
   const first = report.poses[0]?.[0];
   if (!first) throw new Error('Missing first contact pose');
   expect(first.motes.filter(Boolean).length).toBeGreaterThan(0);
   expect(first.bursts).toHaveLength(1);
-  expect(first.waves[0]?.[3]).toBeGreaterThan(0);
   for (const pose of report.poses.flat()) expect(pose).toEqual(first);
-  expect(report.enabled).toBe(1);
-  expect(report.disabled).toBe(0);
-  expect(report.reset).toEqual({ motes: 0, lens: false });
+  expect(report.left).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -269,7 +245,7 @@ test('ability vortex renders its charge and release, respects reduced motion and
   expect(errors).toEqual([]);
 });
 
-test('a replay cut opens with the same living particles and pressure wave without restarting them', async ({
+test('a replay cut opens with the same living particles and star burst without restarting them', async ({
   page,
 }) => {
   const { errors, stage } = await openImpacts(page);
@@ -321,12 +297,11 @@ test('a replay cut opens with the same living particles and pressure wave withou
   });
   await stage.dispose();
   expect(proof.live.motes.filter(Boolean).length).toBeGreaterThan(0);
-  expect(proof.live.waves[0]?.[3]).toBeGreaterThan(0);
   expect(proof.live.bursts).toHaveLength(1);
   expect(proof.cut).toEqual(proof.live);
   expect(proof.missing).toEqual({
     motes: [],
-    waves: [],
+    vortex: null,
     bursts: [],
     portal: null,
   });

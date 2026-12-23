@@ -1,3 +1,4 @@
+import { Audience } from '../../art/spine/audience';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { BodyPose, CrashFrame } from '../../crash/frame';
 import { isCrewCargo, type ArcadeShot } from '../staging';
@@ -68,6 +69,7 @@ export class BossCam {
   private readonly lens = new Container();
   private readonly casework: Graphics;
   private readonly subject = new Sprite({ anchor: 0.5 });
+  private readonly reaction = new Audience('machine');
   private current?: Texture;
   private readonly props = Array.from(
     { length: 8 },
@@ -91,7 +93,7 @@ export class BossCam {
       .stroke({ color: INK.plum, width: 3 });
     const lens = new Graphics().rect(-96, -52, 192, 125).fill(0xffffff);
     this.counter.position.set(9, -70);
-    this.lens.addChild(this.subject, ...this.props);
+    this.lens.addChild(this.subject, this.reaction, ...this.props);
     this.lens.mask = lens;
     this.casework = casework;
     this.view.addChild(casework, lens, this.lens, this.counter);
@@ -195,6 +197,7 @@ export class BossCam {
     this.subject.setSize(boss.w * size, boss.h * size);
     if (strip) this.subject.position.set(-28 - 24 * reply, 4);
     else this.subject.position.set(-34 * reply, 10 + 7 * reply);
+    this.reaction.recoil(this.subject, age, age, reduced);
     const key = hit.guest ?? winner(world, gentle);
     this.reply(key, reply, reduced, strip);
   }
@@ -317,6 +320,7 @@ export class BossCam {
     if (brief && !reduced) this.view.alpha = bossEase((life - age) / 0.13);
     this.counter.text = 'BOSS CAM  •  ' + wreck.bossHits;
     this.subjects(wreck, boss);
+    this.reaction.recoil(this.subject, wreck.time, -1, reduced);
   }
 
   /** Re-rasterize the contact count after a GPU reset. */

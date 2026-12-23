@@ -1,3 +1,4 @@
+import { gout } from '../../acts/crossing';
 import { attachProp, type Mount } from '../gallop/dentistry';
 import type { AirAct } from '../../acts/receipts';
 import type { GameState } from '../../game-state';
@@ -77,9 +78,10 @@ function sneeze(p: Players, a: AirAct, age: number, reduced: boolean) {
   );
 }
 
-// Wind too hard and the brain has to gallop a lap on its own legs.
+// Before the bite, winding hard lets the little devil out. Afterwards
+// the brain itself can gallop a lap. Hold the original guest for its orbit.
 // Contract the orbit as it comes back in. Never cross the pony's eyes.
-function bolt(p: Players, age: number, reduced: boolean) {
+function bolt(p: Players, age: number, reduced: boolean, intact: boolean) {
   if (age < 0 || age >= 0.78) return;
   const t = reduced ? 0.35 : age / 0.78;
   const a = -0.8 + tau * (1 - t);
@@ -89,7 +91,7 @@ function bolt(p: Players, age: number, reduced: boolean) {
   const feet = Math.sin(t * tau * 4);
   const side = Math.sin(a) > 0 ? 1 : -1;
   const size = 63 * swell(t);
-  const key = p.gentle ? 'hoofsAngel' : 'brainRunner';
+  const key = p.gentle ? 'hoofsAngel' : intact ? 'littleShit' : 'brainRunner';
   p.print(
     key,
     x,
@@ -112,7 +114,9 @@ export function heckleInFlight(
   const a = s.airAct;
   if (!a) return;
   const { phaseTime: t } = s;
-  bolt(p, t - a.brainAt, rig.reduced);
+  const intact =
+    (s.contentVersion ?? 0) >= 11 && (rig.reduced || a.brainAt < gout.rise);
+  bolt(p, t - a.brainAt, rig.reduced, intact);
   if (a.wing === 'honk') trumpet(p, rig, z, t - a.wingAt);
   sneeze(p, a, t - a.spitAt, rig.reduced);
 }

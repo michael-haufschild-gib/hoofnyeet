@@ -1,6 +1,10 @@
 import { Container, type Renderer, type Texture } from 'pixi.js';
+import type { WorldId } from '../../content';
 import type { GameState } from '../../game-state';
+import { noise } from '../../catalogue/escalation';
 import { smoothStep } from '../../weather/clock';
+import { solid } from '../motion/exit';
+import { liquidOf } from '../splatter/liquids';
 import { glass, hatch } from './incident';
 import { Windscreen } from '../viscera/windscreen';
 import { selectProgram } from '../shaders/procedural-program';
@@ -56,21 +60,14 @@ export class Getaway {
     this.view.visible = true;
     this.splat.view.visible = false;
     this.sprint.visible = true;
-    // The first big hit lands meat on glass. Give one of the next
-    // hits to an escaping organ, with no second decal behind its feet.
-    const { cue, age } = incident;
-    if (graded && !gentle && Math.floor(cue.at / 2.4) % 2 === 0) {
-      this.sprint.visible = false;
-      this.view.alpha = 1;
-      this.splat.draw(cue, age, frame);
-      return;
-    }
+    if (graded && !gentle && this.smear(incident, frame, s.world)) return;
     const pose = hatch(incident, frame);
     const dx = pose.x - (frame.world.x + w.focusX * frame.zoom);
     const dy = pose.y - (frame.world.y + w.focusY * frame.zoom);
     const distance = Math.hypot(dx, dy);
-    this.view.alpha =
-      0.1 + 0.9 * smoothStep(pose.size * 0.58, pose.size * 1.58, distance);
+    this.view.alpha = solid(
+      0.1 + 0.9 * smoothStep(pose.size * 0.58, pose.size * 1.58, distance),
+    );
     this.left.draw(pose, gentle, density);
     this.runner.draw(pose, gentle);
     if (density < 0.6) this.right.view.visible = false;
@@ -90,6 +87,20 @@ export class Getaway {
         density,
         true,
       );
+  }
+  /** The first big hit lands meat on glass. Give one of the next hits to
+   * an escaping organ, with no second decal behind its feet. */
+  private smear(
+    { cue, age }: NonNullable<ReturnType<typeof glass>>,
+    frame: Screen,
+    world: WorldId,
+  ) {
+    if (Math.floor(cue.at / 2.4) % 2) return false;
+    this.sprint.visible = false;
+    this.view.alpha = 1;
+    const local = noise(cue.seed, 12) < 0.4 ? world : 'farm';
+    this.splat.draw(cue, age, frame, liquidOf(local));
+    return true;
   }
   dispose() {
     this.splat.dispose();

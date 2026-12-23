@@ -1,13 +1,19 @@
 import { DEFAULT_KEYS, savedKeys, type Bindings } from './session/bindings';
 import { readScores } from './session/score-records';
+import { markShoe, readShoes, type ShoeHistory } from './catalogue/shoes/draw';
 import { unlockOrder } from './equipment/unlocks';
+import {
+  awardHats,
+  explorationComplete,
+  grantHat,
+} from './equipment/milestones';
 import {
   LANDINGS,
   type GameState,
   type Hat,
   type LandingId,
 } from './simulation';
-import { CONTENT_VERSION, RELICS, WORLDS } from './content';
+import { CONTENT_VERSION, RELICS } from './content';
 import { isCampaign, type Campaign } from './campaign';
 import { attemptScore, crowdProgress, type RunState } from './run';
 import { readCheckpoint } from './session/read-checkpoint';
@@ -33,7 +39,7 @@ export const STORAGE_KEY = 'hoof-and-yeet:v2';
  * map a record key to a score; `last` holds the five most recent attempts,
  * newest first. This is the only shape written to storage.
  */
-export interface SaveData extends Bindings {
+export interface SaveData extends Required<Bindings> {
   version: 2;
   run: RunState | null;
   parked: RunState | null;
@@ -45,6 +51,7 @@ export interface SaveData extends Bindings {
   bestQuick: number;
   priorQuick: Record<string, number>;
   discoveries: string[];
+  soles: ShoeHistory;
   stamps: StampId[];
   daily: Record<string, number>;
   tourBests: Record<string, number>;
@@ -64,6 +71,8 @@ export interface SaveData extends Bindings {
   effects: boolean;
   reduced: boolean;
   controlsSeen: boolean;
+  /** Show the start card before every fresh run. */
+  guide: boolean;
   last: { distance: number; landing: LandingId }[];
 }
 
@@ -95,6 +104,7 @@ export function defaultSave(): SaveData {
     bestQuick: 0,
     priorQuick: {},
     discoveries: [],
+    soles: { home: [] },
     stamps: [],
     daily: {},
     tourBests: {},
@@ -114,21 +124,11 @@ export function defaultSave(): SaveData {
     effects: true,
     reduced: false,
     controlsSeen: false,
+    guide: true,
     last: [],
   };
 }
 const hats: Hat[] = HATS.map((hat) => hat.id);
-function grantHat(save: Pick<SaveData, 'hats'>, hat: Hat) {
-  if (!save.hats.includes(hat)) save.hats.push(hat);
-}
-function explorationComplete(discoveries: string[]) {
-  const seen = new Set(discoveries);
-  return (
-    WORLDS.filter(({ id, disasters }) =>
-      disasters.some((_, index) => seen.has(`${id}:${index}`)),
-    ).length >= 6
-  );
-}
 /** Parsed JSON straight out of storage: nothing in it is trusted until proved. */
 type StoredSave = Record<string, unknown>;
 
@@ -148,18 +148,6 @@ function readUnlocked(value: unknown, fallback: string[]): string[] {
   ];
 }
 
-/** Lifetime tallies, each left at its default when the stored value is not a count. */
-function readTallies(raw: StoredSave, d: SaveData) {
-  for (const key of ['wins', 'bestHavoc'] as const)
-    if (isCount(raw[key])) d[key] = raw[key];
-}
-
-/** Difficulty aids, which only a stored boolean may turn on. */
-function readAids(raw: StoredSave, d: SaveData) {
-  for (const key of ['assisted', 'gentle'] as const)
-    if (typeof raw[key] === 'boolean') d[key] = raw[key];
-}
-
 /** The `world:disaster` pairs already seen, capped at 100 entries. */
 function readDiscoveries(value: unknown, fallback: string[]): string[] {
   if (!Array.isArray(value)) return fallback;
@@ -169,12 +157,14 @@ function readDiscoveries(value: unknown, fallback: string[]): string[] {
 /** Fields only a v2 save holds: unlocks, tallies, bindings and the saved run. */
 function readVersion2(raw: StoredSave, d: SaveData) {
   d.unlocked = readUnlocked(raw.unlocked, d.unlocked);
-  readTallies(raw, d);
-  readAids(raw, d);
-  Object.assign(d, savedKeys(raw));
+  const tallies = ['wins', 'bestHavoc'] as const;
+  const aids = ['assisted', 'gentle'] as const;
+  for (const key of tallies) if (isCount(raw[key])) d[key] = raw[key];
+  for (const key of aids) if (typeof raw[key] === 'boolean') d[key] = raw[key];
+  Object.assign(d, savedKeys(raw), readScores(raw));
   d.stamps = readStamps(raw.stamps);
   d.discoveries = readDiscoveries(raw.discoveries, d.discoveries);
-  Object.assign(d, readScores(raw));
+  d.soles = readShoes(raw.soles);
   d.run = readCheckpoint(raw.run, d.unlocked);
   d.parked = readCheckpoint(raw.parked, d.unlocked);
   const linked = readCheckpoint(raw.linked, d.unlocked);
@@ -194,7 +184,7 @@ function readRecords(raw: StoredSave, d: SaveData) {
 
 /** Audio and motion preferences, each only a stored boolean may change. */
 function readSettings(raw: StoredSave, d: SaveData) {
-  for (const key of ['music', 'effects', 'reduced'] as const)
+  for (const key of ['music', 'effects', 'reduced', 'guide'] as const)
     if (typeof raw[key] === 'boolean') d[key] = raw[key];
 }
 
@@ -368,28 +358,6 @@ function recordLanding(save: SaveData, s: GameState) {
     save.landings.push(s.landing);
 }
 
-/** Hats earned purely by flying far: 100m, 250m and 400m in one attempt. */
-function awardDistanceHats(save: SaveData, s: GameState) {
-  if (s.distance >= 100 && !save.hats.includes('party'))
-    save.hats.push('party');
-  if (s.distance >= 250 && !save.hats.includes('crown'))
-    save.hats.push('crown');
-  if (s.distance >= 400 && !save.hats.includes('space'))
-    save.hats.push('space');
-}
-
-/** Hats earned by how the attempt was flown, and by finishing exploration. */
-function awardSkillHats(save: SaveData, s: GameState) {
-  if (!s.failed && s.style >= 1000) grantHat(save, 'brain');
-  if (
-    !s.failed &&
-    s.routine &&
-    Object.values(s.routine.counts).filter((count) => count > 0).length >= 3
-  )
-    grantHat(save, 'disco');
-  if (explorationComplete(save.discoveries)) grantHat(save, 'sausage');
-}
-
 /**
  * The save as it stands after an attempt: bests raised, the attempt pushed onto
  * the recent five, and any milestone it crossed granted. The argument is left
@@ -418,6 +386,7 @@ export function finishRound(
     bestHavoc: Math.max(old.bestHavoc, s.havoc),
     unlocked: [...old.unlocked],
     discoveries: [...old.discoveries],
+    soles: markShoe(old.soles, s),
     stamps: [...new Set([...old.stamps, ...earnedStamps(run, s)])],
     hats: [...old.hats],
     landings: [...old.landings],
@@ -429,8 +398,7 @@ export function finishRound(
   recordDiscovery(save, s);
   unlockRelics(save, s);
   recordLanding(save, s);
-  awardDistanceHats(save, s);
-  awardSkillHats(save, s);
+  awardHats(save, s);
   syncStampHats(save);
   return save;
 }

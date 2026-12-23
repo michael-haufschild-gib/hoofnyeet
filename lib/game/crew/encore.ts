@@ -10,7 +10,7 @@ import { CREW } from '../catalogue/crew';
 import { stitchCue } from '../catalogue/encores/surgery';
 import type { CrashFrame } from '../catalogue/wreck';
 import { aimingRing, INK, inkTitle, sticker, StarPop } from './ink';
-import { besideFace } from './sightlines';
+import { besideFace, aboveVan } from './sightlines';
 import type { ArcadeShot } from './staging';
 import { danceAward, danceCue, PolkaBow } from './polka';
 
@@ -57,7 +57,7 @@ export class Encore {
   private readonly award = inkTitle('', 36);
   private readonly ring = aimingRing();
   readonly bow = new PolkaBow();
-  private readonly pulse = new Graphics()
+  private readonly pulse = new Graphics({ label: 'rebound-pulse' })
     .circle(0, 0, 60)
     .stroke({ color: 0xffffff, width: 2.5, alpha: 0.7 });
   readonly pop = new StarPop();
@@ -313,7 +313,9 @@ export class Encore {
     const boost = lastBoost(bank);
     const age = boost ? wreck.time - boost.at : Infinity;
     if (!boost || age < 0 || age >= boostSpan(boost.points)) return;
-    if (!reduced) {
+    // The rolling rig reacts to the jet itself. A pulse at the solver
+    // centre cuts across its eyes as the head swings away.
+    if (!reduced && !wreck.tumble) {
       this.pulse.visible = true;
       this.pulse.position.set(shot.x, shot.y);
       this.pulse.scale.set((radius + age * 80) / 60);
@@ -365,6 +367,7 @@ export class Encore {
       this.beat(shot, wreck, show, radius, reduced);
       this.praise(shot, wreck, show, radius, reduced, density);
     }
+    if (this.timing.visible && !shot.live) aboveVan(this.timing, shot, wreck);
     this.tabAbove = false;
     this.tabLeft = this.tabRight = 0;
   }

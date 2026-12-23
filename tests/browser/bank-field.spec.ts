@@ -176,35 +176,25 @@ test('an earlier course keeps its paid burst and the last bounce spends the rest
 async function moveRows(page: Page) {
   return page.locator('.action-pad .pad-label b').evaluateAll((rows) =>
     rows.map((row) => {
-      const icon = row.querySelector('.pad-icon')?.getBoundingClientRect();
       const pad = row.closest('button')?.getBoundingClientRect();
-      const note = row.parentElement?.querySelector('small');
-      const inside = (r: DOMRect) =>
-        pad &&
-        r.left >= pad.left &&
-        r.right <= pad.right &&
-        r.top >= pad.top &&
-        r.bottom <= pad.bottom;
       const rect = row.getBoundingClientRect();
       const visible =
-        icon &&
-        icon.width > 0 &&
-        inside(rect) &&
-        note &&
-        getComputedStyle(note).clipPath === 'none' &&
-        note.offsetHeight >= 10 &&
-        note.offsetWidth >= 40 &&
-        inside(note.getBoundingClientRect());
+        pad &&
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.left >= pad.left &&
+        rect.right <= pad.right &&
+        rect.top >= pad.top &&
+        rect.bottom <= pad.bottom;
       return {
         name: row.textContent,
-        selected: row.getAttribute('data-selected') === 'true',
-        slot: visible ? [rect.x, rect.y, rect.width, rect.height] : null,
+        slot: visible ? [pad.x, pad.y, pad.width, pad.height] : null,
       };
     }),
   );
 }
 
-test('both verbs stay put through real taps, including after the tenth bounce until the shoe', async ({
+test('each side shows just its current verb in the same target through all ten bounces', async ({
   page,
 }, info) => {
   await smallPhone(page, info.project.name);
@@ -215,18 +205,14 @@ test('both verbs stay put through real taps, including after the tenth bounce un
   const press = (pad: typeof left) => (touch ? pad.tap() : pad.click());
   const name =
     MOVES[await page.evaluate(() => window.__hoof.state.ability)].ground;
-  const pair = ['BOUNCE', 'PUNCH', name, 'FART'];
   await pose(page, 'charge');
   await expect(left).toHaveAccessibleName('BOUNCE');
   await expect(right).toHaveAccessibleName('FART');
   await expect(right).toHaveAccessibleDescription('Summon a demon');
   const ready = await moveRows(page);
-  expect(ready.map((row) => row.name)).toEqual(pair);
-  expect.soft(ready.map((row) => row.slot)).not.toContain(null);
-  expect(ready.filter((row) => row.selected).map((row) => row.name)).toEqual([
-    'BOUNCE',
-    'FART',
-  ]);
+  expect(ready.map((row) => row.name)).toEqual(['BOUNCE', 'FART']);
+  expect(ready.map((row) => row.slot)).not.toContain(null);
+  await expect(page.locator('.special-pad')).toHaveAccessibleName('SPLAT');
   await receipt(page, touch, '0/10 bounces');
   await expect(left.locator('.pad-label small')).toHaveText('0 / 10 · Go!');
   await press(left);
@@ -238,9 +224,8 @@ test('both verbs stay put through real taps, including after the tenth bounce un
     /\+[\d,]+ & speed/,
   );
   const earned = await moveRows(page);
-  expect(earned).toEqual(
-    ready.map((row) => ({ ...row, selected: !row.selected })),
-  );
+  expect(earned.map((row) => row.name)).toEqual(['PUNCH', name]);
+  expect(earned.map((row) => row.slot)).toEqual(ready.map((row) => row.slot));
   await receipt(page, touch, '1/10 bounces');
   await press(right);
   await pose(page, 'burn');

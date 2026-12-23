@@ -1,20 +1,14 @@
-import { test, expect } from './fixtures';
+import { test, expect, openStudio } from './fixtures';
 import type { Sprite } from 'pixi.js';
-import type { GameState } from '../../lib/game/simulation';
 
 test('the illustrated turnstile stays on its axle through rejection and the final helmet gag', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openStudio(page);
   const proof = await page.evaluate(async () => {
-    const simPath = '/lib/game/simulation.ts';
-    const { createGame } = await import(simPath);
+    const path = '/tests/support/dignified.ts';
+    const { dignifiedLanding }: typeof import('../support/dignified') =
+      await import(path);
     const c = window.__hoof;
     c.setExporting(true);
     const r = c.renderer;
@@ -34,63 +28,7 @@ test('the illustrated turnstile stays on its axle through rejection and the fina
       r.reduced = reduced;
       r.gentle = reduced;
       for (const age of [1.7, 1.8, 1.95, 2.15, 2.5, 2.85, 3.2, 3.3, 4.3, 5.3]) {
-        const s = createGame() as GameState;
-        Object.assign(s, {
-          phase: 'landing',
-          world: 'afterlife',
-          x: 3000,
-          impactX: 3000,
-          reactive: true,
-          landing: 'dignified',
-          time: 8 + age,
-          sceneTime: 8 + age,
-        });
-        s.wreck = {
-          bodies: [
-            {
-              id: 1,
-              part: 'offended-head',
-              x: 3000,
-              y: -43,
-              w: 74,
-              h: 83,
-              angle: 0,
-              tint: 0xffffff,
-              alpha: 1,
-              boss: false,
-            },
-          ],
-          focusId: 1,
-          headId: 1,
-          focusX: 3000,
-          focusY: -43,
-          time: 8 + age,
-          kicks: 0,
-          abilityReady: false,
-          abilityAge: 20,
-          havoc: 20,
-          bossHits: 0,
-          caption: '',
-          flash: 0,
-          synergy: '',
-          carnage: {
-            attachments: [],
-            cues: [
-              {
-                id: 'queue-contact',
-                kind: 'landing',
-                stage: 0,
-                at: 8,
-                x: 3000,
-                y: 0,
-                seed: 31,
-                power: 1,
-                world: 'afterlife',
-                landing: 'dignified',
-              },
-            ],
-          },
-        };
+        const s = dignifiedLanding('afterlife', age, 'queue-contact');
         r.reset();
         r.draw(s, 0, s.time);
         const image = () => r.canvas.toDataURL('image/webp', 0.9);

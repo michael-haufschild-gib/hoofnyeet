@@ -1,11 +1,5 @@
-import { drawStraw, drawPaper, drawSyrup } from './spray-ink';
-import {
-  Container,
-  Graphics,
-  Particle,
-  ParticleContainer,
-  Texture,
-} from 'pixi.js';
+import { SprayInk, sprayBatch } from './spray-ink';
+import { Container, Particle, Texture } from 'pixi.js';
 import { GROUND_Y } from '../art/geometry';
 import { noise, type CarnageCue } from '../catalogue/escalation';
 import {
@@ -17,6 +11,7 @@ import {
   type SprayFans,
   type SprayTarget,
 } from './motion/spray-motion';
+import { shrink, solid } from './motion/exit';
 
 type SprayPose = NonNullable<ReturnType<typeof sprayPose>>;
 
@@ -38,26 +33,9 @@ function fitParticle(
   p.scaleY = stretch ? h / texture.height : scale;
 }
 
-// A drop can be a tooth on the next frame. All fields are rewritten, and
-// only the live prefix of each pool is sent to the GPU. The seven materials
-// share one physical source in course-sheets.mjs.
-function batch(label: string) {
-  return new ParticleContainer<Particle>({
-    label,
-    visible: false,
-    dynamicProperties: {
-      vertex: true,
-      position: true,
-      rotation: true,
-      uvs: true,
-      color: true,
-    },
-  });
-}
-
 /** Exercise the particle layout used by the first kick on one tiny quad. */
 export function prepareSpray(parent: Container) {
-  const probe = batch('spray-proof');
+  const probe = sprayBatch('spray-proof');
   probe.visible = true;
   probe.addParticle(new Particle(Texture.WHITE));
   parent.addChild(probe);
@@ -77,9 +55,9 @@ function toothSpin(p: SprayPose, reduced: boolean) {
 /** Independent decorative pools cannot displace a pony or a finale actor. */
 export class SprayEffects {
   readonly air = new Container({ label: 'illustrated-impact-spray' });
-  readonly falling = batch('airborne-spray');
-  readonly ground = batch('contact-liquid-splats');
-  readonly ink = new Graphics({ label: 'spray-materials-and-magnetism' });
+  readonly falling = sprayBatch('airborne-spray');
+  readonly ground = sprayBatch('contact-liquid-splats');
+  readonly ink: SprayInk;
   private readonly drops = reserve(SPRAY_AIR_CAP);
   private readonly splats = reserve(SPRAY_GROUND_CAP);
   private airborne = 0;
@@ -94,7 +72,8 @@ export class SprayEffects {
   private readonly fans: SprayFans = new Map();
 
   constructor(private textures: Record<string, Texture>) {
-    this.air.addChild(this.falling, this.ink);
+    this.ink = new SprayInk(textures);
+    this.air.addChild(this.falling, this.ink.view);
   }
   begin(
     gentle: boolean,
@@ -146,11 +125,12 @@ export class SprayEffects {
     p.texture = texture;
     p.anchorX = 0.5;
     p.anchorY = key === 'droplet' ? 0.77 : 0.5;
-    fitParticle(p, texture, w, h, stretch);
+    const keep = shrink(alpha);
+    fitParticle(p, texture, w * keep, h * keep, stretch);
     p.x = x;
     p.y = y;
     p.rotation = angle;
-    p.alpha = alpha;
+    p.alpha = solid(alpha);
     return p;
   }
   private liquid(
@@ -174,7 +154,7 @@ export class SprayEffects {
     }
     // Candy mode keeps the same silhouette and motion without red anatomy.
     this.airborne++;
-    drawSyrup(this.ink, x, y, r, elongation, angle, alpha);
+    this.ink.syrup(x, y, r, elongation, angle, alpha);
   }
   cue(cue: CarnageCue, age: number, magnet?: SprayTarget) {
     if (age < 0 || age > 18) return;
@@ -228,10 +208,7 @@ export class SprayEffects {
       p.alpha,
     );
     if (p.magnetic && magnet && !this.reduced)
-      this.ink
-        .moveTo(p.x, p.y)
-        .lineTo(magnet.x, magnet.y)
-        .stroke({ color: 0x72f5e3, width: 1.2, alpha: p.alpha * 0.3 });
+      this.ink.tether(p, magnet, false);
   }
 
   /** One tooth from the separate seeded fan. It hops on the track for its
@@ -259,11 +236,7 @@ export class SprayEffects {
       toothSpin(p, this.reduced),
       p.alpha,
     );
-    if (p.magnetic && magnet && !this.reduced)
-      this.ink
-        .moveTo(p.x, p.y)
-        .lineTo(magnet.x, magnet.y)
-        .stroke({ color: 0x72f5e3, width: 1.5, alpha: p.alpha * 0.45 });
+    if (p.magnetic && magnet && !this.reduced) this.ink.tether(p, magnet, true);
   }
   private splat(
     cue: CarnageCue,
@@ -293,12 +266,7 @@ export class SprayEffects {
       )
         return;
       this.grounded++;
-      this.ink
-        .ellipse(p.contactX, y, width * 0.5, width * 0.08)
-        .fill({ color: 0xa579e6, alpha: p.alpha * 0.8 });
-      this.ink
-        .ellipse(p.contactX - width * 0.1, y - 1, width * 0.18, 1)
-        .fill({ color: 0xf1d5ff, alpha: p.alpha });
+      this.ink.pool(p.contactX, y, width, p.alpha);
     }
     if (!this.reduced && p.groundAge < 0.26) {
       for (let j = 0; j < 3; j++) {
@@ -326,18 +294,12 @@ export class SprayEffects {
     const p = sprayPose(cue, index, age, 419, undefined, this.fans);
     if (!p || p.landed || p.x + 20 < this.left || p.x - 20 > this.right) return;
     this.materialCount++;
-    const angle = this.reduced ? -0.4 : p.spin * 0.7;
-    const cs = Math.cos(angle),
-      sn = Math.sin(angle),
-      g = this.ink;
     if (cue.world === 'afterlife') {
       this.sprite('ghost', p.x, p.y, 22, 28, 0, p.alpha * 0.6);
       return;
     }
-    g.save().setTransform(cs, sn, -sn, cs, p.x, p.y);
-    if (cue.world === 'farm') drawStraw(g, p.alpha);
-    else drawPaper(g, p.alpha, this.gentle);
-    g.restore();
+    const angle = this.reduced ? -0.4 : p.spin * 0.7;
+    this.ink.material(p, angle, cue.world === 'farm', this.gentle);
   }
   end() {
     for (const [cue, fan] of this.fans) {
@@ -348,6 +310,7 @@ export class SprayEffects {
     this.ground.visible = this.ground.particleChildren.length > 0;
     this.falling.update();
     this.ground.update();
+    this.ink.end();
   }
   private clear() {
     this.airborne = this.grounded = this.materialCount = 0;

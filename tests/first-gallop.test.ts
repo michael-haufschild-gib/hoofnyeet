@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { controlPair } from '../app/arcade/pads';
 import { ponyPose } from '../lib/game/art/pose';
 import { Hoofbeats } from '../lib/game/audio/live-mix';
-import { Rehearsal } from '../lib/game/crew/chicken';
 import { flightFace } from '../lib/game/equipment/expressions';
 import { newRun } from '../lib/game/run';
 import { advanceFrame } from '../lib/game/session/frame-loop';
@@ -14,6 +13,7 @@ async function fresh(t: TestContext, version = 10) {
   const run = newRun('tour', 127, false, '', 'standard', 'classic', version);
   const { game } = await arena(t, run);
   game.save.controlsSeen = false;
+  game.save.guide = true;
   t.mock.method(game.renderer, 'observeFrame', () => false);
   await game.launch();
   game.dismissTutorial();
@@ -158,36 +158,6 @@ void test('pointer cancellation clears the pending first press and defers the we
     game.recordedEvents.filter((e) => e.sound === 'foley-ray').length,
     1,
   );
-});
-
-void test('the practice chicken and a real pony meet the board at the same speed and moment', async (t) => {
-  for (const hz of [15, 60, 144]) {
-    const { game, s, frame } = await fresh(t);
-    reach(game, 'runup');
-    game.clock.reset();
-    const hen = new Rehearsal(
-      { primaryKey: 'ArrowLeft', secondaryKey: 'ArrowRight' },
-      true,
-    );
-    hen.press('primary', 'pad-1-primary');
-    game.pointerDown('pad-1-primary', 'primary', 'touch');
-    for (let i = 0; i < 4 * hz && !s.launched; i++) {
-      if (i === hz) {
-        hen.press('secondary');
-        game.action('secondary', false, 'touch');
-      }
-      frame(1000 / hz);
-      hen.advance(1 / hz);
-      assert.equal(hen.state.x, s.x);
-      assert.equal(hen.state.y, s.y);
-      assert.equal(hen.state.speed, s.speed);
-      assert.equal(hen.state.taps, s.taps);
-      assert.equal(hen.state.phase, s.phase);
-    }
-    assert.equal(hen.state.launched, true);
-    assert.equal(hen.state.takeoffError, s.takeoffError);
-    assert.equal(hen.state.quality, s.quality);
-  }
 });
 
 void test('a fresh binding can take over a held RUN, and repeating it after an early jump never takes control back', async (t) => {

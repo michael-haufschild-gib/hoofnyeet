@@ -49,6 +49,9 @@ export function hudAttempt(course: Course, chain: number) {
     crew = passGate(crew, untilGate(i, 0), true, 0.5);
   Object.assign(game, {
     phase: 'flight',
+    // Keep the next seat physically reachable while the lesson is on screen.
+    y: -260,
+    vy: -80,
     launched: true,
     reactive: true,
     contentVersion: run.contentVersion,
@@ -93,7 +96,6 @@ export function touchDown(game: GameState, bounces: number) {
     bossHits: game.boss ? Math.min(1 + bounces, 3) : 0,
     caption: '',
     synergy: '',
-    flash: 0,
     kicks: 0,
     abilityAge: 5,
     abilityReady: false,

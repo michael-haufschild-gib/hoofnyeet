@@ -1,6 +1,6 @@
 import {
   assignedAction,
-  isBindingCode,
+  bindingIssue,
   keyPair,
   padSide,
   runwayKeys,
@@ -9,12 +9,13 @@ import {
 } from './bindings';
 import type { GameSession } from './session-view';
 import type { PointerKey } from './model';
-import type { Action } from '../simulation';
+import type { Control } from '../simulation';
 import { STORAGE_KEY } from '../storage';
+import { watchInputDevices } from './input/devices';
 
 type Surface = 'field' | 'pad';
 type MouseSession = Pick<GameSession, 'held' | 'releaseControl'> & {
-  pointerDown(key: PointerKey, action: Action): void;
+  pointerDown(key: PointerKey, action: Control): void;
 };
 type KeyInput = Pick<
   KeyboardEvent,
@@ -29,20 +30,18 @@ type KeyInput = Pick<
 >;
 type KeySession = Pick<GameSession, 'screen' | 'held'> & {
   preparation?: GameSession['preparation'];
+  tutorial?: boolean;
+  dismissTutorial?: () => void;
   keyPair?: GameSession['keyPair'];
   padContacts?: GameSession['padContacts'];
-  action: (action: Action) => void;
+  action(action: Control): void;
   pause: (paused?: boolean) => void;
   save: Bindings;
-  state: Pick<GameSession['state'], 'paused' | 'phase' | 'launchSpan'>;
+  state: Pick<
+    GameSession['state'],
+    'paused' | 'phase' | 'launchSpan' | 'contentVersion'
+  >;
 };
-
-/** A reason to keep listening for a different key, or null for a usable code. */
-export function bindingIssue(save: Bindings, binding: Binding, code: unknown) {
-  if (!isBindingCode(code)) return 'unsupported';
-  const other = binding === 'primaryKey' ? 'secondary' : 'primary';
-  return assignedAction(save, code) === other ? 'duplicate' : null;
-}
 
 /** Let the browser, IME and other handlers finish their own key sequences. */
 export function isReservedKey(e: KeyInput) {
@@ -67,17 +66,18 @@ export function remapIntent(save: Bindings, binding: Binding, e: KeyInput) {
   return bindingIssue(save, binding, e.code) ?? 'bind';
 }
 
-/** Pens, like fingers, use the two screen controls without mouse hints. */
+/** Pens, like fingers, use the screen controls without mouse hints. */
 export function pointerInput(type: string) {
   return type === 'mouse' ? 'mouse' : 'touch';
 }
 
-/** A normal click presses the target. Right click presses the right pad. */
+/** Left clicks follow the target. Right and middle stay physical. */
 export function buttonAction(
   button: number,
-  left: Action = 'primary',
+  left: Control = 'primary',
   runway = false,
-): Action | null {
+): Control | null {
+  if (button === 1) return 'special';
   if (button === 2) return padSide('secondary', runway);
   return button === 0 ? left : null;
 }
@@ -90,7 +90,7 @@ export function fieldAction(
   e: Pick<PointerEvent, 'button' | 'pointerType' | 'clientX'>,
   field: { getBoundingClientRect(): Pick<DOMRect, 'left' | 'width'> },
   primaryOnly = false,
-): Action | null {
+): Control | null {
   // A moving player can cross the midline. Banking on touch requires the bank button.
   if (
     primaryOnly ||
@@ -133,23 +133,47 @@ type Contact = Pick<PointerEvent, 'button' | 'pointerId'>;
 export function pointerKey(
   surface: Surface,
   e: Contact,
-  action: Action,
+  action: Control,
 ): PointerKey {
-  return `${surface}-${e.pointerId}-${e.button === 2 ? 'right-' : ''}${action}`;
+  const origin = e.button === 1 ? 'middle-' : e.button === 2 ? 'right-' : '';
+  return `${surface}-${e.pointerId}-${origin}${action}`;
 }
 
 function pressed(c: Pick<MouseSession, 'held'>, surface: Surface, e: Contact) {
-  const run = pointerKey(surface, e, 'primary');
-  if (c.held.has(run)) return run;
-  const other = pointerKey(surface, e, 'secondary');
-  return c.held.has(other) ? other : undefined;
+  for (const action of ['primary', 'secondary', 'special'] as const) {
+    const key = pointerKey(surface, e, action);
+    if (c.held.has(key)) return key;
+  }
+  return;
 }
 
 // Whichever button started a gallop, the other can jump. This also
 // covers a normal left click directly on the right-hand RUN button.
-function chordAction(first: PointerKey, side: Action, runway: boolean) {
-  if (!runway) return side;
+function chordAction(first: PointerKey, side: Control, runway: boolean) {
+  if (!runway || side === 'special') return side;
+  if (first.endsWith('-special')) return padSide(side, true);
   return first.endsWith('-primary') ? 'secondary' : 'primary';
+}
+
+const BUTTON_MASK = [1, 4, 2] as const;
+
+function buttonHeld(e: Pick<PointerEvent, 'button' | 'buttons'>) {
+  return (e.buttons & (BUTTON_MASK[e.button] ?? 0)) !== 0;
+}
+
+function chordOwner(
+  c: MouseSession,
+  surface: Surface,
+  e: Contact & Pick<PointerEvent, 'buttons'>,
+) {
+  // Prefer an existing side over the middle. A normal left click can
+  // also be holding RUN on the right-hand pad.
+  for (const button of [0, 2, 1] as const) {
+    if (button === e.button || !(e.buttons & BUTTON_MASK[button])) continue;
+    const key = pressed(c, surface, { button, pointerId: e.pointerId });
+    if (key) return key;
+  }
+  return;
 }
 
 /**
@@ -162,31 +186,30 @@ export function mouseChord(
   surface: Surface,
   e: Pick<PointerEvent, 'button' | 'buttons' | 'pointerId' | 'pointerType'>,
   runway = false,
+  withSpecial = true,
 ) {
   if (!c || e.pointerType !== 'mouse') return;
   const side = buttonAction(e.button);
   if (!side) return;
+  const down = buttonHeld(e);
   const held = pressed(c, surface, e);
-  const mask = e.button === 0 ? 1 : 2;
-  if (held && !(e.buttons & mask)) c.releaseControl(held);
-  if (held || (e.buttons & 3) !== 3) return;
-  const first = pressed(c, surface, {
-    pointerId: e.pointerId,
-    button: e.button === 0 ? 2 : 0,
-  });
+  if (held && !down) c.releaseControl(held);
+  if (side === 'special' && !withSpecial) return;
+  if (held || !down) return;
+  const first = chordOwner(c, surface, e);
   if (!first) return;
   const action = chordAction(first, side, runway);
   c.pointerDown(pointerKey(surface, e, action), action);
 }
 
-/** Finish both buttons after a drag or lost capture, even across a jump. */
+/** Finish this pointer's buttons after a drag or lost capture, even across a jump. */
 export function releaseFieldPointer(
   c: Pick<GameSession, 'held' | 'releaseControl'> | null,
   pointerId: number,
   surface: Surface = 'field',
 ) {
   if (!c) return;
-  for (const button of [0, 2]) {
+  for (const button of [0, 2, 1]) {
     const key = pressed(c, surface, { button, pointerId });
     if (key) c.releaseControl(key);
   }
@@ -209,7 +232,9 @@ export function bindSession(
   // The shoe can replace a pad before its finger lifts. Capture may be
   // lost on the document or never start, so finish that pointer here.
   const releasePad = (e: PointerEvent) => {
-    if (c.held.size) releaseFieldPointer(c, e.pointerId, 'pad');
+    if (!c.held.size) return;
+    releaseFieldPointer(c, e.pointerId, 'pad');
+    releaseFieldPointer(c, e.pointerId);
   };
   const blur = () => {
     if (c.preparation) c.preparationInterrupted = true;
@@ -231,6 +256,7 @@ export function bindSession(
   };
   // Pixi also handles this event. Wait for *all* listeners before invalidation.
   const restored = () => setTimeout(() => restorePicture(c), 0);
+  const unwatch = watchInputDevices(() => c.clearInputs());
   window.addEventListener('keydown', down);
   window.addEventListener('keyup', up);
   window.addEventListener('pointerup', releasePad);
@@ -244,6 +270,7 @@ export function bindSession(
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
   return () => {
+    unwatch();
     window.removeEventListener('keydown', down);
     window.removeEventListener('keyup', up);
     window.removeEventListener('pointerup', releasePad);
@@ -257,8 +284,8 @@ export function bindSession(
   };
 }
 
-// Run, Jump, Pause and the queued course loader may keep field focus.
-// Native buttons in a guide or menu keep their own keyboard shortcuts.
+// Run, Jump, Pause and the start card may keep field focus.
+// Native buttons in a menu keep their own keyboard shortcuts.
 const KEYBOARD_OWNERS = [
   'button:not([data-field-control])',
   'a',
@@ -293,7 +320,7 @@ function commandFor(
   save: Bindings,
   code: string,
   runway = false,
-): Action | 'pause' | null {
+): Control | 'pause' | null {
   if (code === 'Escape') return 'pause';
   return (
     assignedAction(save, code, runway) ?? (code === 'KeyP' ? 'pause' : null)
@@ -306,13 +333,23 @@ export function pauseShortcut(save: Bindings, e: KeyInput & { key?: string }) {
   return commandFor(save, e.key === 'Escape' ? 'Escape' : e.code) === 'pause';
 }
 
-function available(c: KeySession, command: Action | 'pause') {
-  const load = c.preparation;
-  if (load)
-    return !load.failed && load.guide !== 'reading' && command === 'primary';
-  if (command === 'pause') return c.screen === 'game';
-  if (c.state.paused || c.state.phase === 'replay') return false;
-  return c.screen === 'game' || (c.screen === 'home' && command === 'primary');
+function available(c: KeySession, command: Control | 'pause') {
+  const { preparation, screen, state } = c;
+  if (command === 'special' && (state.contentVersion ?? 0) < 11) return false;
+  if (preparation || c.tutorial)
+    return command === 'primary' && !preparation?.failed;
+  if (command === 'pause') return screen === 'game';
+  const starts = screen === 'home' && command === 'primary';
+  return (screen === 'game' || starts) && listening(state);
+}
+
+function listening({ paused, phase }: KeySession['state']) {
+  return !paused && phase !== 'replay';
+}
+
+/** Pressing RUN is what the start card asks for. */
+function acceptCard(c: KeySession) {
+  if (c.tutorial || c.preparation?.guide === 'reading') c.dismissTutorial?.();
 }
 
 /** Notify the pad that owns this press once, even if the same key
@@ -320,7 +357,7 @@ function available(c: KeySession, command: Action | 'pause') {
 export function holdControl(
   c: Pick<KeySession, 'held' | 'padContacts'>,
   key: string,
-  action: Action,
+  action: Control,
 ) {
   if (c.held.has(key)) return false;
   c.held.add(key);
@@ -349,6 +386,7 @@ export function handleKeyDown(
     c.pause();
     return;
   }
+  acceptCard(c);
   if (!holdControl(c, e.code, command)) return;
   c.keyPair = keyPair(e.code) ?? c.keyPair;
   // A fresh hold belongs to the course being loaded. Keyup can still
@@ -365,7 +403,10 @@ export function handleKeyDown(
 export function restorePicture(c: GameSession) {
   if (c.disposed) return;
   try {
-    c.graphics?.restoreGraphics();
+    const active = c.screen === 'game' || c.screen === 'results';
+    c.graphics?.restoreGraphics(
+      active ? (c.playback?.sample ?? c.state) : undefined,
+    );
     c.graphicsLost = false;
     c.pictureTime = undefined;
     c.last = 0;

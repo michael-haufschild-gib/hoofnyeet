@@ -7,6 +7,7 @@ import {
   type Texture,
 } from 'pixi.js';
 import type { Playbill } from '../acts/casting';
+import { isMatinee } from '../acts/openings';
 import { selectProgram } from '../effects/shaders/procedural-program';
 import { Eyewitness } from '../effects/eyewitness/stage';
 import type { ArcadeCast } from '../crew/cast';
@@ -22,6 +23,7 @@ import { Martians } from './martians';
 import { Inspector } from './inspector';
 import { WetLane } from './wet-lane';
 import { Windfall } from './windfall';
+import { OpeningShow } from './opening/show';
 
 /**
  * Both the hidden display and the first course frame use this selection.
@@ -32,7 +34,7 @@ export function weatherCast(bill?: Playbill) {
     inspector: !bill || bill.opening === 'inspector',
     saucer: !bill || bill.opening === 'saucer',
     witness: !bill || bill.apex === 'witness',
-    singer: !bill || bill.finale === 'opera',
+    singer: !bill || 'wipeout' in bill || bill.finale === 'opera',
   };
 }
 
@@ -43,7 +45,6 @@ interface Stage extends WeatherCamera {
   textures: Record<string, Texture>;
   scene: Container;
   world: Container;
-  screenFx: Container;
   actors: Container;
   track: Container;
   terrain: Container;
@@ -70,11 +71,13 @@ export class WeatherStage {
   private readonly surface: WetLane;
   private readonly wind: Windfall;
   private readonly cutaway: Radiograph;
-  private readonly bound = new Set<WeatherMesh>();
-  private readonly painted = new Set<WeatherMesh>();
+  private readonly openings: OpeningShow;
+  private bound = new WeakSet<WeatherMesh>();
+  private painted = new WeakSet<WeatherMesh>();
   private pending: WeatherMesh[] = [];
 
   constructor(r: Stage) {
+    this.openings = new OpeningShow(r.textures);
     this.cloud = new Inspector(r.textures);
     this.invasion = new Martians(r.textures);
     this.surface = new WetLane(r);
@@ -96,13 +99,16 @@ export class WeatherStage {
     );
     r.world.addChildAt(this.surface.view, r.world.getChildIndex(r.track));
     r.scene.addChildAt(this.back, r.scene.getChildIndex(r.world));
-    r.scene.addChildAt(this.wind.view, r.scene.getChildIndex(r.screenFx));
+    r.scene.addChildAt(this.openings.view, r.scene.getChildIndex(r.world));
+    r.scene.addChildAt(this.wind.view, r.scene.getChildIndex(r.world) + 1);
     r.actors.addChildAt(this.cutaway.view, r.actors.getChildIndex(r.pony) + 1);
     this.reset();
   }
   private meshes(bill?: Playbill, soloist?: WeatherMesh) {
     const { inspector, saucer, witness, singer } = weatherCast(bill);
     const cast: WeatherMesh[] = [];
+    if (isMatinee(bill?.opening))
+      cast.push(this.openings.meshFor(bill.opening));
     if (inspector || saucer) cast.push(this.burn.view);
     if (inspector) cast.push(this.rain.view, this.bolt.view, this.cloud.view);
     if (saucer) cast.push(this.invasion.ray.view);
@@ -162,11 +168,15 @@ export class WeatherStage {
   }
 
   restoreGraphics() {
-    this.bound.clear();
-    this.painted.clear();
+    this.bound = new WeakSet();
+    this.painted = new WeakSet();
     this.pending.length = 0;
   }
   reset() {
+    this.openings.view.visible = false;
+    this.parkCloud();
+  }
+  private parkCloud() {
     this.surface.reset();
     this.back.visible = this.wind.view.visible = false;
     this.cutaway.view.park();
@@ -221,6 +231,12 @@ export class WeatherStage {
   }
 
   draw(r: WeatherCamera, s: GameState, now: number, ground: number) {
+    if (isMatinee(s.bill?.opening)) {
+      this.parkCloud();
+      this.openings.draw(r, s, now, s.bill.opening);
+      return;
+    }
+    this.openings.view.visible = false;
     const sky = s.weather;
     const wet = elapsed(now, sky?.soaked);
     if (
@@ -248,6 +264,7 @@ export class WeatherStage {
 
   dispose() {
     this.restoreGraphics();
+    this.openings.dispose();
     this.witness.dispose();
     for (const mesh of this.meshes()) {
       mesh.shader?.destroy();

@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { nativeActions } from './inputs';
+import { runwayStep, nativeActions } from './inputs';
 import type { CombinationCue } from '../../lib/game/catalogue/combinations';
 import type { Container } from 'pixi.js';
 import { writeProof } from './proof';
@@ -50,7 +50,7 @@ test('two real buttons earn an anatomical ovation from three different air trick
         time: s.time,
       };
     });
-    if (s.phase === 'runup') await tap(s.jump ? 'secondary' : 'primary');
+    if (s.phase === 'runup') await runwayStep(page, tap, s.jump);
     if (s.phase === 'flight') {
       if (!s.active) await tap('secondary');
       if (

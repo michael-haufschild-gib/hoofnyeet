@@ -16,8 +16,8 @@ import {
   combustionPose,
 } from './motion/combustion-motion';
 
-// Slot's upward fire turbulence, adapted to a finite irregular cartoon billow.
-// One tiny local quad per ignition: no framebuffer, texture or global filter.
+// Inked cartoon fire on one small quad per ignition. The tongues whip while
+// they climb, cool into sooty curls and are eaten from the edge inwards.
 const FRAGMENT = `
 in vec2 vUV;
 in vec4 vColor;
@@ -25,36 +25,43 @@ out vec4 finalColor;
 uniform float uAge;
 uniform float uSeed;
 uniform float uHeat;
+uniform float uBurn;
 uniform float uGentle;
 ${FIRE_NOISE}
+const float SOFT = 0.011;
+float over(float edge, float d) { return smoothstep(edge, edge + SOFT, d); }
 void main() {
   float rise = 1.0 - vUV.y;
-  float t = uAge * 2.3;
-  vec2 p = vec2(vUV.x * 5.0 + uSeed, rise * 5.1 - t * 2.0);
-  float n = fbm(p);
-  float fine = fbm(p * 1.9 + vec2(t * 0.4, 1.7));
-  float center = 0.5 + (n - 0.4) * rise * 0.27;
-  float radius = 0.42 * pow(max(0.001, 1.0 - rise), 0.32);
-  radius += sin(rise * 9.4 + n * 7.0) * 0.055;
-  float edge = abs(vUV.x - center);
-  float contour = 1.0 - smoothstep(radius - 0.035, radius + 0.015, edge);
-  float height = 0.58 + n * 0.43;
-  float crown = 1.0 - smoothstep(height - 0.13, height, rise);
-  float root = smoothstep(0.0, 0.035, rise);
-  float mask = contour * crown * root;
-  float heat = (1.0 - rise * 0.84) * (0.54 + fine * 0.9) * uHeat;
-  vec3 cool = mix(vec3(0.27, 0.12, 0.20), vec3(0.39, 0.24, 0.57), uGentle);
-  vec3 warm = mix(vec3(0.94, 0.19, 0.055), vec3(0.53, 0.45, 0.99), uGentle);
-  vec3 hot = mix(vec3(1.0, 0.77, 0.17), vec3(0.54, 0.98, 0.85), uGentle);
-  vec3 color = mix(cool, warm, smoothstep(0.10, 0.37, heat));
-  color = mix(color, hot, smoothstep(0.35, 0.71, heat));
-  color = mix(color, vec3(1.0, 0.98, 0.81), smoothstep(0.65, 0.88, heat));
-  // An ink edge makes the procedural surface belong to the painted storybook.
-  color = mix(cool, color, smoothstep(0.04, 0.88, contour * crown));
-  float alpha = mask * (0.72 + fine * 0.28);
+  float t = uAge * 3.4 + uSeed;
+  float x = vUV.x - 0.5;
+  x += (noise(vec2(rise * 2.7 - t * 1.7, uSeed)) - 0.5) * 0.4 * rise;
+  float low = 1.0 - min(1.0, rise / 0.24);
+  float belly = 0.37 * sqrt(1.0 - low * low) * (1.0 - smoothstep(0.1, 0.93, rise));
+  float licks = noise(vec2(x * 9.0 + uSeed, rise * 3.6 - t * 2.1)) - 0.42;
+  float d = belly - abs(x) * (0.72 + 0.28 * rise);
+  d += licks * 0.42 * smoothstep(0.08, 0.7, rise);
+  d -= 0.5 * smoothstep(0.74, 1.0, rise) + 0.4 * smoothstep(0.4, 0.5, abs(vUV.x - 0.5));
+  d -= uBurn * (0.27 + 0.3 * noise(vec2(x * 6.0, rise * 5.0 - t)));
+  float core = d - rise * 0.13 - (1.0 - uHeat) * 0.3;
+  vec3 ink = vec3(0.17, 0.03, 0.15);
+  vec3 soot = mix(vec3(0.45, 0.30, 0.40), vec3(0.62, 0.52, 0.86), uGentle);
+  vec3 red = mix(vec3(0.93, 0.13, 0.07), vec3(0.98, 0.36, 0.74), uGentle);
+  vec3 orange = mix(vec3(1.0, 0.49, 0.06), vec3(0.58, 0.52, 1.0), uGentle);
+  vec3 yellow = mix(vec3(1.0, 0.83, 0.18), vec3(0.50, 0.97, 0.87), uGentle);
+  vec3 color = mix(soot, red, over(-0.12, core));
+  color = mix(color, orange, over(0.045, core));
+  color = mix(color, yellow, over(0.105, core));
+  color = mix(color, vec3(1.0, 0.98, 0.84), over(0.18, core));
+  color = mix(ink, color, over(0.026, d));
+  float alpha = over(0.0, d);
   finalColor = vec4(color * alpha, alpha) * vColor;
 }
 `;
+
+/** Link without constructing the flame pool while pictures are loading. */
+export function combustionProgram() {
+  return proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH);
+}
 
 /**
  * The pool of ignition flames: exactly `COMBUSTION_CAP` meshes allocated once
@@ -74,12 +81,13 @@ export class CombustionEffects {
         visible: false,
         label: 'combustion-flame',
         shader: new SceneShader({
-          gl: proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT, FIRE_HASH),
+          gl: combustionProgram(),
           resources: {
             combustion: {
               uAge: { value: 0, type: 'f32' },
               uSeed: { value: 0, type: 'f32' },
               uHeat: { value: 0, type: 'f32' },
+              uBurn: { value: 0, type: 'f32' },
               uGentle: { value: 0, type: 'f32' },
             },
           },
@@ -128,11 +136,11 @@ export class CombustionEffects {
       mesh.label = `combustion-${pose.id}`;
       mesh.position.set(pose.x, pose.y);
       mesh.scale.set(pose.width, pose.height);
-      mesh.alpha = pose.alpha;
       const u = mesh.shader!.resources.combustion.uniforms;
       u.uAge = pose.age;
       u.uSeed = pose.seed;
       u.uHeat = pose.heat;
+      u.uBurn = pose.burn;
       u.uGentle = gentle ? 1 : 0;
     }
   }

@@ -13,27 +13,27 @@ interface Pose {
   bend: number;
   tick: number;
   front: Players;
+  room: number;
 }
 
 type Gesture = (p: Players, pose: Pose) => void;
 
-const pogo: Gesture = (p, { x, y, t, r, a, bend, front }) => {
+const pogo: Gesture = (p, { x, y, t, r, a, bend, front, room }) => {
   const extension = bend * Math.sin(t * 5.7 - 1.4);
-  const foot = y + r * (1.02 + extension * 0.49);
+  const length = r * (1.02 + extension * 0.49);
+  const shoe = Math.min(r * 0.79, room * 1.06);
+  const drop = Math.min(length, room - shoe * 0.62);
+  const foot = y + drop;
+  // A low flip plants the sole. Wind the coil against that fixed
+  // contact until the rider and her hinge pass to the physical rig.
+  const tilt = Number.isFinite(room) ? Math.atan2(drop / 5, r * 0.42) : 0.35;
   for (let i = 0; i < 5; i++) {
     const line = y + ((foot - y) * (i + 0.5)) / 5;
-    p.strip(x, line, 0.47 * r, r * 0.137, i % 2 ? 0.35 : -0.35, 0x481733, a);
-    p.strip(
-      x,
-      line - 1,
-      0.42 * r,
-      r * 0.066,
-      i % 2 ? 0.35 : -0.35,
-      0xaceeff,
-      a,
-    );
+    const turn = i % 2 ? tilt : -tilt;
+    p.strip(x, line, 0.47 * r, r * 0.137, turn, 0x481733, a);
+    p.strip(x, line - 1, 0.42 * r, r * 0.066, turn, 0xaceeff, a);
   }
-  front.print('sneaker', x, foot, r * 0.79, 0.28 * extension, a);
+  front.print('sneaker', x, foot, shoe, 0.28 * extension * (drop / length), a);
 };
 
 const seat: Gesture = (p, { x, y, t, r, a, bend, front }) => {
@@ -253,6 +253,13 @@ const gestures: Record<Ability, Gesture> = {
   cod: hook,
 };
 
+// Finish the gag over the last few frames of descent. Duration follows
+// velocity so the close-up clears the road just as the body takes over.
+function putAway(s: GameState) {
+  if ((s.contentVersion ?? 0) < 11 || s.vy <= 0) return 1;
+  return smoothStep(0, Math.max(14, Math.min(70, s.vy * 0.16)), -s.y);
+}
+
 /** Pose the active trick on both sides of the rider in logical screen pixels. */
 export function stuntArt(
   p: Players,
@@ -260,12 +267,14 @@ export function stuntArt(
   d: Stage,
   s: GameState,
   reduced: boolean,
+  road: number,
 ) {
   const { x, y } = d.s;
+  const room = (s.contentVersion ?? 0) >= 11 ? Math.max(0, road - y) : Infinity;
   const t = reduced ? 0.46 : s.flipProgress;
   const r = Math.min(155, Math.max(56, Math.min(d.size, d.near * 1.99)));
-  const a = smoothStep(0, 0.08, t) * (1 - smoothStep(0.74, 1, t));
-  if (reduced) p.print('gear/' + s.ability, x - r, y, r * 0.78);
+  const a = smoothStep(0, 0.08, t) * (1 - smoothStep(0.74, 1, t)) * putAway(s);
+  if (reduced) p.print('gear/' + s.ability, x - r, y, r * 0.78, 0, a);
   else
     gestures[s.ability](p, {
       x,
@@ -273,8 +282,14 @@ export function stuntArt(
       r,
       t,
       a,
+      room,
       front,
       tick: s.flips,
       bend: Math.sin(t * Math.PI),
     });
+  if (room > r * 2.4) return;
+  const span = Math.max(p.reach(y), front.reach(y));
+  if (span <= room) return;
+  p.fold(x, y, room / span);
+  front.fold(x, y, room / span);
 }

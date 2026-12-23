@@ -49,6 +49,16 @@ export function until(c: CrashWorld, time: number) {
   while (c.elapsed + 0.00001 < time) c.step(STEP);
 }
 
+/** Play SPLAT to keep a late decision live without spending a bounce or
+ * its pot. A motionless, untouched pile now gets the shoe much sooner. */
+export function tumbleUntil(c: CrashWorld, time: number) {
+  while (c.elapsed + 0.00001 < time) {
+    c.action('special');
+    until(c, Math.min(time, c.elapsed + 1.15));
+    assert.equal(c.snapshot().show?.stomp, undefined);
+  }
+}
+
 /** Aim for this ring's lit star at the nearest 15 Hz input frame. */
 export function untilGold(c: CrashWorld, index: number) {
   const bank = c.snapshot().show?.bank;
@@ -74,6 +84,17 @@ export function spendKicks(c: CrashWorld) {
 export function localTrick(s: GameState) {
   const gate = untilGate(s.crew?.gate ?? 0, s.phaseTime);
   switch (s.world) {
+    case 'morgue':
+    case 'flume':
+    case 'aviary':
+    case 'crypt':
+    case 'noon':
+    case 'nebula':
+      if (s.flaps && !s.flapCooldown) act(s, 'primary');
+      // Catch passengers by putting each gate inside its own roll.
+      if (!s.flipActive && ((gate > 0 && gate < 0.42) || s.world === 'crypt'))
+        act(s, 'secondary');
+      break;
     case 'glue':
     case 'chapel':
     case 'vault':

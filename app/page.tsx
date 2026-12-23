@@ -11,8 +11,8 @@ import { toggleSound } from '@/lib/game/session/session-preferences';
 import { Topbar } from './screens/topbar';
 import { Arena, type Field } from './screens/arena';
 import { useResultTaps } from './arcade/in-field/result-taps';
-import { CONTENT_VERSION } from '@/lib/game/content';
-import { LiveAnnouncer, TutorialDialog } from './screens/shell-chrome';
+import { LiveAnnouncer } from './screens/live-announcer';
+import { StartCard } from './screens/start-card';
 import { PanelDialog } from './panels/panel-dialog';
 import { deriveView, type Derived } from './screens/derive-view';
 import { playTarget, shellActions } from './screens/shell-actions';
@@ -46,6 +46,7 @@ const initial: ViewState = {
   archiveFailed: false,
   wardrobe: null,
   fps: 60,
+  soundWaiting: false,
 };
 
 /** Warns when the address carries a challenge this build can no longer run. */
@@ -197,18 +198,13 @@ function DialogLayer({
         />
       )}
       {showGuide(view) && (
-        <TutorialDialog
+        <StartCard
           preparation={view.preparation}
-          contentVersion={view.run?.contentVersion ?? CONTENT_VERSION}
-          kit={view.run ?? undefined}
-          keyboard={{
-            pair: view.keyPair,
-            choose: (pair) => controller.current?.practiceKeys(pair),
-          }}
+          pair={view.keyPair}
           onBack={() => controller.current?.home()}
           save={view.save}
-          assisted={holdRun(view.run)}
-          onDismiss={() => {
+          hold={holdRun(view.run)}
+          onStart={() => {
             controller.current?.dismissTutorial();
             if (!view.preparation) actions.focus();
           }}
@@ -308,6 +304,7 @@ export default function Home() {
           onHelp={() => actions.open('help')}
           onRecord={() => actions.open('scrapbook')}
           soundOn={!!(view.save.music || view.save.effects)}
+          soundWaiting={view.soundWaiting}
           onHome={() => controller.current?.home()}
           onToggleSound={() => {
             if (controller.current) toggleSound(controller.current);

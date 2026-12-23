@@ -4,7 +4,11 @@ import type { GameState } from '../game-state';
 import { STOMP_WINDUP, type LastStomp } from '../catalogue/crash-show';
 import { lastBoost } from '../catalogue/encores/banking';
 import { PAW_TIME, tauntProgress } from '../catalogue/encores/runway';
-import { impactWeight, type CarnageCue } from '../catalogue/escalation';
+import {
+  impactWeight,
+  type ContactLoad,
+  type CarnageCue,
+} from '../catalogue/escalation';
 import type { CrashFrame } from '../catalogue/wreck';
 
 // The wound is permanent. Each row can still stare, grit and howl.
@@ -103,18 +107,35 @@ function bruise(w: CrashFrame, gentle: boolean) {
   if (!hit || !c) return;
   const age = w.time - hit.at;
   if (!c.rig && age > 0.44) return;
+  if (w.show?.rolling && !c.rig) return hardHit(c, gentle);
   // Earlier films have no running injury total and play the recorded grade.
-  const weight = w.carnage?.trauma === undefined ? c.grade : impactWeight(c);
-  return grimace(weight, age, gentle);
+  return grimace(
+    w.carnage?.trauma === undefined ? c.grade : impactWeight(c),
+    age,
+    gentle,
+  );
+}
+
+function hardHit(c: ContactLoad, gentle: boolean): Mood {
+  return gentle || c.speed < 22 ? 'clenchFace' : 'wailFace';
+}
+
+// A passing scrape can move the cheek. Only a hard direct impact can
+// interrupt the face. Hold one expression for the duration of the hit.
+function cheekHit(w: CrashFrame, hit: CarnageCue) {
+  const c = hit.contact;
+  if (!c || hit.at > w.time) return false;
+  if (c.rig) return true;
+  if (hit.bodyId !== w.headId) return false;
+  if (!w.show?.rolling || c.boot) return true;
+  return c.speed >= 15 && w.time - hit.at <= 0.23;
 }
 
 function jawHit(w: CrashFrame, cues: CarnageCue[]) {
   for (let i = cues.length - 1; i >= 0; i--) {
     const hit = cues[i];
     if (!hit || w.time - hit.at >= 0.89) break;
-    if (!hit.contact || hit.at > w.time) continue;
-    if (!hit.contact.rig && hit.bodyId !== w.headId) continue;
-    return hit;
+    if (cheekHit(w, hit)) return hit;
   }
   return;
 }
@@ -144,7 +165,8 @@ function scar(damage: number) {
 
 // The glove closes the jaw, the exhaust blows it wide open. Include
 // only distinct swings in the damage, never the repeat taps in a swing.
-function recoil(w: CrashFrame) {
+/** Share the live jaw timing with the alternate damage sheets. */
+export function flinchPose(w: CrashFrame) {
   const { time, show } = w;
   if (show?.stomp) return time - show.stomp.at < STOMP_WINDUP * 0.54 ? 0 : 2;
   const shot = slap(w);
@@ -167,6 +189,11 @@ function flinch(w: CrashFrame) {
   if (!hit?.contact) return 0;
   const weight = impactWeight(hit.contact);
   const age = w.time - hit.at;
+  if (w.show?.rolling && !hit.contact.rig) return weight === 3 ? 2 : 1;
+  return gradeFlinch(weight, age);
+}
+
+function gradeFlinch(weight: number, age: number) {
   if (age > 0.22 + weight * 0.06) return 0;
   if (weight === 3) return age < 0.15 ? 2 : 1;
   return weight === 2 ? 1 : 0;
@@ -183,7 +210,7 @@ export function crashFace(
   if (live && w.show?.stomp?.strike) return;
   const damage = w.carnage?.trauma;
   if (live && damage && !gentle)
-    return scar(damage + (w.show?.antics?.punches ?? 0))[recoil(w)];
+    return scar(damage + (w.show?.antics?.punches ?? 0))[flinchPose(w)];
   return cleanFace(w, gentle, live);
 }
 

@@ -10,7 +10,8 @@ import { PinballStage } from '../effects/pinball/stage';
 import type { ArcadeShot, TouchZones } from './sightlines';
 import { BossCam, bossScreen } from './boss/cam';
 import { Encore } from './encore';
-import { BigFinish } from './stomp';
+import { BigFinish, stompShot } from './stomp';
+import type { Imprint } from '../effects/viscera/pressed';
 import { clueAt } from './culprit';
 import { Parade } from './parade';
 
@@ -68,6 +69,7 @@ export class ArcadeCast {
   gauge?: (s: GameState) => void;
   follow?: (shot: ArcadeShot, s: GameState) => void;
   lastShot?: ArcadeShot;
+  speech?: ArcadeShot['speech'];
   invasion?: Invasion;
   opera?: OperaTheatre;
   surgery?: OperatingTheatre;
@@ -108,13 +110,20 @@ export class ArcadeCast {
     if (!ready && !(this.follow && s.phase === 'runup')) return null;
     const shot = stageShot(r, s, this.buttons);
     shot.face = faceBounds(r, s, this.portrait);
+    shot.speech = this.speech;
     this.lastShot = shot;
     this.follow?.(shot, s);
     return ready ? shot : null;
   }
 
   /** The wake lives inside the world, in front of props but behind the pony. */
-  draw(r: Theater, s: GameState, cutaway?: number, shot = this.measure(r, s)) {
+  draw(
+    r: Theater,
+    s: GameState,
+    cutaway?: number,
+    shot = this.measure(r, s),
+    imprint?: Imprint,
+  ) {
     if (!shot) return;
     shot.cutaway = cutaway;
     const { world, zoom, budget, reduced } = r;
@@ -127,17 +136,28 @@ export class ArcadeCast {
       this.witness.draw(shot, s, r);
     }
     this.parade.draw(shot, s, reduced, budget.density);
-    this.opera?.draw(shot, s.wreck, world.y, reduced, budget.density);
+    this.opera?.draw(
+      shot,
+      s.wreck,
+      world.y,
+      reduced,
+      budget.density,
+      s.bill,
+      s.seed,
+      r.gentle,
+    );
     const edge = this.pinball(shot, s, r);
     this.encore.draw(shot, s.wreck, reduced, budget.density, edge);
     this.finish.draw(
-      shot,
+      stompShot(shot, s),
       s.world,
       s.wreck,
       reduced,
       budget.density,
       r.gentle,
       clueAt(s),
+      s.failed || s.jumpMiss || s.bill?.boot ? undefined : s.wildFoot,
+      imprint,
     );
     if (s.wreck && s.boss)
       this.boss.draw(

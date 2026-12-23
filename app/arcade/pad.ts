@@ -16,21 +16,15 @@ type Icon =
   | 'pulse'
   | 'special';
 
-/** Printed verb and matching artwork, even between charges. */
-export interface PadMove {
+/** The action currently under a fingertip, mouse button or key. */
+export interface PadState {
   icon: Icon;
   label: string;
   friend?: CrewId;
-}
-
-/** A logical pad. Physical taps, keys and canvas presses all use this action. */
-export interface PadState extends PadMove {
   detail: string;
   disabled: boolean;
   hot: boolean;
   fill?: number;
-  /** Fixed order. The lit move is always the accessible action name. */
-  alternatives?: readonly [PadMove, PadMove];
 }
 
 /** Create a fresh control description for one sampled action. */

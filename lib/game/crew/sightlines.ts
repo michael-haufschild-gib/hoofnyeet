@@ -18,6 +18,8 @@ export interface ArcadeShot {
   /** Posed face including camera, live stretch and rotation, in canvas pixels. */
   face?: { left: number; right: number; top: number; bottom: number };
   wager?: { left: number; right: number; top: number; bottom: number };
+  /** The open speech balloon. */
+  speech?: { left: number; right: number; top: number; bottom: number };
   w: number;
   h: number;
   top: number;
@@ -245,6 +247,30 @@ export function besideFace(
   return { x: within(6 + half, x, edge - half), y: sky.center, fit };
 }
 
+/** Where a noise leaves her: straight out of the muzzle, whichever way the
+ * roll has turned it. Keep the whole word of this size in the picture. */
+export function beyondFace(
+  shot: ArcadeShot,
+  gap: number,
+  word: { width: number; height: number },
+) {
+  const { face, x, y, w, top, bottom } = shot;
+  if (!face) return;
+  const middle = (face.left + face.right) / 2;
+  const level = (face.top + face.bottom) / 2;
+  const neck = Math.max(1, Math.hypot(middle - x, level - y));
+  const reach = 1 + ((face.right - face.left) * 0.55 + gap) / neck;
+  const half = word.width / 2 + 6;
+  return {
+    x: within(half, x + (middle - x) * reach, w - half),
+    y: within(
+      top + word.height / 2,
+      y + (level - y) * reach,
+      bottom - word.height / 2,
+    ),
+  };
+}
+
 /** The locator, camera and live controls all share this exact point.
  * Reach is centre-to-centre in logical canvas pixels. Follow even when
  * the camera hands off to a detached head or commandeered prop. */
@@ -286,4 +312,17 @@ export function followCue(
     y: Math.round(level + (within(high, 0.5 * h, floor) - level) * visit),
     reach: Math.round(reach + (flank - reach) * visit),
   };
+}
+
+/** Raise a replay award in screen pixels just enough to clear the siren. */
+export function aboveVan(
+  tab: { y: number; height: number },
+  shot: ArcadeShot,
+  wreck: NonNullable<GameState['wreck']>,
+) {
+  const car = wreck.road?.van;
+  if (!car || car.clear) return;
+  const roof = shot.y - (wreck.focusY + 222) * shot.zoom;
+  const half = tab.height * 0.5;
+  tab.y = Math.max(shot.top + half, Math.min(tab.y, roof - half - 8));
 }

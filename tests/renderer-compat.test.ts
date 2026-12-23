@@ -4,7 +4,7 @@ import { Mesh } from 'pixi.js';
 import { withMediumPrecision } from './support/medium-precision';
 import { CombustionEffects } from '../lib/game/effects/combustion';
 import { comicBurst } from '../lib/game/effects/comic-burst';
-import { ImpactLens } from '../lib/game/effects/impact-lens';
+import { AbilityLens } from '../lib/game/effects/ability-lens';
 import { NuclearEffects } from '../lib/game/effects/nuclear';
 import { RocketExhaust } from '../lib/game/effects/rocket-exhaust';
 import { CostumeSheen } from '../lib/game/effects/shaders/costume-sheen';
@@ -20,7 +20,7 @@ function captureEffects() {
     const combustion = new CombustionEffects();
     const exhaust = new RocketExhaust();
     const nuclear = new NuclearEffects({});
-    const lens = new ImpactLens();
+    const lens = new AbilityLens();
     const costume = new CostumeSheen();
     const portal = portalVortex();
     const burst = comicBurst();

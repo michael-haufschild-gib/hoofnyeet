@@ -9,12 +9,16 @@ import type { ControllerRef } from '../../screens/types';
 import { promptWord, readyAction } from './prompt';
 import { promptDock } from './dock';
 
+function inFlight(s: GameState) {
+  return s.phase === 'flight' && (s.contentVersion ?? 0) >= 11;
+}
+
 function lettering(row: HTMLDivElement) {
   let font = 0;
   return (shot: ArcadeShot, s: GameState) => {
     shot.live = true;
     if (row.hidden) return;
-    const { x, y, size } = promptDock(shot, s.phase === 'runup');
+    const { x, y, size } = promptDock(shot, s.phase === 'runup', inFlight(s));
     if (!font) row.style.removeProperty('visibility');
     if (font !== size) {
       row.style.fontSize = size + 'px';

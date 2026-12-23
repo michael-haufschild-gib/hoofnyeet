@@ -106,7 +106,8 @@ void test('a visible rider is a winning shot. Earlier rules need a centred roll,
 });
 
 void test('a landing in the middle of a photo call still settles the last crossing', () => {
-  const { s, poses } = flight(Infinity, 72, 0);
+  // At this speed the third gate is cut short by ground contact.
+  const { s, poses } = flight(Infinity, 53, 0);
   const witness = s.crew?.witness;
   assert.equal(poses.at(-1)?.crew?.witness?.verdict, undefined);
   assert.equal(witness?.verdict?.won, false);
@@ -116,7 +117,7 @@ void test('a landing in the middle of a photo call still settles the last crossi
   assert.equal(s.events.filter((e) => e.sound === 'foley-cork').length, 0);
   const last = poses.at(-1)?.phaseTime;
   if (last === undefined) assert.fail('No last airborne frame');
-  const saved = flight(last, 72, 0);
+  const saved = flight(last, 53, 0);
   assert.equal(saved.s.crew?.witness?.verdict?.won, true);
   assert.equal(saved.s.crew?.team.length, 1);
   assert.equal(saved.s.crew?.gate, 3);

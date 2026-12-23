@@ -1,9 +1,11 @@
+import { stageFor } from '@/lib/game/special/pad';
 import { bankCue, canBank } from '@/lib/game/catalogue/encores/banking';
 import type { PlayInput } from '@/lib/game/session/model';
 import {
   canSaveJump,
   jumpTarget,
   type Action,
+  type Control,
   type GameState,
 } from '@/lib/game/simulation';
 import {
@@ -17,14 +19,15 @@ import { air } from '../flight-pads';
 import { guideAir } from '../skill-progress';
 import { fieldControls } from './commands';
 
-/** Ask for one action on the last input device. Touch uses the two pads. */
+/** Ask for one action on the last input device. Touch uses the pads. */
 export function promptWord(
-  action: Action | undefined,
+  action: Control | undefined,
   save: Bindings,
   source: PlayInput = 'keyboard',
   { runway, pair }: KeyHint = {},
 ) {
   if (!action || source === 'touch') return;
+  if (source === 'mouse' && action === 'special') return 'Middle click';
   if (source === 'mouse')
     return padSide(action, runway) === 'primary' ? 'Click left' : 'Click right';
   return 'Press ' + keyLabel(save, action, { runway, words: true, pair });
@@ -66,8 +69,7 @@ function legacyAction(s: GameState): Action | undefined {
   return;
 }
 
-/** The same live windows as the controls, with one timely command at a time. */
-export function readyAction(
+function ordinary(
   game: GameState,
   goal: Derived['goal'] = null,
 ): Action | undefined {
@@ -79,5 +81,25 @@ export function readyAction(
   const jump = jumpTarget(game);
   if (jump.ready) return 'secondary';
   if (jump.start - game.x > game.speed * 0.58) return 'primary';
+  return;
+}
+
+/** Keep the timed native actions first. During a committed jump, teach
+ * the middle button once per phase. */
+export function readyAction(
+  game: GameState,
+  goal: Derived['goal'] = null,
+): Control | undefined {
+  const move = ordinary(game, goal);
+  if (move || game.paused || game.failed || game.phaseTime < 0.2) return move;
+  if (game.phase === 'runup' || game.phase === 'countdown') return;
+  const stage = stageFor(game);
+  if (
+    stage &&
+    game.special?.cue?.stage !== stage &&
+    game.special?.armedAt === undefined &&
+    !game.special?.pending
+  )
+    return 'special';
   return;
 }

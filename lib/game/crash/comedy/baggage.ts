@@ -18,6 +18,7 @@ function sickBag(a: Act, stomach: Piece, at: Spot) {
     stomach.part = 'screaming';
     const pos = point(stomach);
     a.paint('fountain', pos, 0.49, 126);
+    fling(stomach, a.forward - 4, -4, -5);
     const breakfast = a.toss('hotcakes', shift(pos, 16, -53), 57, [
       a.forward + 5,
       -14,
@@ -25,7 +26,6 @@ function sickBag(a: Act, stomach: Piece, at: Spot) {
       4,
     ]);
     weight(breakfast, 0.078);
-    fling(stomach, a.forward - 4, -4, -5);
   });
   a.sound('squish', at, 0.42);
 }

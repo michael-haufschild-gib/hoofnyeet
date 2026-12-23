@@ -18,7 +18,6 @@ function picture(): CrashFrame {
     focusX: 0,
     focusY: 0,
     caption: '',
-    flash: 0,
     synergy: '',
     show: crashLineup(
       passGate(boardingOrder('candy', 33), GATE.first, true, 0.5),

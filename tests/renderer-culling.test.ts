@@ -10,9 +10,11 @@ import {
   paintAftermath,
   paintBestMarker,
   paintLanding,
+} from '../lib/game/renderer/course-layer';
+import {
   layoutLabels,
   prepareCourseLabels,
-} from '../lib/game/renderer/course-layer';
+} from '../lib/game/renderer/course/signs';
 import {
   paintProps,
   paintRings,
@@ -64,7 +66,6 @@ function stage(t: TestContext) {
     havoc: 0,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
   s.wreck = wreck;
@@ -83,6 +84,7 @@ void test('an offscreen body keeps its pooled sprite, takes the latest pose on r
   paintBodies(r, s, true);
   const p = sprite(7);
   assert.equal(p.visible, false);
+  assert.equal(p.parent, null);
   assert.equal(p.texture, Texture.EMPTY);
   r.world.x = -980;
   plate.angle = 1.51;
@@ -91,6 +93,7 @@ void test('an offscreen body keeps its pooled sprite, takes the latest pose on r
   paintBodies(r, s, true);
   assert.equal(sprite(7), p);
   assert.equal(p.visible, true);
+  assert.equal(p.parent, r.actors);
   assert.equal(p.texture, Texture.WHITE);
   assert.equal(p.tint, plate.tint);
   assert.equal(p.rotation, plate.angle);
@@ -98,6 +101,7 @@ void test('an offscreen body keeps its pooled sprite, takes the latest pose on r
   r.world.x = 0;
   paintBodies(r, s, true);
   assert.equal(p.visible, false);
+  assert.equal(p.parent, null);
   wreck.bodies = [body(31, 1020, -50)];
   paintBodies(r, s, true);
   assert.equal(p.destroyed, true);

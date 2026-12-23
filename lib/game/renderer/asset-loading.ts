@@ -1,5 +1,6 @@
 import { getResolutionOfUrl, ImageSource, Texture } from 'pixi.js';
 import { WORLDS } from '../content';
+import { WILD_FEET } from '../catalogue/shoes/footwear';
 import {
   courseMediaPath,
   decodedImage,
@@ -7,6 +8,7 @@ import {
   loadStep,
   releaseImage,
 } from '../load-step';
+import { choosesInStyles, slimPrint } from '../data/slim-prints';
 import { looseSpritePaths } from '../data/sprite-list';
 import { venuePictures } from './visitors';
 
@@ -39,13 +41,14 @@ const localArt = new Set(
   WORLDS.flatMap(({ id, art }) => [
     art,
     ...venuePictures(id).map(({ path }) => path),
-  ]),
+  ]).concat(WILD_FEET.map((id) => '/arcade/stomp-' + id + '.webp')),
 );
 
 // These sheets also appear in CSS. A separate fetch can replace the
 // browser's image cache entry and force the next page icon to download again.
 const pageSheets = new Set([
   '/arcade/crew.webp',
+  '/arcade/passengers.webp',
   '/arcade/kit-dental.webp',
   '/arcade/kit-heckle.webp',
   '/arcade/kit-jury.webp',
@@ -172,18 +175,10 @@ async function decodeBlob(blob: Blob, signal: AbortSignal) {
   }
 }
 
-// Crew also appears on the page. Browsers that only understand <picture>
-// must keep the same WebP as the plain background-image fallback.
 function alternateSheet(path: string) {
-  if (path === '/arcade/faces.webp')
-    return courseMediaPath('/arcade/faces.avif');
-  if (
-    path === '/arcade/crew.webp' &&
-    globalThis.CSS?.supports(
-      'background-image',
-      'image-set(url(crew.avif) type("image/avif"), url(crew.webp) type("image/webp"))',
-    )
-  )
+  if (path === '/arcade/faces.webp' || path.startsWith('/arcade/props-'))
+    return courseMediaPath(path.replace(/\.webp$/, '.avif'));
+  if (path === '/arcade/crew.webp' && choosesInStyles())
     return courseMediaPath('/arcade/crew.avif');
   return undefined;
 }
@@ -196,8 +191,8 @@ async function readPixels(
   shared: SharedPicture,
   signal: AbortSignal,
 ): Promise<Pixels> {
-  const url = courseMediaPath(path);
-  const local = localArt.has(path);
+  const url = courseMediaPath(await slimPrint(path));
+  const local = localArt.has(path) || path.startsWith('/arcade/wipeout-');
   const avif = alternateSheet(path);
   // Match plain <img> and CSS requests, including their credentials mode.
   // Local art needs its original bytes to restore evicted pixels offline.
@@ -216,11 +211,31 @@ async function readPixels(
   return createImageBitmap(blob);
 }
 
+// Single-pixel ink shimmers when a moving actor covers only a fraction of
+// its printed cell. Limit the chain to the sheet's bleed allowance. The
+// scenery, text, and full-size cutouts stay at their original resolution.
+function inkLevels(path: string) {
+  if (/^\/arcade\/(props-|fan-|wipeout-|butchery\.)/.test(path)) return 2;
+  if (
+    /^\/arcade\/(kit-jury|faces|crew|passengers|surrender|cargo)\.webp$/.test(
+      path,
+    )
+  )
+    return 1;
+  return 0;
+}
+
 function pictureTexture(path: string, pixels: Pixels) {
   const label = new URL(path, document.baseURI).href;
+  const levels = inkLevels(path);
   const source = new ImageSource({
     label,
     resource: pixels,
+    autoGenerateMipmaps: levels > 0,
+    // Pick one prefiltered size. Blending two levels can change the last
+    // color bit on identical mesh poses. Keep both texel filters bilinear.
+    mipmapFilter: levels ? 'nearest' : 'linear',
+    lodMaxClamp: levels || undefined,
     resolution: getResolutionOfUrl(path),
     alphaMode: 'premultiply-alpha-on-upload',
   });

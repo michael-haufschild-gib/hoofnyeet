@@ -17,6 +17,12 @@ export class PropDrops {
     private stage: CrashStage,
     private log: CarnageLog,
   ) {}
+  /** Queue the carried piano once, on the first tick that reaches 2.4 seconds. */
+  equipmentFollowup() {
+    this.log.beat('equipment-followup', 2.4, () => {
+      if (this.stage.has('piano')) this.deliverProp('piano', 165, 155);
+    });
+  }
   /** Drops the tracked prop when the body behind it leaves the world. */
   forget(piece: Piece) {
     if (this.prop === piece) this.prop = null;

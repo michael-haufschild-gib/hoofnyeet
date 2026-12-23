@@ -4,6 +4,13 @@ import { GROUND_Y, PONY_BODY_Y } from './geometry';
 import type { GameState } from '../game-state';
 import { smoothStep } from '../weather/clock';
 
+/** Room in CSS pixels for the first landing caption, before layout can
+ * measure it. Narrow phones keep the two-line strip. Ease the change of
+ * depth as landscape browsers hide or show their toolbars. */
+export function commentaryDepth(width: number, height: number) {
+  return width <= 430 ? 41 : 24 + 17 * smoothStep(320, 350, height);
+}
+
 /**
  * One resolved camera shot in screen space: `x`/`y` are the world point under
  * the lens, `zoom` scales world units to pixels, and `ground`, `subjectTop` and
@@ -18,6 +25,10 @@ export interface CameraFrame {
   safeTop: number;
   /** Last subject x used to carry the camera forward before easing the composition. */
   followX?: number;
+  /** Previous live display age, including the fractional solver step. */
+  motionAge?: number;
+  /** Physical driver on the last roll frame, including Rapier handle zero. */
+  driverId?: number;
   /** Pixels per actor unit when the airborne horse is drawn in the foreground. */
   subjectZoom?: number;
   /** Visible radius of the brass monocle around a distant player. */

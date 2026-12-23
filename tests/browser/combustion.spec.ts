@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, openStudio } from './fixtures';
 import type { GameState } from '../../lib/game/simulation';
 import type { CombustionEffects } from '../../lib/game/effects/combustion';
 import type { WebGLRenderer } from 'pixi.js';
@@ -12,13 +12,7 @@ declare global {
 test('recorded ignition adds bounded fire, cools into smoke and survives graphics recovery', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openStudio(page);
   const proof = await page.evaluate(async () => {
     const simPath = '/lib/game/simulation.ts';
     const { createGame } = await import(simPath);
@@ -63,7 +57,6 @@ test('recorded ignition adds bounded fire, cools into smoke and survives graphic
       havoc: 20,
       bossHits: 0,
       caption: '',
-      flash: 0,
       synergy: '',
       carnage: {
         attachments: [],
@@ -106,7 +99,7 @@ test('recorded ignition adds bounded fire, cools into smoke and survives graphic
     fire.view.visible = false;
     r.app.render();
     const original = image();
-    captures.push({ id: 'original-ovals', url: original });
+    captures.push({ id: 'without-fire', url: original });
     r.gentle = true;
     r.draw(s, 0, s.time);
     const gentle = image();

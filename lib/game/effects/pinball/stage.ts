@@ -136,10 +136,16 @@ class Machine {
   }
   draw(p: TablePose) {
     const { x, y, sx, sy } = p.layout;
+    // Wheeled in from the wings. Afterwards the floor gives way.
+    const gone = p.motion * (1 - p.fade);
     this.view.visible = true;
-    this.view.position.set(x - sx * 221 * p.motion * (1 - p.enter), y);
+    this.view.position.set(
+      x - sx * 221 * p.motion * (1 - p.enter),
+      y + p.screen.h * 1.4 * gone * gone - sy * 40 * Math.sin(gone * Math.PI),
+    );
     this.view.scale.set(sx, sy);
-    this.view.alpha = p.enter * p.fade;
+    this.view.rotation = -0.38 * gone;
+    this.view.alpha = p.motion ? 1 : p.enter * p.fade;
     this.cabinet.draw(p);
     this.tongue.draw(p);
     this.jaw(p);

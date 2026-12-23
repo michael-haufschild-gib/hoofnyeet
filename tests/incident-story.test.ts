@@ -51,7 +51,6 @@ void test('the photo catches the encore but the headline and every score come fr
       havoc: 22,
       bossHits: 0,
       caption: 'A BRIEF INTERRUPTION',
-      flash: 0,
       synergy: '',
       carnage: {
         cues: [

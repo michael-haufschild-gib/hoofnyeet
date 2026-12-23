@@ -31,6 +31,10 @@ const RETORT_GAP = 2.28;
 export class CarnageLog {
   carnage: CarnageCue[] = [];
   trauma = 0;
+  crush = 0;
+  wound?: CarnageFrame['wound'];
+  retort?: CarnageFrame['retort'];
+  spill?: CarnageFrame['spill'];
   attachments: CarnageFrame['attachments'] = [];
   sketches?: CrashFrame['sketches'];
   gearCues?: readonly import('../equipment/cues').GearCue[];
@@ -44,7 +48,6 @@ export class CarnageLog {
   private line = 'SHIT’S ABOUT TO GO DOWN.';
   private spokenAt = -1;
   private asideAt = 0;
-  flash = 0;
   havoc = 0;
   bossHits = 0;
   readonly bossTarget: number;
@@ -173,7 +176,6 @@ export class CarnageLog {
       this.bossCarnage(boss);
     this.havoc += 120;
     boss.tint = 0xffa2ac;
-    this.flash = 0.5;
     const at = boss.body.translation();
     this.emit('metalcrash', at.x * SCALE, at.y * SCALE, 0.7, 0.04);
     if (this.stage.elapsed >= this.verdictUntil) {
@@ -301,7 +303,7 @@ export class CarnageLog {
     y = this.stage.focus.translation().y * SCALE,
     value = 1,
     freeze = 0,
-    source?: 'move',
+    source?: 'move' | 'foley',
   ) {
     const event: GameEvent = {
       kind: 'crunch',
@@ -313,7 +315,7 @@ export class CarnageLog {
       value,
       freeze,
     };
-    if (source === 'move') event.move = true;
+    if (source) event[source] = true;
     this.events.push(event);
   }
   /**

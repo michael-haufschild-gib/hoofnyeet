@@ -85,3 +85,35 @@ void test('consistent severe overload reacts early while minor misses need the f
   sample(mild, 45, 0.6);
   assert.equal(mild.density, 0.55);
 });
+
+void test('high refresh touch screens combine only ordinary pictures and carry the exact elapsed time', () => {
+  for (const [hz, painted] of [
+    [60, 60],
+    [90, 90],
+    [120, 60],
+    [144, 72],
+    [240, 80],
+  ] as const) {
+    for (const touch of [true, false]) {
+      const budget = new RenderBudget(2, touch);
+      const frames = [];
+      for (let i = 0; i < hz; i++) {
+        const dt = budget.presentation(1 / hz, false);
+        if (dt !== undefined) frames.push(dt);
+      }
+      assert.equal(frames.length, touch ? painted : hz, hz + ' Hz');
+      assert.ok(Math.abs(frames.reduce((a, b) => a + b, 0) - 1) < 1e-6);
+      assert.equal(new Set(frames).size, 1);
+    }
+  }
+  const handheld = new RenderBudget(2, true);
+  const tick = 1 / 120;
+  assert.equal(handheld.presentation(tick, true), tick);
+  assert.equal(handheld.presentation(tick, false), undefined);
+  assert.equal(handheld.presentation(tick, true), 2 * tick);
+  assert.equal(handheld.presentation(tick, false), undefined);
+  assert.equal(handheld.presentation(0, false), 0);
+  assert.equal(handheld.presentation(tick, false), undefined);
+  handheld.resetSampling();
+  assert.equal(handheld.presentation(tick, true), tick);
+});

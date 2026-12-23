@@ -124,12 +124,30 @@ const turns: Record<Ability, (u: number, arch: number) => number> = {
   cod: (u, arch) => -0.63 * Math.sin(3 * Math.PI * u) * arch,
 };
 
+const spins = new Set<Ability>([
+  'spring',
+  'blackhole',
+  'carbon',
+  'flush',
+  'disco',
+]);
+/** Strike within the first five frames on a 15 Hz phone, then ease the
+ * muzzle and hooves back into flight. Give full turns the entire arc. */
+export function gesturePhase(s: GameState) {
+  const t = s.flipProgress;
+  if ((s.contentVersion ?? 0) < 11 || !s.reactive || spins.has(s.ability))
+    return t;
+  // The parabolic follow-through is tangent to the attack at 9/16.
+  if (t <= 9 / 16) return 1.28 * t;
+  return 1 - (1 - t) ** 2 * ((1.28 * 8) / 7);
+}
+
 /** Body roll in radians at the current point in the flight trick. */
 export function stuntAngle(s: GameState) {
-  const t = s.flipProgress;
+  const t = gesturePhase(s);
   return signature(s)
     ? turns[s.ability](t, Math.sin(Math.PI * t))
-    : Math.PI * 2 * t;
+    : Math.PI * 2 * s.flipProgress;
 }
 
 /** Pickup reach in course pixels, including a tongue or gravity assist. */

@@ -7,6 +7,9 @@ import { createGame } from '../lib/game/game-state';
 import { paintBackdrop } from '../lib/game/renderer/camera-stage';
 import { ArenaArtwork } from '../lib/game/renderer/asset-loading';
 import { theatre } from './renderer-theatre';
+import { shoe } from '../lib/game/renderer/visitors';
+import { ownBoots } from './support/boots';
+import { welcomeArt } from './support/welcome';
 
 const circuit = ['candy', 'office', 'jurassic', 'reef', 'feast'] as const;
 
@@ -26,8 +29,10 @@ async function gallery(t: TestContext) {
     return texture;
   }
   const prepare = (id: WorldId) => r.prepareLevel(id, 'buttercup');
+  // A backdrop with a smaller AVIF may arrive in either format, but only once.
   const requests = (id: WorldId) =>
-    paths.filter((path) => path === worldById(id).art).length;
+    paths.filter((p) => p.replace(/avif$/, 'webp') === worldById(id).art)
+      .length;
   return { r, prepare, print, requests, restore, releases: files.releases };
 }
 
@@ -47,22 +52,36 @@ void test('two full tours close distant bitmaps and reuse the same texture witho
     r.bgSprites[0].texture = print(id);
   }
   assert.equal(r.backgrounds.size, 4);
-  // Each venue has one sky, one rail, one boot and one prop or cast sheet.
-  assert.equal(releases.closed, 4 * (WORLDS.length - 4));
-  const archived = [...first.values()].filter((item) => !item.source.resource);
+  const archived = [...first].filter(([, sky]) => !sky.source.resource);
   assert.equal(archived.length, WORLDS.length - 4);
+  // Each venue has one sky, one rail, one offcut, one SPECIAL and one prop
+  // or cast sheet. Several venues may share a boot and the roadside guests.
+  assert.ok(releases.closed >= 5 * archived.length);
+  const shared = archived.flatMap(([id]) => ['stomp-' + id, ...welcomeArt(id)]);
+  assert.ok(releases.closed <= 5 * archived.length + shared.length);
+  for (const [id] of archived)
+    for (const key of [`${id}Rail`, `offcut-${id}`, ...ownBoots(id)])
+      assert.equal(r.textures[key]?.source.resource, null, key);
   restore();
   for (const { id } of WORLDS) {
     const before = releases.read;
+    const shared = ['stomp-' + id, ...welcomeArt(id)];
+    const absent = shared.filter((key) => !r.textures[key]?.source.resource);
     await Promise.all([prepare(id), prepare(id)]);
     assert.equal(print(id), first.get(id));
     assert.equal(requests(id), 1);
     assert.equal(
       releases.read,
-      before + 4,
-      'only one decode per sky, rail, shoe and local sheet for both launches',
+      before + 5 + absent.length,
+      'only one decode per sky, rail, shoe, offcut, SPECIAL, guest and local sheet for both launches',
     );
     assert.equal(r.backgrounds.size, 4);
+    for (const key of shared)
+      assert.equal(
+        r.textures[key]?.source.resource === null,
+        false,
+        'a distant course never takes ' + key + ' with it',
+      );
     r.lastWorld = id;
     r.bgSprites[0].texture = print(id);
   }
@@ -163,8 +182,8 @@ void test('cancelling the only export decoding a distant print cannot poison an 
   assert.equal(calls.filter((encoded) => encoded === calls[0]).length, 2);
   assert.equal(
     calls.length,
-    5,
-    'two sky attempts, one rail, one boot and one blender',
+    6 + ownBoots('moon').length + welcomeArt('moon').length,
+    'two sky attempts, one rail, one offcut, one SPECIAL, one blender, its own boot and its guests',
   );
   assert.equal(close.mock.callCount(), 1);
 });
@@ -280,7 +299,7 @@ void test('a picture arriving after its boot fails still ages out and retries wi
   const arrived = Promise.withResolvers<Texture>();
   let interrupted = true;
   t.mock.method(r.artwork, 'load', async (path: string) => {
-    if (interrupted && path === '/arcade/stomp-moon.webp') {
+    if (interrupted && path === shoe('moon')) {
       interrupted = false;
       throw new Error('Missing boot');
     }

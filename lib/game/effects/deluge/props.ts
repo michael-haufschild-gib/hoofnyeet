@@ -1,8 +1,10 @@
-import { Container, Sprite, type Texture } from 'pixi.js';
+import { Container, Sprite, type Renderer, type Texture } from 'pixi.js';
 import { noise } from '../../catalogue/escalation';
 import type { ArcadeShot } from '../../crew/sightlines';
 import { smoothStep } from '../../weather/clock';
 import { Jam } from '../escape/jam';
+import { shrink, solid } from '../motion/exit';
+import { selectProgram } from '../shaders/procedural-program';
 import { STORM } from '../../acts/deluge';
 
 const soft: Record<string, string> = {
@@ -102,7 +104,7 @@ export type Act = ReturnType<typeof accident>;
 export class Props {
   readonly view = new Container({ label: 'sky-butchers' });
   private readonly faces: Sprite[] = [];
-  private stain = new Jam();
+  private readonly stain = new Jam();
   private used = 0;
   private shot?: ArcadeShot;
   private face?: ArcadeShot['face'];
@@ -112,6 +114,11 @@ export class Props {
   constructor(art: Record<string, Texture>) {
     this.art = art;
     this.view.addChild(this.stain.view);
+  }
+  prepare(renderer: Renderer) {
+    // Getaway has already bound this program. Match its GLSL version so
+    // the third splash cannot start a second link on the first collision.
+    selectProgram(renderer, this.stain.view.shader);
   }
   begin(shot: ArcadeShot, mint: boolean, density: number, live: boolean) {
     this.face = live ? shot.face : undefined;
@@ -154,12 +161,14 @@ export class Props {
     const picture = this.paper(key);
     if (!picture || size < 2 || alpha < 0.015 || this.used >= 54) return;
     const sprite = this.actor();
-    const scale = size / Math.max(picture.width, picture.height);
+    const opacity = alpha * this.clearance(x, y, size);
+    const scale =
+      (size * shrink(opacity)) / Math.max(picture.width, picture.height);
     sprite.visible = true;
     sprite.texture = picture;
     sprite.rotation = rotation;
     sprite.scale.set((flip * scale) / squash, scale * squash);
-    sprite.alpha = alpha * this.clearance(x, y, size);
+    sprite.alpha = solid(opacity);
     sprite.position.set(x, y);
   }
   private clearance(x: number, y: number, size: number) {
@@ -189,7 +198,7 @@ export class Props {
       this.mint,
       this.density,
     );
-    this.stain.view.alpha *= a.fade;
+    this.stain.view.alpha = solid(a.fade);
   }
   burst(a: Act, parts: readonly string[], power = 1) {
     if (a.since < 0) return;

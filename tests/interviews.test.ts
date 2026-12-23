@@ -46,7 +46,9 @@ function finish(stage: number) {
 function opening(attempt: Attempt) {
   const html = results(attempt);
   const remark = html.match(/id="interview-answer"[^>]*>([^<]+)</)?.[1];
-  const portrait = html.match(/src="(\/arcade\/curtain[^"]+.webp)"/)?.[1];
+  const portrait = html.match(
+    /src="(\/arcade\/curtain[^"]+\.webp\?rig=1)"/,
+  )?.[1];
   if (!remark || !portrait) assert.fail('Missing interview');
   return { remark, portrait };
 }

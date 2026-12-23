@@ -1,4 +1,4 @@
-import { jawSize } from '../art/optics';
+import { cheekMargin, jawSize } from '../art/optics';
 import type { CameraFrame } from '../art/framing';
 import {
   controlledBody,
@@ -54,9 +54,12 @@ function optics(
   const core = extent * 0.47;
   const field = Math.min(-w.focusY - 48, (2.44 * radius) / zoom);
   if (field <= gain * core) return;
+  // Keep the full spread around a stolen ride so the swinging body
+  // can't swallow it. Its own ink is enough once it's legible unaided.
+  const rim = w.tumble ? smoothStep(16, 8, printed) : 1;
   return {
     radius,
-    alpha: rise * smoothStep(1.04, 1.65, gain),
+    alpha: rim * rise * smoothStep(1.04, 1.65, gain),
     gain,
     field,
     core,
@@ -76,12 +79,14 @@ function bend(d: number, o: Optics) {
   return (o.core * o.gain * (1 - k) + o.field * k) / d;
 }
 
-function underGlass(b: BodyPose, w: CrashFrame, o: Optics) {
+function underGlass(b: BodyPose, w: CrashFrame, o: Optics, spread: number) {
   const x = b.x - w.focusX,
     y = b.y - w.focusY;
   const d2 = x * x + y * y;
   if (d2 >= o.field * o.field) return b;
-  const factor = bend(Math.sqrt(d2), o);
+  const gain = bend(Math.sqrt(d2), o);
+  const factor =
+    spread === 1 || b.id === w.focusId ? gain : 1 + (gain - 1) * spread;
   const scale = Math.max(1, Math.min(factor, o.size / Math.max(b.w, b.h)));
   return {
     ...b,
@@ -98,9 +103,22 @@ export function magnify(r: Stage, w: CrashFrame) {
   if (!r.framing || w.show?.polka === undefined || w.focusY >= -42) return;
   const focus = controlledBody(w);
   if (!focus) return;
+  // The rolling coat and jaw already share a close-up. Projecting the
+  // solver's ribs again leaves the rim behind as the real shoulder turns.
+  if (w.tumble && (focus.id === w.headId || focus.id === w.tumble.bones.ribs))
+    return;
   const glass = optics(r, w, focus, r.framing);
   if (!glass) return;
-  const bodies = w.bodies.map((b) => underGlass(b, w, glass));
+  // The departing soul takes over at the 6.4 s surprise. Its marker
+  // needs full size immediately. Let the old cast move out of its way
+  // over the next quarter second instead of snapping on that tick.
+  const spread =
+    w.show.rolling &&
+    w.aftermath?.id === 'dignified' &&
+    focus.part === 'ghost-head'
+      ? smoothStep(6.4, 6.65, w.time)
+      : 1;
+  const bodies = w.bodies.map((b) => underGlass(b, w, glass, spread));
   return { ...glass, wreck: { ...w, bodies } };
 }
 
@@ -127,7 +145,13 @@ export function frameJaw(r: Stage, w: CrashFrame) {
     jawSize(r.w, (f.ground - f.safeTop) * 1.25),
     r.zoom * Math.max(jaw.w, jaw.h),
   );
-  const margin = face * 1.04 + 6;
+  // Reserve only the swinging cheek unless there's a hat on top.
+  // The old, wider buffer makes a fast rebound look pinned in portrait.
+  const margin = w.show.rolling
+    ? r.outfit.hat === 'helmet'
+      ? cheekMargin(face)
+      : face * 0.92 + 12
+    : face * 1.04 + 6;
   const x = r.world.x + jaw.x * r.zoom;
   const y = r.world.y + jaw.y * r.zoom;
   const reach = Math.abs(jaw.x - w.focusX) * r.zoom;

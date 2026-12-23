@@ -1,3 +1,7 @@
+import type { Playbill } from '../../acts/casting';
+import { flyingLunch } from './supper';
+import { Players } from '../gear/players';
+import { conduct } from './chorus';
 import { shortCut } from '../../catalogue/encores/pace';
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { INK, inkTitle } from '../../crew/ink';
@@ -5,9 +9,13 @@ import type { ArcadeShot } from '../../crew/staging';
 import { biteCue } from '../../catalogue/encores/aria';
 import { landingStage } from '../../catalogue/encores/procession';
 import type { CrashFrame } from '../../catalogue/wreck';
-import { operaPose, platePose, type OperaPose } from './blocking';
+import { lip, operaPose, platePose, type OperaPose } from './blocking';
 import { Soprano } from './face';
 import { Orchestra } from './orchestra';
+import type { Soloist } from '../../acts/soloists';
+import { Showstopper } from './soloist';
+import { Balloon, popped } from '../../mayhem/balloon';
+import { recital } from '../../catalogue/encores/recital';
 
 function finale(w: CrashFrame) {
   switch (biteCue(w)) {
@@ -46,22 +54,33 @@ function reaction(p: OperaPose) {
 export class OperaTheatre {
   readonly view = new Container({ label: 'operatic-incident' });
   readonly response = new Container({ label: 'answer-the-soprano' });
+  /** What the guest singer says, in front of everything. */
+  get words() {
+    return this.balloon.view;
+  }
   private readonly head: Soprano;
+  private readonly star: Showstopper;
+  private readonly guest: Players;
   private readonly orchestra: Orchestra;
   private readonly top: Sprite;
   private readonly bottom: Sprite;
   private readonly call = inkTitle('', 32);
+  private readonly balloon = new Balloon();
 
   constructor(art: Record<string, Texture>) {
     if (!art.soprano) throw new Error('Missing soprano artwork.');
+    this.guest = new Players(art);
     this.orchestra = new Orchestra(art);
     this.head = new Soprano(art.soprano);
+    this.star = new Showstopper(art);
     this.top = new Sprite({ anchor: 0.5, texture: art.upperPlate });
     this.bottom = new Sprite({ anchor: 0.5, texture: art.lowerPlate });
     this.view.addChild(
       this.orchestra.pit,
       this.head.view,
+      this.star.view,
       this.orchestra.hands,
+      this.guest.view,
       this.top,
       this.bottom,
     );
@@ -77,6 +96,7 @@ export class OperaTheatre {
   /** Never leave a response on screen after the glasses come off. */
   reset() {
     this.view.visible = this.response.visible = false;
+    this.balloon.hide();
   }
 
   /** WeatherStage rebinds the program alongside the other booked meshes. */
@@ -128,17 +148,26 @@ export class OperaTheatre {
     ground: number,
     reduced: boolean,
     density: number,
+    bill?: Playbill,
+    seed = 0,
+    gentle = false,
   ) {
-    if (!w) return this.reset();
+    if (!w || (w.show?.rolling && w.show.curtain === undefined))
+      return this.reset();
+    const guest = this.understudy(w, bill);
     const pose = operaPose(
       shot,
-      w.show?.duet,
+      w.show?.duet ?? (w.show?.rolling ? {} : undefined),
       w.time,
       reduced,
       !!w.show?.bank,
       shortCut(w.show),
+      w.show?.curtain,
+      guest,
     );
     if (!pose) return this.reset();
+    conduct(pose, shot, w, bill, seed);
+    if (pose.alpha <= 0) return this.reset();
     const stage = landingStage(w);
     const baseX =
       stage?.runout === undefined
@@ -147,13 +176,62 @@ export class OperaTheatre {
     this.view.visible = true;
     this.view.alpha = pose.alpha;
     this.orchestra.draw(pose, baseX, ground, density);
-    this.head.draw(shot, pose);
+    this.guest.begin(density, gentle);
+    flyingLunch(this.guest, pose, seed, shot);
+    this.guest.end();
+    this.perform(shot, pose, guest);
+    this.speak(shot, pose, w, bill);
     this.plate(shot, pose, 0);
     this.plate(shot, pose, 1);
     this.direction(shot, pose, w);
   }
 
+  private perform(
+    shot: ArcadeShot,
+    pose: OperaPose,
+    guest: Soloist | undefined,
+  ) {
+    this.head.view.visible = !guest;
+    this.star.view.visible = !!guest;
+    if (guest) this.star.draw(pose, guest);
+    else this.head.draw(shot, pose);
+  }
+
+  private speak(
+    shot: ArcadeShot,
+    p: OperaPose,
+    wreck: CrashFrame,
+    bill?: Playbill,
+  ) {
+    const { balloon } = this;
+    const words = recital({ wreck, bill });
+    if (!words) return balloon.hide();
+    const side = p.x > shot.w / 2 ? 1 : -1;
+    balloon.write(words.text);
+    const { tall } = balloon.room;
+    const room = Math.min(shot.w / 900, shot.h / 560);
+    const size = Math.max(0.68, Math.min(1.25, room));
+    const mouth = lip(p);
+    balloon.hang({
+      x: mouth.x - side * p.size * (0.27 + 0.05 * p.tall),
+      y: Math.max(shot.top + tall * size, mouth.y - p.size * 0.38),
+      shift: -side,
+      size,
+      lean: side * (0.05 * p.motion * p.voice - 0.035),
+      open: popped(words.age, words.life, p.reduced),
+    });
+  }
+
+  /** The duet and its dentures belong to the soprano. */
+  private understudy(w: CrashFrame, bill?: Playbill) {
+    const id = w.show?.duet ? undefined : bill?.soloist;
+    return id && this.star.ready(id) ? id : undefined;
+  }
+
   dispose() {
+    this.star.dispose();
+    this.balloon.dispose();
+    this.guest.dispose();
     this.head.dispose();
   }
 }

@@ -43,7 +43,6 @@ export function plate(stage: number, boarded = false, version = 7) {
     havoc: game.havoc,
     bossHits: game.bossHits,
     caption: '',
-    flash: 0,
     synergy: '',
   };
   return { game, run, goal, show };

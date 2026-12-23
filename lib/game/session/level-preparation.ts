@@ -1,4 +1,5 @@
-import { eventCast, type Playbill } from '../acts/casting';
+import { courseProgress } from './course-progress';
+import type { Playbill } from '../acts/casting';
 import {
   act,
   createGame,
@@ -7,6 +8,7 @@ import {
   type GameState,
 } from '../simulation';
 import { boardingOrder } from '../catalogue/crew';
+import { drawShoe } from '../catalogue/shoes/draw';
 import { applyChallenge } from '../catalogue/challenge-rules';
 import { modifiers, relicArt, relicById, type WorldId } from '../content';
 import { decodedImage, loadStep, nextTask } from '../load-step';
@@ -77,7 +79,9 @@ async function practiceLanding(
     vx: 1820,
     vy: 194,
   });
-  const wreck = new c.physics(state);
+  // Exercise the kit inside the one silent tick. The actual landing
+  // lets the hoof absorb the hit before unleashing the same power.
+  const wreck = new c.physics(state, 'practice');
   try {
     wreck.step(STEP);
     state.wreck = wreck.snapshot();
@@ -93,51 +97,6 @@ async function practiceLanding(
   if (!active()) return;
   renderer.prepareLanding(state);
   c.landingPrepared = true;
-}
-
-function courseProgress(
-  c: GameSession,
-  preparation: NonNullable<GameSession['preparation']>,
-  active: () => boolean,
-  signal: AbortSignal,
-) {
-  const completion: [number, number, number, number] = [0, 0, 0, 0];
-  let paint: number | undefined;
-  const flush = () => {
-    paint = undefined;
-    if (active()) c.publish();
-  };
-  const progress = (part: number, value: number) => {
-    if (!active()) return;
-    completion[part] = value;
-    const before = Math.round(100 * preparation.progress);
-    preparation.progress =
-      completion[0] * 0.48 +
-      completion[1] * 0.38 +
-      completion[2] * 0.04 +
-      completion[3] * 0.1;
-    // Cached files can finish in one turn. Keep exact progress available
-    // for guide input, but copy the run at most once per visible change.
-    if (
-      paint !== undefined ||
-      before === Math.round(100 * preparation.progress)
-    )
-      return;
-    paint = requestAnimationFrame(flush);
-  };
-  // Back releases this attempt immediately. The shared renderer and physics
-  // may still finish and be reused by the next launch.
-  const cancelled = new Promise<void>((resolve) => {
-    signal.addEventListener(
-      'abort',
-      () => {
-        if (paint !== undefined) cancelAnimationFrame(paint);
-        resolve();
-      },
-      { once: true },
-    );
-  });
-  return { progress, cancelled };
 }
 
 /**
@@ -203,6 +162,7 @@ async function prepareCourse(
       signal,
       bill,
       { mode: run.mode, equipment },
+      run.contentVersion,
     ),
     prepareAbilityIcon(c, ability, signal).then(() => progress(2, 1)),
   ]);
@@ -213,8 +173,8 @@ async function prepareCourse(
  * Locks in the outfit the attempt is recorded with, then seeds the simulation
  * from the run's equipment, challenge rules and stage seed.
  *
- * A first-time player starts paused behind the control guide; a returning one
- * starts part-way through the countdown.
+ * A fresh run starts paused behind the start card. A retry starts part-way
+ * through the countdown.
  */
 function dressAttempt(c: GameSession, run: RunState, bill: Playbill) {
   c.attemptAppearance = {
@@ -225,8 +185,6 @@ function dressAttempt(c: GameSession, run: RunState, bill: Playbill) {
   };
   Object.assign(c.renderer, c.attemptAppearance);
   startGame(c.state);
-  // An early opt-in belongs only to this launch. A failure or Back must
-  // leave the first lesson available, even if the next call is a retry.
   // A try only starts moving when someone presses a pad.
   if (
     (c.preparation?.guide || run.mode !== 'quick') &&
@@ -260,6 +218,7 @@ function dressAttempt(c: GameSession, run: RunState, bill: Playbill) {
 /** Clears the recording buffers, physics and celebration flags of the last go. */
 function resetAttempt(c: GameSession) {
   c.screen = 'game';
+  c.fresh = false;
   c.preparation = null;
   c.clock.reset();
   c.frames = [];
@@ -327,9 +286,38 @@ function startCourse(
   }
   dressAttempt(c, run, bill);
   resetAttempt(c);
-  void c.audio.prepareComedy(run.contentVersion);
+  void prepareShoes(c, run.attempt);
   c.repertoire.played(bill);
   if (run.mode === 'quick') c.quickDeck.played(run);
+}
+
+// Optional visitors start after the loading gate. Publish a choice only
+// when its picture is warm, before the first landing sample. A late decode
+// cannot swap a boot in mid-air, leak into a retry or alter stored frames.
+async function prepareShoes(c: GameSession, attempt: number) {
+  const { state } = c;
+  const round = state.round;
+  const guest = drawShoe(c.save.soles, state, attempt);
+  const result = await c.renderer.prepareFoot(guest);
+  if (
+    c.disposed ||
+    c.graphicsLost ||
+    c.screen !== 'game' ||
+    c.state !== state ||
+    state.round !== round ||
+    (state.contentVersion ?? 0) < 11
+  )
+    return;
+  if (result.status === 'ready' && !state.wreck && !state.failed) {
+    state.wildFoot = result.id;
+    await c.audio.prepareFootsteps(state.world, result.id);
+  }
+}
+
+/** RUN first, then JUMP. Say so before every fresh run, until told to stop. */
+function needsCard(c: GameSession) {
+  const { guide, controlsSeen, rounds } = c.save;
+  return guide && (c.fresh || (!controlsSeen && rounds === 0));
 }
 
 /**
@@ -352,7 +340,7 @@ export async function launchLevel(c: GameSession, world?: WorldId) {
   )
     return;
   const selected = world ?? run.world;
-  const bill = eventCast(run);
+  const bill = c.repertoire.book(run);
   c.ready = false;
   c.error = '';
   const preparationId = ++c.preparationId;
@@ -360,8 +348,7 @@ export async function launchLevel(c: GameSession, world?: WorldId) {
   c.preparing = job;
   c.preparationInterrupted = false;
   c.preparation = { world: selected, progress: 0, failed: false };
-  if (!c.save.controlsSeen && c.save.rounds === 0)
-    c.preparation.guide = 'reading';
+  if (needsCard(c)) c.preparation.guide = 'reading';
   c.clearInputs();
   c.publish();
   try {

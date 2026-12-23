@@ -11,7 +11,7 @@ const idle: Vault = {
   snapAt: -10,
 };
 
-/** The span exists only after committing to a guided vault. A deliberate
+/** The span exists only after committing to a jump that reaches the bed. A deliberate
  * false start, a hit post and old courses retain their original controls. */
 export function vaultActive(s: GameState) {
   return (

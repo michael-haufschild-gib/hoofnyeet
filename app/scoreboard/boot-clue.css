@@ -14,6 +14,10 @@
   width: 1.92em;
   aspect-ratio: 1;
   background: url('/arcade/kit-revenge.webp') 0 0 / 300% 200% no-repeat;
+  background-image: image-set(
+    url('/arcade/kit-revenge.avif') type('image/avif'),
+    url('/arcade/kit-revenge.webp') type('image/webp')
+  );
   transform: rotate(-10deg);
   animation: clue-in 520ms ease-out;
 }

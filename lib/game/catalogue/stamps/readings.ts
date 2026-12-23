@@ -10,6 +10,20 @@ export interface Reading {
   instruction?: string;
 }
 
+interface Feat {
+  title: string;
+  task: string;
+  hint: string;
+  read: (game: GameState) => Reading;
+}
+
+/** Two independently earnable skills and the boss title that joins them. */
+export interface CourseFeats {
+  flight: Feat;
+  crash: Feat & { paidBounces?: number };
+  boss: string;
+}
+
 /** Clamp the progress label at the award threshold. */
 export function count(n: number, target: number, noun: string): Reading {
   return {

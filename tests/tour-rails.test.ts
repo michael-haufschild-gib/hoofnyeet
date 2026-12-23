@@ -5,10 +5,10 @@ import sharp from 'sharp';
 import { KITS } from '../lib/game/catalogue/kits';
 import { guestSheets } from '../lib/game/renderer/atlas';
 
-void test('all twelve guest rails loop behind the gallop without borrowing neighbouring rows', async () => {
+void test('all eighteen guest rails loop behind the gallop without borrowing neighbouring rows', async () => {
   let bytes = 0;
   const courses = Object.keys(KITS);
-  assert.equal(courses.length, 12);
+  assert.equal(courses.length, 18);
   const profiles = new Set<string>();
   for (const [index, world] of courses.entries()) {
     const packed = await readFile('public/arcade/rail-' + world + '.webp');

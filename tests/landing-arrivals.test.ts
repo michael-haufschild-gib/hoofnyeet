@@ -57,6 +57,22 @@ void test('the same guided jump gets six shows across both Tour partners, regard
   assert.equal(selectLanding({ ...leap, launchSpan: 269 }), 'dignified');
 });
 
+void test('repeating a timed takeoff without another press still buys six different endings', () => {
+  for (const aim of ['green', 'centre'] as const) {
+    const leap = follow(
+      takeoff('farm', 30, 'standard', aim, ['spring'], 11),
+      30,
+      () => {},
+    );
+    const shows = new Set<LandingId>();
+    for (let stage = 0; stage < 6; stage++)
+      shows.add(selectLanding({ ...leap, seed: stage * 719 }));
+    assert.equal(shows.size, 6);
+    assert.equal(shows.has('dignified'), aim === 'centre');
+    assert.equal(shows.has('accordion'), aim === 'green');
+  }
+});
+
 void test('rapid blasts rotate through different feet-first disasters with and without beans', () => {
   for (const beans of [false, true]) {
     const kit = beans ? ['beans', 'dynamite'] : ['dynamite'];

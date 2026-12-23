@@ -25,21 +25,15 @@ import { CombustionEffects } from '../combustion';
 import { Spill } from '../viscera/spill';
 import { SprayEffects } from '../spray-effects';
 import { BossShow } from '../shows/boss-show';
-import { clamp, ease } from '../motion/easing';
+import { ease } from '../motion/easing';
 import { CarnageBrush } from './carnage-brush';
 import { CarnageAnatomyShow } from './carnage-anatomy-show';
 import { CarnageLandingScenes } from './carnage-landing-scenes';
 import { carnageLaundry, carnageSpectators } from './carnage-landing-acts';
+import { RoadInk, type RoadLens } from './road-ink';
 
-interface Lens {
-  w: number;
-  h: number;
+interface Lens extends RoadLens {
   cameraX: number;
-  zoom: number;
-  world: { x: number; y: number };
-  budget: { density: number };
-  reduced: boolean;
-  gentle: boolean;
 }
 
 // Pixi's round steps span at most π / (15√radius) radians. Each chord
@@ -59,8 +53,8 @@ const SPRAY_KINDS = ['impact', 'ignite', 'confetti', 'release'];
 export class CarnageEffects {
   readonly behind = new Container({ label: 'carnage-ground-and-tissue' });
   readonly front = new Container({ label: 'carnage-illustrated-scenes' });
-  readonly screen = new Graphics({ label: 'brief-lens-splatter' });
   readonly getaway: Getaway;
+  readonly road: RoadInk;
   private readonly troupe = new Container({ label: 'travelling-theatre' });
   private combustion = new CombustionEffects();
   private readonly spill: Spill;
@@ -79,6 +73,7 @@ export class CarnageEffects {
   private density = 1;
   constructor(textures: Record<string, Texture>) {
     this.spill = new Spill(textures);
+    this.road = new RoadInk(textures);
     this.spray = new SprayEffects(textures);
     this.getaway = new Getaway(textures);
     // Culling can move small stains across Pixi’s batching threshold. Keep
@@ -104,6 +99,7 @@ export class CarnageEffects {
       this.stains,
       this.spray.ground,
       this.spill.track.view,
+      this.spill.wet.view,
       this.spill.spray.view,
       this.combustion.view,
       brush.tissue.mount(),
@@ -124,33 +120,34 @@ export class CarnageEffects {
       budget: { density },
       cameraX,
       w: width,
-      h: height,
       zoom,
     } = lens;
-    this.spill.draw(s.wreck, lens);
+    this.stains.visible = !this.road.draw(s, lens);
+    this.spill.draw(s.wreck, lens, this.stains.visible);
     this.getaway.draw(s, lens, gentle, reduced, density);
     this.beginFrame(gentle, reduced, density);
     const w = s.wreck,
       frame = w?.carnage;
     this.behind.visible = this.front.visible = !!frame;
-    if (w && frame) this.drawFrame(s, w, frame, cameraX, width, zoom, height);
+    if (w && frame) this.drawFrame(s, w, frame, cameraX, width, zoom);
     else this.spray.reset();
     this.brush.hideUnused();
   }
   reset() {
     this.getaway.view.visible = false;
+    this.road.reset();
     this.spill.reset();
     this.encore.reset();
     this.spray.reset();
     this.combustion.reset();
     this.stains.clear();
     this.brush.clear();
-    this.screen.clear();
     this.spectatorInk.clear();
     this.brush.releaseAll();
   }
   dispose() {
     this.getaway.dispose();
+    this.road.dispose();
     this.spill.dispose();
     this.brush.dispose();
     this.spray.dispose();
@@ -173,7 +170,6 @@ export class CarnageEffects {
     this.combustion.reset();
     this.stains.clear();
     this.brush.clear();
-    this.screen.clear();
     this.spectatorInk.clear();
     this.encore.reset();
     this.brush.gentle = gentle;
@@ -192,7 +188,6 @@ export class CarnageEffects {
     cameraX: number,
     width: number,
     zoom: number,
-    height: number,
   ) {
     const brush = this.brush;
     brush.time = w.time;
@@ -242,8 +237,6 @@ export class CarnageEffects {
         brush.left,
         brush.right,
       );
-    if (!brush.reduced && !s.bill && !w.show?.antics)
-      this.lensSplatter(frame, w, width, height);
     this.sprayCues(frame, w, magnet);
     this.spray.end();
   }
@@ -284,38 +277,6 @@ export class CarnageEffects {
         this.sprays(c, w.time - c.at, magnet);
     }
   }
-  /**
-   * Eight droplets down the edges of the lens after a heavy hit, in screen
-   * pixels rather than world units. Fades out over the 0.55 s the cue lives.
-   */
-  private lensSplatter(
-    frame: CarnageFrame,
-    w: CrashFrame,
-    width: number,
-    height: number,
-  ) {
-    let splash: CarnageCue | undefined;
-    for (let i = frame.cues.length - 1; i >= 0; i--) {
-      const c = frame.cues[i];
-      if (c?.kind === 'impact' && c.power >= 1.8 && w.time - c.at < 0.55) {
-        splash = c;
-        break;
-      }
-    }
-    if (!splash) return;
-    const age = w.time - splash.at;
-    const alpha = clamp((0.55 - age) * 2) * 0.65;
-    for (let i = 0; i < 8; i++) {
-      const side = i % 2;
-      const x = side
-        ? width - noise(splash.seed, i) * width * 0.065
-        : noise(splash.seed, i) * width * 0.065;
-      const y = height * (0.42 + noise(splash.seed, i + 8) * 0.36) + age * 25;
-      this.screen
-        .ellipse(x, y, 9 + noise(splash.seed, i + 17) * 19, 13 + age * 30)
-        .fill({ color: this.brush.red, alpha });
-    }
-  }
   /** One fluid cue `age` seconds old, with `magnet` as the optional attractor. */
   private sprays(cue: CarnageCue, age: number, magnet?: BodyPose) {
     if (age < 0) return;
@@ -323,8 +284,8 @@ export class CarnageEffects {
     // Moving droplets can remain visible after their emitter leaves the camera.
     // Only source-local effects use the narrow emitter cull.
     if (cue.x < this.brush.left - 230 || cue.x > this.brush.right + 230) return;
-    if (age > 0.2 && !cue.contact) this.groundStains(cue, age);
-    if (cue.kind === 'ignite' && age < 0.8) this.igniteFlash(cue, age);
+    if (this.stains.visible && age > 0.2 && !cue.contact)
+      this.groundStains(cue, age);
     if (cue.kind === 'confetti' && age < 2) this.confettiBurst(cue, age);
   }
   /** Permanent smears at ground level, growing for the first half second. */
@@ -346,17 +307,6 @@ export class CarnageEffects {
         color: this.brush.pink,
         alpha: 0.65,
       });
-    }
-  }
-  /** Six expanding flame blobs over the first 0.8 s of an ignition. */
-  private igniteFlash(cue: CarnageCue, age: number) {
-    for (let i = 0; i < 6; i++) {
-      const x = cue.x + (i - 2.5) * age * 90,
-        y = cue.y - Math.sin(i * 2 + 1) * age * 45;
-      const r = Math.sin(Math.min(1, age / 0.8) * Math.PI) * (20 + i * 2);
-      this.drawings
-        .ellipse(x, y, r, r * 1.4)
-        .fill({ color: i % 2 ? 0xffce64 : 0xff692d, alpha: 0.8 - age * 0.6 });
     }
   }
   /** An earned stunt swaps the usual nine pieces for local souvenirs. */

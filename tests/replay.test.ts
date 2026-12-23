@@ -56,7 +56,6 @@ void test('disassembly, spawned props and phase changes occur at their recorded 
     havoc: 0,
     bossHits: 0,
     caption: 'WATCH THIS',
-    flash: 0,
     synergy: '',
   };
   const a = { ...createGame(), phase: 'landing' as const, time: 1, wreck };

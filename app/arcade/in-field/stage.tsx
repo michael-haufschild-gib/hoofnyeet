@@ -24,6 +24,7 @@ import '../hud.css';
 import '../pads.css';
 import './signals.css';
 import './bank.css';
+import './special.css';
 import '../replay.css';
 import '../../scoreboard/results.css';
 import '../../scoreboard/boot-clue.css';

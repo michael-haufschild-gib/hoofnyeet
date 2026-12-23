@@ -144,9 +144,14 @@ void test('all visible passengers grant the star with any committed trick even w
   }
 });
 
-void test('no stop meter and no wrong timing directions on a live launch', () => {
+void test('only guided v10 hides the timing rail and omits aiming directions', () => {
   const game = createGame();
-  Object.assign(game, { reactive: true, phase: 'runup', speed: 275 });
+  Object.assign(game, {
+    contentVersion: 10,
+    reactive: true,
+    phase: 'runup',
+    speed: 275,
+  });
   for (const x of [90, 215, 854, 1001]) {
     game.x = x;
     const pads = controlPair(game, true);
@@ -155,8 +160,11 @@ void test('no stop meter and no wrong timing directions on a live launch', () =>
     assert.doesNotMatch(pads.secondary.detail, /gold|aim|needle/i);
     if (x === 90) assert.match(pads.secondary.detail, /speed|power|range/i);
   }
-  game.contentVersion = 9;
-  assert.ok(padClock(game));
+  for (const version of [9, 11]) {
+    game.contentVersion = version;
+    assert.ok(padClock(game));
+    assert.equal(controlPair(game, true).secondary.hot, true);
+  }
 });
 
 void test('every visible rider offers a v10 trick from the start with no moving eye to stop', () => {

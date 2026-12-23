@@ -68,7 +68,6 @@ function subject(time: number, surgery?: StitchUp): CrashFrame {
     bossHits: 0,
     caption: '',
     synergy: '',
-    flash: 0,
     show: {
       ...crashLineup(boardingOrder('farm', 877)),
       duet: undefined,
@@ -170,6 +169,7 @@ void test('late kit loading starts cold, then reset and reverse seek hide every 
       art[key] = Texture.WHITE;
     clinic.draw(phone, w, false);
     const count = clinic.view.children.length;
+    const team = [...clinic.view.children];
     assert.equal(count > 0, true);
     for (let i = 0; i < 80; i++) {
       w.time = 7.9 + i * 0.061;
@@ -179,10 +179,18 @@ void test('late kit loading starts cold, then reset and reverse seek hide every 
     assert.equal(clinic.view.children.length, count);
     clinic.draw(phone, subject(5, { links: [] }), false);
     assert.equal(clinic.view.visible, false);
+    assert.equal(clinic.view.children.length, 0);
     clinic.draw(tall, w, true);
     assert.equal(clinic.view.visible, true);
+    assert.ok(team.every((prop, i) => prop === clinic.view.children[i]));
     clinic.reset();
     assert.equal(clinic.view.visible, false);
+    art.surgeon = Texture.EMPTY;
+    clinic.draw(phone, w, false);
+    assert.ok(team.every((prop) => prop.destroyed));
+    assert.equal(clinic.view.children.length, count);
+    clinic.reset();
+    assert.equal(clinic.view.children.length, 0);
   } finally {
     clinic.dispose();
     clinic.view.destroy({ children: true });

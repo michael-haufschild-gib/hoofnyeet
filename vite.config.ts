@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { versionCourseMedia } from './scripts/vite/course-media';
+import { audioStart } from './scripts/vite/audio-start';
+import { precompressed } from './scripts/vite/precompressed';
 import { rapierWasm } from './scripts/vite/rapier-wasm';
 import { legacyFocus } from './scripts/vite/legacy-focus';
 import { posterSources, titleDrawings } from './app/poster';
@@ -14,29 +16,48 @@ const target = ['chrome80', 'edge80', 'firefox78', 'safari14', 'ios14'];
 
 export default defineConfig({
   plugins: [
+    {
+      name: 'preload-poster',
+      transformIndexHtml: {
+        // Mobile Chromium's scanner can use the full screen height, then
+        // preload a second size for the shorter viewport below the toolbar.
+        // Activate both hints after viewport parsing, before the stylesheet.
+        order: 'pre',
+        handler() {
+          const hints = (['buttercup', 'wordmark'] as const).map((name) => ({
+            tag: 'link',
+            attrs: {
+              rel: 'preload',
+              as: 'image',
+              type: 'image/avif',
+              imagesrcset: posterSources(name, 'avif'),
+              imagesizes: titleDrawings[name].sizes,
+              fetchpriority: 'high',
+            },
+          }));
+          return [
+            {
+              tag: 'template',
+              injectTo: 'head',
+              attrs: { id: 'poster-hints' },
+              children: hints,
+            },
+            {
+              tag: 'script',
+              injectTo: 'head',
+              children:
+                'document.head.append(document.getElementById("poster-hints").content)',
+            },
+          ];
+        },
+      },
+    },
+    audioStart(),
     versionCourseMedia(),
+    precompressed(),
     rapierWasm(),
     legacyFocus(),
     react(),
-    {
-      name: 'preload-poster',
-      // Append after the viewport declaration so phones select the same
-      // width as the picture. Browsers without AVIF use the WebP source.
-      transformIndexHtml() {
-        return (['buttercup', 'wordmark'] as const).map((name) => ({
-          tag: 'link',
-          injectTo: 'head' as const,
-          attrs: {
-            rel: 'preload',
-            as: 'image',
-            type: 'image/avif',
-            imagesrcset: posterSources(name, 'avif'),
-            imagesizes: titleDrawings[name].sizes,
-            fetchpriority: 'high',
-          },
-        }));
-      },
-    },
   ],
   build: {
     target,

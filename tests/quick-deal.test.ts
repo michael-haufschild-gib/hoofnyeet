@@ -41,7 +41,7 @@ function checkDeal(hand: ReturnType<QuickDeck['draw']>) {
   assert.ok(synergies([...hand.passives, hand.ability]).length > 0);
 }
 
-void test('Quick deals all eighteen worlds and twelve powers on independent rotations with real combos and fresh perks', () => {
+void test('Quick deals all twenty-four worlds and twelve powers on independent rotations with real combos and fresh perks', () => {
   const active = new Set(RELICS.filter((r) => r.ability).map((r) => r.id));
   const bag = new QuickDeck();
   const stream = random(37);

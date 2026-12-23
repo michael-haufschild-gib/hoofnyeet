@@ -33,7 +33,6 @@ function wreck(time: number, extras: Partial<CrashFrame> = {}): GameState {
     havoc: 0,
     bossHits: 0,
     caption: 'GOOD AS NEW',
-    flash: 0,
     synergy: '',
     ...extras,
   };

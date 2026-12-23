@@ -54,7 +54,7 @@
 .mail-album small {
   display: block;
   font:
-    900 max(12px, 0.55em)/1.2 Nunito,
+    900 max(12px, 0.55em)/1.2 var(--copy),
     sans-serif;
   margin-top: 0.15em;
 }

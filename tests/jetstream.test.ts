@@ -20,11 +20,11 @@ function flight(t: TestContext) {
   return { r, s, ink: r.track.context.instructions };
 }
 
-void test('jetstream keeps a clipped arrow from the preceding cell without rebuilding distant contrails', (t) => {
+void test('jetstream keeps a clipped curl from the preceding cell without rebuilding distant contrails', (t) => {
   const { r, s } = flight(t);
   s.y = -315;
   r.track.begin(s, 100, 180, 0, true, false);
-  assert.equal(r.track.context.instructions.length, 6);
+  assert.equal(r.track.context.instructions.length, 3);
   assert.ok(r.track.bounds.maxX > 100);
   r.track.begin(s, 112, 259, 0, true, false);
   assert.equal(r.track.context.instructions.length, 0);
@@ -39,17 +39,17 @@ void test('the jetstream drifts without fresh ink and leaves the pennant anchore
   };
   const start = draw(0.11);
   const first = ink[0];
-  assert.equal(ink.length, 12);
+  assert.equal(ink.length, 6);
   assert.ok(Math.abs(draw(0.12) - start - 1.7) < 1e-8);
   assert.ok(ink[0] === first, 'the same two cells only drifted');
   r.best = (2400 - TRACK.trampoline) / 10;
   const flag = draw(0.13);
-  assert.equal(ink.length, 14);
+  assert.equal(ink.length, 8);
   assert.equal(r.track.x, 0);
   assert.equal(draw(0.14), flag);
   r.best = 0;
   draw(0.15);
-  assert.equal(ink.length, 12);
+  assert.equal(ink.length, 6);
   s.phase = 'landing';
   draw(0.16);
   assert.equal(r.track.x, 0);
@@ -64,8 +64,8 @@ void test('camera, speed and altitude changes keep the current contrail span and
     assert.ok(mark?.action === 'stroke', 'Missing ribbon');
     return mark.data.style.alpha;
   };
-  assert.equal(draw(0.11), 0.5);
-  assert.equal(ink.length, 12);
+  assert.equal(draw(0.11), 0.62);
+  assert.equal(ink.length, 6);
   const start = r.track.getBounds().minX;
   r.reduced = true;
   draw(1.7);
@@ -75,13 +75,13 @@ void test('camera, speed and altitude changes keep the current contrail span and
   assert.ok(ink[0] === frozen);
   r.w = 192;
   draw(0.24);
-  assert.equal(ink.length, 6);
+  assert.equal(ink.length, 3);
   r.zoom = 0.5;
   s.vy = 0;
-  assert.equal(draw(0.25), 0.25);
-  assert.equal(ink.length, 12);
+  assert.equal(draw(0.25), 0.36);
+  assert.equal(ink.length, 6);
   s.y = -185;
-  assert.equal(draw(0.26), 0.125);
+  assert.equal(draw(0.26), 0.18);
   s.y = -110;
   beginTrack(r, s, 2400, 0.27);
   assert.equal(ink.length, 0);
@@ -91,10 +91,10 @@ void test('camera, speed and altitude changes keep the current contrail span and
 void test('a contrail crossing x=4096 rebuilds the round ends at their new precision', (t) => {
   const { r, s, ink } = flight(t);
   r.track.begin(s, 3900, 4150, 0.5, false, false);
-  assert.equal(ink.length, 6);
+  assert.equal(ink.length, 3);
   const first = ink[0];
   r.track.begin(s, 3900, 4150, 0.55, false, false);
-  assert.equal(ink.length, 6);
+  assert.equal(ink.length, 3);
   assert.ok(ink[0] !== first);
   assert.equal(r.track.x, 0);
 });

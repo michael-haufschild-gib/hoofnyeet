@@ -50,6 +50,13 @@ function program(source: GlProgramOptions, modern: boolean) {
   });
 }
 
+/** Queue the existing program on this GL context. Reflection is deferred
+ * to its actual warmup pass, after the other links are in flight. */
+export function linkScene(renderer: Renderer, source: GlProgramOptions) {
+  if ('gl' in renderer)
+    renderer.shader?.precompile(program(source, webGL2(renderer)));
+}
+
 interface SceneOptions {
   gl: GlProgramOptions;
   resources: Record<string, unknown>;

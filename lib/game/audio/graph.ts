@@ -1,57 +1,42 @@
+import { MUSIC_AUDIO } from './mix/backing';
 import {
   contactSound,
-  MUSIC_AUDIO,
   soundPriority,
   PRINT_CUTS,
   type AudioId,
+  type Effect,
 } from '../catalogue/audio-assets';
-import type { GeneratedId } from './generated';
+import { isRetort, isRuptureCue } from '../crash/injury/catalogue';
+import { airborneTail, fitTake, groundTake, runFinished } from './mix/ground';
+import { leadMix, voiceToRelease, type Track } from './mix/leads';
+import { bootHit } from './mix/strike';
+import { roadBeat, roadRule, yieldRoad, type RoadBeat } from './mix/road';
 import type { GameEvent, GameState } from '../game-state';
 import { hoofPosition } from '../catalogue/encores/runway';
 import {
   audioTime,
   cueBounds,
+  effectEnvelope,
   fadeTo,
   onset,
+  prepareEffect,
   releaseSource,
   RELEASE,
-  softenEdges,
+  takeTiming,
   toneEnvelope,
 } from './envelope';
 
-/** Start the native clock during the same input that granted audio access. */
-export function createContext() {
-  const platform: {
-    AudioContext?: typeof AudioContext;
-    webkitAudioContext?: typeof AudioContext;
-  } = globalThis;
-  const Context = platform.AudioContext ?? platform.webkitAudioContext;
-  return Context ? new Context() : null;
-}
-
-/** Release the native device even when the browser failed partway through setup. */
-export function release(context: AudioContext | null) {
-  if (context && context.state !== 'closed') void context.close();
-}
-
-// A slap can ring for 100ms in a 520ms file. During decode, remember
-// when its last peak falls below -26 dBFS for good. At full polyphony a
-// new impact can reclaim that masked tail without touching a fresh hit.
-const endings = new WeakMap<AudioBuffer, number>();
-function tailOf(buffer: AudioBuffer) {
-  if (buffer.numberOfChannels !== 1 || !buffer.duration || buffer.duration > 3)
-    return buffer;
-  const samples = buffer.getChannelData(0);
-  let last = samples.length - 1;
-  while (last > 0 && Math.abs(samples[last] ?? 0) < 0.05) last--;
-  endings.set(buffer, last / buffer.sampleRate + 0.024);
-  return buffer;
-}
+export {
+  createContext,
+  connectGraph,
+  release,
+  recordingBus,
+} from './mix/device';
 
 /** Accept either WebKit's callback-only decode or the modern promise.
  * Both paths settle a single request from one native decode. */
 export function decodeSample(
-  context: AudioContext,
+  context: BaseAudioContext,
   data: ArrayBuffer,
   id: AudioId,
 ) {
@@ -60,63 +45,9 @@ export function decodeSample(
   return new Promise<AudioBuffer>((resolve, reject) => {
     const work = context.decodeAudioData(data, resolve, reject);
     void work?.then(resolve, reject);
-  }).then((buffer) => {
-    if (music) return buffer;
-    softenEdges(buffer, RELEASE, bounds);
-    return tailOf(buffer);
-  });
+  }).then((buffer) => (music ? buffer : prepareEffect(buffer, bounds)));
 }
 
-/** Music and effects can each be muted independently. The output is shared
- * by playback and recording, with no speaker connection during export. */
-export function connectGraph(
-  context: AudioContext,
-  monitor: boolean,
-  { music, effects }: { music: boolean; effects: boolean },
-) {
-  const master = context.createGain();
-  master.gain.value = 0.8;
-  const compressor = context.createDynamicsCompressor();
-  // Keep the stereo lookahead intact as mono voices replace a backing track.
-  compressor.channelCountMode = 'explicit';
-  compressor.threshold.value = -8;
-  compressor.knee.value = 5;
-  compressor.ratio.value = 20;
-  compressor.attack.value = 0.003;
-  compressor.release.value = 0.12;
-  const limiter = context.createWaveShaper();
-  const curve = new Float32Array(4096);
-  for (let i = 0; i < curve.length; i++)
-    curve[i] = 0.87 * Math.tanh(((i / (curve.length - 1)) * 2 - 1) * 1.2);
-  limiter.curve = curve;
-  limiter.oversample = '2x';
-  const output = context.createGain();
-  // Firefox can discard the compressor's final 6 ms when the last input
-  // ends. Feed it silence for one release behind the dry mix. A zero-gain
-  // branch can be skipped entirely. This one drains with the source.
-  const drain = context.createDelay(RELEASE);
-  drain.delayTime.value = RELEASE;
-  const silence = context.createWaveShaper();
-  silence.curve = new Float32Array([0, 0]);
-  master.connect(drain);
-  drain.connect(silence);
-  silence.connect(compressor);
-  master.connect(compressor);
-  compressor.connect(limiter);
-  limiter.connect(output);
-  if (monitor) output.connect(context.destination);
-  const musicGain = context.createGain();
-  musicGain.gain.value = music ? 0.28 : 0;
-  const duckGain = context.createGain();
-  musicGain.connect(duckGain);
-  duckGain.connect(master);
-  const effectGain = context.createGain();
-  effectGain.gain.value = effects ? 1 : 0;
-  effectGain.connect(master);
-  return { output, musicGain, duckGain, effectGain };
-}
-
-// The crash log calls every sound a crunch, even debris and crew cheers.
 // Leave the beat audible for taps and reserve ducking for the big hits.
 function heavyImpact(e: GameEvent) {
   if (e.kind !== 'crunch') return e.kind === 'land';
@@ -132,17 +63,12 @@ export function duckImpact(duck: GainNode, c: AudioContext, e: GameEvent) {
   duck.gain.setTargetAtTime(1, now + 0.16, 0.12);
 }
 
-type Effect = AudioId | GeneratedId;
-type Attack = 'hit' | 'move';
-type Voice = {
-  priority: number;
-  gain: GainNode;
-  until: number;
-  end: number;
-  at: number;
-  id?: Effect;
-  action?: Attack;
+type Attack = Track['action'];
+type Voice = Track & {
   hoof?: boolean;
+  travelling?: boolean;
+  recoil?: number;
+  road?: RoadBeat;
 };
 
 /** Playing effects, including fallback tones while a sample is still loading. */
@@ -150,6 +76,9 @@ export class Voices extends Map<AudioScheduledSourceNode, Voice> {
   // A quiet gap between two impacts must not abruptly put the backing
   // noises in front again. A seek resets this with the voices themselves.
   pileUntil = -Infinity;
+  answerUntil = -Infinity;
+  version?: number;
+  travelUntil = -Infinity;
 }
 
 // Free the slot now. The audio thread keeps the old nodes just long
@@ -161,35 +90,66 @@ function retire(voices: Voices, source: AudioScheduledSourceNode, now: number) {
   releaseSource(source, voice.gain.gain, voice.at, now, voice.end);
 }
 
+/** Handle a silent pass and cold fallback on the same clock as a hit. */
+export function roadHandoff(c: AudioContext, voices: Voices, e: GameEvent) {
+  if ((voices.version ?? 0) < 11) return false;
+  const rule = roadRule(e);
+  if (!rule) return false;
+  const at = onset(c);
+  for (const [source, v] of voices) {
+    if (rule === 'background' && v.road && v.end > at) return true;
+    if (yieldRoad(rule, v)) retire(voices, source, at);
+  }
+  return false;
+}
+
+// A punch can start the generic boost just before a recorded reaction.
+// Crossfade even when both events arrive in the opposite order in a replay.
+function motor(id?: Effect) {
+  return id === 'whoop' || id === 'pig-turbo' || id === 'boing';
+}
+
+function answer(voices: Voices, id: Effect, at: number) {
+  if (isRetort(id)) {
+    voices.answerUntil = at + 0.24;
+    for (const [source, v] of voices)
+      if (motor(v.id)) retire(voices, source, at);
+  }
+  return at < voices.answerUntil && motor(id);
+}
+
+// Contact cuts off the falling whistle. A new stunt cuts
+// the outgoing performance on the same audio frame as its animation.
+function handoff(voices: Voices, id: Effect, at: number, boot = false) {
+  const next = id.startsWith('special-');
+  if (!next && !boot && !bootHit(id)) return;
+  for (const [source, v] of voices)
+    if (next ? v.id?.startsWith('special-') : v.id === 'stomp')
+      retire(voices, source, at);
+}
+
 /** Release active effects when rewinding or starting another run. */
 export function stopVoices(voices: Voices, now: number) {
-  voices.pileUntil = -Infinity;
+  voices.pileUntil = voices.answerUntil = voices.travelUntil = -Infinity;
   for (const source of voices.keys()) retire(voices, source, now);
 }
 
-// Let a hit or move speak before the next prop or warning. Another
-// action can still take a softer hit's slot.
-function rank(voice: Voice, now: number, action?: Attack) {
-  if (action && voice.until <= now && voice.priority < 3) return -1;
-  if (action !== 'hit' && voice.action && now - voice.at < 0.06) return 2;
-  return voice.priority;
+/** A fresh frame can shorten a skid or paid burst, never trigger one. */
+export function trackGround(c: AudioContext, voices: Voices, s: GameState) {
+  voices.version = s.contentVersion;
+  if (c.currentTime >= voices.travelUntil) return;
+  const at = audioTime(c);
+  for (const [source, v] of voices)
+    if (v.travelling && runFinished(s, v.id, at - v.at))
+      retire(voices, source, at);
 }
 
-// A live attack can replace a lower priority or a spent sample.
 function reserve(voices: Voices, now: number, priority = 0, action?: Attack) {
-  if (voices.size < 10) return true;
-  let victim: AudioScheduledSourceNode | undefined;
-  let lowest = priority;
-  for (const [voice, meta] of voices) {
-    const current = rank(meta, now, action);
-    if (current < lowest) {
-      victim = voice;
-      lowest = current;
-    }
-  }
-  if (!victim) return false;
+  if (voices.size < 10) return 'ready';
+  const victim = voiceToRelease(voices, now, priority, action);
+  if (!victim) return;
   retire(voices, victim, now);
-  return true;
+  return priority < 0 ? 'borrowed' : 'ready';
 }
 
 function connectVoice(
@@ -216,7 +176,9 @@ function foreground(id: Effect) {
 
 // The spring under a jam and slapstick reactions can ring together
 // for a whole second. Let a player's next punch or boost through.
-function pilePriority(id: Effect) {
+function pilePriority(id: Effect, pile: boolean, override?: number) {
+  if (override !== undefined) return override;
+  if (!pile) return soundPriority(id);
   if (id === 'pig-turbo') return 2;
   if (id === 'gas-spring' || id === 'whoop' || id.startsWith('foley-'))
     return 1;
@@ -225,9 +187,9 @@ function pilePriority(id: Effect) {
 
 // Player moves may reclaim spent tails at every rank. Only another
 // physical contact or motor can interrupt a fresh hit.
-function attack(hit: boolean, move: boolean) {
-  if (hit) return 'hit';
-  return move ? 'move' : undefined;
+function attack(id: Effect, hit: boolean, pile: boolean, e?: GameEvent) {
+  if (hit || (pile && id === 'pig-turbo')) return 'hit';
+  return e?.move ? 'move' : undefined;
 }
 
 // One jam breaks into five pieces before the solver reports the landing.
@@ -235,7 +197,8 @@ function attack(hit: boolean, move: boolean) {
 const debris = ['woodbreak', 'splat', 'metalcrash', 'sheep', 'explosion'];
 const accents = ['boing', 'kick', 'foley-oh', 'teethchomp', 'piano'];
 
-function strikeGap(id: Effect, pile: boolean) {
+function strikeGap(id: Effect, pile: boolean, override?: number) {
+  if (override !== undefined) return override;
   if (debris.includes(id)) return 0.042;
   if (!pile) return 0;
   if (id === 'gas-spring') return 0.43; // 370 ms of windup before it fires
@@ -248,8 +211,7 @@ function inPile(voices: Voices, id: Effect, at: number) {
   return at < voices.pileUntil || (voices.size >= 3 && debris.includes(id));
 }
 
-function recentStrike(voices: Voices, id: Effect, at: number, pile: boolean) {
-  const gap = strikeGap(id, pile);
+function recentStrike(voices: Voices, id: Effect, at: number, gap: number) {
   if (!gap) return;
   let last: Voice | undefined;
   for (const voice of voices.values())
@@ -267,13 +229,30 @@ function softenSpray(voice: Voice | undefined, at: number) {
 
 // A busy wreck needs the short attacks of the hands and the snap of
 // a rupture to speak over the long spring, jet and crew sounds.
-function balance(id: Effect, priority: number, busy: boolean, lead?: number) {
+function balance(
+  id: Effect,
+  priority: number,
+  busy: boolean,
+  lead?: number,
+  solo?: boolean,
+) {
+  if (solo || id.startsWith('special-')) return 1;
   if (lead !== undefined) return busy ? lead : 1;
   if (id === 'pig-turbo') return 0.54;
   if (id === 'boing' || id === 'kick') return 0.78;
+  return backdrop(priority, busy);
+}
+
+function backdrop(priority: number, busy: boolean) {
   if (!priority) return 0.56;
   if (!busy) return 1;
   return priority === 3 ? 0.69 : 0.59;
+}
+
+function touchdown(voices: Voices, at: number, event?: GameEvent) {
+  if (event?.kind !== 'land' || (voices.version ?? 0) < 11) return;
+  for (const [node, v] of voices)
+    if (v.action !== 'move' && airborneTail(v.id)) retire(voices, node, at);
 }
 
 /** A cached clip, pitched and scaled for the event that triggered it. */
@@ -281,36 +260,51 @@ export function playBuffer(
   c: AudioContext,
   bus: GainNode,
   voices: Voices,
-  buffer: AudioBuffer,
+  buffer: AudioBuffer | null,
   id: Effect,
   volume: number,
   rate: number,
-  move = false,
+  event?: GameEvent,
 ) {
   const at = onset(c);
+  // Stop flight even on a cold or failed landing decode.
+  touchdown(voices, at, event);
+  if (!buffer || answer(voices, id, at)) return;
+  handoff(voices, id, at, !!event?.footstep);
   const lead = foreground(id);
-  const contact = lead !== undefined;
-  if (contact) voices.pileUntil = at + 1.2;
+  if (lead !== undefined) voices.pileUntil = at + 1.2;
   const pile = inPile(voices, id, at);
-  const last = recentStrike(voices, id, at, pile);
+  const take = groundTake(voices, at, id, event, buffer);
+  if (!take) return;
+  const last = recentStrike(voices, id, at, strikeGap(id, pile, take.gap));
   // A single frame can deliver an identical attack twice. Even a double-
   // speed replay normally leaves the next real blow over 30 ms away.
   if (last && (id !== 'gut-bomb' || at - last.at < 0.012)) return;
-  const priority = pile ? pilePriority(id) : soundPriority(id);
-  const action = attack(contact || (pile && id === 'pig-turbo'), move);
-  if (!reserve(voices, at, priority, action)) return;
+  const priority = pilePriority(id, pile, take.priority);
+  const action = attack(id, lead !== undefined, pile, event);
+  const slot = reserve(voices, at, priority, action);
+  if (!slot) return;
   softenSpray(last, at);
+  rate *= take.pitch;
+  volume *= take.level;
   const source = c.createBufferSource();
   const gain = c.createGain();
   source.buffer = buffer;
   source.playbackRate.value = rate;
-  const trim = pile ? balance(id, priority, voices.size >= 4, lead) : 1;
-  gain.gain.value = volume * 0.65 * trim;
-  const until = at + (endings.get(buffer) ?? Infinity) / rate;
-  const end = at + buffer.duration / rate;
+  const trim = pile
+    ? balance(id, priority, voices.size >= 4, lead, take.solo)
+    : 1;
+  effectEnvelope(gain.gain, at, volume, trim, trim < 1 && isRuptureCue(id));
+  const timing = takeTiming(buffer, take.skip);
+  const until = at + timing.last / rate;
+  const end = at + (buffer.duration - timing.skip) / rate;
   const voice: Voice = { priority, gain, at, until, end, id, action };
+  voice.road = roadBeat(event);
+  voice.borrowed = slot === 'borrowed';
+  leadMix(voices, voice, !!take.skip);
   connectVoice(voices, source, bus, voice);
-  source.start(at);
+  source.start(at, timing.skip);
+  fitTake(source, voice, take, voices);
 }
 
 // WebKit can keep the MP3 encoder delay. Mark the first transient once
@@ -417,15 +411,4 @@ export function playTone(
   });
   oscillator.start(at);
   oscillator.stop(end);
-}
-
-/** Feed the encoder from the same limited mix as the speakers. */
-export function recordingBus(context: AudioContext, output: GainNode) {
-  try {
-    const destination = context.createMediaStreamDestination();
-    output.connect(destination);
-    return destination;
-  } catch {
-    throw new Error('Could not record game audio. Try saving an image.');
-  }
 }

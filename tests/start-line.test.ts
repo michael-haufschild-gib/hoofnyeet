@@ -144,6 +144,7 @@ void test('pressing RUN on the GO tick strides as promptly as a queued press', (
 void test('saving a jump keeps the last airborne pose through every early RUN window', () => {
   for (const waiting of [false, true]) {
     const hop = lesson();
+    hop.contentVersion = 10;
     if (!waiting) delete hop.firstRun;
     while (hop.phase === 'countdown' || (waiting && hop.time < 3.68))
       stepGame(hop);
@@ -177,6 +178,7 @@ void test('saving a jump keeps the last airborne pose through every early RUN wi
 void test('a rescued jump joins the moving vault before the approaching bed at every display rate', () => {
   for (const hz of [15, 30, 60, 120]) {
     const s = lesson(1.45);
+    s.contentVersion = 10;
     const clock = createClock();
     const frame = () => clock.advance(s, 1 / hz, undefined, sceneRate);
     while (s.phase === 'countdown') frame();
@@ -201,6 +203,7 @@ void test('a rescued jump joins the moving vault before the approaching bed at e
 void test('scrubbing up to a rescue never borrows the new push from the next recorded pose', () => {
   for (const ticks of [4, 26, 64]) {
     const s = lesson();
+    s.contentVersion = 10;
     while (s.phase === 'countdown') stepGame(s);
     act(s, 'secondary');
     for (let i = 0; i < ticks; i++) stepGame(s);

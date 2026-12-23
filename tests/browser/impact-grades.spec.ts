@@ -53,7 +53,17 @@ test('contact angle changes the crumple, road rash and burst through the glass',
         if (x < 0.18 || x > 0.82) edge++;
       }
       const area = data.length / 4;
-      return { red: red / area, edge: edge / area };
+      return {
+        red: red / area,
+        edge: edge / area,
+        pixels: new Uint32Array(data.buffer),
+      };
+    }
+    // WebP can hide a small shift in the ink between identical poses.
+    function samePixels(a: Uint32Array, b: Uint32Array) {
+      if (a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
     }
     async function smash(vy: number) {
       s.impactSpeed = 1150;
@@ -74,7 +84,7 @@ test('contact angle changes the crumple, road rash and burst through the glass',
           s.time = s.phaseTime = s.sceneTime = frame.time;
           const captured = JSON.stringify(frame);
           r.draw(s, 0, s.time);
-          const sample = blood();
+          const { pixels, ...sample } = blood();
           const picture = small.toDataURL('image/webp', 0.93);
           const torso = r.bodySprites.get(arena.torso.handle);
           if (!torso) throw Error('Missing physical torso');
@@ -82,18 +92,20 @@ test('contact angle changes the crumple, road rash and burst through the glass',
           const grade = frame.carnage?.cues.find((c) => c.contact)?.contact
             ?.grade;
           r.draw(s, 0, s.time);
-          blood();
-          const stable = picture === small.toDataURL('image/webp', 0.93);
+          const repeat = blood();
+          const stable =
+            samePixels(pixels, repeat.pixels) &&
+            picture === small.toDataURL('image/webp', 0.93);
           r.gentle = true;
           r.draw(s, 0, s.time);
-          const sweet = blood();
+          const { red, edge } = blood();
           r.gentle = false;
           images.push({
             tick,
             grade,
             picture,
             ...sample,
-            sweet,
+            sweet: { red, edge },
             stable,
             unchanged: captured === JSON.stringify(frame),
             bent: cloth?.visible ?? false,
@@ -136,6 +148,6 @@ test('contact angle changes the crumple, road rash and burst through the glass',
   expect(slam.red - slam.sweet.red).toBeGreaterThan(
     skid.red - skid.sweet.red + 0.0015,
   );
-  expect(report.flat().every((f) => f.unchanged && f.stable)).toBe(true);
+  expect(report.flat().filter((f) => !f.unchanged || !f.stable)).toEqual([]);
   expect(errors).toEqual([]);
 });

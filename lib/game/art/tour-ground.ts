@@ -1,3 +1,4 @@
+import { funeralLanes } from './rivals/lane';
 import type { Graphics } from 'pixi.js';
 import type { KitWorld } from '../catalogue/kits';
 
@@ -358,6 +359,5 @@ export const kitLanes: Record<KitWorld, Painter> = {
   radio,
   hatchery,
   uranus,
+  ...funeralLanes,
 };
-
-export { kitVerges } from './tour-verges';

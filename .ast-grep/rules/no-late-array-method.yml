@@ -1,0 +1,20 @@
+id: no-late-array-method
+language: Tsx
+severity: error
+message: >-
+  [AGENT FIX]: This array method does not exist in the oldest supported browsers
+  (Chrome 80 and Safari 14, see platform-support.json), and the build does not
+  add it. The course then fails to load there. Use an index, `reverse()` or
+  `sort()` on a copy, or `reduce()`.
+files: ['app/**', 'lib/**']
+rule:
+  any:
+    - pattern: $LIST.at($INDEX)
+    - all:
+        - kind: call_expression
+        - has:
+            field: function
+            kind: member_expression
+            has:
+              field: property
+              regex: '^(toReversed|toSorted|toSpliced|findLast|findLastIndex)$'

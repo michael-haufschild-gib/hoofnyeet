@@ -160,6 +160,14 @@ export const COMPANY = {
   },
 } as const;
 
+/** These actors can enter before a reactive download would finish.
+ * Every other grid is selected by the opening act or on first use. */
+export const LAUNCH_SHEETS = [
+  'airsick',
+  'giblets',
+  'riot',
+] as const satisfies readonly (keyof typeof COMPANY)[];
+
 /** A compact 4-across grid of whole sheets. Each cell uses the same
  * transparent gutter as the final illustration. */
 export const DRESS_REHEARSAL = { size: 48, columns: 4 } as const;

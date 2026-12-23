@@ -219,3 +219,95 @@ void test('portrait, desktop and close shots share ribbon and wagon bounds acros
     assert.deepEqual(paint(390 / 350, focus), phone);
   }
 });
+
+void test('the violet spray uses one source and keeps the original tip, heel, highlights and ties at both speed changes', async (t) => {
+  const { r, session } = theatre(t);
+  await session.prepareRenderer();
+  await r.prepareLevel('office', 'buttercup');
+  const s = new SprayEffects(r.textures);
+  t.after(() => {
+    s.dispose();
+    r.dispose();
+  });
+  const ink = s.ink;
+  const live = ink.view.particleChildren;
+  const radius = 7;
+  const p = { x: -3, y: 2, alpha: 0.75 };
+  const sources = new Set();
+  const marks = new Set();
+  const lengths: Record<string, number> = {
+    'ink-syrup1': 0.7,
+    'ink-syrup2': 1.24,
+    'ink-syrup3': 1.85,
+  };
+  for (const stretch of [
+    0.62, 0.75, 0.96999, 0.97001, 1.24, 1.54499, 1.54501, 1.9,
+  ]) {
+    s.begin(true, false, 1, -600, 600);
+    ink.syrup(p.x, p.y, radius, stretch, 1.6, p.alpha);
+    s.end();
+    const d = live[0];
+    if (!d) assert.fail('missing syrup');
+    sources.add(d.texture.source);
+    marks.add(d.texture.label);
+    assert.deepEqual(
+      [d.x, d.y, d.rotation, d.alpha, d.tint],
+      [p.x, p.y, 1.6, p.alpha, 0xffffff],
+    );
+    const middle = d.texture.height - 17;
+    const length = d.texture.label && lengths[d.texture.label];
+    if (!length) assert.fail('unrecognised syrup frame');
+    const top = middle - 14 * 2.5 * length;
+    const bottom = middle + 14 * 0.9;
+    const contact = d.anchorY * d.texture.height;
+    assert.ok(
+      Math.abs((contact - top) * d.scaleY - 2.5 * radius * stretch) < 1e-9,
+    );
+    assert.ok(Math.abs((bottom - contact) * d.scaleY - 0.9 * radius) < 1e-9);
+  }
+  assert.deepEqual(marks, new Set(Object.keys(lengths)));
+  const first = live[0];
+  s.begin(true, false, 1, -600, 600);
+  ink.pool(14, 2, 30, 0.65);
+  ink.material(p, 0.44, false, true);
+  ink.material(p, 0.44, true, true);
+  for (let n = 0; n < 400; n++) ink.tether(p, { x: 0, y: 6 }, true);
+  s.end();
+  assert.equal(live.length, 260);
+  assert.ok(live.every((m) => m.texture.label !== 'ink-paper'));
+  assert.deepEqual(
+    live.slice(0, 4).map((m) => m.texture.label),
+    ['ink-pool', 'ink-pool', 'ink-gentle', 'ink-straw'],
+  );
+  assert.deepEqual(
+    live.slice(0, 2).map((m) => m.tint),
+    [0xa579e6, 0xf1d5ff],
+  );
+  const line = live[4];
+  if (!line) assert.fail('missing tether');
+  assert.deepEqual(
+    [
+      line.x,
+      line.y,
+      line.tint,
+      line.scaleX * line.texture.width,
+      line.scaleY * line.texture.height,
+    ],
+    [-1.5, 4, 0x72f5e3, 5, 1.5],
+  );
+  for (const m of live) sources.add(m.texture.source);
+  s.begin(false, false, 1, -600, 600);
+  ink.material(p, 0.44, false, false);
+  s.end();
+  const memo = live[0];
+  if (!memo) assert.fail('missing memo');
+  assert.equal(memo, first);
+  assert.equal(memo.tint, 0xffffff);
+  assert.equal(memo.anchorY, 0.5);
+  assert.equal(memo.texture.label, 'ink-paper');
+  sources.add(memo.texture.source);
+  assert.equal(sources.size, 1);
+  s.reset();
+  assert.equal(live.length, 0);
+  assert.ok(!ink.view.visible);
+});

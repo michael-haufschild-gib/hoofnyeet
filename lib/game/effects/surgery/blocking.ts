@@ -71,6 +71,18 @@ function beats(s: StitchUp, w: CrashFrame, still: boolean) {
   };
 }
 
+/** The box is on wheels. It rolls in from the left and flees the same way. */
+function castors(beat: NonNullable<ReturnType<typeof beats>>, yanked: boolean) {
+  const gone = yanked ? smoothStep(0.3, 1.15, beat.yank) : 1 - beat.finish;
+  const away = beat.motion * Math.max(1 - beat.open, gone);
+  const rush = 4 * away * (1 - away);
+  return {
+    away,
+    rattle: 0.035 * rush * Math.abs(Math.sin(beat.time * 21)),
+    lean: 0.17 * rush * (gone ? -1 : 1),
+  };
+}
+
 function blend(start: number, end: number, mix: number) {
   if (mix === 1) return end;
   return start + (end - start) * mix;
@@ -91,11 +103,13 @@ export function operatingPose(
   const seat = suite(shot, reserved);
   const doctor = s.yank && w.bodies.find((b) => b.id === s.yank?.bodyId);
   const end = doctor ? projectTie(shot, w, doctor, { x: 0, y: 0 }) : seat;
-  const { open, turn, reach, transfer, motion, blunder, time } = beat;
+  const { open, finish, turn, reach, transfer, motion, blunder, time } = beat;
+  const { away, rattle, lean } = castors(beat, !!s.yank);
+  seat.x -= away * (seat.x + seat.size * 0.8);
   const shiver = Math.sin(time * 8.5) * 0.024;
-  const tilt = (turn * 0.18 + shiver - reach * 0.079 + 0.18 * blunder) * motion;
-  const drop =
-    (0.66 * (1 - open) + shiver + 0.06 * turn + 0.096 * blunder) * motion;
+  const tilt =
+    (turn * 0.18 + shiver - reach * 0.079 + 0.18 * blunder + lean) * motion;
+  const drop = (shiver + 0.06 * turn + 0.096 * blunder) * motion - rattle;
   const arc = motion * Math.sin(transfer * Math.PI) * seat.size * 0.24;
   const size = seat.size * (1 + motion * (0.055 * turn - 0.16 * blunder));
   const scale = doctor ? doctor.w * shot.zoom : size;
@@ -103,6 +117,8 @@ export function operatingPose(
     ...beat,
     seat,
     s,
+    rattle,
+    fade: motion || (s.yank ? open : open * finish),
     x: blend(seat.x, end.x, transfer),
     y: blend(seat.y + seat.size * drop, end.y, transfer) - arc,
     size: blend(size, scale, transfer),

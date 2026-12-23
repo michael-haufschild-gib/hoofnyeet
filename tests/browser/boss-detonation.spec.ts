@@ -94,3 +94,87 @@ test('a detonation reveals the actual opponent at the current injury and keeps B
   expect(result.duck).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('a SPLAT in the first dynamite flash comes through the bathroom wall with Buttercup on a backwards seek', async ({
+  page,
+}) => {
+  const errors = await openFrozenScene(page);
+  const result = await page.evaluate(async () => {
+    const r = window.__hoof.renderer;
+    const samplePath = '/tests/support/landing.ts',
+      physicsPath = '/lib/game/crash.ts';
+    const { drop }: typeof import('../support/landing') = await import(
+      samplePath
+    );
+    const { initPhysics }: typeof import('../../lib/game/crash') = await import(
+      physicsPath
+    );
+    await initPhysics();
+    const { state: s, wreck } = drop({
+      version: 11,
+      world: 'farm',
+      seed: 1143,
+      ability: 'dynamite',
+      flips: 2,
+    });
+    try {
+      await r.prepareLevel(
+        'farm',
+        'buttercup',
+        undefined,
+        'dynamite',
+        undefined,
+        s.bill,
+        s.equipment,
+      );
+      r.reduced = false;
+      for (let i = 0; i < 82; i++) {
+        s.time = i / 120;
+        if (i === 19) wreck.action('secondary');
+        if (i === 37) wreck.action('special');
+        wreck.step(1 / 120);
+        wreck.drain();
+        s.wreck = wreck.snapshot();
+      }
+      const hit = s.wreck;
+      if (!hit || !s.special?.cue) throw Error('Missing first SPLAT');
+      s.phaseTime = hit.time;
+      s.sceneTime = s.time;
+      const expose = (age: number) => {
+        r.reset();
+        s.wreck = { ...hit, time: hit.time + age };
+        s.sceneTime = s.time + age;
+        r.draw(s, 0, s.sceneTime);
+        const room = r.impactEffects.breach.open;
+        const { front, back } = r.special;
+        const layer = r.breakout.renderLayerChildren;
+        const head =
+          hit.headId === undefined ? undefined : r.bodySprites.get(hit.headId);
+        if (!head) throw Error('Missing head');
+        const visible = front.visible && back.visible;
+        const b = layer.indexOf(back),
+          h = layer.indexOf(head),
+          f = layer.indexOf(front);
+        const pixels = r.canvas.toDataURL();
+        front.visible = back.visible = false;
+        r.app.render();
+        const painted = pixels !== r.canvas.toDataURL();
+        return { room, visible, order: b >= 0 && b < h && h < f, painted };
+      };
+      return {
+        move: s.special.cue.move,
+        poses: [expose(0), expose(1.65), expose(0)],
+      };
+    } finally {
+      wreck.dispose();
+    }
+  });
+  const hit = { room: true, visible: true, order: true, painted: true };
+  expect(result.move).toBe(3);
+  expect(result.poses).toEqual([
+    hit,
+    { room: false, visible: false, order: false, painted: false },
+    hit,
+  ]);
+  expect(errors).toEqual([]);
+});

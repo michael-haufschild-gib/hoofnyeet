@@ -1,7 +1,7 @@
-import { test, expect, expectWholeStage } from './fixtures';
+import { courseTrack } from '../../lib/game/audio/mix/backing';
+import { courseBehindCard, expect, expectWholeStage, test } from './fixtures';
 import { resumePlay, returnHome } from './inputs';
 import { isKitWorld } from '../../lib/game/catalogue/kits';
-import { courseTrack } from '../../lib/game/catalogue/audio-assets';
 
 // Dev Vite imports small JS modules for both candidate asset URLs.
 // Count only the binary, while still rejecting imports before interaction.
@@ -44,7 +44,7 @@ test('opening menus stays off the GPU and physics download, even when a challeng
   expect(engine).toEqual([]);
   expect(field).toEqual([]);
   await quick.click();
-  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await courseBehindCard(page);
   expect(binaries(engine)).toHaveLength(1);
   expect(field).toHaveLength(2);
   expect(engine.filter((u) => u.includes('sprites.json'))).toHaveLength(1);
@@ -68,7 +68,7 @@ test('outfit portraits and a cold course share one renderer, while the wardrobe 
   expect(engine[0]).toContain('sprites.json');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await courseBehindCard(page);
   expect(engine.filter((url) => url.includes('sprites.json'))).toHaveLength(1);
   expect(binaries(engine)).toHaveLength(1);
 });
@@ -88,7 +88,7 @@ test('a failed cold sprite manifest can be retried without duplicate scene child
   await expect(page.getByRole('alert')).toBeVisible();
   expect(await page.evaluate(() => window.__hoof.run?.attempt)).toBe(0);
   await page.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await courseBehindCard(page);
   const result = await page.evaluate(() => {
     const c = window.__hoof;
     return {
@@ -136,6 +136,7 @@ test('leaving while the initial drawing loads restores a playable title and make
 
 test('a cold Quick play does not depend on menu music or a different course track', async ({
   page,
+  browserName,
 }) => {
   const tracks: string[] = [];
   page.on('request', (request) => {
@@ -149,13 +150,19 @@ test('a cold Quick play does not depend on menu music or a different course trac
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await courseBehindCard(page);
   const world = await page.evaluate(() => window.__hoof.state.world);
   // Six orchestras also play the intro. Their standby song is only
   // downloaded on devices where the native score cannot be allocated.
   const expected = isKitWorld(world)
     ? []
     : ['/audio/' + courseTrack(world, false) + '.mp3'];
+  // Playwright's WebKit takes opening a page for a gesture, so its title
+  // already plays.
+  if (browserName === 'webkit') {
+    expect(tracks).toEqual(['/audio/main.mp3', ...expected]);
+    return;
+  }
   expect(tracks).toEqual(expected);
   await page.getByRole('button', { name: 'LET’S GO' }).click();
   const title = page.waitForResponse('**/audio/main.mp3');
@@ -250,7 +257,7 @@ test('first play can run with the small cast while three full prints wait on a s
   let interrupted;
   const urls: string[] = [];
   await page.route(
-    /\/arcade\/(?:airsick|giblets|discotheque)\.webp(\?.*)?$/,
+    /\/arcade\/(?:airsick|giblets|riot)\.webp(\?.*)?$/,
     async (route) => {
       urls.push(route.request().url());
       await paused;
@@ -266,14 +273,17 @@ test('first play can run with the small cast while three full prints wait on a s
     await page.getByRole('button', { name: 'LET’S GO' }).click();
     await expect.poll(() => urls.length).toBe(3);
     const crisp = await page.evaluate(() => {
-      const { captain, chipper, glutton } = window.__hoof.renderer.textures;
+      const { captain, intestines, fireGoose } =
+        window.__hoof.renderer.textures;
       return [
         captain?.frame.width,
-        chipper?.source === glutton?.source,
+        intestines?.source === fireGoose?.source,
         captain?.width,
+        intestines?.frame.width,
+        fireGoose?.frame.width,
       ];
     });
-    expect(crisp).toEqual([48, true, 192]);
+    expect(crisp).toEqual([48, true, 192, 48, 48]);
     interrupted = await page.evaluateHandle(() => {
       const batch = window.__hoof.renderer.prepareCompany();
       window.dispatchEvent(
@@ -298,14 +308,16 @@ test('first play can run with the small cast while three full prints wait on a s
   const loaded = await page.evaluate(async () => {
     const r = window.__hoof.renderer;
     const fallback = await r.prepareCompany();
-    const { captain, chipper, glutton } = r.textures;
+    const { captain, chipper, glutton, intestines, fireGoose } = r.textures;
     return [
       captain?.frame.width,
       chipper?.source === glutton?.source,
       captain?.width,
+      intestines?.frame.width,
+      fireGoose?.frame.width,
       fallback.length,
     ];
   });
-  expect(loaded).toEqual([192, false, 192, 0]);
+  expect(loaded).toEqual([192, false, 192, 192, 256, 0]);
   expect(new Set(urls).size).toBe(3);
 });

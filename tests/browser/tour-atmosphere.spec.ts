@@ -51,8 +51,9 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
       reduced = false,
       density = 1,
       x = 0,
+      camera = 1700 + 34 * t,
     ) => {
-      sky.update(id, t, frame.width, ground, 1700 + 34 * t, reduced, density, {
+      sky.update(id, t, frame.width, ground, camera, reduced, density, {
         x,
         y: 0,
         width: frame.width,
@@ -108,6 +109,7 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
           disabled: sum(off) === 0,
           still: sum(reduced) > 0 && same(reduced, held),
           readable: band.some((v) => v > 70),
+          wrapped: same(a, read(id, 68, false, 1, 0, 1700 + 34 * 4)),
           seek: same(a, read(id, 4)),
           spill: a.subarray(ground * frame.width).some((v) => v !== 0),
         });
@@ -122,13 +124,9 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
   expect(report.registered).toBe(true);
   expect(report.rows).toHaveLength(worlds.length);
   for (const row of report.rows) {
-    if (
-      ['glue', 'chapel', 'vault', 'radio', 'hatchery', 'uranus'].includes(
-        row.id,
-      )
-    )
-      expect(row.follows, row.id).toBeGreaterThan(15);
-    else expect(row.follows, row.id).toBe(0);
+    if (['reef', 'feast', 'jurassic', 'opera', 'gut', 'clock'].includes(row.id))
+      expect(row.follows, row.id).toBe(0);
+    else expect(row.follows, row.id).toBeGreaterThan(15);
     expect(row.distinct, row.id).toBe(true);
     expect(row.solid, row.id).toBeGreaterThan(180);
     expect(row.changed, row.id).toBeGreaterThan(180);
@@ -137,6 +135,7 @@ test('each new weather layer has its own visible motion, a steady reduced pose a
     expect(row.disabled, row.id).toBe(true);
     expect(row.still, row.id).toBe(true);
     expect(row.readable, row.id).toBe(true);
+    expect(row.wrapped, row.id).toBe(true);
     expect(row.seek, row.id).toBe(true);
     expect(row.spill, row.id).toBe(false);
   }

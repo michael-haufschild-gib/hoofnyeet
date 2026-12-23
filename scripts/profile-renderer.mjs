@@ -9,7 +9,10 @@ const cpuRate = Number(process.env.HOOF_CPU_RATE ?? 1);
 const world = process.env.HOOF_PROFILE_WORLD ?? 'farm';
 const browser = await chromium.launch({
   headless: !headed,
-  args: ['--mute-audio'],
+  args:
+    process.env.HOOF_GPU === '1'
+      ? ['--mute-audio', '--enable-gpu']
+      : ['--mute-audio'],
 });
 try {
   const page = await browser.newPage({

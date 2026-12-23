@@ -1,5 +1,6 @@
 import { Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { trimSpritePool } from '../act-layer';
+import { leave } from '../motion/exit';
 import { Tissue } from './tissue';
 import { GROUND_Y } from '../../art/geometry';
 
@@ -112,7 +113,8 @@ export class CarnageBrush {
   }
   /**
    * Claims one pooled sprite for an authored art key, scaled to fit `w`x`h`
-   * world units and centred on `x`,`y` with `angle` in radians. Returns
+   * world units and centred on `x`,`y` with `angle` in radians. A prop at
+   * partial `alpha` is a small solid one, except in the still variant. Returns
    * nothing when the request lies outside the culling bounds, the pool is
    * exhausted, or the key has no texture.
    */
@@ -138,9 +140,13 @@ export class CarnageBrush {
     p.texture = texture;
     const scale = Math.min(w / texture.width, h / texture.height);
     p.position.set(x, y);
-    p.scale.set(scale);
-    p.rotation = angle;
-    p.alpha = alpha;
+    if (this.reduced) {
+      p.scale.set(scale);
+      p.alpha = alpha;
+    } else leave(p, scale, alpha);
+    // Pixi skips the setter when -0 === 0. Reused sprites must keep the
+    // same rest transform on a backward seek as on their first pass.
+    p.rotation = angle === 0 ? 0 : angle;
     p.tint = tint;
     p.visible = true;
     return p;

@@ -36,7 +36,7 @@ export interface CampaignState {
   campaign?: Campaign;
   contentVersion?: number;
   /** Bits 0–2 select the second pair per act, bits 3–5 the third.
-   * No bit means the original pair. Never set both for one act. */
+   * Neither means the original pair. Revision 11 reserves both for the fourth. */
   pairs?: number;
   mode: string;
   stage: number;
@@ -72,7 +72,14 @@ export function campaignStep(
 }
 const DAILY_OPEN = Date.UTC(2026, 11, 16);
 const rotations = [7, 0, 1, 6, 3, 4, 5, 2];
-const THIRD = 8;
+const HIGH_BIT = 1 << 3;
+const WORLDS_PER_CIRCUIT = 6;
+
+/** Keep the menu, seeded draws and link validation on the same catalogue. */
+function circuitCount(revision = CONTENT_VERSION) {
+  if (revision < 10) return 2;
+  return revision === 10 ? 3 : 4;
+}
 
 /** Calendar day zero starts the twelve-course schedule, in UTC. */
 export function dailyIndex(date?: string) {
@@ -83,24 +90,31 @@ export function dailyIndex(date?: string) {
   return Number.isFinite(n) ? n : -1;
 }
 
-function circuitBit(circuit: number) {
-  return circuit === 2 ? THIRD : circuit;
+// The two flags for one act are three bits apart. Keeping them in place
+// preserves every existing link. v11 is the first to use both together.
+function circuitBits(circuit: number) {
+  return (circuit & 1) | (circuit & 2 ? HIGH_BIT : 0);
 }
 
-/** Deal all 27 routes once per cycle. Turn all three acts together,
- * with an extra turn every third day in act two and ninth in act three.
- * Each three-day block visits every pair, with no adjacent repeats. */
+function circuitAt(pairs: number, act: number) {
+  const flags = pairs >>> act;
+  return (flags & 1) | (flags & HIGH_BIT ? 2 : 0);
+}
+
+/** Turn all three acts together. Extra turns after each block advance
+ * through the Cartesian product without repeating an adjacent stop. */
 export function pairsForSeed(seed: number, revision = CONTENT_VERSION) {
   if (revision < 10) return seed & 7;
-  const first = (seed + 2) % 3;
-  const second = (first + Math.floor(seed / 3)) % 3;
-  const third = (first + Math.floor(seed / 9)) % 3;
+  const choices = circuitCount(revision);
+  const first = (seed + choices - 1) % choices;
+  const second = (first + Math.floor(seed / choices)) % choices;
+  const third = (first + Math.floor(seed / (choices * choices))) % choices;
   return (
-    circuitBit(first) | (circuitBit(second) << 1) | (circuitBit(third) << 2)
+    circuitBits(first) | (circuitBits(second) << 1) | (circuitBits(third) << 2)
   );
 }
 
-/** Finish the published eight days before opening the third circuit on
+/** Finish the published eight days before opening new circuits on
  * 24 December UTC. Older revisions retain the eight-day rotation forever. */
 export function dailyPairs(date?: string, revision = CONTENT_VERSION) {
   const day = dailyIndex(date);
@@ -110,35 +124,32 @@ export function dailyPairs(date?: string, revision = CONTENT_VERSION) {
   return pairsForSeed(day - rotations.length, revision);
 }
 
-/** Validate the entire number before any bitwise coercion, including
- * conflicts in a future act that the player has yet to reach. */
+/** Bound the whole number before bitwise coercion. In v10, setting both
+ * flags was invalid even in an act the player had yet to reach. */
 export function validPairs(
   value: unknown,
   revision = CONTENT_VERSION,
 ): value is number {
+  const count = circuitCount(revision);
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= (revision < 10 ? 7 : 63) &&
-    (value & (value >>> 3)) === 0
+    value <= (count === 2 ? 7 : 63) &&
+    (count !== 3 || (value & (value >>> 3)) === 0)
   );
 }
 
 /** Linked Quick outings must stay inside their original catalogue. */
 export function quickWorlds(revision: number) {
-  return revision < 10 ? WORLDS.slice(0, 12) : WORLDS;
-}
-
-function circuitAt(pairs: number, act: number) {
-  if (pairs & (THIRD << act)) return 2;
-  return (pairs >>> act) & 1;
+  const limit = circuitCount(revision) * WORLDS_PER_CIRCUIT;
+  return limit === WORLDS.length ? WORLDS : WORLDS.slice(0, limit);
 }
 
 function actPair(pairs: number | undefined, act: number) {
   if (act < 0 || act >= 3) return [];
   // Each circuit appends three consecutive pairs in act order.
-  const start = circuitAt(pairs ?? 0, act) * 6 + act * 2;
+  const start = circuitAt(pairs ?? 0, act) * WORLDS_PER_CIRCUIT + act * 2;
   return WORLDS.slice(start, start + 2);
 }
 
@@ -168,10 +179,10 @@ export function pairChoices(run: Briefing) {
   const pairs = run.pairs ?? 0;
   if (!canSwitchPair(run) || !validPairs(pairs, run.contentVersion)) return [];
   const { act } = campaignStep(run);
-  const others = pairs & ~((1 | THIRD) << act);
-  const count = (run.contentVersion ?? CONTENT_VERSION) < 10 ? 2 : 3;
+  const others = pairs & ~((1 | HIGH_BIT) << act);
+  const count = circuitCount(run.contentVersion);
   return Array.from({ length: count }, (_, circuit) => {
-    const mask = others | (circuitBit(circuit) << act);
+    const mask = others | (circuitBits(circuit) << act);
     return { mask, worlds: actPair(mask, act) };
   });
 }

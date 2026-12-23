@@ -1,3 +1,4 @@
+import { compression } from '../rescue/load';
 import { smoothStep } from '../../weather/clock';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { type Action, socket } from './scene';
@@ -56,6 +57,8 @@ interface Patient {
 /** Apply a local squash on top of this frame's normal pose. Keeping the
  * wheel and its victim by ID makes a seek between the axles reversible. */
 export function runOver(sprites: ReadonlyMap<number, Patient>, w: CrashFrame) {
+  const load = compression(w);
+  if (load) return compressPatient(sprites, w, load);
   if (!w.sketches) return;
   for (const c of w.sketches) {
     if (
@@ -69,6 +72,24 @@ export function runOver(sprites: ReadonlyMap<number, Patient>, w: CrashFrame) {
     if (t < 0 || t >= 1) continue;
     squash(sprites, c.sockets, w, t);
   }
+}
+
+function compressPatient(
+  sprites: ReadonlyMap<number, Patient>,
+  w: CrashFrame,
+  load: number,
+) {
+  compress(sprites, w.focusId, load);
+  if (w.headId !== w.focusId) compress(sprites, w.headId, load);
+}
+
+function compress(
+  sprites: ReadonlyMap<number, Patient>,
+  id: number | undefined,
+  load: number,
+) {
+  const part = id === undefined ? undefined : sprites.get(id);
+  if (part?.visible) part.flatten(1 + 0.54 * load, 1 - 0.78 * load, 37 * load);
 }
 
 function squash(

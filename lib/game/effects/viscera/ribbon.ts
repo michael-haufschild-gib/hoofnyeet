@@ -3,6 +3,8 @@ import { MeshGeometry, Mesh } from 'pixi.js';
 import { SCENE_MESH_VERTEX } from '../shaders/scene-mesh';
 import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
 import { bolus } from './bolus';
+import { tissueFor } from './lining';
+import type { Wipeout } from '../../crash/injury/catalogue';
 
 const sides = 4;
 
@@ -29,6 +31,10 @@ export function softTube(nodes: number) {
       gl: proceduralProgram(SCENE_MESH_VERTEX, bolus),
       resources: {
         lunch: {
+          uLining: {
+            value: new Float32Array(4),
+            type: 'vec4<f32>',
+          },
           uMeal: {
             value: new Float32Array([0, 0.05, 0, 0]),
             type: 'vec4<f32>',
@@ -88,14 +94,20 @@ export function pull(
   age: number,
   zoom: number,
   kick: number,
+  id?: Wipeout,
+  thickness = 1,
 ) {
-  const radius = 13.7 + 2.1 * kick;
+  const radius = (13.7 + 2.1 * kick) * thickness;
   const geometry = rope.geometry;
   for (let i = 0; i < xy.length / 2; i++)
     bend(xy, geometry.positions, i, radius);
   geometry.getBuffer('aPosition').update();
-  const u = rope.shader?.resources.lunch.uniforms.uMeal;
+  const lining = tissueFor(id);
+  const lunch = rope.shader?.resources.lunch.uniforms;
+  lunch.uLining.set(lining.color);
+  const u = lunch.uMeal;
   u[0] = age;
   u[1] = Math.min(0.24, 0.92 / (zoom * radius));
   u[2] = kick;
+  u[3] = lining.pattern;
 }

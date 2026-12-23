@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { BARE_HEAD, test, expect } from './fixtures';
 import type { Container, Sprite } from 'pixi.js';
 import type { Hat } from '../../lib/game/simulation';
 
@@ -114,7 +114,7 @@ test('accessories follow moving and severed heads and recorded outfits render id
   });
   for (const row of report.rows) {
     expect(row.attached, JSON.stringify(row)).toBe(true);
-    expect(row.visible).toEqual(row.hat === 'helmet' ? [] : [row.hat]);
+    expect(row.visible).toEqual(row.hat === 'helmet' ? BARE_HEAD : [row.hat]);
     if (row.hat !== 'helmet')
       expect(row.top, JSON.stringify(row)).toBeGreaterThanOrEqual(row.safe - 1);
   }

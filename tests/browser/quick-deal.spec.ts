@@ -23,6 +23,7 @@ async function dealt(page: Page) {
       target: run!.target ?? null,
       world: state.world,
       seed: run!.seed,
+      contentVersion: run!.contentVersion,
       gear: state.equipment,
       cast: state.bill,
       unlocked: save.unlocked,
@@ -79,7 +80,7 @@ test('title dice, pause, same kit and new kit are playable with native controls'
   const first = await dealt(page);
   expect(first.gear.length).toBe(4);
   expect(first.unlocked).toEqual(unlocked);
-  expect(first.cast).toEqual(casting(first.seed, 0));
+  expect(first.cast).toEqual(casting(first.seed, 0, first.contentVersion));
   await expect(page.locator('.draw-ticket')).toContainText(
     worldById(first.world).name,
   );
@@ -142,7 +143,7 @@ test('the same cast and borrowed perks survive friend links, while Levels deals 
     .click();
   const invited = await dealt(page);
   expect(invited.gear).toEqual(gear);
-  expect(invited.cast).toEqual(casting(run.seed, 0));
+  expect(invited.cast).toEqual(casting(run.seed, 0, run.contentVersion));
   await page.getByRole('button', { name: 'Pause game' }).click();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Levels' }).click();

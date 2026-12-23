@@ -3,6 +3,8 @@ import { stat } from 'node:fs/promises';
 import test from 'node:test';
 import sharp from 'sharp';
 import measurements from '../lib/game/art-metrics.json';
+import { artGeometry } from '../lib/game/art/geometry';
+import { arrivals } from '../lib/game/data/fourth';
 import { KITS } from '../lib/game/catalogue/kits';
 import { companySheets, guestSheets, sheets } from '../lib/game/renderer/atlas';
 
@@ -36,8 +38,21 @@ void test('company sheets, kits and scrapbook cutouts stay within their separate
   const preview = await size(['understudies']);
   assert.ok(preview < 150 * 1024, 'first cast ' + preview);
   assert.ok(company < 1536 * 1024, 'full cast ' + company);
-  assert.ok(kits < 1580 * 1024, 'course art ' + kits);
-  assert.ok(souvenirs < 150 * 1024, 'souvenirs ' + souvenirs);
+  const fourth = await size(arrivals.map(({ id }) => 'kit-' + id));
+  const cutouts = await size(
+    arrivals.flatMap(({ id }) =>
+      [KITS[id].prop, KITS[id].cargo].map((key) => 'cards/' + key),
+    ),
+  );
+  assert.ok(fourth < 6 * 64 * 1024, 'new guest kits ' + fourth);
+  assert.ok(cutouts < 75 * 1024, 'new souvenirs ' + cutouts);
+  // The original six pulp cells occupied 51,666 bytes on their own.
+  // Count them against the same course limit. Only the new strip gets
+  // its own allowance, with no additional request for the final pose.
+  const strip = Math.max(0, (await size(['kit-pulp'])) - 51666);
+  assert.ok(strip < 12 * 1024, 'crushed Buttercup ' + strip);
+  assert.ok(kits - fourth - strip < 1580 * 1024, 'course art ' + kits);
+  assert.ok(souvenirs - cutouts < 150 * 1024, 'souvenirs ' + souvenirs);
 });
 
 function read(name: string) {
@@ -52,14 +67,35 @@ function opacity(sheet: Sheet, x: number, y: number) {
 
 function checkSeams(key: string, sheet: Sheet, frame: Frame) {
   const { left, top, width, height } = frame;
-  for (let i = 0; i < width; i++) {
-    for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < width; i++) {
       assert.equal(opacity(sheet, left + i, top + j), 0, key);
       assert.equal(opacity(sheet, left + i, top + height - j - 1), 0, key);
+    }
+    for (let i = 0; i < height; i++) {
       assert.equal(opacity(sheet, left + j, top + i), 0, key);
       assert.equal(opacity(sheet, left + width - j - 1, top + i), 0, key);
     }
   }
+}
+
+function checkGrid(name: string, key: string, full: Sheet, frame: Frame) {
+  const { width, height } = frame;
+  if (key === 'flatButtercup') {
+    assert.equal(name, 'kit-pulp');
+    assert.deepEqual(frame, { left: 4, top: 388, width: 344, height: 84 });
+    assert.deepEqual([full.info.width, full.info.height], [576, 476]);
+    assert.ok(opacity(full, 4 + 146, 388 + 49) > 220, 'Missing flattened body');
+    checkSeams(key, full, { left: 0, top: 384, width: 352, height: 92 });
+    return;
+  }
+  const extension = name === 'kit-pulp' ? 92 : 0;
+  assert.deepEqual(
+    [full.info.width, full.info.height],
+    [3 * width, 2 * height + extension],
+    name,
+  );
+  checkSeams(key, full, frame);
 }
 
 // Decode before resizing so WebP shrink-on-load cannot shift the outline.
@@ -100,12 +136,7 @@ void test('stand-ins and souvenirs align with their full cells and leave the gut
     assert.equal(full.info.channels, 4, name);
     for (const [key, frame] of Object.entries(frames)) {
       const { width, height, left, top } = frame;
-      assert.deepEqual(
-        [full.info.width, full.info.height],
-        [3 * width, 2 * height],
-        name,
-      );
-      checkSeams(key, full, frame);
+      checkGrid(name, key, full, frame);
       if (measured.has(name)) {
         const geometry = shapes.get(key);
         if (!geometry) assert.fail('Missing hull ' + key);
@@ -114,7 +145,7 @@ void test('stand-ins and souvenirs align with their full cells and leave the gut
           [width, height],
           key,
         );
-        for (const [u, v] of geometry.hull) {
+        for (const [u, v] of artGeometry(key).hull) {
           if (u === undefined || v === undefined)
             assert.fail('Missing contact ' + key);
           const x = left + Math.round(u * width);

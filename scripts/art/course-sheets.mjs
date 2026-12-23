@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import drops from '../../lib/game/effects/syrup.json' with { type: 'json' };
 import { masterDirectory } from '../optimize-images.mjs';
 
 const gutter = 2;
@@ -76,32 +77,40 @@ const placement = [
   [
     'tnt',
     'surprisedHead',
-    'wing-left',
+    'ink-pool',
     'sheep',
     'offended-head',
     'rescue',
     'glove',
-    'magnetic-horseshoe',
     'skin',
-    'barrel',
+    'bonepile',
+    'helmet',
+    'magnetic-horseshoe',
     'eyeball-right',
     'teeth',
-    'party-cone',
-    'wing-right',
-    'ufo',
-    'bonepile',
-    'hay',
     'eyeball-up',
-    'skeletal-front-leg-straight',
-    'piano',
     'jetpack',
+    'ufo',
+    'barrel',
+    'hay',
+    'piano',
+    'party-cone',
     'skeletal-torso',
-    'bentLeg',
     'ghost-portal-ring',
     'crate',
-    'helmet',
     'pastry',
+    'wing-left',
+    'ink-gentle',
+    'bentLeg',
+    'skeletal-front-leg-straight',
     'bean-propulsion-cloud',
+    'ink-straw',
+    'ink-syrup3',
+    'wing-right',
+    'ink-paper',
+    'ink-trail',
+    'ink-syrup2',
+    'ink-syrup1',
   ],
 ];
 
@@ -130,8 +139,81 @@ function inset(data, width, height) {
   return { dx: even(left), dy: even(top), right, bottom };
 }
 
+// Cache the existing small strokes on sheet two. Their silhouettes come
+// from the same local coordinates as the old per-drop Graphics paths.
+function memo(ink) {
+  return `<path d="M-8 -5 H5 L9 0 7 6 -8 4 Z" fill="#ffedbf" stroke="#846870" stroke-width=".8"/>
+    <path d="M-5 -2 H3 M-5 1 H5" stroke="${ink}"/>`;
+}
+
+// All three stamps have the same radius and heel. The live velocity still
+// sets the exact length of each drop, including the short secondary spray.
+function syrup({ height, stretch }) {
+  const { width, radius, heel } = drops;
+  const tip = -2.5 * stretch;
+  return [
+    width,
+    height,
+    `0 0 ${width} ${height}`,
+    `<g transform="translate(${width / 2} ${height - heel}) scale(${radius})">
+    <path d="M0 ${tip} C.25 -.6 1 -.3 1 0 C1 1.2 -1 1.2 -1 0 C-1 -.3 -.25 -.6 0 ${tip}Z"
+      fill="#a579e6" stroke="#5c387b" stroke-width=".16" stroke-linejoin="round"/>
+    <ellipse cx="-.25" cy="-.1" rx=".2" ry=".35" fill="#f1d5ff"/></g>`,
+  ];
+}
+
+const marks = {
+  'ink-gentle': [54, 36, '-10 -7 20 14', memo('#b77ae4')],
+  'ink-paper': [54, 36, '-10 -7 20 14', memo('#b82148')],
+  'ink-straw': [
+    54,
+    24,
+    '-10 -4.5 20 9',
+    `<path d="M-8 0 H8" stroke="#96632f" stroke-width="3"/>
+    <path d="M-8 -.7 H7" stroke="#fbe499" stroke-width="1.4"/>
+    <path d="M-3 -3 L-1 0 -3 3" fill="none" stroke="#e7bf63" stroke-width="1.5"/>`,
+  ],
+  'ink-pool': [
+    116,
+    24,
+    '-58 -12 116 24',
+    '<ellipse rx="58" ry="12" fill="white"/>',
+  ],
+  'ink-trail': [
+    12,
+    12,
+    '0 0 12 12',
+    '<rect width="12" height="12" fill="white"/>',
+  ],
+  [drops.short.key]: syrup(drops.short),
+  [drops.medium.key]: syrup(drops.medium),
+  [drops.long.key]: syrup(drops.long),
+};
+
+async function stamp(key) {
+  const [width, height, view, paths] = marks[key];
+  const data = await sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${view}" preserveAspectRatio="none">${paths}</svg>`,
+    ),
+  )
+    .ensureAlpha()
+    .raw()
+    .toBuffer();
+  return {
+    key,
+    data,
+    rect: { width, height, logicalWidth: width, logicalHeight: height },
+    dx: gutter,
+    dy: gutter,
+    w: width + gutter * 2,
+    h: height + gutter * 2,
+  };
+}
+
 // Keep logical dimensions from the individual files for sockets and old clips.
 async function decode(key, file) {
+  if (Object.hasOwn(marks, key)) return stamp(key);
   const { width: logicalWidth, height: logicalHeight } = await sharp(
     'public' + file,
   ).metadata();
@@ -234,9 +316,14 @@ async function writeSheet({ cells, width, height }) {
     frames[item.key] = { left, top, ...item.rect };
   }
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = coverage(pixels[i]);
-  const bytes = await sharp(pixels, { raw: { width, height, channels: 4 } })
+  const sheet = sharp(pixels, { raw: { width, height, channels: 4 } });
+  // Keep the large skeleton's fine teeth at the higher setting. The
+  // second sheet has smaller marks and no close-up skeletal actor.
+  const detailed = Object.hasOwn(frames, 'skeleton');
+  const bytes = await sheet
+    .clone()
     .webp({
-      quality: 80,
+      quality: detailed ? 80 : 79,
       alphaQuality: 100,
       smartSubsample: true,
       smartDeblock: true,
@@ -247,6 +334,15 @@ async function writeSheet({ cells, width, height }) {
   const name =
     'props-' + createHash('sha256').update(bytes).digest('hex').slice(0, 12);
   await fs.writeFile('public/arcade/' + name + '.webp', bytes);
+  // Encode the same cutouts directly from their masters. Full chroma
+  // keeps dark outlines clean at the edge of a transparent pixel.
+  await sheet
+    .avif({
+      quality: detailed ? 61 : 59,
+      chromaSubsampling: '4:4:4',
+      effort: 6,
+    })
+    .toFile('public/arcade/' + name + '.avif');
   return [name, frames];
 }
 

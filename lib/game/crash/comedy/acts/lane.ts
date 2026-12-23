@@ -11,10 +11,11 @@ function toll(a: Act) {
       a.sound('coin', at);
       a.paint('clatter', at, 0.75, 145);
       if (p?.horse) a.blood(at, p, 1.4);
+      // At capacity the till can be the very thing the jaws replace.
+      fling(box, -6, -15, 15);
       const till = shift(at, 47, -78);
       const hand = a.toss('jaws', till, 114, [26, -11, 6]);
       a.hit(hand, (q) => a.sound('teethchomp', q));
-      fling(box, -6, -15, 15);
     },
     'body',
   );

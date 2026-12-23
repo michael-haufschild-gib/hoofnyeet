@@ -15,6 +15,7 @@ import { WORLDS } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';
 import { GATE, boardingOrder, passGate } from '../lib/game/catalogue/crew';
 import { RHYTHM, crashLineup } from '../lib/game/catalogue/crash-show';
+import { carol } from '../lib/game/festive/tunes';
 
 void test('title taps, seeks and frame delivery cannot unlock audio without input', () => {
   const audio = new HorseAudio();
@@ -125,7 +126,6 @@ void test('every gate and rebound downbeat stays locked to its recorded clock in
     havoc: 0,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
     show: crashLineup(s.crew),
   };
@@ -193,7 +193,8 @@ void test('each arrangement keeps its attacks audible and loops cleanly in a bou
       assert.ok(rms > 0.025 && rms < 0.105, id + ' rms ' + rms);
       assert.ok(peak > 0.08 && peak <= 0.46, id + ' peak ' + peak);
     }
-    const chart = CHARTS[id];
+    // Around Christmas the band plays a carol instead of its own tune.
+    const chart = carol(CHARTS[id]);
     for (const [bar, [, line]] of chart.bars.entries()) {
       const start = Math.round(bar * GATE.gap * MUSIC_HZ);
       const kick = parts.band.subarray(

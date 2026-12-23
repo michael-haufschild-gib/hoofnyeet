@@ -7,7 +7,7 @@ test('one saucer sheet feeds the planet, returns all three passengers and clears
 }) => {
   const kits: string[] = [];
   page.on('request', (request) => {
-    const key = new URL(request.url()).pathname;
+    const key = new URL(request.url()).pathname.replace(/avif$/, 'webp');
     if (key.startsWith('/arcade/kit-')) kits.push(key);
   });
   const errors = await openFrozenScene(page);

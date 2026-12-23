@@ -4,7 +4,7 @@ import type { ControllerRef } from '../../screens/types';
 import { jumpEye, jumpRail } from './approach';
 import { Dial, moveEye } from './dial';
 
-/** Only old challenge links used an aiming rail for launch. */
+/** Reflect the same takeoff window as the runway. Only v10 has auto-aim. */
 export function padClock(game: GameState) {
   if (game.phase !== 'runup') return;
   const gate = jumpTarget(game);

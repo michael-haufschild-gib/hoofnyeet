@@ -1,4 +1,4 @@
-import { frameGame, type RigBounds } from '../camera';
+import { frameGame, type CameraFrame, type RigBounds } from '../camera';
 import { synergies } from '../content';
 import { GROUND_Y } from '../art/geometry';
 import { flightLens } from '../art/framing';
@@ -8,6 +8,7 @@ import { roadLift } from './wreck/entry';
 import { poseHorse } from './pony-rig';
 import type { GameState } from '../simulation';
 import type { RenderStage } from './layers';
+import { jolt } from '../mayhem/jolt';
 
 /**
  * Poses the pony and measures the painted rig in world units around `ponyX`.
@@ -24,9 +25,14 @@ export function poseSubject(
   title: boolean,
   ponyX: number,
 ): Required<RigBounds> | undefined {
-  // A wreck has its own head and costume. Only the airborne bowler and
-  // whiskers can still need the old rig's hinge angles on a replay seek.
-  if (crash && !dressesHorse(false, elapsed(time, s.weather?.reversal))) return;
+  // The camera transforms even hidden children. Retain the rig offstage
+  // during the wreck and restore its original layer before measuring it.
+  r.pony.visible = !crash;
+  if (crash) {
+    r.pony.removeFromParent();
+    // The returning bowler and whiskers still need the local hinge angles.
+    if (!dressesHorse(false, elapsed(time, s.weather?.reversal))) return;
+  } else if (!r.pony.parent) r.actors.addChildAt(r.pony, 0);
   poseHorse(r, title ? { ...s, x: ponyX, y: 0 } : s, time);
   if (crash) return undefined;
   // Read the posed artwork, including wing tips and hat rims. Converting
@@ -61,6 +67,58 @@ function headRoom(r: RenderStage, s: GameState) {
   return synergies(s.equipment).some((c) => c.id === 'party') ? 175 : 120;
 }
 
+function worldShake(r: RenderStage, s: GameState, time: number) {
+  // The bed and the loose rig both recoil themselves. A second impulse
+  // on the world transform kicks the road backwards under the horse.
+  if (r.reduced) return 0;
+  if (
+    (s.contentVersion ?? 0) >= 11 &&
+    (s.wreck || s.phase === 'compression' || s.phase === 'flight')
+  )
+    return 0;
+  return r.impactEffects.shakeAt(time);
+}
+
+/** Undo the last recoil before anything reads a global position. */
+export function steady({ scene }: RenderStage) {
+  if (scene.scale.x === 1) return;
+  scene.pivot.set(0);
+  scene.position.set(0);
+  scene.rotation = 0;
+  scene.scale.set(1);
+}
+
+/** Recoil the lens, not the road. The sky, the track and the horse move as
+ * one picture, enlarged just enough to keep its edges out of view. */
+export function rattle(r: RenderStage, s: GameState) {
+  const hit = jolt(s);
+  if (!hit) return;
+  const { scene, w, h } = r;
+  const short = Math.min(w, h);
+  const x = hit.x * short;
+  const y = hit.y * short;
+  const lean = Math.abs(hit.roll) * (Math.max(w, h) / short);
+  const crop = 1 + lean + 2 * Math.max(Math.abs(x) / w, Math.abs(y) / h);
+  scene.pivot.set(w / 2, h / 2);
+  scene.position.set(w / 2 + x, h / 2 + y);
+  scene.rotation = hit.roll;
+  scene.scale.set(crop + hit.push);
+}
+
+// Motion has already been sampled between solver ticks. Following it
+// with whole-tick lens steps would pulse the pan on 120/144 Hz displays.
+function lensStep(s: GameState, previous: CameraFrame | null, dt: number) {
+  const last = previous?.motionAge;
+  if (last === undefined || !dt) return dt;
+  const span = s.phaseTime - last;
+  if (span > 0 && span <= 0.1) return span;
+  return s.phase === 'flight' ? Math.min(s.phaseTime, dt) : dt;
+}
+
+function liveLens(s: GameState) {
+  return (s.contentVersion ?? 0) >= 11 && s.sceneTime === undefined;
+}
+
 /**
  * Fits the next shot and applies it to the world container, in pixels.
  *
@@ -77,6 +135,8 @@ export function frameShot(
   rig: Required<RigBounds> | undefined,
 ) {
   const previous = r.initialized ? r.framing : null;
+  const live = liveLens(s);
+  if (live) dt = lensStep(s, previous, dt);
   r.framing = frameGame(
     s,
     r.w,
@@ -89,11 +149,12 @@ export function frameShot(
     headRoom(r, s),
     rig,
   );
+  if (live) r.framing.motionAge = s.phaseTime;
   r.cameraX = r.framing.x;
   r.cameraY = r.framing.y;
   r.zoom = r.framing.zoom;
   r.initialized = true;
-  const shake = r.reduced ? 0 : r.impactEffects.shakeAt(time);
+  const shake = worldShake(r, s, time);
   r.world.position.set(
     r.w * 0.5 - r.cameraX * r.zoom + Math.sin(time * 91) * shake,
     r.h * 0.58 - r.cameraY * r.zoom + Math.cos(time * 73) * shake * 0.5,
@@ -120,7 +181,7 @@ export function frameShot(
 
 // The landscape is a single print. Sweep across it once, saving space
 // for a long skid. On a short run the nearer fields fall away first.
-// Never read the camera shake or chase an airborne body back up the road.
+// The print must cover both sides of the viewport, even on a long reverse.
 function country(travel: number, spare: number, r: RenderStage) {
   if (r.reduced) return 0;
   const centre = travel - 10000;
@@ -132,8 +193,18 @@ function country(travel: number, spare: number, r: RenderStage) {
 function mileage(s: GameState, r: RenderStage, live: boolean) {
   if (!live) return s.wreck ? s.impactX : r.cameraX;
   if (r.reduced) return 0;
+  // The score records a high-water mark. Only the lens retraces the
+  // actual stretch of road during a recoil or a change of driver.
+  if ((s.contentVersion ?? 0) >= 11) return r.cameraX;
   if (!s.wreck) return s.x;
   return s.impactX + 10 * Math.max(0, s.distance - s.flightDistance);
+}
+
+// Push into the far hills a fraction of the way with the near field.
+// Scale about the course horizon, keeping the same point under the lens.
+function printDepth(s: GameState, r: RenderStage, title: boolean) {
+  if (title || r.reduced || (s.contentVersion ?? 0) < 11) return 1;
+  return 1 + 0.06 * Math.sqrt(r.zoom);
 }
 
 /**
@@ -152,13 +223,14 @@ export function paintBackdrop(
   stormStrength = 0,
 ) {
   const horizon = s.world === 'farm' ? 0.84 : 0.73;
-  const bw = Math.max(r.w * 1.22, (r.h / horizon) * 1.5),
-    bh = bw / 1.5;
+  const bw = Math.max(r.w * 1.22, (r.h / horizon) * 1.5);
+  const depth = printDepth(s, r, title);
+  const bh = (bw / 1.5) * depth;
   const groundY = r.h * 0.58 - r.cameraY * r.zoom + GROUND_Y * r.zoom;
   const p = r.bgSprites[0];
   const print = r.backgrounds.get(s.world);
   if (print && print !== r.scenery?.print) p.texture = print;
-  p.width = bw;
+  p.width = bw * depth;
   p.height = bh;
   const live = (s.contentVersion ?? 0) >= 10 && !title;
   const horizonX = mileage(s, r, live);
@@ -168,7 +240,10 @@ export function paintBackdrop(
     : Math.sin(horizonX / 4200 + (title && !r.reduced ? time * 0.025 : 0)) *
       spare *
       0.28;
-  p.position.set(-spare / 2 - drift, Math.min(0, groundY - bh * horizon));
+  p.position.set(
+    (r.w - bw * depth) / 2 - drift * depth,
+    Math.min(0, groundY - bh * horizon),
+  );
   r.scenery?.draw(s, stormStrength);
   // Keep animated light behind every course object and the entire HUD.
   if (r.atmosphere.view.parent !== r.background)

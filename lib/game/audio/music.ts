@@ -1,4 +1,5 @@
-import { courseTrack, type AudioId } from '../catalogue/audio-assets';
+import { courseTrack } from './mix/backing';
+import { type AudioId } from '../catalogue/audio-assets';
 import { musicRate, musicTime } from '../data/motion-clock';
 import type { GameState } from '../game-state';
 import type { WorldId } from '../content';

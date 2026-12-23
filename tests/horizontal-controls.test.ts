@@ -1,9 +1,16 @@
+import { bindingIssue } from '../lib/game/session/bindings';
+import { gallopToStar } from './support/takeoff';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defaultSave, readSave } from '../lib/game/storage';
-import { bindingIssue, handleKeyDown } from '../lib/game/session/session-input';
+import { handleKeyDown } from '../lib/game/session/session-input';
 import { gallop } from '../lib/game/session/gallop';
-import { act, createGame, stepGame, type Action } from '../lib/game/simulation';
+import {
+  act,
+  createGame,
+  stepGame,
+  type Control,
+} from '../lib/game/simulation';
 
 function stored(data: object) {
   return readSave({ getItem: () => JSON.stringify({ version: 2, ...data }) });
@@ -39,7 +46,7 @@ void test('old defaults migrate independently while intentional remaps survive a
 function runner(save = defaultSave()) {
   const state = createGame();
   state.phase = 'runup';
-  const actions: Action[] = [];
+  const actions: Control[] = [];
   const game = {
     screen: 'game' as const,
     state,
@@ -47,7 +54,7 @@ function runner(save = defaultSave()) {
     save,
     lastGallop: -1,
     run: null,
-    action(action: Action) {
+    action(action: Control) {
       actions.push(action);
       if (action === 'primary') game.lastGallop = state.time;
       act(state, action);
@@ -82,7 +89,7 @@ void test('both keys gallop, switch hands independently, and jump once per press
   ] as const) {
     const { game, state, actions, press } = runner();
     assert.equal(press('Space'), false);
-    assert.equal(press('ArrowUp'), false);
+    assert.equal(press('ArrowDown'), false);
     assert.ok(press(run));
     assert.ok(press(run, true));
     assert.ok(press(other));
@@ -131,4 +138,56 @@ void test('a custom key takes priority over a letter and remapping never steals 
   press('KeyA');
   assert.equal(press('KeyD'), false);
   assert.deepEqual(actions, ['primary', 'secondary']);
+});
+
+void test('upgraded saves reserve the spare key without taking an intentional Jump or Run', () => {
+  const combinations = [
+    ['ArrowUp', 'KeyG', 'KeyW'],
+    ['KeyG', 'ArrowUp', 'KeyW'],
+    ['KeyW', 'ArrowRight', 'ArrowUp'],
+    ['ArrowLeft', 'KeyW', 'ArrowUp'],
+    ['KeyW', 'ArrowUp', 'Space'],
+    ['ArrowUp', 'KeyW', 'Space'],
+    ['Space', 'ArrowUp', 'KeyW'],
+  ] as const;
+  for (const [primaryKey, secondaryKey, specialKey] of combinations) {
+    const next = stored({ primaryKey, secondaryKey, bindingRevision: 2 });
+    assert.equal(next.bindingRevision, 3);
+    assert.equal(next.primaryKey, primaryKey);
+    assert.equal(next.secondaryKey, secondaryKey);
+    assert.equal(next.specialKey, specialKey);
+    assert.equal(stored(next).specialKey, specialKey);
+    const { actions, press } = runner(next);
+    press(secondaryKey);
+    press(primaryKey);
+    press(specialKey);
+    assert.deepEqual(actions, ['primary', 'secondary', 'special']);
+  }
+});
+
+void test('up and W are one-shot special controls from v11, never a queued launch or a held flap', () => {
+  for (const special of ['ArrowUp', 'KeyW']) {
+    const { game, state, actions, press } = runner();
+    state.contentVersion = 10;
+    assert.equal(press(special), false);
+    state.contentVersion = 11;
+    state.reactive = true;
+    gallopToStar(state);
+    press('ArrowRight');
+    assert.equal(press(special), true);
+    assert.equal(press(special, true), true);
+    assert.equal(press(special), true);
+    assert.deepEqual(actions, ['primary', 'special']);
+    for (let i = 0; i < 260 && !state.launched; i++) stepGame(state);
+    assert.equal(state.phase, 'flight');
+    assert.equal(state.special?.use, 1);
+    press(special, true);
+    assert.equal(state.special?.pending, undefined);
+    game.held.delete(special);
+    press(special);
+    assert.equal(state.special?.pending, true);
+    stepGame(state);
+    assert.equal(state.special?.use, 2);
+    assert.equal(state.flaps, state.maxFlaps);
+  }
 });

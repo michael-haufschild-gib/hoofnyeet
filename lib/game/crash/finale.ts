@@ -14,6 +14,13 @@ import type { CarnageLog } from './log';
 import type { PropDrops } from './props';
 import { SCALE, type CrashStage } from './stage';
 
+// Every crash follows the same timetable. Keep only the fired flags per run.
+const escalation = ESCALATION_BEATS.map((delay, beat) => ({
+  key: `escalation-${beat}`,
+  at: ESCALATION_AT + delay,
+  beat,
+}));
+
 /** Five recorded beats. The original cart position and every sound stay
  * where they happened even if the wreck is still rolling. */
 export function advanceFinale(
@@ -24,6 +31,7 @@ export function advanceFinale(
   quick = false,
 ) {
   if (
+    !stage.rolling &&
     (!s.bill || s.bill.finale === 'opera') &&
     s.crew &&
     !s.failed &&
@@ -31,10 +39,11 @@ export function advanceFinale(
   )
     conductAria(log, quick);
   if (s.launched && !s.failed) playVisitors(s, stage, log);
-  for (const [beat, delay] of ESCALATION_BEATS.entries())
-    log.beat(`escalation-${beat}`, ESCALATION_AT + delay, () => {
-      playBeat(s, stage, log, props, beat);
-    });
+  for (const { key, at, beat } of escalation) {
+    if (stage.elapsed < at || log.done(key)) continue;
+    log.mark(key);
+    playBeat(s, stage, log, props, beat);
+  }
 }
 
 function landingCue(
@@ -129,7 +138,7 @@ function sunset(stage: CrashStage, log: CarnageLog, s: GameState) {
 
 function playVisitors(s: GameState, stage: CrashStage, log: CarnageLog) {
   if (s.ability !== 'dynamite') sunset(stage, log, s);
-  if ((s.contentVersion ?? 0) < 8 || !s.crew) return;
+  if (stage.rolling || (s.contentVersion ?? 0) < 8 || !s.crew) return;
   const beat = stormTime(stage.elapsed);
   if (!beat) return;
   const { index } = beat;

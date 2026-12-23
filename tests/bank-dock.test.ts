@@ -95,3 +95,34 @@ void test('a short portrait window keeps one line above the bounce and outside t
     assert.ok(x + 3.09 * size < 272);
   }
 });
+
+void test('a live command moves to the other side of her face, or below, rather than across a speech balloon', () => {
+  const shot = {
+    w: 1280,
+    h: 640,
+    top: 90,
+    bottom: 600,
+    zoom: 0.8,
+    x: 700,
+    y: 330,
+    face: { left: 640, top: 250, right: 780, bottom: 390 },
+  };
+  const usual = promptDock(shot, false);
+  assert.ok(usual.x < shot.face.left);
+  const speech = { left: 330, right: 620, top: 280, bottom: 370 };
+  const moved = promptDock({ ...shot, speech }, false);
+  assert.ok(moved.x - moved.size * 1.9 > shot.face.right);
+  assert.equal(moved.y, usual.y);
+  assert.equal(moved.size, usual.size);
+  const far = { left: 20, right: 180, top: 100, bottom: 160 };
+  assert.deepEqual(promptDock({ ...shot, speech: far }, false), usual);
+  const edge = {
+    ...shot,
+    x: 1120,
+    face: { left: 1060, top: 250, right: 1200, bottom: 390 },
+    speech: { left: 750, right: 1040, top: 280, bottom: 370 },
+  };
+  const under = promptDock(edge, false);
+  assert.ok(under.y - under.size * 0.4 > edge.speech.bottom);
+  assert.ok(under.x < edge.face.left);
+});

@@ -1,0 +1,638 @@
+{
+  "skeleton": {
+    "spine": "4.2.00",
+    "width": 152,
+    "height": 117,
+    "x": -52,
+    "y": -32,
+    "images": "./images/"
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "shoulder",
+      "parent": "root",
+      "x": 21,
+      "y": -7,
+      "rotation": -41
+    },
+    {
+      "name": "elbow",
+      "parent": "shoulder",
+      "x": 28,
+      "rotation": 101
+    },
+    {
+      "name": "wrist",
+      "parent": "elbow",
+      "x": 31,
+      "rotation": -60
+    },
+    {
+      "name": "brace",
+      "parent": "root",
+      "x": -29,
+      "y": -9,
+      "rotation": 18
+    }
+  ],
+  "slots": [
+    {
+      "name": "shoulder",
+      "bone": "shoulder",
+      "attachment": "elbowBone"
+    },
+    {
+      "name": "elbow",
+      "bone": "elbow",
+      "attachment": "elbowBone"
+    },
+    {
+      "name": "brace",
+      "bone": "brace",
+      "attachment": "openPalm"
+    },
+    {
+      "name": "wrist",
+      "bone": "wrist",
+      "attachment": "glove"
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "shoulder": {
+          "elbowBone": {
+            "x": 14,
+            "y": 0,
+            "width": 36,
+            "height": 36,
+            "rotation": -90
+          }
+        },
+        "elbow": {
+          "elbowBone": {
+            "x": 15.5,
+            "y": 0,
+            "width": 39,
+            "height": 39,
+            "rotation": -90
+          }
+        },
+        "brace": {
+          "openPalm": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 10,
+            "width": 43,
+            "height": 43
+          }
+        },
+        "wrist": {
+          "glove": {
+            "path": "fist",
+            "x": 0,
+            "y": 15,
+            "width": 53,
+            "height": 53
+          }
+        }
+      }
+    },
+    {
+      "name": "reach",
+      "attachments": {
+        "shoulder": {
+          "elbowBone": {
+            "x": 14,
+            "y": 0,
+            "width": 36,
+            "height": 36,
+            "rotation": -90
+          }
+        },
+        "elbow": {
+          "elbowBone": {
+            "x": 15.5,
+            "y": 0,
+            "width": 39,
+            "height": 39,
+            "rotation": -90
+          }
+        },
+        "brace": {
+          "openPalm": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 10,
+            "width": 43,
+            "height": 43
+          }
+        },
+        "wrist": {
+          "glove": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 19,
+            "width": 58,
+            "height": 58
+          }
+        }
+      }
+    },
+    {
+      "name": "agree",
+      "attachments": {
+        "shoulder": {
+          "elbowBone": {
+            "x": 14,
+            "y": 0,
+            "width": 36,
+            "height": 36,
+            "rotation": -90
+          }
+        },
+        "elbow": {
+          "elbowBone": {
+            "x": 15.5,
+            "y": 0,
+            "width": 39,
+            "height": 39,
+            "rotation": -90
+          }
+        },
+        "brace": {
+          "openPalm": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 10,
+            "width": 43,
+            "height": 43
+          }
+        },
+        "wrist": {
+          "glove": {
+            "path": "thumbsup",
+            "x": 0,
+            "y": 20,
+            "width": 74,
+            "height": 74
+          }
+        }
+      }
+    },
+    {
+      "name": "salute",
+      "attachments": {
+        "shoulder": {
+          "elbowBone": {
+            "x": 14,
+            "y": 0,
+            "width": 36,
+            "height": 36,
+            "rotation": -90
+          }
+        },
+        "elbow": {
+          "elbowBone": {
+            "x": 15.5,
+            "y": 0,
+            "width": 39,
+            "height": 39,
+            "rotation": -90
+          }
+        },
+        "brace": {
+          "openPalm": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 10,
+            "width": 43,
+            "height": 43
+          }
+        },
+        "wrist": {
+          "glove": {
+            "path": "heckleFinger",
+            "x": 0,
+            "y": 27,
+            "width": 88,
+            "height": 88
+          }
+        }
+      }
+    },
+    {
+      "name": "punch",
+      "attachments": {
+        "shoulder": {
+          "elbowBone": {
+            "x": 14,
+            "y": 0,
+            "width": 36,
+            "height": 36,
+            "rotation": -90
+          }
+        },
+        "elbow": {
+          "elbowBone": {
+            "x": 15.5,
+            "y": 0,
+            "width": 39,
+            "height": 39,
+            "rotation": -90
+          }
+        },
+        "brace": {
+          "openPalm": {
+            "path": "openPalm",
+            "x": 0,
+            "y": 10,
+            "width": 43,
+            "height": 43
+          }
+        },
+        "wrist": {
+          "glove": {
+            "path": "redGlove",
+            "x": 0,
+            "y": 22,
+            "width": 69,
+            "height": 69
+          }
+        }
+      }
+    }
+  ],
+  "animations": {
+    "stick": {
+      "bones": {
+        "shoulder": {
+          "rotate": [
+            {
+              "time": 0.08,
+              "value": 63
+            },
+            {
+              "time": 0.136,
+              "value": 23
+            },
+            {
+              "time": 0.2,
+              "value": 37
+            },
+            {
+              "time": 0.28,
+              "value": -16
+            },
+            {
+              "time": 0.362,
+              "value": 14
+            },
+            {
+              "time": 0.452,
+              "value": 4
+            },
+            {
+              "time": 0.497,
+              "value": -33
+            },
+            {
+              "time": 0.554,
+              "value": 44
+            },
+            {
+              "time": 0.608,
+              "value": 25
+            },
+            {
+              "time": 0.686,
+              "value": 35
+            },
+            {
+              "time": 0.746,
+              "value": 25
+            },
+            {
+              "time": 0.817,
+              "value": 35
+            },
+            {
+              "time": 0.914,
+              "value": 23
+            },
+            {
+              "time": 1.09,
+              "value": -15
+            }
+          ]
+        },
+        "elbow": {
+          "rotate": [
+            {
+              "time": 0.08,
+              "value": -48
+            },
+            {
+              "time": 0.14,
+              "value": -32
+            },
+            {
+              "time": 0.212,
+              "value": -55
+            },
+            {
+              "time": 0.296,
+              "value": 22
+            },
+            {
+              "time": 0.374,
+              "value": -22
+            },
+            {
+              "time": 0.45,
+              "value": -4
+            },
+            {
+              "time": 0.5,
+              "value": 26
+            },
+            {
+              "time": 0.548,
+              "value": -43
+            },
+            {
+              "time": 0.62,
+              "value": -29
+            },
+            {
+              "time": 0.736,
+              "value": -31
+            },
+            {
+              "time": 0.82,
+              "value": -30
+            },
+            {
+              "time": 0.91,
+              "value": -22
+            },
+            {
+              "time": 1.09,
+              "value": -33
+            }
+          ]
+        },
+        "wrist": {
+          "rotate": [
+            {
+              "time": 0.09,
+              "value": -27
+            },
+            {
+              "time": 0.16,
+              "value": -16
+            },
+            {
+              "time": 0.22,
+              "value": 6
+            },
+            {
+              "time": 0.287,
+              "value": 22
+            },
+            {
+              "time": 0.35,
+              "value": 3
+            },
+            {
+              "time": 0.397,
+              "value": 13
+            },
+            {
+              "time": 0.476,
+              "value": 3
+            },
+            {
+              "time": 0.51,
+              "value": -12
+            },
+            {
+              "time": 0.559,
+              "value": 7
+            },
+            {
+              "time": 0.67,
+              "value": -6
+            },
+            {
+              "time": 0.74,
+              "value": 8
+            },
+            {
+              "time": 0.806,
+              "value": -6
+            },
+            {
+              "time": 0.9,
+              "value": -5
+            },
+            {
+              "time": 1.09,
+              "value": 21
+            }
+          ],
+          "scale": [
+            {
+              "time": 0.08,
+              "x": 0.26,
+              "y": 0.26
+            },
+            {
+              "time": 0.14,
+              "x": 1.22,
+              "y": 1.13
+            },
+            {
+              "time": 0.213,
+              "x": 0.86,
+              "y": 0.82
+            },
+            {
+              "time": 0.28,
+              "x": 0.65,
+              "y": 0.69
+            },
+            {
+              "time": 0.36,
+              "x": 1.12,
+              "y": 1.22
+            },
+            {
+              "time": 0.423,
+              "x": 0.97,
+              "y": 1
+            },
+            {
+              "time": 0.474,
+              "x": 1,
+              "y": 1.04
+            },
+            {
+              "time": 0.5,
+              "x": 1.12,
+              "y": 0.41
+            },
+            {
+              "time": 0.559,
+              "x": 1.16,
+              "y": 1.27
+            },
+            {
+              "time": 0.611,
+              "x": 1,
+              "y": 1
+            },
+            {
+              "time": 0.69,
+              "x": 1.03,
+              "y": 1.12
+            },
+            {
+              "time": 0.756,
+              "x": 0.97,
+              "y": 0.99
+            },
+            {
+              "time": 0.83,
+              "x": 1.03,
+              "y": 1.13
+            },
+            {
+              "time": 0.931,
+              "x": 1,
+              "y": 1
+            },
+            {
+              "time": 1.09,
+              "x": 0.86,
+              "y": 0.84
+            }
+          ]
+        },
+        "brace": {
+          "rotate": [
+            {
+              "time": 0.08,
+              "value": 32
+            },
+            {
+              "time": 0.141,
+              "value": -26
+            },
+            {
+              "time": 0.24,
+              "value": 11
+            },
+            {
+              "time": 0.36,
+              "value": 1
+            },
+            {
+              "time": 0.5,
+              "value": 17
+            },
+            {
+              "time": 0.56,
+              "value": -20
+            },
+            {
+              "time": 0.68,
+              "value": -6
+            },
+            {
+              "time": 0.89,
+              "value": 9
+            },
+            {
+              "time": 1.09,
+              "value": 27
+            }
+          ],
+          "scale": [
+            {
+              "time": 0.087,
+              "x": 0.1,
+              "y": 0.1
+            },
+            {
+              "time": 0.15,
+              "x": 1.2,
+              "y": 1.1
+            },
+            {
+              "time": 0.24,
+              "x": 1,
+              "y": 1
+            },
+            {
+              "time": 0.501,
+              "x": 1.04,
+              "y": 0.87
+            },
+            {
+              "time": 0.563,
+              "x": 1.21,
+              "y": 1.18
+            },
+            {
+              "time": 0.71,
+              "x": 1,
+              "y": 1
+            },
+            {
+              "time": 1.09,
+              "x": 0.94,
+              "y": 0.81
+            }
+          ],
+          "translate": [
+            {
+              "time": 0.09,
+              "x": 15,
+              "y": 3
+            },
+            {
+              "time": 0.17,
+              "x": 1,
+              "y": -6
+            },
+            {
+              "time": 0.3,
+              "x": -3,
+              "y": 0
+            },
+            {
+              "time": 0.542,
+              "x": -4,
+              "y": 12
+            },
+            {
+              "time": 0.86,
+              "x": 2,
+              "y": 18
+            },
+            {
+              "time": 1.09,
+              "x": 9,
+              "y": 21
+            }
+          ]
+        }
+      }
+    }
+  }
+}

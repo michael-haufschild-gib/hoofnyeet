@@ -171,7 +171,7 @@ void test('only a dated v8+ Daily gets calendar casting and its required route',
     daily(-1),
     newRun('daily', 0),
   ]) {
-    assert.deepEqual(eventCast(run), casting(run.seed, 0));
+    assert.deepEqual(eventCast(run), casting(run.seed, 0, run.contentVersion));
   }
   const active = daily(0);
   const url = new URL(challengeUrl(active, source));

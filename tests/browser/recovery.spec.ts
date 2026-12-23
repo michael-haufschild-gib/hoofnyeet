@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { resumePlay } from './inputs';
-import type { WebGLRenderer } from 'pixi.js';
+import type { Shader, WebGLRenderer } from 'pixi.js';
 import type { GameController } from '../../lib/game/controller';
 declare global {
   interface Window {
@@ -40,9 +40,9 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
       { once: true },
     );
     const restore = c.renderer.restoreGraphics.bind(c.renderer);
-    c.renderer.restoreGraphics = () => {
+    c.renderer.restoreGraphics = (...args) => {
       window.__restorationOrder.push('rebuild');
-      restore();
+      restore(...args);
       restored = true;
     };
     const draw = c.renderer.draw.bind(c.renderer);
@@ -54,9 +54,10 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
     c.setPreference('pony', 'bubblegum');
   });
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.__hoof.state.phase))
-    .toBe('runup');
+  await page.waitForFunction(() => {
+    const c = window.__hoof;
+    return c.screen === 'game' && c.state.phase === 'runup';
+  });
   await page.evaluate(() => window.__contextLoss.loseContext());
   await expect
     .poll(() => page.evaluate(() => window.__hoof.state.paused), {
@@ -98,6 +99,37 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
   await expect
     .poll(() => page.evaluate(() => window.__restorationFrames))
     .toBeGreaterThan(0);
+  // These meshes cannot have drawn during run-up. Their native programs
+  // still have to be ready before a tap can resume the interrupted attempt.
+  const landing = await page.evaluate(() => {
+    const r = window.__hoof.renderer;
+    const { renderer } = r.app;
+    if (!('gl' in renderer)) throw new Error('Expected restored WebGL');
+    const programs: object = Reflect.get(renderer.shader, '_programDataHash');
+    const layer = r.deluge?.view;
+    const parked = layer?.children.length === 0;
+    if (parked) layer.resume();
+    const splash = layer?.getChildByLabel('fresh-jam', true);
+    if (parked) layer.park();
+    return [
+      splash,
+      r.riot?.wings.getChildByLabel('sketch-retina', true),
+      r.jet?.view,
+      r.monocle?.view,
+    ].map((mesh) => {
+      if (!mesh) return null;
+      const shader: Shader | undefined = Reflect.get(mesh, 'shader');
+      return shader && Object.hasOwn(programs, shader.glProgram._key)
+        ? mesh.label
+        : null;
+    });
+  });
+  expect(landing).toEqual([
+    'fresh-jam',
+    'sketch-retina',
+    'pig-turbo',
+    'brass-monocle',
+  ]);
   const ground = await page.evaluate(() => {
     const r = window.__hoof.renderer;
     r.draw(window.__hoof.state, 0, window.__hoof.state.time);
@@ -116,15 +148,26 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
       );
       return pixels;
     };
-    // Quick play can pick any palette, including the reef's turquoise floor.
-    // Check the actual contribution of the restored terrain across the frame.
-    const painted = row();
-    const terrain = r.terrain;
-    terrain.visible = false;
-    r.app.render();
-    const backdrop = row();
-    terrain.visible = true;
-    r.app.render();
+    // At phone landscape height this row crosses the roadside silhouettes.
+    // Exclude those in both pictures so every restored tile can contribute.
+    const { terrain, decor } = r;
+    const showDecor = decor.visible;
+    const showTerrain = terrain.visible;
+    const compare = () => {
+      try {
+        decor.visible = false;
+        r.app.render();
+        const painted = row();
+        terrain.visible = false;
+        r.app.render();
+        return { painted, backdrop: row() };
+      } finally {
+        terrain.visible = showTerrain;
+        decor.visible = showDecor;
+        r.app.render();
+      }
+    };
+    const { painted, backdrop } = compare();
     let covered = 0;
     let opaque = true;
     for (let i = 0; i < painted.length; i += 4) {
@@ -140,7 +183,7 @@ test('graphics interruption pauses the attempt and restores illustrated renderin
   });
   expect(ground.opaque).toBe(true);
   expect(ground.fraction, 'restored ground must cover the sky').toBeGreaterThan(
-    0.75,
+    0.95,
   );
   await resumePlay(page, frozen.time);
   await page.screenshot({

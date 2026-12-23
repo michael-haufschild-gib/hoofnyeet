@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Container, Sprite, Texture } from 'pixi.js';
+import { BoundSkin } from '../lib/game/art/spine/skin';
 import { BigFinish } from '../lib/game/crew/stomp';
 import type { BootClue } from '../lib/game/acts/casting';
 import { stompCharge } from '../lib/game/catalogue/crash-show';
@@ -28,10 +29,12 @@ const keys = [
   'skidmark',
   'sausage',
 ];
-function paint(view: Container): Sprite[] {
+function paint(view: Container): (Sprite | BoundSkin)[] {
   return view.children
     .filter((p) => p.visible)
-    .flatMap((p) => (p instanceof Sprite ? [p] : paint(p)));
+    .flatMap((p) =>
+      p instanceof Sprite || p instanceof BoundSkin ? [p] : paint(p),
+    );
 }
 
 function shoe(t: TestContext, keys: string[]) {
@@ -77,6 +80,10 @@ void test('blood pushes out in front of the supported shoe, stretches to the sol
       h: p.height,
     }));
   }
+  const initial = draw(0);
+  const plume = initial.find((p) => p.part === 'bloodCrown');
+  assert.ok(plume && plume.w > phone.w * 0.69 && plume.h > 48);
+  assert.ok(initial.some((p) => p.part === 'splinter' && p.w > 21));
   const hit = draw(0.084);
   const spread = hit.find((p) => p.part === 'bloodCrown');
   if (!spread) assert.fail('No splash in front of boot');
@@ -98,6 +105,12 @@ void test('blood pushes out in front of the supported shoe, stretches to the sol
     draw(0.6).some((p) => p.h > 42 && p.w < 22),
     false,
   );
+  const press = draw(0.89);
+  assert.ok(
+    press.some((p) => p.part === 'bloodCrown'),
+    'Final toe twist left no spray',
+  );
+  assert.ok(press.length < hit.length);
   assert.deepEqual(draw(0.29, true), []);
   assert.deepEqual(draw(0.29, false, true), []);
   assert.deepEqual(draw(0.084), hit, 'revisiting the same strike');
@@ -167,6 +180,8 @@ void test('the hatch plays in the rebound, holds for reduced motion and can be s
   );
   assert.equal(pose(0.23, 'trigger')[0]?.cel, 'clawSwitch');
   assert.equal(pose(0.23, 'egg')[0]?.cel, 'yolkEye');
+  assert.equal(pose(0.75, 'pilot', true).at(-1)?.cel, 'henPilot');
+  assert.equal(pose(0.75, 'pilot', true, true).at(-1)?.cel, 'henPilot');
   const hold = pose(0.09, 'pilot', false, true);
   assert.deepEqual(hold, pose(0.62, 'pilot', false, true));
   assert.deepEqual(

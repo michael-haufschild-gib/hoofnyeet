@@ -1,3 +1,4 @@
+import { fourthSurfaces } from './fourth';
 import { Graphics } from 'pixi.js';
 import { KITS, type KitCargo } from '../../catalogue/kits';
 import type cargo from '../../art/cargo-frames.json';
@@ -15,6 +16,7 @@ interface Surface {
 
 /** The faster the pony, the more of this course sticks to its heels. */
 export const SURFACE: Record<WorldId, Surface> = {
+  ...fourthSurfaces,
   farm: {
     fleck: hay,
     cargo: 'panicEgg',

@@ -1,10 +1,26 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { FriendArt, Sticker, type Friend } from './sticker';
 import { titleDrawings, posterSources } from '../poster';
+import {
+  DressedHead,
+  EditionStamp,
+  LooseGear,
+  SantaHat,
+} from '../festive/title';
+import './marquee/flight.css';
+import './marquee/lettering.css';
+
+// Let <picture> pick one atlas at native density. Its load event also
+// handles an orientation change that promotes the image to a larger size.
+function hangSheet({ currentTarget }: SyntheticEvent<HTMLImageElement>) {
+  const frame = currentTarget.closest<HTMLElement>('.boop,.wordmark');
+  frame?.style.setProperty('--paint', `url("${currentTarget.currentSrc}")`);
+  frame?.setAttribute('data-painted', '');
+}
 
 /** Keep both formats on source elements. In a client-rendered picture,
  * WebKit can fetch an img's fallback before React attaches its sources. */
-export function TitleDrawing({ name }: { name: keyof typeof titleDrawings }) {
+function TitleDrawing({ name }: { name: keyof typeof titleDrawings }) {
   const { width, height, alt, sizes } = titleDrawings[name];
   return (
     <picture>
@@ -19,6 +35,7 @@ export function TitleDrawing({ name }: { name: keyof typeof titleDrawings }) {
         sizes={sizes}
       />
       <img
+        onLoad={hangSheet}
         width={width}
         height={height}
         alt={alt}
@@ -26,6 +43,81 @@ export function TitleDrawing({ name }: { name: keyof typeof titleDrawings }) {
         fetchPriority="high"
       />
     </picture>
+  );
+}
+
+const Wordmark = () => (
+  <span className="m-typePress" aria-hidden="true">
+    <i className="m-typeFlash" />
+    <i className="m-typeSpark" />
+    <i className="m-typeDash" />
+    <i className="m-typeH" />
+    <i className="m-typeF" />
+    <span className="m-typeFar">
+      <i className="m-typeOh" />
+      <span className="m-typeIrisPeek">
+        <i className="m-typeIris" />
+      </span>
+    </span>
+    <span className="m-typeNear">
+      <i className="m-typeO" />
+      <span className="m-typeEyePeek">
+        <i className="m-typeEye" />
+      </span>
+    </span>
+    <i className="m-typeAmp" />
+    <i className="m-typeEe" />
+    <i className="m-typeE" />
+    <i className="m-typeT" />
+    <i className="m-typeY" />
+  </span>
+);
+
+/** One responsive sheet supplies the full lettering performance. The two
+ * O's can look down at the pony without changing the accessible heading. */
+export function TitleLogo() {
+  return (
+    <h1 className="arcade-logo">
+      <span className="wordmark">
+        <TitleDrawing name="wordmark" />
+        <Wordmark />
+      </span>
+    </h1>
+  );
+}
+
+// Spine groups carry the entire pose. Leaves occupy the trimmed ink only.
+// The button stays planted under the player's finger through the recoil.
+function Buttercup() {
+  return (
+    <>
+      <TitleDrawing name="buttercup" />
+      <span className="m-boing" aria-hidden="true">
+        <span className="m-sail">
+          <i className="m-tail" />
+          <i className="m-farHind" />
+          <i className="m-farFore" />
+          <i className="m-barrel" />
+          <i className="m-hind" />
+          <i className="m-fore" />
+          <span className="m-jerk">
+            <span className="m-look">
+              <span className="m-dent">
+                <i className="m-mane" />
+                <i className="m-face" />
+                <DressedHead />
+                <i className="m-eye" />
+                <i className="m-farEye" />
+                <i className="m-lids" />
+                <i className="m-tongue" />
+                <i className="m-spit" />
+              </span>
+              <SantaHat />
+            </span>
+          </span>
+        </span>
+      </span>
+    </>
   );
 }
 
@@ -45,8 +137,15 @@ function Wind() {
       className="sky-wind"
       viewBox="0 0 660 512"
       aria-hidden="true"
-      fill="white"
+      fill="url(#pony-trail)"
     >
+      <defs>
+        <linearGradient id="pony-trail">
+          <stop stopColor="white" stopOpacity="0" />
+          <stop offset=".26" stopColor="white" />
+          <stop offset="1" stopColor="white" />
+        </linearGradient>
+      </defs>
       <path d="M-58 417 Q150 271 344 211 Q174 258 -58 417M-18 452Q155 328 362 267Q188 311 -18 452" />
       <path
         opacity=".67"
@@ -82,7 +181,7 @@ function Visitor({ count }: { count: number }) {
   }, []);
   if (!visitor || landed) return null;
   return (
-    <span className="sky-surprise" aria-hidden="true">
+    <span className="sky-surprise" aria-hidden="true" data-cast={visitor.id}>
       <b>{visitor.shout}</b>
       <span className="sky-throw" ref={flight}>
         <span className="sky-hop">
@@ -100,15 +199,18 @@ function Visitor({ count }: { count: number }) {
 // Let the sky settle after its opening loops. A tap can restart a resting
 // layer without interrupting a moving one or replaying a previous throw.
 function stir(motion: Animation) {
+  const name = 'animationName' in motion ? String(motion.animationName) : '';
+  if (name.startsWith('pony-booped-')) {
+    motion.currentTime = 0;
+    return;
+  }
   if (motion.playState !== 'finished') return;
   const timing = motion.effect?.getTiming();
   if (!timing || (timing.iterations ?? 1) <= 1) return;
   // Scatter starts mid-swing. Pick it up at the matching full turn.
   // Stars already start at rest and keep their staggered delays.
   motion.currentTime =
-    'animationName' in motion && motion.animationName === 'scatter'
-      ? Number(timing.duration) + (timing.delay ?? 0)
-      : 0;
+    name === 'scatter' ? Number(timing.duration) + (timing.delay ?? 0) : 0;
 }
 
 /** A poster with independent wind, loose gear and a button disguised as a pony. */
@@ -118,17 +220,20 @@ export function SkyCircus({ onCall }: { onCall: (friend: Friend) => void }) {
   function tap() {
     const next = CAST[count % CAST.length];
     if (next) onCall(next.id);
-    scene.current?.getAnimations?.({ subtree: true }).forEach(stir);
+    scene.current?.parentElement
+      ?.getAnimations?.({ subtree: true })
+      .forEach(stir);
     setCount(count + 1);
   }
   return (
     <div className="sky-scene" ref={scene}>
+      {count > 0 && <Visitor key={count} count={count} />}
       <Wind />
       <div className="loose-carrot">
-        <Sticker name="carrot" />
+        <LooseGear name="carrot" />
       </div>
       <div className="loose-shoe">
-        <Sticker name="shoe" />
+        <LooseGear name="shoe" />
       </div>
       <div className="loose-hen">
         <Sticker name="hen" />
@@ -140,15 +245,15 @@ export function SkyCircus({ onCall }: { onCall: (friend: Friend) => void }) {
         <i />
         <i />
       </div>
+      <EditionStamp />
       <button
         type="button"
         className="boop"
         aria-label="Boop Buttercup"
         onClick={tap}
       >
-        <TitleDrawing name="buttercup" />
+        <Buttercup />
       </button>
-      {count > 0 && <Visitor key={count} count={count} />}
     </div>
   );
 }

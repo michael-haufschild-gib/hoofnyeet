@@ -5,6 +5,7 @@ import { menu } from '../../tests/support/menu.ts';
 import { CrashWorld } from '../../lib/game/crash.ts';
 import { relicArt } from '../../lib/game/content.ts';
 import { recordPerkEvent } from '../../lib/game/effects/motion/perk-motion.ts';
+import { RenderBudget } from '../../lib/game/art/render-budget.ts';
 import { advanceFrame } from '../../lib/game/session/frame-loop.ts';
 
 const silent = () => {};
@@ -30,8 +31,10 @@ export function openSession(run) {
     ...media,
     ready: true,
     draw: silent,
+    budget: new RenderBudget(1, true),
     captureEvent: recordPerkEvent,
     prepareLanding: silent,
+    prepareFoot: (id) => (id ? { status: 'ready', id } : { status: 'local' }),
     observeFrame: silent,
     streamCompany: silent,
   };
@@ -41,6 +44,7 @@ export function openSession(run) {
     unlock: silent,
     pause: silent,
     prepareComedy: silent,
+    prepareFootsteps: silent,
   };
   // Keep only the last view that reached React. At high refresh the pads
   // change less often than the simulation, sometimes only every 66ms.

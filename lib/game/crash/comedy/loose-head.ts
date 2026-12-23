@@ -165,6 +165,48 @@ export class LooseHead {
     return;
   }
 
+  /** A torn neck swivels about the shoulder. Pull on the existing
+   * velocity, so an abrupt stop sends the teeth past the ribs. The jaw
+   * can continue a cartwheel or glance off the ground on its own. */
+  private tether(dt: number, show: CrashShow) {
+    const { focus, head } = this.stage;
+    const jaw = head.translation(),
+      ribs = focus.translation();
+    const dx = jaw.x - ribs.x,
+      dy = jaw.y - ribs.y;
+    const reach = Math.hypot(dx, dy);
+    const v = head.linvel(),
+      base = focus.linvel();
+    const angle = focus.rotation() - 0.63;
+    const neck = this.rubber ? 2.96 : 2.48;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    // The bloody strand resists stretching more than swinging. Let
+    // the head slide to either side if the shoulder rolls underneath.
+    const radial = (neck - reach) / Math.max(0.36, reach);
+    const tension = this.rubber ? 82 : 116;
+    const twist = 42;
+    const drag = 1 + dt * (this.rubber ? 8 : 10);
+    const pull = (d: number, n: number) =>
+      dt * (radial * d * tension + twist * (neck * n - d));
+    const hit = this.retaliate(show, dt);
+    if (hit || this.recoil) this.slapUntil = this.stage.elapsed;
+    const x = 0.65 * (hit?.x ?? this.recoil);
+    const y = 0.65 * (hit?.y ?? -Math.abs(this.recoil));
+    const turn = 0.64 * (hit?.spin ?? this.recoil * 0.79);
+    this.recoil = 0;
+    const vx = (v.x - base.x + x + pull(dx, c)) / drag;
+    const vy = (v.y - base.y + y + pull(dy, s)) / drag;
+    head.setLinvel({ x: base.x + cap(vx, 54), y: base.y + cap(vy, 48) }, true);
+    // The angular spring follows the direction of the real tendon.
+    // A turn through ±π is continuous. No face-forward reset on impact.
+    const rest = Math.atan2(dy, dx) + 0.63;
+    const error = rest - head.rotation();
+    const twistRate = (dx * vy - dy * vx) / Math.max(2, reach * reach);
+    const torque = 17 * Math.sin(error) + 2.6 * twistRate;
+    head.setAngvel((head.angvel() + turn + dt * torque) / (1 + dt * 3.6), true);
+  }
+
   private kick(
     dt: number,
     at: { x: number; y: number },
@@ -261,6 +303,7 @@ export class LooseHead {
     if (show.stomp?.strike) return;
     if (show.stomp) return this.intercept(show.stomp.at + STOMP_WINDUP);
     if (fuse !== undefined) return this.intercept(fuse);
+    if (this.stage.rolling) return this.tether(dt, show);
     this.swing(dt, show);
   }
 }

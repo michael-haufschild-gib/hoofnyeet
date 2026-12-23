@@ -58,8 +58,6 @@ void test('between bounces both controls work without inventing charge or steali
   assert.equal(quiet.icon, 'special');
   assert.match(quiet.detail, /1,500.*speed/i);
   assert.equal(quiet.detail, controls().secondary.detail);
-  assert.equal(quiet.alternatives?.[1].icon, 'angel');
-  assert.equal(controls().secondary.alternatives?.[1].icon, 'fart');
   w.action('secondary');
   const spent = w.snapshot().show;
   assert.equal(spent?.bank?.paid, 1500);
@@ -68,6 +66,8 @@ void test('between bounces both controls work without inventing charge or steali
   assert.equal(spent?.antics?.gasAt, 0);
   assert.equal(controls().secondary.label, 'FART');
   assert.equal(controls().secondary.hot, false);
+  assert.equal(controlPair(state, false, true).secondary.icon, 'angel');
+  assert.equal(controls().secondary.icon, 'fart');
   assert.equal(one?.bank?.pot, 1500);
   assert.equal(first?.antics?.switches, 0);
 });

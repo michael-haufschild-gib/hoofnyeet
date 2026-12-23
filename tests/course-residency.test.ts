@@ -4,6 +4,8 @@ import type { Texture, TextureSource } from 'pixi.js';
 import { theatre } from './renderer-theatre';
 import type { Playbill } from '../lib/game/acts/casting';
 import type { WorldId } from '../lib/game/content';
+import { ownBoots } from './support/boots';
+import { welcomeArt } from './support/welcome';
 
 const rally: Playbill = {
   opening: 'inspector',
@@ -74,16 +76,20 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
     'camera',
     'farmRail',
     'cowFan',
-    'stomp-farm',
+    ...ownBoots('farm', 'reef'),
+    'offcut-farm',
+    'special-farm-0',
     'nuclear-cloud',
     'lodger-1',
     'whale',
     'surgeon',
+    ...welcomeArt('farm'),
     'lobster',
     'reefRail',
     'guardFan',
     'sealFan',
-    'stomp-reef',
+    'offcut-reef',
+    'special-reef-0',
     'pottyQueen',
     'gob',
     'lunar-blender',
@@ -102,6 +108,10 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
     'operaRail',
     'clerkFan',
     'stomp-opera',
+    'offcut-opera',
+    'special-opera-0',
+    'special-air-0',
+    'special-ground-0',
     'pilot',
     'lantern',
   ];
@@ -114,11 +124,14 @@ void test('a return trip uploads the booked cast, leaving evicted courses decode
     'camera',
     'farmRail',
     'cowFan',
-    'stomp-farm',
+    ...ownBoots('farm'),
+    'offcut-farm',
+    'special-farm-0',
     'nuclear-cloud',
     'lodger-1',
     'whale',
     'surgeon',
+    ...welcomeArt('farm'),
   ];
   assert.deepEqual(names(old), guests);
   assert.ok(sent.includes(picture(r.backgrounds.get('farm')).source));
@@ -140,8 +153,12 @@ void test('two overlapping courses after eviction each warm their props and shar
     'farmRail',
     'cowFan',
     'stomp-reef',
+    'offcut-reef',
+    'special-reef-0',
     'camera',
     'stomp-farm',
+    'offcut-farm',
+    'special-farm-0',
     'skillet',
     'gob',
     'pottyJudge',
@@ -156,7 +173,8 @@ void test('two overlapping courses after eviction each warm their props and shar
     'lantern',
     'pilot',
     'lunar-blender',
-    'stomp-moon',
+    ...ownBoots('moon'),
+    'offcut-moon',
     'moonRail',
     'mouseFan',
   ])

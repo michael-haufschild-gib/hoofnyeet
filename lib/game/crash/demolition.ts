@@ -5,6 +5,16 @@ import type { CarnageLog } from './log';
 import { hasFuse } from './pieces';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
+const eyes = ['eyeball-right', 'eyeball-up'];
+
+// Fan out behind the moving ribs. Dropping every morsel in the same
+// patch of road made a solid plug that could catapult the driver.
+function spread(stage: CrashStage) {
+  if (!stage.rolling) return { vx: 0, vy: 0, stride: 0 };
+  const v = stage.focus.linvel();
+  return { vx: v.x * 0.72, vy: v.y * 0.58, stride: (Math.sign(v.x) || 1) * 17 };
+}
+
 /**
  * How the wreck comes apart: blast waves, armed explosives, and the one-way
  * skeletonising that turns the intact pony into loose parts. `broken` flips
@@ -21,6 +31,13 @@ export class Demolition {
     private log: CarnageLog,
     private rng: () => number,
   ) {}
+  aftershock() {
+    this.log.beat('aftershock', 2, () => {
+      if (!this.stage.has('aftershock')) return;
+      const at = this.stage.focus.translation();
+      this.burst(at.x * SCALE, at.y * SCALE, 15);
+    });
+  }
   /**
    * Explodes at a world pixel position: nearby scenery is thrown outward and
    * lit, the wreck rides the blast down-track, and anything close is scorched.
@@ -39,7 +56,6 @@ export class Demolition {
     this.log.gore('ignite', x, y, Math.min(2.2, power / 9));
     this.charScorch(x, y);
     if (this.stage.has('confetti')) this.log.gore('confetti', x, y, 1.5);
-    this.log.flash = 1;
     this.log.emit('explosion', x, y, 0.8, 0.065, source);
   }
   private scatter(x: number, y: number, power: number) {
@@ -118,7 +134,7 @@ export class Demolition {
   /** Before the live solver, let the last bloody strand catch the head.
    * A borrowed explosive can light up even before the first breakup. */
   swingHead(dt: number, show: CrashShow, braking: boolean) {
-    if (this.s.contentVersion !== 10) return;
+    if ((this.s.contentVersion ?? 0) < 10) return;
     const fuse = this.stage.pieces.get(this.stage.focus.handle)?.detonateAt;
     if (fuse !== undefined && !this.broken) this.disassemble();
     if (!this.broken) return;
@@ -195,26 +211,26 @@ export class Demolition {
         );
       }
   }
-  private landingBreakup() {
-    if (this.s.landing === 'accordion') {
-      this.stage.torso.setLinvel(
-        { x: Math.max(12, this.stage.torso.linvel().x), y: -15 },
-        true,
-      );
-    }
-    if (this.s.landing === 'mud') {
-      this.stage.torso.setLinvel(
-        { x: Math.max(25, this.stage.torso.linvel().x), y: 0 },
-        true,
-      );
-      for (let i = 0; i < 5; i++) this.stage.spawn('jam', i * 45, 18, 95, 15);
-    }
+  private archivedBreakup() {
+    const { torso } = this.stage;
+    const vx = torso.linvel().x;
+    if (this.s.landing === 'accordion')
+      torso.setLinvel({ x: Math.max(12, vx), y: -15 }, true);
+    if (this.s.landing === 'mud')
+      torso.setLinvel({ x: Math.max(25, vx), y: 0 }, true);
     if (this.s.landing === 'ballet') {
-      this.stage.torso.setAngvel(9, true);
-      this.stage.torso.setLinvel(
-        { x: Math.max(4, this.stage.torso.linvel().x), y: -8 },
-        true,
-      );
+      torso.setAngvel(9, true);
+      torso.setLinvel({ x: Math.max(4, vx), y: -8 }, true);
+    }
+  }
+  private landingBreakup() {
+    if (!this.stage.rolling) this.archivedBreakup();
+    if (this.s.landing === 'mud') {
+      const at = this.stage.rolling
+        ? this.stage.torso.translation().x * SCALE - 65
+        : 0;
+      for (let i = 0; i < 5; i++)
+        this.stage.spawn('jam', at + i * 45, 18, 95, 15);
     }
     if (this.s.landing === 'sheep') {
       for (let i = 0; i < 3; i++) {
@@ -230,18 +246,26 @@ export class Demolition {
     }
   }
   private spillGuts() {
+    const casting = (this.s.contentVersion ?? 0) >= 11 && this.s.bill?.wipeout;
+    const rolling = this.stage.rolling;
+    const pieces: number[] | undefined = casting || rolling ? [] : undefined;
+    const origin = this.stage.focus.translation();
+    const { vx, vy, stride } = spread(this.stage);
     for (let i = 0; i < 7; i++) {
+      const floor = Math.min(-21, origin.y * SCALE - 33 - (i % 2) * 25);
       const p = this.stage.spawn(
-        i < 2 ? (i ? 'eyeball-up' : 'eyeball-right') : 'jam',
-        this.stage.focus.translation().x * SCALE,
-        -70,
+        eyes[i] ?? 'jam',
+        origin.x * SCALE - stride * (i - 2),
+        rolling ? floor : -70,
         20 + this.rng() * 15,
         22,
       );
+      pieces?.push(p.body.handle);
       p.body.setLinvel(
-        { x: (this.rng() - 0.5) * 12, y: -this.rng() * 9 },
+        { x: vx + (this.rng() - 0.5) * 12, y: vy - this.rng() * 9 },
         true,
       );
     }
+    if (pieces) this.log.spill = { at: this.stage.elapsed, pieces };
   }
 }

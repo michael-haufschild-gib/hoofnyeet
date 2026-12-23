@@ -62,6 +62,10 @@ export const CARNAGE_SOUNDS = [
  * the glass once per burst.
  */
 export interface ContactLoad {
+  /** A swept collision with its own moving hit surface. */
+  surface?: import('./encores/road').Guest | 'tyre';
+  /** Horizontal carry of airborne fragments in world pixels per second. */
+  carry?: number;
   grade: 1 | 2 | 3;
   nx: number;
   ny: number;
@@ -141,6 +145,11 @@ export interface GrabState {
 export interface CarnageFrame {
   /** Damage carried by the neck after the hit effects have died away. */
   trauma?: number;
+  wound?: import('../crash/injury/catalogue').Wound;
+  /** Two different reactions can follow the final injury, one per outside action. */
+  retort?: { at: number; move: 'recoil' | 'belch'; both: boolean };
+  /** Solver time and handles of the seven fragments at the first joint release. */
+  spill?: { at: number; pieces: number[] };
   cues: CarnageCue[];
   grab?: GrabState;
   attachments: { from: number; to: number; elastic: boolean }[];
@@ -207,6 +216,12 @@ export const LOCAL_FOLEY = {
   radio: 'rooster-cut',
   hatchery: 'boot-birth',
   uranus: 'planet-fart',
+  morgue: 'crack-apart',
+  flume: 'spring-croak',
+  aviary: 'fowl-rage',
+  crypt: 'lid-knock',
+  noon: 'bowl-movement',
+  nebula: 'world-cracks',
 } as const;
 
 /** The signature sample a world's boss plays when it takes a hit. */

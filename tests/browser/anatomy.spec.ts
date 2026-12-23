@@ -96,7 +96,6 @@ test('contact-bound organ characters retain their sockets, freeze and replay acr
               havoc: 10,
               bossHits: 0,
               caption: '',
-              flash: 0,
               synergy: '',
               carnage: { cues: [cue], attachments: [] },
             };

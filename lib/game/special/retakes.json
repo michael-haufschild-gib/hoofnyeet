@@ -1,0 +1,8 @@
+{
+  "farm": ["retakes", 0, "stool", "glove", "finger"],
+  "carnival": ["retakes", 1, "angry", "wallop", "swollen"],
+  "moon": ["retakes", 2, "visor", "specs", "fondue"],
+  "afterlife": ["pratfalls", 0, "cheat", "cough", "brick"],
+  "feast": ["pratfalls", 1, "ladle", "gravy", "drenched"],
+  "aviary": ["pratfalls", 2, "twitcher", "bins", "worm"]
+}

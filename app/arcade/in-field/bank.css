@@ -108,18 +108,6 @@
   font-size: 0.62em;
   text-shadow: none;
 }
-.pad-hog {
-  display: block;
-  width: 1.12em;
-  height: 1.12em;
-  background: url('/arcade/bank.webp') 0 0/200% 200% no-repeat;
-}
-.action-pad:enabled .pad-hog {
-  background-position: 0 100%;
-}
-.action-pad.secondary.hot:enabled .pad-hog {
-  animation: none;
-}
 .action-pad[data-grade] .pad-label b {
   font-size: clamp(19px, 2vw, 34px);
 }
@@ -127,9 +115,6 @@
   .action-pad[data-timed] {
     gap: 10px;
     padding-inline: 12px;
-  }
-  .action-pad[data-timed] .pad-icon {
-    display: none;
   }
   .action-pad[data-timed] .pad-label b {
     font-size: clamp(18px, 2vw, 23px);
@@ -142,9 +127,6 @@
   }
   .pad-clock {
     font-size: 68px;
-  }
-  .action-pad[data-timed] .pad-inputs small {
-    display: none;
   }
 }
 @media (max-width: 620px) and (min-height: 481px), (max-width: 480px) {
@@ -162,7 +144,6 @@
   .action-pad[data-timed][data-grade] .pad-label b {
     font-size: clamp(16px, 4.85vw, 23px);
   }
-  .action-pad[data-timed] .pad-label small,
   .action-pad[data-timed] .pad-inputs {
     display: none;
   }
@@ -175,12 +156,6 @@
   .pad-clock {
     font-size: 64px;
     max-width: 280px;
-  }
-  .action-pad[data-timed] .pad-icon {
-    display: none;
-  }
-  .action-pad[data-timed] .pad-label small {
-    font-size: 10px;
   }
   .action-pad[data-timed] .pad-label b {
     font-size: 17px;

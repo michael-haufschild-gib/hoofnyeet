@@ -5,6 +5,8 @@ import { GameController, type ViewState } from '../../lib/game/controller';
 export function menu(storage?: Pick<Storage, 'getItem' | 'setItem'>) {
   const win = Object.assign(new EventTarget(), {
     location: { search: '' },
+    matchMedia: (media: string) =>
+      Object.assign(new EventTarget(), { media, matches: false }),
     localStorage: storage,
   });
   const doc = Object.assign(new EventTarget(), {

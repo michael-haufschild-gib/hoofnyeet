@@ -1,28 +1,43 @@
+import { MUSIC_AUDIO } from '../lib/game/audio/mix/backing';
+import { injuryAudio, ruptureSounds } from '../lib/game/crash/injury/catalogue';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
-import { BOSS_SOUNDS } from '../lib/game/catalogue/escalation';
+import { RIVAL_SOUNDS } from '../lib/game/data/roadshow';
+import { actsFor, voices } from '../lib/game/special/bank';
+import { soloAudio } from '../lib/game/acts/soloists';
+import { havocAudio, victimAudio } from '../lib/game/mayhem/lines';
+import { soles } from '../lib/game/catalogue/shoes/footwear';
+import { BOSS_SOUNDS, LOCAL_FOLEY } from '../lib/game/catalogue/escalation';
 import { WORLDS } from '../lib/game/content';
 import { soundPlan } from '../lib/game/audio/samples';
 import {
   EFFECT_AUDIO,
-  MUSIC_AUDIO,
   soundPriority,
   eventAudio,
   verdictSound,
   levelAudio,
 } from '../lib/game/catalogue/audio-assets';
 
-const signatures = new Set([
-  'glue-pop',
-  'death-bell',
-  'blood-vault',
-  'rooster-cut',
-  'boot-birth',
-  'planet-fart',
+const signatures = new Set<string>(Object.values(LOCAL_FOLEY));
+const optional = new Set<string>([
+  ...voices,
+  ...soles,
+  ...injuryAudio,
+  ...ruptureSounds,
+  ...soloAudio,
+  ...victimAudio,
+  ...havocAudio,
+  'ambulance',
 ]);
+const rivals = new Set<string>(Object.values(RIVAL_SOUNDS));
 const common = EFFECT_AUDIO.filter(
-  (id) => !signatures.has(id) && id !== 'boot-cluck' && id !== 'hen-riot',
+  (id) =>
+    !signatures.has(id) &&
+    !optional.has(id) &&
+    !rivals.has(id) &&
+    id !== 'boot-cluck' &&
+    id !== 'hen-riot',
 );
 
 void test('a venue keeps its own punchline and releases other signature samples across every loadout', () => {
@@ -42,6 +57,32 @@ void test('a venue keeps its own punchline and releases other signature samples 
           world + ' has no boss sample',
         );
         const { discard } = soundPlan(world, files);
+        const local = actsFor(world);
+        assert.equal(local.length, 9);
+        assert.equal(files.filter((id) => optional.has(id)).length, 0);
+        assert.deepEqual(
+          voices.filter((id) => !discard.includes(id)),
+          local.toSorted(),
+        );
+        assert.ok(injuryAudio.every((id) => discard.includes(id)));
+        assert.ok(ruptureSounds.every((id) => discard.includes(id)));
+        assert.ok(discard.includes('ambulance'));
+        assert.ok(soloAudio.every((id) => discard.includes(id)));
+        assert.ok(victimAudio.every((id) => discard.includes(id)));
+        assert.ok(havocAudio.every((id) => discard.includes(id)));
+        assert.ok(soles.every((id) => discard.includes(id)));
+        const actor = RIVAL_SOUNDS[world];
+        assert.deepEqual(
+          files.filter((id) => rivals.has(id)),
+          [],
+          world,
+        );
+        assert.deepEqual(
+          new Set(discard.filter((id) => rivals.has(id))),
+          new Set([...rivals].filter((id) => id !== actor)),
+          world,
+        );
+        assert.ok(soundPriority(actor) < soundPriority('flap'));
         assert.deepEqual(
           new Set(discard.filter((id) => signatures.has(id))),
           new Set([...signatures].filter((id) => id !== own)),

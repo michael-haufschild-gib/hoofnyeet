@@ -33,7 +33,6 @@ function stage(t: TestContext) {
     fx.dispose();
     fx.front.destroy({ children: true });
     fx.behind.destroy({ children: true });
-    fx.screen.destroy({ context: true });
     for (const tex of Object.values(art)) tex.destroy(false);
   });
   const pool = fx.front.getChildByLabel('carnage-sprite-pool', true);
@@ -76,7 +75,6 @@ function stage(t: TestContext) {
     havoc: 400,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
     carnage: { cues: [cue], attachments: [] },
   };
@@ -99,7 +97,7 @@ function stage(t: TestContext) {
   return { cue, shot, draw, fx, ink, actors };
 }
 
-void test('an earned signature throws only local souvenirs on twelve distinct replayable paths', (t) => {
+void test('an earned signature throws only local souvenirs on eighteen distinct replayable paths', (t) => {
   const { cue, shot, draw, fx, ink, actors } = stage(t);
   const paths = new Set<string>();
   for (const world of Object.keys(KITS) as KitWorld[]) {
@@ -152,7 +150,7 @@ void test('an earned signature throws only local souvenirs on twelve distinct re
     assert.deepEqual(draw(0.41), []);
     assert.equal(fx.stats().allocatedSprites, 192);
   }
-  assert.equal(paths.size, 12);
+  assert.equal(paths.size, Object.keys(KITS).length);
 });
 
 void test('other confetti cues keep their original nine-piece anatomy burst and reset releases it', (t) => {
@@ -188,9 +186,12 @@ void test('idle tableaux park their unused sprites and can immediately draw a fu
   assert.ok(brush.actors.children.length <= 32);
   pose(188);
   brush.releaseAll();
-  assert.ok(brush.actors.children.length <= 32);
+  assert.equal(brush.actors.children.length, 0);
   assert.ok(cast.every((s) => !s.visible && !s.destroyed));
   pose(192);
+  pose(8);
+  pose(0);
+  assert.equal(brush.actors.children.length, 0);
   pose(8);
   brush.dispose();
   brush.actors.destroy({ children: true });

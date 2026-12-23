@@ -122,7 +122,7 @@ async function checkExpressions(format: string) {
   const { data, info } = await sharp('public/arcade/faces.' + format)
     .raw()
     .toBuffer({ resolveWithObject: true });
-  assert.deepEqual([info.width, info.height, info.channels], [576, 1920, 4]);
+  assert.deepEqual([info.width, info.height, info.channels], [576, 1984, 4]);
   const atlas = sharp(data, { raw: info });
   const cells = new Set<string>();
   for (const [i, key] of EXPRESSIONS.entries()) {

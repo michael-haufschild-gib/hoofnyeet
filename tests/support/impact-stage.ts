@@ -26,7 +26,7 @@ export function visibleWords(root: Container, out: Text[] = []) {
   return out;
 }
 
-/** The actual inputs to the particle, mesh and pressure passes in one pose. */
+/** The actual inputs to the particle, mesh and lens passes in one pose. */
 export function impactPose(fx: ImpactEffects) {
   const { motes, bursts, portal } = fx as unknown as {
     motes: Mote[];
@@ -44,15 +44,12 @@ export function impactPose(fx: ImpactEffects) {
     Number(node.visible),
   ];
   const lens = fx.lens.filter;
-  const u = lens.resources.lens.uniforms;
   if (!portal.shader) throw new Error('Missing portal shader');
   const swirl = portal.shader.resources.portal.uniforms;
   return {
-    waves: lens.enabled
-      ? [u.uWave0, u.uWave1, u.uWave2, u.uVortex].map((v: Float32Array) =>
-          Array.from(v),
-        )
-      : [],
+    vortex: lens.enabled
+      ? Array.from(lens.resources.lens.uniforms.uVortex as Float32Array)
+      : null,
     motes: motes.map(({ sprite }) => (sprite.visible ? place(sprite) : null)),
     bursts: bursts
       .filter((b) => b.rays.visible)

@@ -15,6 +15,7 @@ async function course(t: TestContext) {
   run.passives = ['wings', 'feather', 'beans'];
   const result = await arena(t, run);
   result.game.save.controlsSeen = false;
+  result.game.save.guide = true;
   return result;
 }
 

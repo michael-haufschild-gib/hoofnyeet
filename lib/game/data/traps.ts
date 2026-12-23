@@ -105,5 +105,61 @@ function lastCircuit(kind: Mechanism, t: number) {
       };
     }
   }
+  return finalLap(kind, t);
+}
+
+// Every machine enters on its own axis. A long drag over ice, the
+// weightless pause after the drop, and a gunslinger's double recoil.
+function finalLap(kind: Mechanism, t: number) {
+  switch (kind) {
+    case 'slalom': {
+      const edge = Math.sin(2.65 * t);
+      return {
+        drift: -80 * t - 89 * edge,
+        lift: 32 * edge ** 4,
+        angle: -0.58 * edge,
+      };
+    }
+    case 'waterslide': {
+      const wave = Math.cos(1.86 * t);
+      return {
+        drift: -133 * Math.sin(1.86 * t),
+        lift: 44 * (1 + wave) ** 2,
+        angle: 0.5 * wave - 0.34,
+      };
+    }
+    case 'swoop': {
+      const wing = Math.sin(2.04 * t);
+      return {
+        drift: 116 * wing - 35 * t,
+        lift: 149 * wing * wing,
+        angle: -0.68 * Math.sin(4.08 * t),
+      };
+    }
+    case 'exhume': {
+      const lid = Math.sin(2.15 * t);
+      return {
+        drift: -47 * (1 - Math.cos(2.15 * t)),
+        lift: 112 * lid ** 4,
+        angle: 0.52 * lid,
+      };
+    }
+    case 'draw': {
+      const shot = Math.sin(3.2 * t);
+      return {
+        drift: -91 * t - 61 * shot ** 3,
+        lift: 34 * (1 - Math.cos(6.4 * t)),
+        angle: 0.63 * shot,
+      };
+    }
+    case 'whisk': {
+      const turn = 1.73 * t;
+      return {
+        drift: -139 * Math.sin(turn),
+        lift: 76 * (1 + Math.sin(2 * turn)),
+        angle: -1.6 * turn,
+      };
+    }
+  }
   return undefined;
 }

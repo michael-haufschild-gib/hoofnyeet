@@ -57,6 +57,12 @@ export const BOSS_SOCKETS = {
   radio: { x: 0.273, y: 0.779 },
   hatchery: { x: 0.441, y: 0.344 },
   uranus: { x: 0.201, y: 0.163 },
+  morgue: { x: 0.25, y: 0.674 },
+  flume: { x: 0.445, y: 0.265 },
+  aviary: { x: 0.196, y: 0.512 },
+  crypt: { x: 0.345, y: 0.448 },
+  noon: { x: 0.208, y: 0.424 },
+  nebula: { x: 0.529, y: 0.225 },
 } as const;
 /**
  * Smoothstep of `n` clamped to 0..1 — the one curve every boss beat eases on,

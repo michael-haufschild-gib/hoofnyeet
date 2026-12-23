@@ -1,9 +1,11 @@
+import { singers } from './foley/visitors';
 import type { KitGuest } from '../catalogue/kits';
 import type { Animal } from './synth';
 
 /** Joining a roll uses a quick syllable. Dispatching a rider plays
  * the whole refrain. Both share the same vocal resonances. */
 export const guestVoices: Record<KitGuest, Animal> = {
+  ...singers,
   siren: {
     tract: {
       throat: 793,

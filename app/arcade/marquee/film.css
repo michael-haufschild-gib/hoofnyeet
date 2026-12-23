@@ -1,0 +1,416 @@
+/* The start card's two films, one for each step. The sheet is printed from
+   the live game by scripts/art/spine/lesson.mjs: eight strides, then the
+   leap, the scream, the trampoline, a helmet, a burger, a brain, the mess
+   and a leg. */
+.start-film {
+  --sheet-webp: url('/arcade/lesson.webp');
+  --sheet-avif: url('/arcade/lesson.avif');
+  --sheet: var(--sheet-webp);
+  --loop: 4.6s;
+  --verge: #7fc63f;
+  --road: #b56f45;
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--meadow) 50% 70% / cover;
+}
+[data-season='christmas'] .start-film {
+  --sheet-webp: url('/arcade/festive-lesson.webp');
+  --sheet-avif: url('/arcade/festive-lesson.avif');
+  --verge: #f4fbff;
+  --road: #a99cc4;
+}
+@supports (background-image: image-set('film.avif' type('image/avif'))) {
+  .start-film {
+    --sheet: image-set(
+      var(--sheet-avif) type('image/avif'),
+      var(--sheet-webp) type('image/webp')
+    );
+  }
+}
+/* Every film is 27 em wide, whatever the screen leaves for it. */
+.film-stage {
+  position: absolute;
+  inset: 0;
+  font-size: calc(100cqw / 27);
+  background: linear-gradient(
+    transparent calc(100% - 2.7em),
+    var(--verge) 0 calc(100% - 1.4em),
+    #45284a 0 calc(100% - 1.15em),
+    var(--road) 0
+  );
+}
+.start-film i {
+  position: absolute;
+}
+.film-cell {
+  overflow: hidden;
+}
+.film-cell::before {
+  content: '';
+  display: block;
+  width: 800%;
+  height: 200%;
+  background: var(--sheet) 0 0 / 100% 100%;
+  transform: translate(var(--cell), -50%);
+}
+.film-trampoline {
+  --cell: -25%;
+}
+.film-helmet {
+  --cell: -37.5%;
+}
+.film-burger {
+  --cell: -50%;
+}
+.film-brain {
+  --cell: -62.5%;
+}
+.film-splat {
+  --cell: -75%;
+}
+.film-leg {
+  --cell: -87.5%;
+}
+
+/* She stays in the middle and the world goes by. */
+.film-run .film-pony {
+  inset: auto auto 0.1em 4em;
+  width: 18em;
+  height: 14.15em;
+}
+.film-fence,
+.film-road {
+  left: 0;
+  width: 54em;
+  animation: film-scroll 0.9s linear infinite;
+}
+.film-fence {
+  bottom: 2.4em;
+  height: 4.4em;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      var(--ink) 0 0.22em,
+      #fff6e4 0.22em 1.2em,
+      var(--ink) 1.2em 1.42em,
+      transparent 1.42em 9em
+    ),
+    linear-gradient(
+      transparent 18%,
+      var(--ink) 0 23%,
+      #fff6e4 0 38%,
+      var(--ink) 0 43%,
+      transparent 0 58%,
+      var(--ink) 0 63%,
+      #fff6e4 0 78%,
+      var(--ink) 0 83%,
+      transparent 0
+    );
+}
+.film-road {
+  bottom: 0.4em;
+  height: 0.32em;
+  background: repeating-linear-gradient(
+    90deg,
+    #fff9 0 2.6em,
+    transparent 2.6em 4.5em
+  );
+  animation-duration: 0.3s;
+}
+@keyframes film-scroll {
+  to {
+    transform: translateX(-9em);
+  }
+}
+
+/* Same scale as on the course. */
+.film-track {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 5em;
+  height: 100%;
+  animation: film-approach var(--loop) infinite;
+}
+.film-hop {
+  position: absolute;
+  left: 0;
+  bottom: 0.1em;
+  width: 11.45em;
+  height: 9em;
+  transform-origin: 45% 92%;
+  animation: film-hop var(--loop) infinite;
+}
+.film-pony,
+.film-flyer {
+  inset: 0;
+}
+.film-hop .film-pony {
+  animation: film-ground var(--loop) steps(1) infinite;
+}
+.film-pony::before {
+  transform: none;
+  animation: film-stride 0.55s steps(8) infinite;
+}
+.film-flyer {
+  --cell: 0;
+  opacity: 0;
+  animation: film-air var(--loop) steps(1) infinite;
+}
+.film-flyer::before {
+  animation: film-scream var(--loop) steps(1) infinite;
+}
+.film-trampoline {
+  right: 0;
+  bottom: -0.55em;
+  width: 13.5em;
+  height: 10.6em;
+  transform-origin: 50% 85%;
+  animation: film-bounce var(--loop) infinite;
+}
+.film-drop {
+  right: 2.7em;
+  bottom: 1.2em;
+  width: 8em;
+  height: 6.3em;
+  transform: translateY(-34em);
+  animation: film-drop calc(4 * var(--loop)) infinite;
+}
+.film-helmet {
+  animation-delay: var(--loop);
+}
+.film-burger {
+  animation-delay: calc(2 * var(--loop));
+}
+.film-brain {
+  animation-delay: calc(3 * var(--loop));
+}
+.film-splat {
+  right: 2em;
+  bottom: 3.4em;
+  width: 9.6em;
+  height: 7.5em;
+  transform-origin: 50% 100%;
+  transform: scale(0);
+  animation: film-splat var(--loop) infinite;
+}
+
+/* Jump while she is on it. */
+.film-zone {
+  right: 14em;
+  bottom: 0.3em;
+  width: 6.4em;
+  height: 1.3em;
+  border: 0.22em solid #2d5546;
+  border-radius: 0.6em;
+  background: #8dd63a;
+  animation: film-zone var(--loop) infinite;
+}
+
+@keyframes film-approach {
+  0%,
+  16% {
+    transform: translateX(-13em);
+    animation-timing-function: linear;
+  }
+  44%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@keyframes film-stride {
+  to {
+    transform: translate(-100%, 0);
+  }
+}
+@keyframes film-ground {
+  44% {
+    opacity: 0;
+  }
+}
+@keyframes film-air {
+  44% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0;
+  }
+}
+@keyframes film-scream {
+  57% {
+    transform: translate(-12.5%, -50%);
+  }
+}
+@keyframes film-hop {
+  0%,
+  44% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.5, 1);
+  }
+  48% {
+    transform: translate(5.4em, -3.7em) rotate(-9deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.5);
+  }
+  52% {
+    transform: translate(10.6em, -2.9em) rotate(6deg);
+    animation-timing-function: ease-out;
+  }
+  55.5% {
+    transform: translate(10.4em, -1.1em) scale(1.25, 0.62);
+    animation-timing-function: ease-in;
+  }
+  57% {
+    transform: translate(10.4em, -3.4em) scale(0.84, 1.24) rotate(-10deg);
+    animation-timing-function: linear;
+  }
+  61%,
+  100% {
+    transform: translate(11.4em, -21em) scale(0.9, 1.14) rotate(-24deg);
+  }
+}
+@keyframes film-bounce {
+  0%,
+  52% {
+    transform: none;
+  }
+  55.5% {
+    transform: scale(1.1, 0.62);
+  }
+  57.5% {
+    transform: scale(0.92, 1.24);
+  }
+  60% {
+    transform: scale(1.05, 0.88);
+  }
+  63% {
+    transform: scale(0.98, 1.05);
+  }
+  66%,
+  78% {
+    transform: none;
+  }
+  /* It heard something. */
+  80.5% {
+    transform: translateY(-0.5em) scale(0.96, 1.2);
+  }
+  82% {
+    transform: scale(1.14, 0.58);
+  }
+  84.5% {
+    transform: translateY(-0.4em) scale(0.95, 1.13);
+  }
+  86.5% {
+    transform: scale(1.1, 0.7) rotate(-2deg);
+  }
+  89% {
+    transform: translateY(-0.3em) scale(0.97, 1.09) rotate(2deg);
+  }
+  91% {
+    transform: scale(1.06, 0.84);
+  }
+  94%,
+  100% {
+    transform: none;
+  }
+}
+/* One of the four each time round. It falls in, not on. */
+@keyframes film-drop {
+  0%,
+  17% {
+    transform: translateY(-34em) rotate(-150deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  20.45% {
+    transform: translateY(0.6em) rotate(28deg) scale(0.9);
+    animation-timing-function: linear;
+  }
+  20.6%,
+  100% {
+    transform: translateY(3em) scale(0);
+  }
+}
+@keyframes film-splat {
+  0%,
+  81.4% {
+    transform: scale(0.4, 0);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.1, 0.8, 0.4, 1);
+  }
+  84.5% {
+    transform: scale(1.05, 1.1);
+    animation-timing-function: ease-in;
+  }
+  89.5% {
+    transform: scale(1.14, 0.12);
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: scale(1.14, 0);
+    opacity: 0;
+  }
+}
+@keyframes film-zone {
+  0%,
+  37.9%,
+  46%,
+  100% {
+    filter: none;
+    transform: none;
+  }
+  38%,
+  45.9% {
+    filter: brightness(1.35);
+    transform: scale(1.08, 1.35);
+  }
+}
+
+.film-burp {
+  position: absolute;
+  right: 11.8em;
+  bottom: 5em;
+  padding: 0.2em 0.6em 0.3em;
+  border: 2px solid var(--ink);
+  border-radius: 1em 1em 0.2em;
+  background: white;
+  font: 400 2.1em/1 var(--display);
+  transform-origin: 100% 100%;
+  transform: scale(0);
+  animation: film-burp var(--loop) infinite;
+}
+@keyframes film-burp {
+  0%,
+  92% {
+    transform: scale(0) rotate(20deg);
+  }
+  93.5% {
+    transform: scale(1.2) rotate(-7deg);
+  }
+  95%,
+  99% {
+    transform: rotate(-3deg);
+  }
+  100% {
+    transform: scale(0);
+  }
+}
+
+/* A still of the step instead. */
+[data-still] .start-film *,
+[data-still] .start-film ::before {
+  animation: none;
+}
+[data-still] .film-track {
+  transform: translateX(0.6em);
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-film *,
+  .start-film ::before {
+    animation: none;
+  }
+  .film-track {
+    transform: translateX(0.6em);
+  }
+}

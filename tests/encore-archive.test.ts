@@ -67,7 +67,6 @@ function recording(count: number, turn: number, time: number): CrashFrame {
     havoc: 850,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
 }

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { nativeActions } from './inputs';
+import { runwayStep, nativeActions } from './inputs';
 import type { GameController } from '../../lib/game/controller';
 import { challengeUrl, newRun } from '../../lib/game/run';
 import type { Container } from 'pixi.js';
@@ -67,8 +67,7 @@ for (const campaign of ['classic', 'grand'] as const)
           };
         });
         if (s.phase === 'runup') {
-          if (s.jump.ready) await action('secondary');
-          else await action('primary');
+          await runwayStep(page, action, s.jump.ready);
         } else if (s.phase === 'flight') {
           if (s.flaps > 0 && s.y > -680 && i - flapsAt > 5) {
             await action('primary');

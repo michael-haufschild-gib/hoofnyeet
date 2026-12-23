@@ -1,4 +1,8 @@
+import { LAUNCH_SHEETS } from '../catalogue/encores/company';
 import type { Texture } from 'pixi.js';
+import { openingSheets } from '../weather/opening/show';
+import type { GameState } from '../game-state';
+import type { Playbill } from '../acts/casting';
 import type { RenderStage } from './layers';
 import { companySheets, frameAtlas } from './atlas';
 
@@ -21,25 +25,105 @@ type Uploads = RenderStage['uploads'];
 type Batch = { context: Uploads; active: () => boolean };
 const sheetPath = (name: string) => '/arcade/' + name + '.webp';
 
+// Optional cast refinements can cost more than the entire opening screen.
+// Browsers without the Network Information API keep the full-detail cast.
+function savingData(browser?: Navigator) {
+  if (!browser || !('connection' in browser)) return false;
+  const net = browser.connection;
+  if (!net || typeof net !== 'object') return false;
+  if ('saveData' in net && net.saveData === true) return true;
+  if (!('effectiveType' in net)) return false;
+  return net.effectiveType === '2g' || net.effectiveType === 'slow-2g';
+}
+
 /** The company can perform using a single miniature print. Replace entire
  * grids only once the new pixels are resident. A missing illustration can
  * therefore stay in the show, then get another chance on the next run. */
 export class CompanyArt {
+  private early: readonly string[] = [];
   private pending = new Set(order);
   private previous: Texture[] = [];
   private work?: {
     batch: Batch;
     done: Promise<Fallback[]>;
     unwatch: () => void;
+    live: boolean;
   };
   private streaming = false;
+  private reads = false;
+  private drawing = false;
+  private watched = false;
+  private readonly requests = new Set<string>();
+  private readonly tried = new Set<string>();
   private generation = 0;
 
+  // Reorder only. The miniature print is already live, and neither
+  // preparation nor a Save-Data connection should pull extra pictures.
+  prioritize(bill?: Playbill) {
+    this.early = openingSheets(bill?.opening);
+  }
+
+  // Only a live sprite reading one of the miniature cells books the
+  // matching full grid. The current frame still uses its complete artwork.
+  // Restore a normal data property the instant the GPU accepts that grid.
+  private observe(r: RenderStage) {
+    if (this.watched) return;
+    this.watched = true;
+    for (const name of this.pending) this.observeSheet(r, name);
+  }
+
+  private observeSheet(r: RenderStage, name: string) {
+    for (const key of Object.keys(companySheets[name] ?? {})) {
+      const picture = r.textures[key];
+      if (!picture) continue;
+      Object.defineProperty(r.textures, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+          if (this.drawing && !this.tried.has(name)) this.requests.add(name);
+          return picture;
+        },
+      });
+    }
+  }
+
+  // Texture inventories, palette changes and uploads enumerate all cells.
+  // Only observe reads inside a frame. Never start a request in this path.
+  paint(
+    draw: typeof import('./frame').composeFrame,
+    r: RenderStage,
+    s: GameState,
+    dt: number,
+    time: number,
+  ) {
+    this.drawing = this.reads;
+    try {
+      draw(r, s, dt, time);
+    } finally {
+      this.drawing = false;
+    }
+  }
+
+  private begin(r: RenderStage) {
+    this.streaming = true;
+    if (savingData(r.canvas.ownerDocument?.defaultView?.navigator)) return;
+    this.observe(r);
+    this.reads = true;
+    // Launching passengers arrive before an on-demand upgrade can finish.
+    for (const sheet of [...this.early, ...LAUNCH_SHEETS])
+      if (this.pending.has(sheet)) this.requests.add(sheet);
+  }
+
   stream(r: RenderStage, active: boolean) {
-    if (active === this.streaming) return;
-    this.streaming = active;
-    if (active) void this.prepare(r);
-    else this.suspend();
+    if (!active) return this.suspend();
+    if (!this.streaming) this.begin(r);
+    // Defer network activity until presentation. A failed grid gets
+    // another chance on the next play, never on every animation frame.
+    if (this.work || !this.requests.size) return;
+    const queue = [...this.requests];
+    this.requests.clear();
+    for (const name of queue) this.tried.add(name);
+    void this.prepare(r, queue);
   }
 
   private releaseWork() {
@@ -72,8 +156,13 @@ export class CompanyArt {
     for (const key of Object.keys(frames)) {
       const old = r.textures[key];
       if (old) this.previous.push(old);
+      Object.defineProperty(r.textures, key, {
+        value: fresh[key],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
-    Object.assign(r.textures, fresh);
     this.pending.delete(name);
   }
 
@@ -92,11 +181,21 @@ export class CompanyArt {
     return failures;
   }
   /** Coalesce concurrent starts, never wait for a retired GL context. */
-  prepare(r: RenderStage) {
+  prepare(r: RenderStage, queue?: string[]): Promise<Fallback[]> {
     const context = r.uploads;
     if (r.disposed || !r.ready || this.pending.size === 0)
       return Promise.resolve<Fallback[]>([]);
-    if (this.work?.batch.context === context) return this.work.done;
+    if (this.work?.batch.context === context) {
+      const { batch, done, live } = this.work;
+      if (queue || !live) return done;
+      return done.then((failures) =>
+        batch.active() ? this.prepare(r) : failures,
+      );
+    }
+    return this.start(r, context, queue);
+  }
+
+  private start(r: RenderStage, context: Uploads, queue?: string[]) {
     this.releaseWork();
     const ticket = this.generation;
     const batch = {
@@ -104,14 +203,20 @@ export class CompanyArt {
       active: () =>
         !r.disposed && context === r.uploads && this.generation === ticket,
     };
-    const next = Array.from(this.pending).values();
+    const first = this.early.filter((name) => this.pending.has(name));
+    const next = new Set(queue ?? [...first, ...this.pending]).values();
     const done = Promise.all(
       Array.from({ length: 3 }, () => this.lane(r, batch, next)),
     ).then((results) => {
       if (this.work?.batch === batch) this.releaseWork();
       return results.flat();
     });
-    this.work = { batch, done, unwatch: this.watchNavigation(r) };
+    this.work = {
+      batch,
+      done,
+      live: !!queue,
+      unwatch: this.watchNavigation(r),
+    };
     return done;
   }
 
@@ -120,6 +225,9 @@ export class CompanyArt {
   suspend() {
     this.generation++;
     this.streaming = false;
+    this.reads = false;
+    this.tried.clear();
+    this.requests.clear();
     this.releaseWork();
   }
 

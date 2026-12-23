@@ -1,7 +1,21 @@
+import { courseTrack, MUSIC_AUDIO } from '../audio/mix/backing';
+import {
+  injuryAudio,
+  isRetort,
+  isRuptureCue,
+  ruptureSounds,
+} from '../crash/injury/catalogue';
+import { voices } from '../special/bank';
+import { soloAudio } from '../acts/soloists';
+import { havocAudio, isBystander, victimAudio } from '../mayhem/lines';
+import { sprayTake } from '../audio/mix/runway';
+import { roadAudio, roadBeat } from '../audio/mix/road';
+import { supperTake } from '../audio/mix/supper';
+import { soles } from './shoes/footwear';
+import { RIVAL_SOUNDS } from '../data/roadshow';
 import { deliveryAt } from '../acts/delivery';
 import type { Playbill } from '../acts/casting';
 import type { RunMode, RunState } from '../run';
-import { isKitWorld, type KitWorld } from './kits';
 import {
   CARNAGE_SOUNDS,
   LOCAL_FOLEY,
@@ -10,7 +24,7 @@ import {
 } from './escalation';
 import type { GameEvent } from '../game-state';
 import type { GeneratedId } from '../audio/generated';
-import { SYNERGIES, worldById, type WorldId } from '../content';
+import { SYNERGIES, type WorldId } from '../content';
 import { COMBINATION_LIFE } from './combinations';
 
 // A graze outranks loose debris. The heavier slap can replace a prop
@@ -22,7 +36,7 @@ const contacts = [
 ] as const;
 
 /** Three weights of physical contact share the same sampler as other impacts. */
-export function contactSound(id: AudioId | GeneratedId) {
+export function contactSound(id: Effect) {
   return contacts.find((c) => c.id === id);
 }
 
@@ -36,6 +50,23 @@ const takeoff = [
   'teethchomp',
   'boing',
 ] as const;
+
+const rivals = Object.values(RIVAL_SOUNDS);
+const heckles = new Set<string>(rivals);
+const surprises = ['giblet-pop', 'giblet-burp', 'giblet-squeak'] as const;
+
+/** Match the cartoon contact substitutions and omit the bloody reveal on replay too. */
+export function gentleSound<T extends Effect>(id: T): T | AudioId | undefined {
+  if (id === 'sole-heel' || id === 'sole-crack') return 'stamp';
+  return id.startsWith('giblet-') ||
+    isBystander(id) ||
+    id.startsWith('wipeout-') ||
+    isRuptureCue(id) ||
+    isRetort(id) ||
+    heckles.has(id)
+    ? undefined
+    : (contactSound(id)?.gentle ?? id);
+}
 
 // Abilities and landings can introduce materials from other courses.
 const commonEffects = [
@@ -95,30 +126,26 @@ const commonEffects = [
   'insurance',
   'coin',
   'boneclatter',
+  ...surprises,
 ] as const;
 
 const signatures = Object.values(LOCAL_FOLEY);
+const spotlights = [...signatures, 'boot-cluck', 'hen-riot'] as const;
 /** Per-course cues can be released on a change of level or act. */
-export const LOCAL_EFFECTS = [...signatures, 'boot-cluck', 'hen-riot'] as const;
+export const LOCAL_EFFECTS = [
+  ...spotlights,
+  ...rivals,
+  ...soles,
+  ...voices,
+  ...injuryAudio,
+  ...soloAudio,
+  ...victimAudio,
+  ...havocAudio,
+  ...ruptureSounds,
+  'ambulance',
+] as const;
 /** Full production inventory, including the optional result stings. */
 export const EFFECT_AUDIO = [...commonEffects, ...LOCAL_EFFECTS] as const;
-/**
- * Bundled recordings for the menu, original courses and three boss acts.
- * The local bands play from their scores and share these recordings
- * only as a fallback when a device cannot allocate the mono loops.
- */
-export const MUSIC_AUDIO = [
-  'main',
-  'farm',
-  'candy',
-  'carnival',
-  'office',
-  'moon',
-  'afterlife',
-  'boss-act1',
-  'boss-act2',
-  'boss-act3',
-] as const;
 /**
  * Every sample the audio layer may request. The bundled manifest has to ship a
  * file for each id, which the asset test asserts in both directions.
@@ -141,32 +168,17 @@ function isBundled(candidate: unknown): candidate is AudioId {
   return typeof candidate === 'string' && known.has(candidate);
 }
 
-const understudy = {
-  reef: 'afterlife',
-  feast: 'farm',
-  jurassic: 'office',
-  opera: 'carnival',
-  gut: 'moon',
-  clock: 'candy',
-  glue: 'farm',
-  chapel: 'afterlife',
-  vault: 'office',
-  radio: 'carnival',
-  hatchery: 'candy',
-  uranus: 'moon',
-} as const satisfies Record<KitWorld, (typeof MUSIC_AUDIO)[number]>;
+/** A sample the mixer can play from a recorded bank or an offline render. */
+export type Effect = AudioId | GeneratedId;
 
-/** Fixed backing track when a course's band is unavailable. */
-export function courseTrack(world: WorldId, boss: boolean): AudioId {
-  if (!boss) return isKitWorld(world) ? understudy[world] : world;
-  const act = worldById(world).act;
-  if (act === 0) return 'boss-act1';
-  if (act === 1) return 'boss-act2';
-  return 'boss-act3';
-}
-
-const headline = new Set<AudioId | GeneratedId>([
-  ...LOCAL_EFFECTS,
+const headline = new Set<Effect>([
+  ...surprises,
+  ...spotlights,
+  ...soles,
+  ...voices,
+  ...injuryAudio,
+  ...soloAudio,
+  ...victimAudio,
   'nuclear',
   'stampede',
   'stomp',
@@ -179,13 +191,14 @@ const headline = new Set<AudioId | GeneratedId>([
 ]);
 
 /** Gameplay feedback wins over incidental debris within the same voice cap. */
-export function soundPriority(id: AudioId | GeneratedId) {
+export function soundPriority(id: Effect) {
   const contact = contactSound(id);
   if (contact) return contact.priority;
   if (headline.has(id)) return 3;
+  if (isRuptureCue(id)) return 2;
   if (id.startsWith('foley-'))
     return ['foley-flare', 'foley-sizzle', 'foley-xray'].includes(id) ? 1 : 2;
-  if (id.startsWith('join-') || id.startsWith('go-')) return 2;
+  if (/^(?:join|go|havoc)-/.test(id)) return 2;
   if (
     [
       'boing',
@@ -251,18 +264,27 @@ export function propulsionSound(power: number) {
   return power > 1 ? ignition : puff;
 }
 
-/** Live and recorded playback share the same single accent over the squish. */
-export function eventAudio(e: GameEvent, gentle = false): AudioId[] {
-  if (e.propulsion)
-    return ['squish', propulsionSound(e.propulsion.power).sound];
-  let id = e.sound ?? aliases[e.kind] ?? e.kind;
+function recordingFor(e: GameEvent) {
+  const id = e.footstep ?? e.sound ?? aliases[e.kind] ?? e.kind;
   // Match the first visible squash without changing the injury or the replay.
   const hit = e.carnage?.contact;
   if (id === 'hide-scrape' && hit?.rig)
-    id = contacts[impactWeight(hit) - 1]?.id ?? id;
+    return contacts[impactWeight(hit) - 1]?.id ?? id;
+  return id;
+}
+
+/** Live and recorded playback share the same single accent over the squish. */
+export function eventAudio(e: GameEvent, gentle = false): AudioId[] {
+  if (e.footstep === 'silent') return [];
+  const van = roadBeat(e);
+  if (van || e.sound === 'ambulance') return roadAudio(van, gentle);
+  if (gentle && (sprayTake(e) || supperTake(e))) return [];
+  if (e.propulsion)
+    return ['squish', propulsionSound(e.propulsion.power).sound];
+  const id = recordingFor(e);
   if (!isBundled(id)) return [];
-  const substitute = gentle && contactSound(id);
-  return [substitute ? substitute.gentle : id];
+  const sample = gentle ? gentleSound(id) : id;
+  return sample ? [sample] : [];
 }
 
 /** Quick buffers incidental voices after launch. Tours and Daily guarantee them up front. */

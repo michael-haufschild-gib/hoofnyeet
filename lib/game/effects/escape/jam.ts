@@ -57,6 +57,8 @@ void main() {
   }
   float residue=length(vec2(f.x-.10,f.y-.22-flow*2.07))-.067;
   d=min(d,residue);
+  // Everything has run off before the sheet is taken away.
+  d+=.68*smoothstep(1.12,2.1,t);
   float edge=1.-smoothstep(.004,.027,d);
   float inside=1.-smoothstep(-.039,-.016,d);
   float roundness=smoothstep(-.162,-.036,d);
@@ -115,7 +117,6 @@ export class Jam {
     m.uMint = Number(gentle);
     stain.position.set(stainX, stainY);
     stain.scale.set(-side * radius * 2.32, radius * 4.2);
-    stain.alpha = 1 - smoothStep(1.59, 2.16, t);
   }
 
   dispose() {

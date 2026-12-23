@@ -14,6 +14,7 @@ import { comicBurst } from './comic-burst';
 import { fitImpact } from './shaders/scene-mesh';
 import { carriesPunchline } from './gallop/grade';
 import { BURST_LABELS } from './impact-debris';
+import { shrink, solid } from './motion/exit';
 import { eventSceneTime } from './motion/impact-motion';
 import { propulsionPuff } from './motion/perk-motion';
 
@@ -150,7 +151,9 @@ function placeImpactWord(
   y = clearCommand(shot, x, y, top, padX, padY);
   if (y < top || y > bottom || 2 * padX > shot.w) return false;
   label.position.set((x - world.x) / zoom, (y - world.y) / zoom);
-  label.alpha = Math.min(1, (1 - p) * 4) * Math.min(1, edge);
+  const stay = Math.min(1, (1 - p) * 4) * Math.min(1, edge);
+  label.scale.set(label.scale.x * shrink(stay));
+  label.alpha = solid(stay);
   return true;
 }
 
@@ -189,6 +192,7 @@ export class ImpactBurst {
   private big = false;
   private scored = false;
   private launch = false;
+  private wet = false;
 
   constructor(geometry: MeshGeometry) {
     this.rays = new Mesh({
@@ -226,8 +230,17 @@ export class ImpactBurst {
     this.age = 0;
   }
 
-  start(e: GameEvent, sound: string, tilt: number, big: boolean, born: number) {
+  /** `wet` when liquid may fly. The bed then splashes instead of shining. */
+  start(
+    e: GameEvent,
+    sound: string,
+    tilt: number,
+    big: boolean,
+    born: number,
+    wet = false,
+  ) {
     this.born = born;
+    this.wet = wet;
     this.age = 0;
     this.life = big ? launchLife : 0.55;
     this.until = born + this.life;
@@ -257,11 +270,15 @@ export class ImpactBurst {
       : Infinity;
     const size = Math.min(span, Math.max(1, room) / (shot?.world.scale.x ?? 1));
     fitImpact(this.rays, this.contact.x, this.contact.y, size, shot);
-    this.label.visible =
-      !!shot &&
-      !this.scored &&
-      !occupied(s, this.age) &&
-      !(this.launch && shot.cast && carriesPunchline(shot, s)) &&
-      placeImpactWord(this.label, shot, s, this.contact, p, this.big);
+    // The liquid from the bed takes the place of the burst.
+    const splashed = this.launch && this.wet && (s.contentVersion ?? 0) >= 11;
+    if (splashed) this.rays.renderable = false;
+    this.label.visible = !!shot && this.caption(shot, s, p);
+  }
+
+  private caption(shot: ImpactShot, s: GameState, p: number) {
+    if (this.scored || occupied(s, this.age)) return false;
+    if (this.launch && shot.cast && carriesPunchline(shot, s)) return false;
+    return placeImpactWord(this.label, shot, s, this.contact, p, this.big);
   }
 }

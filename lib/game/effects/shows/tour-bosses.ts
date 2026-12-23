@@ -1,3 +1,4 @@
+import { finalClaims } from './fourth-bosses';
 import type { CarnageCue } from '../../catalogue/escalation';
 import { KITS, type KitWorld } from '../../catalogue/kits';
 import type { BodyPose } from '../../catalogue/wreck';
@@ -272,6 +273,7 @@ const scenes: Record<KitWorld, BossAct> = {
   gut,
   clock,
   ...reversals,
+  ...finalClaims,
 };
 
 /** The rig follows its live attachment. Thrown debris departs once from

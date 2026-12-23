@@ -1,3 +1,13 @@
+import { MUSIC_AUDIO } from './mix/backing';
+import { actsFor } from '../special/bank';
+import { isRuptureCue } from '../crash/injury/catalogue';
+import { isSkipSound } from './mix/skip-sound';
+import { isSinger } from './mix/strike';
+import { isBystander } from '../mayhem/lines';
+import { roadAudio, roadBeat } from './mix/road';
+import { sprayTake } from './mix/runway';
+import { supperTake } from './mix/supper';
+import { RIVAL_SOUNDS } from '../data/roadshow';
 import { noise } from '../catalogue/escalation';
 import { arcadeRate, isArcadeAudio } from './arcade';
 import { isFoleyAudio, foleyRate } from './foley';
@@ -5,16 +15,26 @@ import type { GameEvent } from '../game-state';
 import { prepareCues, type GeneratedId } from './generated';
 import {
   CROSSOVER_AUDIO,
-  MUSIC_AUDIO,
   LOCAL_EFFECTS,
   contactSound,
   propulsionSound,
   eventAudio,
+  gentleSound,
   type AudioId,
 } from '../catalogue/audio-assets';
 import { isKitWorld } from '../catalogue/kits';
 import type { WorldId } from '../content';
 import type { Soundtrack } from './music';
+
+/** Files and local synthesis needed by one course or exported cut. */
+export interface SoundSet {
+  world: WorldId;
+  music: boolean;
+  files: AudioId[];
+  optional?: readonly AudioId[];
+  reserve?: readonly AudioId[];
+  cues: readonly GeneratedId[];
+}
 
 interface PendingSample {
   owner: AbortController;
@@ -159,11 +179,17 @@ const songs = MUSIC_AUDIO.filter((id) => id !== 'main');
 /** New courses score every phase locally. Reserve one step of the loader for
  * the long recording only if score allocation fails. Include an in-flight
  * fallback from a superseded course in the initial cancellation list. */
-export function soundPlan(world: WorldId, files: AudioId[], band?: Soundtrack) {
+export function soundPlan(
+  world: WorldId,
+  files: AudioId[],
+  band?: Soundtrack,
+  reserve: readonly AudioId[] = [],
+) {
   const song = songs.find((id) => files.includes(id));
   const standby = isKitWorld(world) ? song : undefined;
   const now = files.filter((id) => id !== standby);
-  const discard = local.filter((id) => !now.includes(id));
+  const keep = [...now, RIVAL_SOUNDS[world], ...actsFor(world), ...reserve];
+  const discard = local.filter((id) => !keep.includes(id));
   const weight = standby ? now.length / (now.length + 1) : 1;
   async function prepare(work: Work, restored?: MusicReady) {
     if (restored && band && song)
@@ -214,20 +240,35 @@ const sounds: GeneratedId[] = [
   'foley-sizzle',
   'foley-flare',
 ];
+// The v11 curtain can bring on the soprano in any venue, long after
+// the loading bar closes. Warm her first breath with the late guests.
+const curtain: GeneratedId[] = [...sounds, 'foley-aria'];
 
 /** Crossover effects belong to the late impact show. Use a separate job so
  * it cannot discard the track or replace the local host. */
-export function warmComedy(
+export async function warmComedy(
   c: AudioContext,
   buffers: Map<string, AudioBuffer>,
-  course: readonly AudioId[] | undefined,
-  active: () => boolean,
-  load: (id: AudioId) => Promise<AudioBuffer | null>,
+  extras: {
+    course?: readonly AudioId[];
+    active: () => boolean;
+    load: (id: AudioId) => Promise<AudioBuffer | null>;
+    cast?: readonly AudioId[];
+  },
+  version = 0,
 ) {
-  return Promise.all([
-    prepareCues(c, buffers, sounds, active, true),
-    ...CROSSOVER_AUDIO.filter((id) => !course?.includes(id)).map(load),
-  ]);
+  const { course, active, load, cast = CROSSOVER_AUDIO } = extras;
+  try {
+    await Promise.all([
+      prepareCues(c, buffers, version >= 11 ? curtain : sounds, active, true),
+      ...cast.filter((id) => !course?.includes(id)).map(load),
+    ]);
+    return { ok: true };
+  } catch (error) {
+    // Don't retry a failed buffer allocation in the middle of a collision.
+    // The caller can still play already prepared voices and short tones.
+    return { ok: false, error };
+  }
 }
 
 // The log limits cue loudness to 0.9. Recorded contact power still
@@ -244,16 +285,67 @@ function contactMix(e: GameEvent, sound: AudioId, volume: number) {
   };
 }
 
+function stepSound(
+  e: GameEvent,
+  play: PlaySound,
+  available?: ReadonlyMap<string, AudioBuffer>,
+  gentle = false,
+) {
+  const footstep = e.footstep;
+  if (!footstep || footstep === 'silent') return;
+  // Check the actual buffer. Keep the original cue id for mixing so a
+  // clean stamp can end the same whistle and retain the same priority.
+  const key = gentle ? gentleSound(footstep) : footstep;
+  if (!key) return;
+  if (!available || available.has(key)) return play(footstep, eventVolume(e));
+  // A last-minute guest can arrive before its own take. Borrow the
+  // already loaded house boot, or end the dive on a plain impact.
+  const other = footstep === 'sole-heel' ? 'sole-crack' : 'sole-heel';
+  if (!gentle && available.has(other)) return play(other, eventVolume(e));
+  return play('wallop', 0.86, 1, e);
+}
+
+/** The same volumes and note lengths feed both live sound and replays. */
+export type PlaySound = (
+  id: AudioId | GeneratedId,
+  volume: number,
+  rate?: number,
+  event?: GameEvent,
+) => void;
+
+// The real collision already played. A cold extra must not beep
+// over it or turn into a second hit when a decoder catches up.
+function omitAccent(
+  e: GameEvent,
+  id: AudioId,
+  gentle: boolean,
+  available?: ReadonlyMap<string, AudioBuffer>,
+) {
+  if (isSkipSound(e) || isSinger(id) || isBystander(id))
+    return available?.has(id) === false;
+  return (
+    (isRuptureCue(id) || !!sprayTake(e) || !!supperTake(e)) &&
+    (gentle || available?.has(id) === false)
+  );
+}
+
+function sceneAudio(
+  e: GameEvent,
+  gentle: boolean,
+  available?: ReadonlyMap<string, AudioBuffer>,
+) {
+  const beat = roadBeat(e);
+  return beat ? roadAudio(beat, gentle, available) : eventAudio(e);
+}
+
 /** Plays whatever sounds the event carries, at its own mix level. */
 export function playEventSounds(
   e: GameEvent,
-  play: (
-    id: AudioId | GeneratedId,
-    volume: number,
-    rate?: number,
-    move?: boolean,
-  ) => void,
+  play: PlaySound,
+  available?: ReadonlyMap<string, AudioBuffer>,
+  gentle = false,
 ) {
+  if (e.footstep) return stepSound(e, play, available, gentle);
   if (e.propulsion) {
     const accent = propulsionSound(e.propulsion.power);
     play('squish', 0.85, accent.squish);
@@ -266,12 +358,55 @@ export function playEventSounds(
   }
   if (isArcadeAudio(e.sound)) {
     const volume = e.sound.startsWith('join-') ? 1 : eventVolume(e);
-    play(e.sound, volume, arcadeRate(e.sound, e.value, e.kind === 'crunch'));
+    play(e.sound, volume, arcadeRate(e.sound, e.value, e.kind === 'crunch'), e);
     return;
   }
   const volume = eventVolume(e);
-  for (const sound of eventAudio(e)) {
+  for (const sound of sceneAudio(e, gentle, available)) {
+    if (omitAccent(e, sound, gentle, available)) continue;
     const hit = contactMix(e, sound, volume);
-    play(sound, hit?.volume ?? volume, hit?.rate, e.move === true);
+    play(sound, hit?.volume ?? volume, hit?.rate, e);
+  }
+}
+
+interface CourseWork extends Work {
+  buffers: Map<string, AudioBuffer>;
+  loading: SampleRequests;
+  band?: Soundtrack;
+  cancel: () => void;
+}
+
+/** Own sample eviction and the cancellation window for one set. A new
+ * launch may reuse the same decoded voice, but only the live set can prune. */
+export async function prepareSet(
+  context: AudioContext,
+  set: SoundSet,
+  work: CourseWork,
+  signal?: AbortSignal,
+  restored?: MusicReady,
+) {
+  const { cancel, buffers, active } = work;
+  const { discard, prepare } = soundPlan(
+    set.world,
+    set.files,
+    set.music ? work.band : undefined,
+    set.reserve,
+  );
+  work.loading.cancel(discard);
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    await Promise.all([
+      prepare({ ...work, optional: set.optional }, restored),
+      prepareCues(context, buffers, set.cues, active),
+    ]);
+    if (!active()) return;
+    for (const id of discard) buffers.delete(id);
+  } catch (error) {
+    // Synthesis can reject while six recordings are still pending.
+    // Release them before Retry. A live unmute can still use the rest.
+    if (signal) cancel();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
   }
 }

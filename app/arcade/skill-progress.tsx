@@ -79,12 +79,14 @@ export function missingSkill(game: GameState, goal: Goal) {
   return needs.join(' · ');
 }
 
-// Leave the boss and the last paid hit a full beat before the heckle.
+// Leave the hit its own beat. A rolling wreck can run out of speed
+// before the old 2.5 second delay, especially on a weak launch.
 function ignoredBounce(w: NonNullable<GameState['wreck']>) {
   const bank = w.show?.bank;
   if (!bank?.untimed || w.show?.stomp || w.settled) return false;
   const since = w.time - Math.max(bank.last?.at ?? 0, w.bossHit?.at ?? 0);
-  return since >= 2.5 && since <= 4.7 && bankCue(bank, w.time)?.ready;
+  const delay = w.show?.rolling ? 0.9 : 2.5;
+  return since >= delay && since <= delay + 2.2 && bankCue(bank, w.time)?.ready;
 }
 
 /** A heckle on the existing strip for a missing, currently playable bounce. */
@@ -94,6 +96,8 @@ export function bounceCue(game: GameState, goal: Goal) {
   if (!game.wreck || !ignoredBounce(game.wreck)) return;
   const { count, need } = skillProgress(game, goal);
   if (count === need) return;
+  if ((game.contentVersion ?? 0) >= 11)
+    return 'BOUNCE ×' + (need - count) + '. LEFT LIFTS THAT ARSE!';
   return need - count === 2
     ? 'BOUNCE ×2. BOTH CHEEKS, PLEASE.'
     : 'BOUNCE ×1. THE FLOOR LIKES IT ROUGH.';
@@ -187,11 +191,20 @@ function flightCue(game: GameState, goal: Goal) {
 function bounceAdvice(game: GameState) {
   if (game.wreck?.show?.antics?.punches)
     return 'PUNCH turns back into BOUNCE. Keep pounding!';
+  if ((game.contentVersion ?? 0) >= 11)
+    return 'She hops solo. Tap BOUNCE for lift and points.';
   return 'Keep hitting BOUNCE. Every hit counts.';
 }
 
+function distanceAdvice(game: GameState) {
+  const move = signature(game)?.ground ?? 'BOOST';
+  if ((game.contentVersion ?? 0) >= 11)
+    return 'Left lifts. Right adds gas or fires ' + move + ' for distance.';
+  return 'BOUNCE then ' + move + ' for distance. Repeat until minced.';
+}
+
 /** First missing action for a live, untimed event. Keep verdicts and
- * unjudged runs in sync with the two buttons the player actually has. */
+ * unjudged runs in sync with the actions available in each phase. */
 export function lessonAdvice(game: GameState, goal?: Goal | null) {
   if (!goal?.distance) return;
   const air = flightCue(game, goal);
@@ -201,10 +214,7 @@ export function lessonAdvice(game: GameState, goal?: Goal | null) {
   if (nextSkill(game, goal)) return bounceAdvice(game);
   if (game.havoc < goal.havoc)
     return 'BOUNCE for havoc. Take the scenery with you.';
-  if (game.distance < goal.distance) {
-    const move = signature(game)?.ground ?? 'BOOST';
-    return 'BOUNCE then ' + move + ' for distance. Repeat until minced.';
-  }
+  if (game.distance < goal.distance) return distanceAdvice(game);
   return;
 }
 

@@ -31,22 +31,37 @@ export function indexAfterTime(
   return low;
 }
 
-/** A phase, course or round boundary is a cut. Exact samples retain identity. */
+// The last stride before contact belongs to the moving pony. Keep the
+// flight pose, timing cues and score until the precise landing beat.
+function handoff(a: GameState, b: GameState) {
+  if (!a.reactive || (a.contentVersion ?? 0) < 11 || b.failed) return;
+  const span = (b.sceneTime ?? b.time) - (a.sceneTime ?? a.time);
+  if (span <= 0 || span > 0.05) return;
+  const phaseTime = a.phaseTime + span;
+  if (a.phase === 'flight' && b.phase === 'landing' && b.wreck?.show?.rolling)
+    return { ...b, x: b.wreck.focusX, rotation: b.impactRotation, phaseTime };
+  if (nextPhase[a.phase] === b.phase)
+    return { ...b, phaseTime, vx: a.vx, vy: a.vy };
+  return;
+}
+
+const nextPhase: Partial<Record<GameState['phase'], GameState['phase']>> = {
+  runup: 'approach',
+  approach: 'compression',
+  compression: 'flight',
+};
+
+/** A course or round boundary is a cut. Exact samples retain identity. */
 function framePair(frames: readonly GameState[], at: number) {
   const first = frames[0];
   if (!first) throw new Error('No recorded frames');
   const index = indexAfterTime(frames, at);
   const a = frames[index - 1] ?? first;
   const b = frames[index];
-  if (
-    !b ||
-    !(at > a.time) ||
-    a.phase !== b.phase ||
-    a.world !== b.world ||
-    a.round !== b.round
-  )
+  if (!b || !(at > a.time) || a.world !== b.world || a.round !== b.round)
     return { a, b: undefined, t: 0 };
-  return { a, b, t: (at - a.time) / (b.time - a.time) };
+  const target = a.phase === b.phase ? b : handoff(a, b);
+  return { a, b: target, t: (at - a.time) / (b.time - a.time) };
 }
 
 /**
@@ -62,25 +77,27 @@ function sceneAt(frames: readonly GameState[], at: number) {
   return scene;
 }
 
-/** Missing, reskinned and teleported pieces stay put until the new sample. */
+/** A live reskin keeps travelling on the same rigid body. Older films
+ * hold the costume until its recorded cue. A portal is a cut in both. */
 function interpolateBody(
   body: WreckBody,
   to: WreckBody | undefined,
   t: number,
   focused: boolean,
+  rolling: boolean,
+  live?: WreckBody,
 ): WreckBody {
-  if (!to || to.part !== body.part) return body;
+  if (!to || (!rolling && to.part !== body.part)) return body;
   // A still camera subject can still be gaining velocity. Reuse only
   // scenery where identity does not signal a cut to the camera.
   if (!focused && body.x === to.x && body.y === to.y && body.angle === to.angle)
     return body;
   if (Math.hypot(to.x - body.x, to.y - body.y) > CUT_DISTANCE) return body;
-  return {
-    ...body,
-    x: mix(body.x, to.x, t),
-    y: mix(body.y, to.y, t),
-    angle: turn(body.angle, to.angle, t),
-  };
+  const pose = live ? Object.assign(live, body) : { ...body };
+  pose.x = mix(body.x, to.x, t);
+  pose.y = mix(body.y, to.y, t);
+  pose.angle = turn(body.angle, to.angle, t);
+  return pose;
 }
 
 // The dive is timed by physics between the two recorded sound cues.
@@ -140,14 +157,55 @@ function byHandle(bodies: WreckBody[]) {
   return byId;
 }
 
+function interpolatePins(a: Float32Array, b: Float32Array, t: number) {
+  return a.map((value, i) => mix(value, b[i] ?? value, t));
+}
+
+function swing(a: Wreck['tumble'], b: Wreck['tumble'], t: number) {
+  if (!a || !b) return a;
+  return {
+    ...a,
+    x: mix(a.x, b.x, t),
+    y: mix(a.y, b.y, t),
+    angle: turn(a.angle, b.angle, t),
+    spin: mix(a.spin, b.spin, t),
+    ...(a.reel &&
+      b.reel &&
+      !a.reel.snap &&
+      a.reel.at === b.reel.at && {
+        reel: { ...a.reel, xy: interpolatePins(a.reel.xy, b.reel.xy, t) },
+      }),
+    ...(a.offcut &&
+      b.offcut && {
+        offcut: {
+          x: mix(a.offcut.x, b.offcut.x, t),
+          y: mix(a.offcut.y, b.offcut.y, t),
+          angle: turn(a.offcut.angle, b.offcut.angle, t),
+        },
+      }),
+    ...(a.driftX !== undefined && {
+      driftX: mix(a.driftX, b.driftX ?? a.driftX, t),
+      driftY: mix(a.driftY ?? 0, b.driftY ?? a.driftY ?? 0, t),
+    }),
+    hinges: a.hinges.map((angle, i) => turn(angle, b.hinges[i] ?? angle, t)),
+  };
+}
+
 /**
  * Blend only pieces that already exist. Captions, crew calls, attachments,
- * effect ledgers, prizes and the cast all belong to the earlier sample.
+ * effect ledgers, prizes and the cast all belong to the first argument.
+ * A replay advances from it. A live view eases back from it by at most
+ * one physics tick, so a fresh press still appears on its first paint.
  */
-function interpolateWreck(a: Wreck, b: Wreck, t: number): Wreck {
-  if (b.time <= a.time) return a;
+export function betweenBodies(
+  a: Wreck,
+  b: Wreck,
+  t: number,
+  pool?: WreckBody[],
+) {
   let next: Map<number, WreckBody> | undefined;
   let subject: { pose: WreckBody; held: boolean } | undefined;
+  const rolling = !!a.show?.rolling;
   const bodies = a.bodies.map((body, i) => {
     let target: WreckBody | undefined = b.bodies[i];
     if (target?.id !== body.id) {
@@ -155,14 +213,43 @@ function interpolateWreck(a: Wreck, b: Wreck, t: number): Wreck {
       target = next.get(body.id);
     }
     const focused = body.id === a.focusId;
-    const pose = interpolateBody(body, target, t, focused);
+    const shell = pool && (pool[i] ??= { ...body });
+    const pose = interpolateBody(body, target, t, focused, rolling, shell);
     if (focused) subject = { pose, held: pose === body };
     return pose;
   });
   return {
-    ...a,
     ...cameraMotion(a, b, t, subject),
+    ...(a.road && { road: movingTraffic(a.road, b.road, t) }),
+    ...(a.tumble && { tumble: swing(a.tumble, b.tumble, t) }),
     bodies,
+  };
+}
+
+function movingTraffic(
+  a: NonNullable<Wreck['road']>,
+  b: Wreck['road'],
+  t: number,
+) {
+  const { van, guest } = a;
+  const frame = { ...a };
+  if (van && b?.van?.at === van.at)
+    frame.van = { ...van, x: mix(van.x, b.van.x, t) };
+  if (guest && b?.guest?.at === guest.at)
+    frame.guest = {
+      ...guest,
+      x: mix(guest.x, b.guest.x, t),
+      y: mix(guest.y, b.guest.y, t),
+      angle: mix(guest.angle, b.guest.angle, t),
+    };
+  return frame;
+}
+
+function interpolateWreck(a: Wreck, b: Wreck, t: number): Wreck {
+  if (b.time <= a.time) return a;
+  return {
+    ...a,
+    ...betweenBodies(a, b, t),
     time: mix(a.time, b.time, t),
     abilityAge:
       !a.abilityReady && !b.abilityReady

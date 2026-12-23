@@ -29,13 +29,15 @@ function artwork(t: TestContext) {
         }),
       fonts: { load: async () => [] },
     },
-    createImageBitmap: async () => {
-      releases.read++;
+    createImageBitmap: async (file: Blob) => {
+      // The loader asks once with a tiny AVIF whether it can be decoded.
+      const picture = Number(file.type !== 'image/avif');
+      releases.read += picture;
       return {
         width: 2048,
         height: 2048,
         close() {
-          releases.closed++;
+          releases.closed += picture;
         },
       };
     },
@@ -54,12 +56,14 @@ function artwork(t: TestContext) {
 // neither the current rider nor the crew's offers should be covered.
 export function assertStage(r: GameRenderer) {
   const children = r.app.stage.children;
-  assert.equal(children.length, 5);
-  assert.equal(children[0], r.scene);
-  assert.equal(children[1], r.breakout);
-  assert.equal(children[2], r.routineShow.front);
-  assert.equal(children[3], r.playerMarker.parent);
-  assert.equal(children[4], r.cast.overlay);
+  assert.deepEqual(children, [
+    r.scene,
+    r.breakout,
+    r.deluge?.road.front,
+    r.routineShow.front,
+    r.playerMarker.parent,
+    r.cast.overlay,
+  ]);
   // Seated riders clear the boost cloud and rear stunt props. Buttercup,
   // the stowaway and the leading hand of a trick keep the foreground.
   if (!r.gearShow || !r.riot) assert.fail('Missing flight effects');
@@ -70,6 +74,11 @@ export function assertStage(r: GameRenderer) {
   assert.ok(seat < pony);
   assert.ok(pony < r.world.getChildIndex(r.gearShow.props.view));
   assert.ok(pony < r.world.getChildIndex(r.riot.air.view));
+  // A collapsed building may never bury the surgeon.
+  const depth = (name: string) =>
+    r.world.children.findIndex(({ label }) => label === name);
+  assert.ok(depth('mayhem-front') < depth('stitch-up'));
+  assert.ok(depth('stitch-up') < pony);
 }
 
 export function theatre(t: TestContext) {
@@ -100,6 +109,7 @@ export function theatre(t: TestContext) {
         bound = false;
       },
       shader: {
+        precompile: t.mock.fn(),
         bind(shader: Shader) {
           if (shader.resources.uPortraits) {
             if (failAt === 'warm') throw new Error('Cloud warmup failed');

@@ -93,6 +93,36 @@ const post: Record<WorldId, readonly [string, string, string]> = {
     'Just passed Saturn. Haven’t eaten corn in years.',
     'He’s got his father’s arse. Both cheeks are in orbit.',
   ],
+  morgue: [
+    'There’s a tag on my toe. It says best before yesterday.',
+    'They’ve jump-started my left tit.',
+    'I got a second opinion. That one’s dead too.',
+  ],
+  flume: [
+    'They heat the pool with a toaster. The ducks are medium rare.',
+    'All I wanted was a little dip. They served me with crackers.',
+    'The toaster popped. I went down to get the other half.',
+  ],
+  aviary: [
+    'My ashes are scattered. Half the flock has indigestion.',
+    'They’ve named a statue after me. Keep your beak shut.',
+    'I’m taking a shit on the dove’s car. Fair’s fair.',
+  ],
+  crypt: [
+    'The dead are turning. I showed them how.',
+    'You know that skeleton in the cupboard? He’s asking for you.',
+    'I left you the house. You’ll need a shovel.',
+  ],
+  noon: [
+    'A bandit stole my trousers. He’s brought them back.',
+    'It’s beans again. I’ve drawn a crowd.',
+    'The sheriff’s frozen stiff. At least he died hard.',
+  ],
+  nebula: [
+    'The galaxy smells like hot toast. I’m naked and covered in butter.',
+    'Tell Gran I found her whisk. Don’t tell her where.',
+    'Planet saved. Moon poached. Fork still missing.',
+  ],
 };
 
 /** The postmarks keep their captions when the route order changes. */

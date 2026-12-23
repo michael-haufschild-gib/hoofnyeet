@@ -1,17 +1,12 @@
 import { Container, Graphics } from 'pixi.js';
 import { GOLD_QUALITY, launchPercent } from '../../catalogue/encores/runway';
+import { billedMouth } from '../../acts/mouths';
 import { INK, inkTitle } from '../../crew/ink';
 import { TRACK, type GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
+import { leave } from '../motion/exit';
 
 const screams = {
-  leap: [
-    ['KISS MY', 'ASS!'],
-    ['MOUTH', 'TO MOUTH!'],
-    ['OPEN', 'WIDE!'],
-    ['GET', 'FLOSSED!'],
-    ['TEETH', 'FIRST!'],
-  ],
   mixed: [
     ['MOLAR', 'FUCKER!'],
     ['DENTAL', 'FRAUD!'],
@@ -35,18 +30,22 @@ const screams = {
   ],
 } as const;
 
-function punchline(s: GameState) {
+/** A guest that bites always has the last word. */
+function punchline(s: GameState): readonly [string, string] {
   const v = s.vault;
-  const lines = !v
-    ? screams.leap
-    : v.bucks && v.bites
-      ? screams.mixed
-      : v.bucks
-        ? screams.bucks
-        : screams.bites;
+  const guest = (s.bill?.mouth ?? 'dentures') !== 'dentures';
+  const { lines: mouth } = billedMouth(s.bill);
+  const lines =
+    guest || !v
+      ? mouth
+      : v.bucks && v.bites
+        ? screams.mixed
+        : v.bucks
+          ? screams.bucks
+          : screams.bites;
   // Stage seeds advance by 719. Adding one round would give the same
   // line all tour. Advancing by two also varies retries of a single stage.
-  return lines[(s.seed + 2 * s.round) % lines.length] ?? lines[0];
+  return lines[(s.seed + 2 * s.round) % lines.length] ?? ['OPEN', 'WIDE!'];
 }
 
 interface View {
@@ -64,17 +63,41 @@ function stampScale(r: Pick<View, 'w' | 'h'>) {
   return Math.min(1.2, r.w / 515, r.h / 405);
 }
 
-/** On tall stages the punchline travels up with Buttercup. On wide
- * stages it sits behind her on the spring, then the blast takes its place. */
+function anticipation(age: number, reduced: boolean) {
+  if (reduced) return 1;
+  return (
+    smoothStep(0, 0.085, age) * (1 + 0.17 * (1 - smoothStep(0.08, 0.21, age)))
+  );
+}
+
+/** Timed courses keep one launch verdict through release. In v10 only
+ * the tall stages had room for the joke to travel with Buttercup. */
 export function carriesPunchline(
   r: Pick<View, 'w' | 'h' | 'hudInset'>,
   s: GameState,
 ) {
+  if ((s.contentVersion ?? 0) >= 11) return true;
   if ((s.contentVersion ?? 0) < 10 || r.w >= r.h) return false;
   // The first close-up and its cue can rise into the upper two fifths.
   // Keep the same speaker for the whole beat, including during the fade.
   const sky = r.h * 0.38 - r.hudInset;
   return sky >= 139 * stampScale(r) + 8;
+}
+
+function pinGrade(view: Container, r: View, scale: number) {
+  // Claim one quiet patch of sky while the bed and the gag take the stage.
+  // Keep it anchored across release, when the horse shoots through the lens.
+  const tall = r.w < r.h;
+  const x = Math.min(r.w - scale * 140 - 7, r.w * 0.74);
+  const y = tall
+    ? Math.max(r.h * 0.265, r.hudInset + 40 * scale)
+    : Math.max(r.h * 0.26, 98 * scale);
+  view.position.set(x, y);
+}
+
+function timingGrade(s: GameState) {
+  if (s.quality >= GOLD_QUALITY) return 'BULLSEYE';
+  return (s.takeoffError ?? 0) < 0 ? 'EARLY' : 'LATE';
 }
 
 function placeStamp(
@@ -124,8 +147,25 @@ export class SpringMark {
     this.view.addChild(this.burst, this.name, this.score);
   }
 
+  private timedGrade(s: GameState) {
+    const grade = timingGrade(s);
+    const gold = grade === 'BULLSEYE';
+    this.name.text = punchline(s).join(' ');
+    this.score.text = grade + ' ' + launchPercent(s) + '%';
+    // These lines use a fixed display face. Keep the size stable as
+    // the percentage changes without measuring glyphs on the live tick.
+    this.name.scale.set(this.name.text.length > 13 ? 0.8 : 0.97);
+    this.score.scale.set(gold ? 0.74 : 0.95);
+    this.name.tint = INK.cream;
+    this.score.tint = gold ? INK.lemon : INK.cream;
+    this.burst.tint = gold ? 0xffffff : 0xff98dd;
+  }
+
   private headline(s: GameState) {
-    if ((s.contentVersion ?? 0) >= 10) {
+    if ((s.contentVersion ?? 0) >= 11) return this.timedGrade(s);
+    this.name.scale.set(1);
+    this.score.scale.set(1);
+    if (s.contentVersion === 10) {
       const [name, word] = punchline(s);
       this.name.text = name;
       this.score.text = word;
@@ -135,15 +175,19 @@ export class SpringMark {
       return;
     }
     const gold = s.quality >= GOLD_QUALITY;
-    this.name.text = gold
-      ? 'BULLSEYE!'
-      : (s.takeoffError ?? 0) < 0
-        ? 'EARLY'
-        : 'LATE';
+    this.name.text = gold ? 'BULLSEYE!' : timingGrade(s);
     this.name.tint = gold ? INK.lemon : INK.cream;
     this.score.text = launchPercent(s) + '%';
     this.score.tint = gold ? INK.cream : INK.lemon;
     this.burst.tint = gold ? 0xffffff : 0xff98dd;
+  }
+  private frame(r: View, s: GameState, age: number) {
+    const timed = (s.contentVersion ?? 0) >= 11;
+    const scale = timed ? Math.min(stampScale(r), r.w / 560) : stampScale(r);
+    const pop = anticipation(age, r.reduced);
+    this.view.scale.set(scale * pop);
+    if (timed) pinGrade(this.view, r, scale);
+    else placeStamp(this.view, r, s, age, scale);
   }
   draw(r: View, s: GameState) {
     this.view.visible = false;
@@ -156,14 +200,9 @@ export class SpringMark {
       return;
 
     this.headline(s);
-    this.view.alpha = 1 - smoothStep(0.65, 0.96, age);
-    const pop = r.reduced
-      ? 1
-      : smoothStep(0, 0.085, age) *
-        (1 + 0.17 * (1 - smoothStep(0.08, 0.21, age)));
-    const scale = stampScale(r);
-    this.view.scale.set(scale * pop);
-    placeStamp(this.view, r, s, age, scale);
+    const stay = 1 - smoothStep(0.7, 0.96, age);
+    this.frame(r, s, age);
+    leave(this.view, this.view.scale.x, stay);
     this.view.rotation = -0.1;
     this.view.visible = true;
   }

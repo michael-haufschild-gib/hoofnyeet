@@ -1,3 +1,5 @@
+import { arrivals } from './fourth';
+
 /** Touring casts in release order. Each circuit adds a pair per act.
  * Positions are also used as permanent level and incident indices. */
 export const venues = [
@@ -229,4 +231,5 @@ export const venues = [
     ],
     description: 'Spin three times. Pull the plug.',
   },
+  ...arrivals,
 ] as const;

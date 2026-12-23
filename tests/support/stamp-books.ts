@@ -29,7 +29,7 @@ export function outing(
   if (!quick) {
     run.stage = 3 * act + kinds.indexOf(kind);
     const circuit = Math.floor(WORLDS.findIndex((w) => w.id === world) / 6);
-    selectPairs(run, circuit === 2 ? 56 : circuit * 7);
+    selectPairs(run, (circuit & 1 ? 7 : 0) | (circuit & 2 ? 56 : 0));
   }
   assert.equal(beginAttempt(run, world), true);
   const s = createGame();
@@ -74,7 +74,6 @@ export function outing(
     havoc: s.havoc,
     bossHits: s.bossHits,
     caption: '',
-    flash: 0,
     synergy: '',
     show,
     settled: true,

@@ -3,21 +3,26 @@ import type { Encore } from '../../crew/encore';
 import { lastBoost, THRUST_RISE } from '../../catalogue/encores/banking';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { smoothStep } from '../../weather/clock';
-import { jawSize } from '../../art/optics';
+import { rollingPortrait } from '../../art/optics';
+import type { Hat } from '../../catalogue/cosmetics';
 import type { WorldView } from '../../art/visibility';
 
 type PortraitArt = Pick<Sprite, 'texture' | 'scale' | 'rotation'>;
 
 interface Portrait extends WorldView {
+  outfit: { hat: Hat };
   hudInset: number;
   captionInset: number;
   reduced: boolean;
 }
 
 interface Cast {
+  anatomy?: { view?: Container };
   bodySprites: ReadonlyMap<number, Container>;
   crashHeadwear: { view: Container };
   jet?: { view: Container };
+  deluge?: { road: { back: Container } };
+  special?: { front: Container; back: Container };
   riot?: { apron: Container };
 }
 
@@ -99,25 +104,48 @@ function react(head: PortraitArt, w: CrashFrame) {
   head.rotation += 0.28 * jab - 0.14 * puff - 0.18 * fire;
 }
 
+// Size the complete costume once, independent of the spin angle. The
+// tallest crowns and the round visor travel farther than the bare ears.
+function portraitScale(hat: Hat) {
+  if (hat === 'helmet') return 1;
+  if (hat === 'space') return 0.84;
+  if (hat === 'godhead' || hat === 'choir' || hat === 'parasite') return 0.72;
+  return 0.92;
+}
+
 /** A severed jaw is a tiny target after the camera pulls out. Give
  * the actual sprite a readable width, never a second face. The hat is
  * fitted afterwards. One new pose starts from the original atlas size. */
 export function dressJaw(r: Portrait, w: CrashFrame, head: PortraitArt) {
   if (!w.show?.antics) return;
-  const available = r.h - r.hudInset - r.captionInset;
-  const minimum = jawSize(r.w, available);
-  const gain = Math.max(
-    1,
-    minimum /
-      (Math.max(
-        1,
-        head.texture.width * head.scale.x,
-        head.texture.height * head.scale.y,
-      ) *
-        r.zoom),
-  );
-  head.scale.set(head.scale.x * gain, head.scale.y * gain);
+  const end = w.tumble?.tear.severed;
+  const attached = w.tumble
+    ? end === undefined
+      ? 1
+      : 1 - smoothStep(0, 0.34, w.time - end)
+    : 0;
+  const minimum = rollingPortrait(r, w) * (1 - 0.18 * attached);
+  const width = head.texture.width * head.scale.x;
+  const height = head.texture.height * head.scale.y;
+  const closeUp = Math.max(1, minimum / (Math.max(1, width, height) * r.zoom));
+  const gain = w.show.rolling ? closeUp * portraitScale(r.outfit.hat) : closeUp;
+  if (w.show.rolling) {
+    // The flying face occupies a 96 px cell. Keep that same silhouette
+    // through the cut to the crash hull, then ease the freed head up
+    // to reading size without a one-frame jump at the joint release.
+    const at = w.carnage?.spill?.at;
+    const t = at === undefined ? 0 : smoothStep(0, 0.37, w.time - at);
+    head.scale.set(
+      ((1 - t) * 96) / head.texture.width + t * head.scale.x * gain,
+      ((1 - t) * 96) / head.texture.height + t * head.scale.y * gain,
+    );
+  } else head.scale.set(head.scale.x * gain, head.scale.y * gain);
   if (!r.reduced) react(head, w);
+}
+
+function showCoat(r: Cast, head?: Container) {
+  const view = r.anatomy?.view;
+  return head && view?.visible ? view : undefined;
 }
 
 function piece(r: Cast, id?: number) {
@@ -128,12 +156,21 @@ function piece(r: Cast, id?: number) {
  * hands, body and jet follow through the hole. They remain children of
  * the original stage for transforms, hit positions and scene teardown. */
 export class Breakout extends RenderLayer {
+  private hide?: Container;
   private face?: Container;
   private driver?: Container;
+  private prop?: Container;
   private open = false;
 
   constructor() {
-    super({ sortableChildren: true });
+    super({
+      sortableChildren: true,
+      sortFunction: (a, b) => {
+        if (a === this.prop) return 1;
+        if (b === this.prop) return -1;
+        return a.zIndex - b.zIndex;
+      },
+    });
   }
 
   // Changing a render layer forces a new Pixi instruction set. Rebind
@@ -146,21 +183,53 @@ export class Breakout extends RenderLayer {
   ) {
     const live = w?.show?.antics && !w.show.stomp?.strike ? w : null;
     const head = piece(r, live?.headId);
-    const open = !!live && hole;
+    // A SPLAT can be pressed on the very frame the dynamite goes off.
+    // Carry it through the wall even before a head has been picked.
+    const open = hole && (!!live || !!r.special?.front.visible);
     const body = open ? piece(r, live?.focusId) : undefined;
-    if (this.face === head && this.open === open && this.driver === body)
+    // The over-sized face used for the wide shot can cover the entire
+    // working end of a mallet. Keep the contact hand above the jaw while
+    // its other hand, cords and spray stay behind the physical body.
+    const prop =
+      (head || open) && r.special?.front.visible ? r.special.front : undefined;
+    this.rebind(r, encore, open, head, body, prop);
+  }
+  private rebind(
+    r: Cast,
+    encore: Pick<Encore, 'bow' | 'pop'>,
+    open: boolean,
+    head?: Container,
+    body?: Container,
+    prop?: Container,
+  ) {
+    const hide = showCoat(r, head);
+    if (
+      this.hide === hide &&
+      this.face === head &&
+      this.open === open &&
+      this.driver === body &&
+      this.prop === prop
+    )
       return;
     this.face = head;
+    this.hide = hide;
     this.driver = body;
+    this.prop = prop;
     this.open = open;
     this.detach(...this.renderLayerChildren);
-    if (open) this.charge(r, body);
+    if (open) {
+      if (prop && r.special) this.attach(r.special.back);
+      this.charge(r, body);
+    }
     // The spring and bounce stars clear the pile without covering the eyes.
     else if (head) this.attach(encore.bow.view, encore.pop.view);
+    if (hide) this.attach(hide);
     if (head) this.attach(head, r.crashHeadwear.view);
+    if (prop) this.attach(prop);
   }
 
   private charge(r: Cast, body?: Container) {
+    if (r.deluge) this.attach(r.deluge.road.back);
     if (r.jet) this.attach(r.jet.view);
     if (r.riot) this.attach(r.riot.apron);
     if (body) this.attach(body);

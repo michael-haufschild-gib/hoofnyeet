@@ -66,12 +66,12 @@ function patisserie(a: Act) {
     if (!a.alive(comic)) return;
     const hand = shift(point(comic), -113, -22);
     const target = a.catchAt(0.18, 44);
+    fling(comic, 6, -6, 8);
     const cake = a.toss('cake', hand, 129, [
       (target.x - hand.x) / 7.2,
       (target.y - hand.y) / 7.2 - 2,
       -11,
     ]);
-    fling(comic, 6, -6, 8);
     a.sound('whoop', hand, 0.54);
     a.hit(cake, (at, victim) => {
       a.sound('splat', at, 0.72, 0.06);
@@ -85,9 +85,14 @@ function patisserie(a: Act) {
 /** A boxing booth fires from a fixed base. On a hit, a mouth exits left. */
 function punch(a: Act) {
   const target = a.catchAt(0.128, 83);
-  const rail = shift(target, 423, 0);
-  const fist = a.toss('haymaker', rail, 245, [-58, -0.4, 0, 0]);
-  weight(fist, 1.45);
+  const rail = shift(target, a.stage.rolling ? 320 : 423, 0);
+  const fist = a.toss('haymaker', rail, 245, [
+    a.stage.rolling ? -39 : -58,
+    -0.4,
+    0,
+    0,
+  ]);
+  weight(fist, a.stage.rolling ? 0.48 : 1.45);
   a.paint('coil', rail, 0.41, 230, [fist]);
   a.hit(
     fist,
@@ -98,7 +103,8 @@ function punch(a: Act) {
       a.paint('clatter', lip, 0.63, 159);
       fling(fist, 29, -8, 4.5);
       a.toss('jaws', shift(lip, 8, -66), 124, [13, -16, -8]);
-      if (p && p.body === a.stage.focus) fling(p, 6, -15, 12);
+      if (!a.stage.rolling && p && p.body === a.stage.focus)
+        fling(p, 6, -15, 12);
     },
     'body',
   );

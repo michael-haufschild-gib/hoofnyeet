@@ -79,7 +79,7 @@ void test('six riders stay behind the pony on the narrowest displays, with a sti
   }
 });
 
-void test('the finishing shoe falls from above, strikes on the contact tick then recoils from the surface', () => {
+void test('the finishing shoe falls from above, strikes on contact, peels away and plants the toe through the last pose', () => {
   for (const shot of stages) {
     const pose = (seconds: number, since?: number, energy = 1) =>
       bootPose(shot, seconds, 0.3, since, energy, false);
@@ -87,7 +87,8 @@ void test('the finishing shoe falls from above, strikes on the contact tick then
     const half = pose(0.15);
     const dive = pose(0.32);
     const hit = pose(0.42, 0);
-    const squash = pose(0.48, 0.06);
+    const release = pose(0.48, 0.06);
+    const planted = pose(1.47, 1.05);
     const bounce = pose(0.78, 0.36);
     assert.ok(
       start.offset < half.offset &&
@@ -96,12 +97,20 @@ void test('the finishing shoe falls from above, strikes on the contact tick then
     );
     assert.ok(start.offset < -shot.y);
     assert.equal(hit.offset, 0);
-    assert.equal(squash.offset, 0);
-    assert.ok(squash.width > hit.width && squash.height < hit.height);
-    assert.ok(squash.width <= shot.w * 0.8);
+    assert.equal(release.offset, 0);
+    assert.ok(hit.width > release.width && hit.height < release.height);
+    assert.ok(hit.width > planted.width * 1.15);
+    assert.ok(hit.height < planted.height * 0.72);
+    assert.ok(hit.width <= shot.w * 0.8);
+    assert.ok(dive.height > hit.height * 1.62);
     assert.ok(bounce.offset < 0);
     assert.ok(pose(0.78, 0.36, 0.2).width < bounce.width);
-    assert.equal(pose(1.18, 0.76).opacity, 0);
+    assert.equal(pose(1.18, 0.76).opacity, 1);
+    const stamp = pose(1.3, 0.89);
+    assert.equal(stamp.offset, 0);
+    assert.ok(stamp.width > planted.width && stamp.height < planted.height);
+    assert.equal(planted.offset, 0);
+    assert.equal(planted.width, planted.height);
     assert.deepEqual(
       bootPose(shot, 0.28, 0.3, undefined, 1, true),
       bootPose(shot, 0.55, 0.3, 0.11, 1, true),

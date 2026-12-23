@@ -1,3 +1,5 @@
+import { CompanyArt } from '../lib/game/renderer/company-art';
+import { createGame } from '../lib/game/simulation';
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import test, { type TestContext } from 'node:test';
@@ -204,4 +206,80 @@ void test('a cold film keeps a complete, frozen cast when one optional sheet sta
   }
   await stale;
   assert.equal(r.textures.captain, original);
+});
+
+void test('a metered or 2G phone keeps the miniature cast until an explicit request for full detail', async (t) => {
+  const { r, original, wait, read } = await holdArt(t);
+  const tab = new EventTarget();
+  Object.assign(r.canvas, { ownerDocument: { defaultView: tab } });
+  for (const connection of [
+    { saveData: true, effectiveType: '4g' },
+    { effectiveType: 'slow-2g' },
+    { effectiveType: '2g' },
+  ]) {
+    Object.assign(tab, { navigator: { connection } });
+    r.streamCompany(true);
+    r.streamCompany(true);
+    await nextTurn();
+    r.streamCompany(false);
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(r.textures.captain, original);
+    assert.equal(getEventListeners(tab, 'beforeunload').length, 0);
+  }
+  wait.resolve();
+  await r.prepareCompany();
+  assert.equal(read.mock.callCount(), names.length);
+  assert.notEqual(r.textures.captain, original);
+});
+
+void test('live drawing only requests full detail for the launch and the roles actually played', async (t) => {
+  const { r } = theatre(t);
+  t.after(() => r.dispose());
+  await r.load();
+  const company = new CompanyArt();
+  t.after(() => company.dispose());
+  const preview = r.textures.captain;
+  const load = r.artwork.load.bind(r.artwork);
+  const calls: string[] = [];
+  t.mock.method(r.artwork, 'load', (src: string) => {
+    calls.push(src);
+    return load(src);
+  });
+  const waitForDetails = async () => {
+    for (let i = 0; i < 6; i++) await nextTurn();
+  };
+  company.stream(r, true);
+  await waitForDetails();
+  assert.deepEqual(
+    calls.map((s) => s.split('/').pop()),
+    ['airsick.webp', 'giblets.webp', 'riot.webp'],
+  );
+  assert.notEqual(r.textures.captain?.source, preview?.source);
+  const first = r.textures.astroCow;
+  assert.equal(first?.source, preview?.source);
+  assert.ok(Object.values(r.textures).length > names.length);
+  company.paint(
+    () => {
+      assert.equal(r.textures.timeMachine?.source, first?.source);
+      assert.equal(r.textures.printer?.source, first?.source);
+    },
+    r,
+    createGame(),
+    0,
+    0,
+  );
+  company.stream(r, true);
+  await waitForDetails();
+  assert.deepEqual(calls.slice(3), [path('laboratory')]);
+  assert.notEqual(r.textures.astroCow?.source, first?.source);
+  assert.equal(r.textures.astroCow?.source, r.textures.printer?.source);
+  company.stream(r, false);
+  assert.equal(r.textures.brainJar?.source, first?.source);
+  company.stream(r, true);
+  await waitForDetails();
+  assert.equal(calls.length, 4);
+  assert.equal(
+    Object.getOwnPropertyDescriptor(r.textures, 'astroCow')?.writable,
+    true,
+  );
 });

@@ -1,0 +1,10 @@
+id: no-late-array-method
+valid:
+  - 'const last = rows[rows.length - 1];'
+  - 'const seat = act.at(66, -48);'
+  - 'const back = [...rows].reverse();'
+invalid:
+  - 'const last = rows.at(-1);'
+  - 'const back = rows.toReversed();'
+  - 'const order = rows.toSorted((a, b) => a - b);'
+  - 'const star = stars.findLast((star) => star.lit);'

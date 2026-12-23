@@ -1,3 +1,4 @@
+import { finalEncores } from './fourth-encores';
 import { KITS, type KitWorld } from '../../catalogue/kits';
 import {
   ENCORE_CONTACT,
@@ -248,6 +249,7 @@ const scenes: Record<KitWorld, (kit: EncoreKit, p: EncorePose) => void> = {
   gut,
   clock,
   ...lateEncores,
+  ...finalEncores,
 };
 
 /** Support the soloist at the original third and fifth recorded beats. */

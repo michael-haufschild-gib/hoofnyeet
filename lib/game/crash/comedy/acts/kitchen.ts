@@ -43,6 +43,7 @@ function breakfast(a: Act) {
   a.hit(pan, (q, body) => {
     a.sound('metalcrash', q, 0.84, 0.054);
     if (body) a.paint('press', q, 0.51, 145, [body, pan]);
+    fling(pan, 12, -12, 19);
     const cakes = a.toss(
       'hotcakes',
       shift(q, -88, -75),
@@ -50,7 +51,6 @@ function breakfast(a: Act) {
       [-6, -18, 8, 4.35],
     );
     a.paint('fondue', q, 0.57, 169, [cakes]);
-    fling(pan, 12, -12, 19);
     a.hit(cakes, (p, patient) => {
       a.paint('custard', p, 0.72, 145, [cakes]);
       if (patient) a.blood(p, patient, 1.38);
@@ -113,11 +113,11 @@ function sorcery(a: Act) {
   a.paint('fondue', p, 0.75, 172, [wizard]);
   a.sound('upgrade', p, 0.47);
   a.spring(wizard, 0.18, (q, other) => {
+    fling(wizard, -8, 1, -16);
     const lamb = a.toss('sheep', shift(q, -83, -67), 161, [8, -18, 6, 3]);
     if (other && a.borrow(other)) a.stage.reskin(other, 'cheese', 102, 88);
     a.paint('curds', q, 0.691, 162, [lamb, wizard]);
     a.sound('sheep', q, 0.72);
-    fling(wizard, -8, 1, -16);
     a.hit(lamb, (m) => a.paint('feathers', m, 0.412, 106));
   });
 }
@@ -159,7 +159,7 @@ function slices(a: Act) {
       if (!side)
         a.hit(slice, (q) => {
           const hat = a.toss('topHat', shift(q, 0, -104), 98, [3, -2]);
-          a.hinge(slice, hat, [0, -51], [0, 45], 0.49);
+          if (a.alive(slice)) a.hinge(slice, hat, [0, -51], [0, 45], 0.49);
           a.sound('foley-tenor', q, 0.54);
         });
     }
@@ -168,9 +168,11 @@ function slices(a: Act) {
 
 function course(a: Act, fork: Piece, q: Spot, bite: Piece) {
   const time = 0.241;
-  a.hinge(fork, bite, [0, fork.h * 0.45], [0, -bite.h * 0.14], time);
-  a.paint('taste', q, 0.52, 173, [fork, bite]);
-  fling(fork, 0, -23, 3);
+  if (a.alive(fork)) {
+    a.hinge(fork, bite, [0, fork.h * 0.45], [0, -bite.h * 0.14], time);
+    a.paint('taste', q, 0.52, 173, [fork, bite]);
+    fling(fork, 0, -23, 3);
+  }
   fling(bite, 0, -20, 3);
   a.after(time, () => {
     if (!a.alive(bite)) return;

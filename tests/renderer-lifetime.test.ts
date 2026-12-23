@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BindGroup,
+  Container,
   GCManagedHash,
   hasCachedCanvasTexture,
   TexturePool,
@@ -12,6 +13,7 @@ import {
 } from 'pixi.js';
 import { GameRenderer } from '../lib/game/renderer';
 import { Lights } from '../lib/game/effects/riot/lights';
+import { printTexture } from '../lib/game/effects/shaders/texture-print';
 import {
   drained,
   driver,
@@ -269,6 +271,28 @@ void test('resource collection schedules no ticker during a break', async () => 
   } finally {
     renderer.destroy();
   }
+});
+
+void test('WebGL1 prints decline multisampling even when the main canvas requests it', async (t) => {
+  const { renderer, calls } = await prints();
+  renderer.context.supports.msaa = false;
+  const target = new Container();
+  t.after(() => {
+    target.destroy();
+    renderer.destroy();
+  });
+  for (const picture of [target, { target, antialias: true }]) {
+    const print = printTexture(renderer, picture);
+    try {
+      assert.equal(print.source.antialias, false);
+      assert.equal(renderer.view.antialias, true);
+      assert.equal(calls.samples, 0);
+      assert.equal(calls.blits, 0);
+    } finally {
+      print.destroy(true);
+    }
+  }
+  assert.equal(calls.retired, 2);
 });
 
 void test('a cached 2x terrain print retains its resolved pixels without a second blit or texture', async (t) => {

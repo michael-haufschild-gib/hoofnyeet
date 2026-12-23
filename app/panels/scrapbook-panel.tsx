@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { AlbumLink } from '../post/postmark';
+import { Destinations } from '../post/destinations';
 import { ChevronRight, Film, Skull, Trophy } from 'lucide-react';
 import { CATASTROPHES } from '@/lib/game/catalogue/catastrophes';
 import { kitFor } from '@/lib/game/catalogue/kits';
@@ -7,6 +9,7 @@ import {
   DISASTER_COUNT,
   RELICS,
   WORLDS,
+  worldById,
 } from '@/lib/game/content';
 import { LANDINGS } from '@/lib/game/simulation';
 import type { Recording } from '@/lib/game/session/model';
@@ -90,15 +93,19 @@ function DailyRecords({ save }: { save: SaveData }) {
 
 /** Match the machine in the actual incident. The little souvenirs load
  * independently of the course sheets, even for a complete collection. */
-export function evidence(world: (typeof WORLDS)[number], index: number) {
-  const trap = CATASTROPHES[world.id][index]?.trap;
-  if (!trap) throw new Error('No such incident in ' + world.name);
+export function evidence(
+  world: (typeof WORLDS)[number],
+  index: number,
+  part: 'trap' | 'prop' = 'trap',
+) {
+  const sprite = CATASTROPHES[world.id][index]?.[part];
+  if (!sprite) throw new Error('No such incident in ' + world.name);
   const kit = kitFor(world.id);
   const folder =
-    kit && (trap === kit.prop || trap === kit.cargo)
+    kit && (sprite === kit.prop || sprite === kit.cargo)
       ? '/arcade/cards/'
       : '/art/sprites/';
-  return folder + trap + '.webp';
+  return folder + sprite + '.webp';
 }
 
 /** One world disaster, hidden until the player has caused it at least once. */
@@ -115,23 +122,78 @@ function LandingCard({
 }) {
   return (
     <div className={`landing-card ${found ? 'discovered' : ''}`}>
-      <span className="landing-number">{world.name}</span>
+      <span className="landing-number">FILE 0{index + 1}</span>
       {found ? (
-        <img
-          src={evidence(world, index)}
-          loading="lazy"
-          alt=""
-          width={90}
-          height={78}
-        />
+        <span className="evidence" aria-hidden="true">
+          <img
+            src={evidence(world, index)}
+            loading="lazy"
+            alt=""
+            width={90}
+            height={78}
+          />
+          <img
+            src={evidence(world, index, 'prop')}
+            loading="lazy"
+            alt=""
+            width={45}
+            height={45}
+          />
+        </span>
       ) : (
         <Skull size={22} />
       )}
-      <b>{found ? name : 'Undocumented incident'}</b>
+      <b>{found ? name : 'Unsolved'}</b>
       <small>
-        {found ? 'EVIDENCE FILED' : 'Keep yeeting. Science needs you.'}
+        {found
+          ? CATASTROPHES[world.id][index]?.punchline
+          : [
+              'Body on back order.',
+              'Still attached.',
+              'No guts. No clues.',
+              'Check the freezer.',
+            ][index]}
       </small>
     </div>
+  );
+}
+
+/** Open at the last discovery. Only one world's evidence needs loading. */
+function Disasters({ discoveries }: Pick<SaveData, 'discoveries'>) {
+  const [current, turn] = useState(() => {
+    const last = discoveries[discoveries.length - 1];
+    return WORLDS.find(({ id }) => last?.startsWith(id + ':'))?.id ?? 'farm';
+  });
+  const world = worldById(current);
+  const filed = new Set(discoveries);
+  return (
+    <section aria-labelledby="disasters-heading" className="case-files">
+      <h3 id="disasters-heading">
+        Disasters · {discoveries.length}/{DISASTER_COUNT}
+      </h3>
+      <Destinations
+        label="Choose discovery world"
+        current={current}
+        turn={turn}
+        report={({ id, disasters }) => {
+          const total = disasters.filter((_, index) =>
+            filed.has(`${id}:${index}`),
+          ).length;
+          return total + '/' + disasters.length;
+        }}
+      />
+      <div className="landing-grid" aria-live="polite">
+        {world.disasters.map((name, index) => (
+          <LandingCard
+            key={`${world.id}:${index}`}
+            world={world}
+            index={index}
+            name={name}
+            found={filed.has(`${world.id}:${index}`)}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -246,22 +308,7 @@ export function ScrapbookPanel({
       <PreviousQuick save={save} />
       <DailyRecords save={save} />
       <RecentClips archive={archive} onSelectIncident={onSelectIncident} />
-      <h3>
-        Disasters · {save.discoveries.length}/{DISASTER_COUNT}
-      </h3>
-      <div className="landing-grid">
-        {WORLDS.flatMap((world) =>
-          world.disasters.map((name, index) => (
-            <LandingCard
-              key={`${world.id}:${index}`}
-              world={world}
-              index={index}
-              name={name}
-              found={save.discoveries.includes(`${world.id}:${index}`)}
-            />
-          )),
-        )}
-      </div>
+      <Disasters discoveries={save.discoveries} />
       <h3>
         LANDING AWARDS · {save.landings.length}/{Object.keys(LANDINGS).length}
       </h3>

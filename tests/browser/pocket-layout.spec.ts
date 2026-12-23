@@ -1,5 +1,4 @@
 import { newRun } from '../../lib/game/run';
-import { jumpTarget } from '../../lib/game/simulation';
 import { expect, test, type Page } from './fixtures';
 
 test.use({ preload: false });
@@ -32,30 +31,25 @@ async function greenJump(page: Page) {
   run.stage = 8;
   run.world = 'moon';
   run.status = 'playing';
-  const speed = 281;
-  const x = jumpTarget({ speed, x: 0 }).center;
-  await page.evaluate(
-    async ({ run, speed, x }) => {
-      const game = window.__hoof;
-      await game.prepareField();
-      game.setExporting(true);
-      game.save.reduced = true;
-      game.run = run;
-      game.screen = 'game';
-      Object.assign(game.state, {
-        world: run.world,
-        phase: 'runup',
-        reactive: true,
-        contentVersion: run.contentVersion,
-        paused: false,
-        boss: true,
-        speed,
-        x,
-      });
-      game.publish();
-    },
-    { run, speed, x },
-  );
+  await page.evaluate(async (run) => {
+    const game = window.__hoof;
+    await game.prepareField();
+    game.setExporting(true);
+    game.save.reduced = true;
+    game.run = run;
+    game.screen = 'game';
+    Object.assign(game.state, {
+      world: run.world,
+      phase: 'runup',
+      reactive: true,
+      contentVersion: run.contentVersion,
+      paused: false,
+      boss: true,
+      speed: 281,
+    });
+    game.state.x = game.snapshot().jump.center;
+    game.publish();
+  }, run);
   await expect(page.locator('.action-pad.secondary.hot')).toHaveAccessibleName(
     'JUMP',
   );
@@ -74,9 +68,12 @@ test('the jump stays clear and the boss objective fits in Pause on compact scree
   ] as const) {
     await page.setViewportSize({ width, height });
     const cue = page.locator('.action-pad.secondary.hot');
-    await expect(
-      page.locator('.bank-rail, .pad-clock, .action-pad.secondary progress'),
-    ).toHaveCount(0);
+    await expect(page.locator('.pad-clock')).toHaveCount(1);
+    await expect(page.locator('.action-pad progress')).toHaveCount(0);
+    await expect(cue.locator('.pad-clock .bank-green')).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(cue.locator('.bank-gold')).toBeInViewport({ ratio: 1 });
     await expect(cue).toBeInViewport({ ratio: 1 });
     const overrun = await page
       .locator('.play-controls')
@@ -249,20 +246,24 @@ test('the course buttons keep their entire action visible inside each short rout
   }
 });
 
-test('all eighteen destinations and their full names fit both small world pickers', async ({
+test('all twenty-four destinations and their full names fit both small world pickers', async ({
   page,
 }) => {
   await menu(page);
   for (const name of ['Levels', 'Free play']) {
     await page.getByRole('button', { name, exact: true }).click();
     const grid = page.locator('.level-browser button');
-    await expect(grid).toHaveCount(18);
+    await expect(grid).toHaveCount(24);
     for (const [width, height] of [
       [320, 450],
       [320, 568],
       [375, 667],
+      [430, 568],
+      [540, 521],
       [568, 320],
       [667, 375],
+      [667, 611],
+      [749, 667],
       [844, 390],
     ] as const) {
       await page.setViewportSize({ width, height });

@@ -21,14 +21,14 @@ const cue: CarnageCue = {
 void test('fire grows at its ignition point, cools, expires and retains its recorded seed', () => {
   assert.equal(combustionPose(cue, 2.99), null);
   assert.equal(combustionPose({ ...cue, kind: 'impact' }, 3.2), null);
-  assert.equal(combustionPose(cue, 3)!.alpha, 0);
+  assert.equal(combustionPose(cue, 3)!.height, 0);
   const bloom = combustionPose(cue, 3.3)!;
   const smoke = combustionPose(cue, 4.25)!;
   assert.equal(bloom.x, cue.x);
   assert.equal(bloom.y, -12);
   assert.ok(bloom.heat > smoke.heat);
-  assert.ok(bloom.alpha > smoke.alpha);
-  assert.ok(smoke.height > bloom.height);
+  assert.equal(bloom.burn, 0);
+  assert.ok(smoke.burn > 0.8, `only ${smoke.burn} eaten`);
   assert.equal(combustionPose(cue, cue.at + COMBUSTION_LIFE), null);
   for (const fps of [15, 30, 60, 120]) {
     for (let i = 0; i < fps * 2; i++) combustionPose(cue, 3 + i / fps);

@@ -2,7 +2,7 @@ import type { LoadBatch } from '../load-step';
 import type { KeyPair } from './bindings';
 import type { StampId } from '../catalogue/mastery';
 import type { Playhead } from '../playback/player';
-import type { Action, GameState, Hat } from '../simulation';
+import type { Control, GameState, Hat } from '../simulation';
 import type { PonyId } from '../catalogue/cosmetics';
 import type { WorldId } from '../content';
 import type { SaveData } from '../storage';
@@ -21,7 +21,7 @@ export type PlayInput = 'keyboard' | 'mouse' | 'touch';
 
 /** Captured input includes its control surface, browser pointer and action. */
 export type PointerKey =
-  `${'pad' | 'field'}-${number}-${'' | 'right-'}${Action}`;
+  `${'pad' | 'field'}-${number}-${'' | 'right-' | 'middle-'}${Control}`;
 
 /** The interface surface currently on screen. */
 export type Screen = 'home' | 'briefing' | 'game' | 'results' | 'pitstop';
@@ -61,6 +61,8 @@ export interface ViewState {
   archiveFailed: boolean;
   wardrobe: { hat: Hat; loading: boolean; error: string } | null;
   fps: number;
+  /** Sound is switched on, but the browser plays nothing before a tap. */
+  soundWaiting: boolean;
 }
 
 /**

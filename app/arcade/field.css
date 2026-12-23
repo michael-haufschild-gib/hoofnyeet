@@ -218,7 +218,7 @@
     0 13px #68204846;
   padding: clamp(12px, 4vh, 36px);
   font:
-    900 clamp(14px, 1.15vw, 20px)/1.1 Nunito,
+    900 clamp(14px, 1.15vw, 20px)/1.1 var(--copy),
     sans-serif;
 }
 .pause-card [data-slot='dialog-title'] {

@@ -156,12 +156,6 @@
   .pause-options > * {
     margin: 5px;
   }
-  .first-run-action > * + * {
-    margin-top: 6px;
-  }
-  .play-controls .pad-icon {
-    margin-right: 8px;
-  }
   .replay-shuttle button + button {
     margin-left: 3px;
   }

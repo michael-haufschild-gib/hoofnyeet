@@ -3,6 +3,8 @@
  * flaps and confirms, `secondary` commits the jump and opens a rotation.
  */
 export type Action = 'primary' | 'secondary';
+/** The two side actions may swap on the runway. The centre never does. */
+export type Control = Action | 'special';
 
 /** One record per real tap. A quick second thumb can interrupt the pose
  * without retriggering a bell or dropping the other foot mid-kick. */

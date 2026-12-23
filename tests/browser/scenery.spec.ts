@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
-import type { Container, Sprite } from 'pixi.js';
+import type { Container } from 'pixi.js';
 
-test('sheep and geese stay planted and visible as the pony passes at every height', async ({
+test('the animated fans stay planted and visible as the pony passes at every height', async ({
   page,
 }) => {
   await page.goto('/');
@@ -12,8 +12,10 @@ test('sheep and geese stay planted and visible as the pony passes at every heigh
       c = window.__hoof;
     c.setExporting(true);
     const renderer = c.renderer;
+    // The farm's local cow only arrives with the other on-course performers.
+    await renderer.prepareLevel('farm', 'buttercup');
     const scene = renderer as unknown as {
-      spectators: Sprite[];
+      spectators: Container[];
       actors: Container;
       decor: Container;
     };

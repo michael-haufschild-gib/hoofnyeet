@@ -239,6 +239,15 @@ export function attemptCleared(
   return Number.isInteger(badges) && badges >= goal.badges && badges <= 3;
 }
 
+/** Give the reveal and its soundtrack the same receipts. A boss may have
+ * lost its last tooth while the player still needs a ride or another bounce. */
+export function clueAt(s: GameState) {
+  const boot = s.bill?.boot;
+  if (!boot || !s.boss || !s.wreck?.show?.stomp?.strike) return;
+  const goal = eventObjective({ ...boot, contentVersion: s.contentVersion });
+  return attemptCleared(s, goal) ? boot.clue : undefined;
+}
+
 /** Each metre earns ten points, plus the full style and havoc totals. */
 export function attemptScore(
   result: Pick<RunResult, 'distance' | 'style' | 'havoc'>,

@@ -1,6 +1,6 @@
 import { writeProof } from './proof';
 import { test, expect, openArena } from './fixtures';
-import { nativeActions } from './inputs';
+import { runwayStep, nativeActions } from './inputs';
 import type { PerkEffects } from '../../lib/game/effects/perk-effects';
 
 test('chosen bean propulsion and pocket weather visibly activate with real flight controls', async ({
@@ -43,34 +43,20 @@ test('chosen bean propulsion and pocket weather visibly activate with real fligh
   let flapped = false;
   for (let i = 0; i < 220; i++) {
     const s = await page.evaluate(() => window.__hoof.snapshot());
-    if (s.phase === 'runup')
-      await action(s.jump.ready ? 'secondary' : 'primary');
+    if (s.phase === 'runup') await runwayStep(page, action, s.jump.ready);
     if (s.phase === 'flight' && s.distance > 45) {
       await expect(
         page.getByRole('button', { name: 'FART BOOST', exact: true }),
       ).toBeVisible();
       await action('primary');
       flapped = true;
-      await page.waitForFunction(() => {
-        const fx = (
-          window.__hoof.renderer as unknown as { perkEffects: PerkEffects }
-        ).perkEffects;
-        return (
-          fx.behind.children.filter(
-            (p) => p.label === 'propulsion-puff' && p.visible && p.alpha > 0.1,
-          ).length >= 2
-        );
-      });
-      await page.screenshot({
-        path: `output/playwright/perks-${info.project.name}-fart.png`,
-      });
       break;
     }
     if (s.phase === 'landing') break;
     await page.waitForTimeout(55);
   }
   expect(flapped).toBe(true);
-  const feedback = await page.evaluate(() => {
+  const frame = await page.waitForFunction(() => {
     const c = window.__hoof;
     const fx = (c.renderer as unknown as { perkEffects: PerkEffects })
       .perkEffects;
@@ -78,7 +64,11 @@ test('chosen bean propulsion and pocket weather visibly activate with real fligh
     const puffs = fx.behind.children.filter(
       (p) => p.label === 'propulsion-puff' && p.visible,
     );
+    if (puffs.filter((p) => p.alpha > 0.1).length < 2) return null;
+    // Pin the actual live frame. A slow screenshot can outlast the burst.
+    c.setExporting(true);
     return {
+      time: c.state.time,
       cloud: cloud.visible,
       bounds: {
         x: cloud.getBounds().x,
@@ -92,6 +82,20 @@ test('chosen bean propulsion and pocket weather visibly activate with real fligh
       boost: c.recording().events.find((e) => e.propulsion)?.propulsion,
     };
   });
+  const feedback = await frame.jsonValue();
+  if (!feedback) throw new Error('Missing live boost frame');
+  try {
+    await page.screenshot({
+      path: `output/playwright/perks-${info.project.name}-fart.png`,
+    });
+  } finally {
+    await frame.dispose();
+    await page.evaluate(() => window.__hoof.setExporting(false));
+  }
+  await page.waitForFunction(
+    (time) => window.__hoof.state.time > time,
+    feedback.time,
+  );
   expect(feedback.cloud).toBe(true);
   expect(feedback.bounds.x).toBeGreaterThan(-25);
   expect(feedback.bounds.y).toBeGreaterThan(0);

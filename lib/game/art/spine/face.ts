@@ -6,6 +6,7 @@ import {
   type Container,
   type DestroyOptions,
 } from 'pixi.js';
+import { Eyelids } from './eyelids';
 import { biteOpening } from '../../acts/vault';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
@@ -122,6 +123,8 @@ interface FaceRig {
   ponyParts: Record<string, Sprite>;
   reduced: boolean;
   flexFace: FlexFace | undefined;
+  eyelids: Eyelids | undefined;
+  ponyTexture: (key: string) => Sprite['texture'];
 }
 
 /** Keep the sprite as the shared socket for hats, the X-ray and the
@@ -135,6 +138,8 @@ export function poseMuzzle(
   const head = r.ponyParts.head;
   if (!head) return;
   head.renderable = !live || r.reduced;
+  const tired = !head.renderable && head.texture.label === 'deadpanFace';
+  if (!tired && r.eyelids) r.eyelids.visible = false;
   if (head.renderable) {
     if (r.flexFace) r.flexFace.visible = false;
     return;
@@ -143,4 +148,11 @@ export function poseMuzzle(
   if (face.parent !== r.pony)
     r.pony.addChildAt(face, r.pony.getChildIndex(head) + 1);
   face.fit(head, s, pose, r.pony.rotation + head.rotation);
+  if (tired) {
+    const lids = (r.eyelids ??= r.pony.addChildAt(
+      new Eyelids(),
+      r.pony.getChildIndex(face) + 1,
+    ));
+    lids.blink(head, s, r);
+  }
 }

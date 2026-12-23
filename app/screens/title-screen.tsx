@@ -1,8 +1,9 @@
 import { memo } from 'react';
 import { LoadedDie } from '../quick/die';
 import { SlidersHorizontal } from 'lucide-react';
-import { SkyCircus, TitleDrawing } from '../arcade/sky-circus';
+import { SkyCircus, TitleLogo } from '../arcade/sky-circus';
 import { Sticker, type Friend } from '../arcade/sticker';
+import { WinterShow, WinterSky } from '../festive/title';
 import { campaignStep } from '@/lib/game/campaign';
 import { savedRun } from '@/lib/game/session/checkpoints';
 import type { SaveData } from '@/lib/game/storage';
@@ -26,9 +27,7 @@ interface TitleProps {
 const Poster = memo(function Poster({ onCall }: Pick<TitleProps, 'onCall'>) {
   return (
     <>
-      <h1 className="arcade-logo">
-        <TitleDrawing name="wordmark" />
-      </h1>
+      <TitleLogo />
       <SkyCircus onCall={onCall} />
     </>
   );
@@ -130,11 +129,13 @@ function Destinations(props: TitleProps) {
 export function TitleScreen(props: TitleProps) {
   return (
     <div className="tour-home">
+      <WinterSky />
       <div className="cover-art">
         <Poster onCall={props.onCall} />
         <PlayButtons {...props} />
         <Destinations {...props} />
       </div>
+      <WinterShow />
       {props.challengeWarning && (
         <output className="challenge-warning">{props.challengeWarning}</output>
       )}

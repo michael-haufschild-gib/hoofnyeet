@@ -1,0 +1,38 @@
+.pause-legend {
+  display: grid;
+  margin: 10px 0 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  color: var(--ink);
+}
+.pause-legend span {
+  background: #62e2ff;
+  display: grid;
+  place-items: center;
+  padding: 5px 2px;
+  gap: 2px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font: 400 clamp(13px, 3vw, 17px)/1 var(--display);
+}
+.pause-legend span:nth-child(2) {
+  background: #ffea42;
+}
+.pause-legend span:nth-child(3) {
+  background: #ffbe58;
+}
+.pause-legend kbd {
+  font:
+    900 13px/1.15 var(--copy),
+    sans-serif;
+}
+.pause-legend small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.15;
+}
+@media (any-pointer: coarse) {
+  .pause-legend kbd {
+    display: none;
+  }
+}

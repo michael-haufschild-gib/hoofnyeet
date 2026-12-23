@@ -168,6 +168,24 @@ void test('the lesson goes quiet when earned, paid, or out of reach', () => {
   assert.equal(bounceCue(game, goal), undefined);
 });
 
+void test('a short rolling wreck offers the first bounce before friction can end the run', () => {
+  const { game, goal, show } = plate(1, false, 11);
+  const w = game.wreck;
+  if (!w) assert.fail('Expected wreck');
+  show.rolling = true;
+  show.bank = { state: 'live', turn: 0, pot: 0, untimed: true };
+  show.bounces = 0;
+  w.time = 0.42;
+  assert.equal(bounceCue(game, goal), undefined);
+  w.time = 1;
+  assert.match(bounceCue(game, goal) ?? '', /BOUNCE ×1/);
+  show.bounces = 1;
+  assert.equal(bounceCue(game, goal), undefined);
+  show.bounces = 0;
+  w.settled = true;
+  assert.equal(bounceCue(game, goal), undefined);
+});
+
 void test('another left tap while the next bounce charges is a punch', () => {
   const round = plate(7, true, 10);
   const { show, game, goal } = round;

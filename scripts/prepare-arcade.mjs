@@ -1,14 +1,20 @@
+import { printShow } from './art/special/stage.mjs';
+import { arrivals } from '../lib/game/data/fourth.ts';
 // Derive both CSS and WebGL art from the same lossless drawings. Atlas cells
 // keep transparent gutters even at mip level 2 so adjacent artwork can't leak.
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
 import { WORLDS } from '../lib/game/content.ts';
+import { hasSlimPrint } from '../lib/game/data/slim-prints.ts';
 import { COMPANY } from '../lib/game/catalogue/encores/company.ts';
 import { KITS, TRACKSIDE_FANS } from '../lib/game/catalogue/kits.ts';
+import { appendPressed } from './art/spine/pressed.mjs';
+import { lids } from './art/spine/lids.mjs';
 import { unkeyBlue } from './art/chroma.mjs';
 import { cuts } from './art/arcade-cells.mjs';
 import { RELICS } from '../lib/game/catalogue/relics.ts';
 import './art/weather.mjs';
+import { CLOSE_UP, savePicture } from './art/mayhem/sheet.mjs';
 import { packCompany } from './art/understudies.mjs';
 import { packBandwagon } from './art/bandwagon.mjs';
 import { packGnashers } from './art/gnashers.mjs';
@@ -28,9 +34,13 @@ async function encode(image, file, quality, alphaQuality = 92) {
   // Sharpened chroma puts blue specks in the ink along Buttercup’s
   // helmet. Keep the smooth edge and give the heads more luma detail.
   const smartSubsample = file !== 'faces';
-  return image
-    .webp({ quality, effort: 5, smartSubsample, alphaQuality })
-    .toFile(`${runtime}/${file}.webp`);
+  const print = { quality, effort: 5, smartSubsample, alphaQuality };
+  const target = `${runtime}/${file}`;
+  const path = `/arcade/${file}.webp`;
+  if (!hasSlimPrint(path)) return image.webp(print).toFile(target + '.webp');
+  // Ink on a clear page shows more of the loss than a painted backdrop.
+  const backdrop = WORLDS.some(({ art }) => art === path);
+  return savePicture(image, target, print, backdrop ? 58 : CLOSE_UP);
 }
 
 async function crop(image) {
@@ -75,8 +85,12 @@ async function keyArt(name, widths, quality) {
 async function tile(sheet, rect, cell) {
   let cellImage = sharp(source(sheet)).extract(rect);
   const grudge = sheet.startsWith('grudge-');
+  const newCast = arrivals.some(
+    ({ id }) => 'kit-' + id === sheet || 'grudge-' + id === sheet,
+  );
   const keyed =
     grudge ||
+    newCast ||
     [
       'react',
       'black-eye',
@@ -98,7 +112,7 @@ async function tile(sheet, rect, cell) {
   if (keyed)
     cellImage = await unkeyBlue(
       cellImage,
-      sheet === 'grudge-gut' && rect.top > 0,
+      newCast || (sheet === 'grudge-gut' && rect.top > 0),
     );
   // The enamel objects have a faint matte outside the ink. Remove it
   // before trimming or the browser has to decode an almost invisible box.
@@ -125,11 +139,7 @@ async function tile(sheet, rect, cell) {
       kernel: keyed ? 'linear' : 'lanczos3',
       background: transparent,
       position:
-        sheet === 'stomp' ||
-        sheet.startsWith('boot-') ||
-        sheet.startsWith('curtain')
-          ? 'bottom'
-          : 'centre',
+        sheet === 'stomp' || sheet.startsWith('boot-') ? 'bottom' : 'centre',
     })
     .extend({
       top: inset,
@@ -166,6 +176,7 @@ async function tilesFor(sheet, cell) {
 // Preserve both the contact mask (>120) and the half-opacity outline.
 // The jury needs finer alpha steps around its small feathers.
 function gridAlpha(sheet) {
+  if (sheet === 'arcade-icons') return 84;
   if (sheet === 'kit-jury') return 77;
   if (
     sheet.startsWith('kit-') ||
@@ -185,6 +196,7 @@ async function pack(sheet, cell, quality = 90) {
     channels: 4,
     background: transparent,
   };
+  await appendPressed(sheet, tiles, create);
   // Append to the same print so archived faces keep their cell positions.
   if (sheet === 'faces') {
     for (const row of ['react', 'black-eye', 'roadkill']) {
@@ -195,13 +207,16 @@ async function pack(sheet, cell, quality = 90) {
     // The six reaction heads are already cut on the same 192px grid.
     tiles.push({ input: source('reactions'), left: 0, top: create.height });
     create.height += 2 * cell;
+    tiles.push(...(await lids()));
+    create.height += 64;
   }
   const title = sheet === 'arcade-icons';
   // Only Eggatha appears on the poster. Give her the unused gamepad cell
   // so the other five animals can wait until the player calls for them.
   if (title) tiles[2].input = (await tilesFor('crew', cell))[0].input;
   const atlas = sharp({ create }).composite(tiles);
-  if (title || sheet === 'crew') await encodeAVIF(atlas, sheet, 72);
+  if (title) await encodeAVIF(atlas, sheet, 65);
+  if (sheet === 'crew') await encodeAVIF(atlas, sheet, 72);
   if (sheet === 'faces') await encodeAVIF(atlas, sheet, 68);
   await encode(atlas, sheet, quality, gridAlpha(sheet));
   return tiles;
@@ -240,10 +255,11 @@ async function opponents(worlds) {
 }
 
 await fs.mkdir(runtime, { recursive: true });
+await pack('faces', 192, 85);
+if (process.argv.includes('--faces-only')) process.exit(0);
 // The theatre of operations and each of the four rooms behind the screen
 // are requested independently. A game draws at most one room.
 await pack('broadside', 224, 80);
-await pack('faces', 192, 85);
 await packCompany(runtime, pack);
 await pack('kit-surgery', 256, 80);
 await pack('kit-solar', 224, 80);
@@ -278,11 +294,10 @@ for (const category of new Set(RELICS.map((r) => r.category))) {
   }
 }
 
-await keyArt('wordmark', [608, 816, 1088], 90);
-await keyArt('buttercup', [640, 864, 1200], 88);
+await import('./art/marquee/print.mjs');
 await keyArt('pasture', [960, 1672], 82);
 await encode(sharp(source('borrowed-farm')).resize(1368), 'borrowed-farm', 76);
-await pack('arcade-icons', 160);
+await pack('arcade-icons', 160, 84);
 await pack('bank', 160, 82);
 async function catalogue(sheet, names, size) {
   const frames = {};
@@ -310,36 +325,27 @@ if (fans.length !== TRACKSIDE_FANS.length) throw new Error('Check fans');
 for (const [i, name] of TRACKSIDE_FANS.entries())
   await encode(sharp(fans[i].input), 'fan-' + name, 80, 100);
 
-const reactions = ['cup', 'dizzy', 'cool', 'doughnut'];
-// Only one portrait is requested, once its player takes a bow.
-for (const name of [
-  'curtain',
-  'curtain-bubblegum',
-  'curtain-pistachio',
-  'curtain-midnight',
-]) {
-  const tiles = await tilesFor(name, 512);
-  for (const [index, { input }] of tiles.entries()) {
-    await encode(sharp(input), name + '-' + reactions[index], 87);
-  }
-}
+await import('./art/marquee/results.mjs');
 
-const stages = ['farm', 'candy', 'carnival', 'office', 'moon', 'afterlife'];
-for (const [index, { input }] of (await tilesFor('stomp', 448)).entries()) {
-  await encode(sharp(input), 'stomp-' + stages[index], 87);
-}
-
-// The touring company has an individual backdrop and boot per course.
-// Only prepare what the camera can use. Tiny level cards never need these.
-const tour = Object.keys(KITS);
-for (const [page, sheet] of ['boot-parade', 'boot-havoc'].entries()) {
-  const boots = await tilesFor(sheet, 448);
-  for (const [index, { input }] of boots.entries()) {
-    const name = tour[page * 6 + index];
-    await encode(sharp(input), 'stomp-' + name, 85);
-    await encode(sharp(source(name)).resize(1368), name, 76);
-  }
+await import('./art/footwear.mjs');
+for (const name of Object.keys(KITS)) {
+  if (arrivals.some((w) => w.id === name))
+    await fs.copyFile(
+      'assets/source-art/fury/places/' + name + '.webp',
+      runtime + '/' + name + '.webp',
+    );
+  else await encode(sharp(source(name)).resize(1368), name, 76);
 }
 await packKitsAndCards(pack);
 await hatSheet();
 await packPost();
+await import('./art/spine/gesture.mjs');
+await import('./art/spine/pads.mjs');
+await import('./art/controls.mjs');
+await import('./art/wipeouts/pack.mjs');
+await import('./art/anatomy/pack.mjs');
+await import('./art/wipeouts/stage.mjs');
+await import('./art/spine/passengers.mjs');
+await import('./art/spine/surrender.mjs');
+await import('./art/offcuts.mjs');
+await printShow();

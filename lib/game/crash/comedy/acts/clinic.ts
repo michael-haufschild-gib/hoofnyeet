@@ -68,14 +68,10 @@ function extraction(a: Act, at: Spot) {
   // A tooth is kept for the fairy. Its owner's skull elects to follow.
   a.after(0.377, () => {
     if (!a.alive(frame)) return;
-    const molar = a.toss(
-      'tooth',
-      shift(point(frame), 33, -62),
-      81,
-      [-13, -17, 12],
-    );
-    a.paint('nerve', point(frame), 0.341, 77, [molar, frame]);
-    a.sound('tooth-plink', point(frame), 0.53);
+    const skull = point(frame);
+    const molar = a.toss('tooth', shift(skull, 33, -62), 81, [-13, -17, 12]);
+    a.paint('nerve', skull, 0.341, 77, [molar, frame]);
+    a.sound('tooth-plink', skull, 0.53);
   });
 }
 

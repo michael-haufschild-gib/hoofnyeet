@@ -1,8 +1,9 @@
 import { smoothStep } from '../../weather/clock';
 
-/** Fixed scene seconds per real second after the first ground contact.
- * The stillness timer and live presentation must agree on this pace. */
-export const ROLLOUT_RATE = 1.48;
+/** Three solver ticks per 60 Hz picture, from launch through the last skid. */
+export const ROLLOUT_RATE = 1.5;
+/** Earlier challenges and their saved timings used a shorter stride. */
+export const ARCHIVE_RATE = 1.48;
 
 /** The instant the last hoof left the floor, plus the result of a
  * voluntary follow-up. No cursor, and no mutable state in the film. */

@@ -89,7 +89,7 @@ void test('every driven local machine clears the floor throughout the show and n
 function game(world: KitWorld, earned: boolean) {
   const s = createGame();
   let crew = boardingOrder(world, 512);
-  for (let gate = 0; gate < 2; gate++) {
+  for (let gate = 0; gate < (world === 'nebula' ? 3 : 2); gate++) {
     const at = untilGate(gate, 0);
     if (earned && world === 'clock' && gate === 0)
       crew = { ...crew, honkAt: at - 0.14 };
@@ -106,7 +106,8 @@ function game(world: KitWorld, earned: boolean) {
     launched: true,
     crew,
     flaps:
-      world === 'opera' || (!earned && world === 'chapel')
+      world === 'opera' ||
+      (!earned && ['chapel', 'flume', 'noon'].includes(world))
         ? s.maxFlaps
         : Number(earned && world === 'reef'),
     flips: world === 'gut' ? 0 : earned ? 3 : 1,

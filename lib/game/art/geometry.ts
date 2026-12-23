@@ -35,13 +35,53 @@ export const LEG_HIPS = [
   { key: 'frontLeg2', x: 36, y: 5 },
 ] as const;
 
+interface Silhouette {
+  width: number;
+  height: number;
+  hull: [number, number][];
+}
+
+const silhouettes = new Map<string, Silhouette>();
+
+// The first pair is an absolute pixel. The rest walk the perimeter.
+// Preserve five-place UVs so replay contacts and collider vertices agree
+// with the original prints, regardless of the texture resolution in use.
+function outline({
+  width,
+  height,
+  steps,
+}: typeof measurements.crate): Silhouette {
+  const hull: Silhouette['hull'] = [];
+  let x = 0,
+    y = 0;
+  for (let i = 0; i < steps.length; i += 2) {
+    const dx = steps[i],
+      dy = steps[i + 1];
+    if (dx === undefined || dy === undefined)
+      throw new Error('Incomplete silhouette step');
+    x += dx;
+    y += dy;
+    hull.push([
+      Math.round((x * 1e5) / width) / 1e5,
+      Math.round((y * 1e5) / height) / 1e5,
+    ]);
+  }
+  return { width, height, hull };
+}
+
 /**
  * Authored metrics for one art part: pixel `width` and `height` plus a `hull`
  * of 0..1 UV points. An unknown part falls back to the crate, so missing
  * metrics degrade to a box rather than throwing.
  */
-export function artGeometry(part: string) {
-  return measurements[part as keyof typeof measurements] ?? measurements.crate;
+export function artGeometry(part: string): Silhouette {
+  const known = silhouettes.get(part);
+  if (known) return known;
+  const pixels = measurements[part as keyof typeof measurements];
+  if (!pixels?.steps) return artGeometry('crate');
+  const art = outline(pixels);
+  silhouettes.set(part, art);
+  return art;
 }
 
 /**
@@ -85,21 +125,23 @@ export function artFoot(
   angle = 0,
   anchorY = 0.5,
 ) {
-  return Math.max(
-    ...artGeometry(part).hull.map(
-      ([u, v]) =>
-        Math.sin(angle) * (u - 0.5) * width +
-        Math.cos(angle) * (v - anchorY) * height,
-    ),
-  );
+  const sin = Math.sin(angle),
+    cos = Math.cos(angle);
+  let deepest = -Infinity;
+  for (const point of artGeometry(part).hull) {
+    const u = point[0],
+      v = point[1];
+    // Preserve the original multiplication order, NaN and signed zero.
+    const y = sin * (u - 0.5) * width + cos * (v - anchorY) * height;
+    deepest = Math.max(deepest, y);
+  }
+  return deepest;
 }
 
 // Local painted outline, measured once in leg coordinates. A rotated hoof
 // can land on its toe, heel or edge, so keep the complete outline.
 function pads(part: 'straightLeg' | 'bentLeg', height: number) {
-  return measurements[part].hull.map(([u, v]) => {
-    if (u === undefined || v === undefined)
-      throw new Error('Missing hoof outline coordinate');
+  return artGeometry(part).hull.map(([u, v]) => {
     return {
       x: (u - 0.5) * LEG_SIZE.width,
       y: (v - LEG_SIZE.anchorY) * height,

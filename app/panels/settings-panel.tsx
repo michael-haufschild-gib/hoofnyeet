@@ -1,7 +1,14 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { keyLabel, type Binding } from '@/lib/game/session/bindings';
-import { remapIntent } from '@/lib/game/session/session-input';
-import { BookOpen, ChevronRight } from 'lucide-react';
+import type { Binding } from '@/lib/game/session/bindings';
+import { KeyPicker } from './key-picker';
+import {
+  BookOpen,
+  ChevronRight,
+  Music2,
+  Volume2,
+  Feather,
+  Aperture,
+  Signpost,
+} from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { PONIES, ponyUnlocked } from '@/lib/game/catalogue/cosmetics';
 import { WardrobeTab } from './wardrobe-tab';
@@ -23,8 +30,11 @@ const TABS: SettingsTab[] = ['controls', 'wardrobe', 'rules'];
 
 /** The boolean preferences, in the order the dialog lists them. */
 const TOGGLES = [
-  { key: 'music', label: 'Music' },
-  { key: 'effects', label: 'Sound effects' },
+  { key: 'music', label: 'Music', Icon: Music2 },
+  { key: 'effects', label: 'Sound effects', Icon: Volume2 },
+  { key: 'reduced', label: 'Reduced motion', Icon: Aperture },
+  { key: 'gentle', label: 'Gentle mode', Icon: Feather },
+  { key: 'guide', label: 'Controls before each run', Icon: Signpost },
 ] as const;
 
 /** The tab the arrow, Home and End keys move to from `current`. */
@@ -141,89 +151,7 @@ function RulesTab({
   );
 }
 
-const actions = { primaryKey: 'primary', secondaryKey: 'secondary' } as const;
-
-/** A tap can leave the button active until Space is released. Remember
- * who took that press even if the prompt has closed before keyup. */
-function useRemapKeys(save: SaveData, binding: Binding, listening: boolean) {
-  const capturedSpace = useRef(false);
-  function press(e: KeyboardEvent) {
-    const intent = listening
-      ? remapIntent(save, binding, e.nativeEvent)
-      : 'pass';
-    if (e.code === 'Space' && !e.repeat)
-      capturedSpace.current = intent !== 'pass';
-    return intent;
-  }
-  function release(e: KeyboardEvent) {
-    if (e.code !== 'Space' || !capturedSpace.current) return;
-    capturedSpace.current = false;
-    e.preventDefault();
-  }
-  return { press, release };
-}
-
-/** One key binding, which listens for the next keypress once armed. */
-function RemapButton({
-  save,
-  binding,
-  remap,
-  onRemap,
-  controller,
-}: {
-  save: SaveData;
-  binding: Binding;
-  remap: RemapTarget;
-  onRemap: (target: RemapTarget) => void;
-  controller: ControllerRef;
-}) {
-  const action = actions[binding];
-  const role =
-    action === 'primary' ? 'JUMP / FLAP / BOUNCE' : 'RUN / TRICK / POWER';
-  const listening = remap === binding;
-  const hint = 'PRESS A KEY · ESC TO CANCEL';
-  const [prompt, setPrompt] = useState(hint);
-  const keys = useRemapKeys(save, binding, listening);
-  return (
-    <button
-      aria-pressed={listening}
-      onClick={(e) => {
-        e.currentTarget.focus({ preventScroll: true });
-        setPrompt(hint);
-        onRemap(listening ? null : binding);
-      }}
-      onBlur={() => onRemap(null)}
-      onKeyUp={keys.release}
-      onKeyDown={(e) => {
-        const intent = keys.press(e);
-        if (intent === 'pass') return;
-        e.preventDefault();
-        e.stopPropagation();
-        switch (intent) {
-          case 'duplicate':
-            setPrompt('KEY IN USE · TRY ANOTHER');
-            break;
-          case 'unsupported':
-            setPrompt('USE A–Z, SPACE OR AN ARROW');
-            break;
-          case 'cancel':
-            onRemap(null);
-            break;
-          case 'bind':
-            controller.current?.setPreference(binding, e.code);
-            onRemap(null);
-            break;
-        }
-      }}
-    >
-      <span aria-live="polite">
-        {listening ? prompt : `${role} · ${keyLabel(save, action)}`}
-      </span>
-    </button>
-  );
-}
-
-/** Sound, motion and accessibility toggles, plus the two key bindings. */
+// All three physical bindings stay visible while the player chooses a key.
 function ControlsTab({
   save,
   remap,
@@ -237,40 +165,36 @@ function ControlsTab({
 }) {
   return (
     <div role="tabpanel" id="stable-controls" aria-labelledby="controls-tab">
-      <div className="settings-list">
-        {TOGGLES.map((item) => (
-          <label
-            className="setting-row"
-            key={item.key}
-            htmlFor={`setting-${item.key}`}
-          >
-            <span>
-              <b id={`toggle-${item.key}`}>{item.label}</b>
-            </span>
-            <Switch
-              id={`setting-${item.key}`}
-              checked={save[item.key]}
-              onCheckedChange={(v) =>
-                controller.current?.setPreference(item.key, v)
-              }
-              aria-labelledby={`toggle-${item.key}`}
-            />
-          </label>
-        ))}
-      </div>
-      <h3>Keys</h3>
-      <div className="remap-buttons">
-        {(['primaryKey', 'secondaryKey'] as const).map((binding) => (
-          <RemapButton
-            key={binding}
-            save={save}
-            binding={binding}
-            remap={remap}
-            onRemap={onRemap}
-            controller={controller}
-          />
-        ))}
-      </div>
+      <KeyPicker
+        save={save}
+        remap={remap}
+        onRemap={onRemap}
+        controller={controller}
+      />
+      {!remap && (
+        <div className="settings-list">
+          {TOGGLES.map((item) => (
+            <label
+              className="setting-row"
+              key={item.key}
+              htmlFor={`setting-${item.key}`}
+            >
+              <item.Icon aria-hidden="true" size={22} strokeWidth={2.6} />
+              <span>
+                <b id={`toggle-${item.key}`}>{item.label}</b>
+              </span>
+              <Switch
+                id={`setting-${item.key}`}
+                checked={save[item.key]}
+                onCheckedChange={(v) =>
+                  controller.current?.setPreference(item.key, v)
+                }
+                aria-labelledby={`toggle-${item.key}`}
+              />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -303,10 +227,14 @@ export function SettingsPanel({
 }) {
   return (
     <>
-      <SettingsTabs save={save} tab={tab} onSelect={onSelectTab} />
-      <button className="collection-link" onClick={onScrapbook}>
-        <BookOpen size={17} /> Scrapbook <ChevronRight size={15} />
-      </button>
+      <SettingsTabs
+        save={save}
+        tab={tab}
+        onSelect={(next) => {
+          onRemap(null);
+          onSelectTab(next);
+        }}
+      />
       {tab === 'rules' && <RulesTab save={save} controller={controller} />}
       {tab === 'controls' && (
         <ControlsTab
@@ -325,6 +253,11 @@ export function SettingsPanel({
           onRetryPortrait={onRetryPortrait}
           controller={controller}
         />
+      )}
+      {!remap && (
+        <button className="collection-link" onClick={onScrapbook}>
+          <BookOpen size={17} /> Scrapbook <ChevronRight size={15} />
+        </button>
       )}
     </>
   );

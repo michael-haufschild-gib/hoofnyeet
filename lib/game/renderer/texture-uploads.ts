@@ -1,13 +1,26 @@
 import 'pixi.js/prepare';
 import 'pixi.js/filters';
 import {
+  type BatcherPipe,
+  colorBitGl,
+  compileHighShaderGl,
   ExtensionType,
   extensions,
+  fragmentGlTemplate,
+  generateTextureBatchBitGl,
+  type Geometry,
+  getBatchSamplersUniformGroup,
+  GlBatchAdaptor,
+  globalUniformsBitGl,
+  GlProgram,
   nextPow2,
   type PrepareSystem,
   type Renderer,
+  roundPixelsBitGl,
+  Shader,
   Texture,
   type TextureSource,
+  vertexGlTemplate,
   type WebGLRenderer,
 } from 'pixi.js';
 import { RenderScheduler } from '../session/render-scheduler';
@@ -102,9 +115,62 @@ class CourseSamplers {
   }
 }
 
+// With only smooth varyings, Firefox on Apple silicon can sample triangle
+// edges differently on identical draws. Mark the constant texture index
+// flat as in Pixi's WebGPU path. UVs and colours still interpolate, and
+// the original batches and mip filters stay intact.
+const batchShaders = new Map<number, Shader>();
+
+function flatBatch(count: number) {
+  const existing = batchShaders.get(count);
+  if (existing) return existing;
+  const { vertex, fragment } = compileHighShaderGl({
+    template: { vertex: vertexGlTemplate, fragment: fragmentGlTemplate },
+    bits: [
+      globalUniformsBitGl,
+      colorBitGl,
+      generateTextureBatchBitGl(count),
+      roundPixelsBitGl,
+    ],
+  });
+  const header = '#version 300 es\n';
+  const glProgram = GlProgram.from({
+    name: 'batch',
+    vertex:
+      header +
+      vertex.replace('out float vTextureId', 'flat out float vTextureId'),
+    fragment:
+      header +
+      fragment.replace('in float vTextureId', 'flat in float vTextureId'),
+  });
+  const batch = new Shader({
+    glProgram,
+    resources: { batchSamplers: getBatchSamplersUniformGroup(count) },
+  });
+  batchShaders.set(count, batch);
+  return batch;
+}
+
+// A WebGL1 preview and WebGL2 course can share Pixi's default shader.
+// Choose at bind time so neither context changes the other's program.
+class CourseBatches extends GlBatchAdaptor {
+  override start(pipe: BatcherPipe, geometry: Geometry, shader: Shader) {
+    const { renderer } = pipe;
+    if (
+      'gl' in renderer &&
+      renderer.context.webGLVersion === 2 &&
+      'maxTextures' in shader &&
+      typeof shader.maxTextures === 'number'
+    ) {
+      shader = flatBatch(shader.maxTextures);
+    }
+    super.start(pipe, geometry, shader);
+  }
+}
+
 // WebGL can already be registered by a preview or load lazily on first init.
-extensions.remove(RenderScheduler);
-extensions.add(RenderScheduler, CourseSamplers);
+extensions.remove(RenderScheduler, GlBatchAdaptor);
+extensions.add(RenderScheduler, CourseSamplers, CourseBatches);
 
 type Queue = Pick<PrepareSystem, 'upload'>;
 
@@ -127,10 +193,11 @@ export class TextureUploads {
   /** Ask the actual play or export surface once. A separate WebGL1
    * probe can fail on a WebGL2 phone, or pass when this canvas is refused.
    * Preflight before Pixi can cache a failed renderer or start its scheduler. */
-  reserve(canvas: HTMLCanvasElement) {
+  reserve(canvas: HTMLCanvasElement, antialias = true) {
     const options: WebGLContextAttributes = {
       alpha: false,
-      antialias: true,
+      antialias,
+      powerPreference: 'low-power',
       stencil: true,
     };
     const modern = canvas.getContext('webgl2', options);

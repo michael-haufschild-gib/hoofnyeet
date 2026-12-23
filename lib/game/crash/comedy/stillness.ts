@@ -1,8 +1,8 @@
-import { ROLLOUT_RATE } from '../../catalogue/encores/link';
+import { ARCHIVE_RATE } from '../../catalogue/encores/link';
 import type { Antics } from '../../catalogue/encores/antics';
 import type { CrashStage, Piece } from '../stage';
 
-const WAIT = 1.3 * ROLLOUT_RATE;
+const WAIT = 1.3 * ARCHIVE_RATE;
 
 /** Return the machine physically holding the driver. A broad-phase
  * overlap alone cannot pin the horse or redirect a jam-clearing kick. */
@@ -11,7 +11,7 @@ export function blockingBoss({ focus, pieces, world }: CrashStage) {
   const driver = focus.collider(0);
   let held: Piece | undefined;
   world.contactPairsWith(driver, (other) => {
-    const body = other.parent();
+    const body = other?.parent();
     const piece = body && pieces.get(body.handle);
     if (!piece?.boss || !piece.body.isKinematic()) return;
     world.contactPair(driver, other, (pair) => {
@@ -78,4 +78,40 @@ export class Stillness {
     // About 1.3 seconds of play. Both the full-price and free moves count.
     return stage.elapsed - Math.max(this.since, pressed) >= WAIT;
   }
+}
+
+/** Test for a stationary rig with at least one external support. */
+export function rigSupported(stage: CrashStage) {
+  const v = stage.focus.linvel();
+  if (Math.hypot(v.x, v.y) >= 0.45 || Math.abs(stage.focus.angvel()) >= 0.65)
+    return false;
+  return hasSupport(stage);
+}
+
+/** Follow the live body to a real contact, including the top of a heap. */
+function hasSupport(stage: CrashStage) {
+  // A walking cube stands on attached legs, not its own collider. Follow
+  // only live joints so detached debris cannot make an airborne head land.
+  const connected = stage.connectedBodies();
+  for (const body of connected.values())
+    if (restingOn(stage, connected, body)) return true;
+  return false;
+}
+function restingOn(
+  stage: CrashStage,
+  connected: ReturnType<CrashStage['connectedBodies']>,
+  body: CrashStage['focus'],
+) {
+  // Rapier traps on collider(0) for joint anchors such as the fence peg.
+  if (body.numColliders() === 0) return false;
+  const collider = body.collider(0);
+  let supported = false;
+  stage.world.contactPairsWith(collider, (other) => {
+    if (!other || connected.has(other.parent()?.handle ?? -1)) return;
+    stage.world.contactPair(collider, other, (manifold) => {
+      if (manifold.numContacts() && Math.abs(manifold.normal().y) > 0.35)
+        supported = true;
+    });
+  });
+  return supported;
 }

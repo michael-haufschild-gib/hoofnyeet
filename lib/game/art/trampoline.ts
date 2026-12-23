@@ -1,5 +1,7 @@
 import { GOLD_RADIUS, goldBand } from '../catalogue/encores/runway';
 import type { Graphics } from 'pixi.js';
+import { drawCandyPosts, drawSnowCaps } from '../festive/fairground';
+import { isFestive } from '../festive/season';
 import { smoothStep } from '../weather/clock';
 import {
   TRACK,
@@ -128,7 +130,8 @@ function goldMark(
   const { start, end, center: x } = cue;
   const band = goldBand(cue);
   const ink = 0x421331;
-  const active = cue.ready && Math.abs(s.x - x) <= GOLD_RADIUS;
+  const pin = s.runwayPin ?? s.x;
+  const active = cue.ready && Math.abs(pin - x) <= GOLD_RADIUS;
   if (band && band.right - band.left > 2) {
     const { left, right } = band;
     const width = right - left;
@@ -139,9 +142,9 @@ function goldMark(
     if (x < end - 6) bullseye(g, x, active);
   }
   // A ground pin under the saddle makes the actual centre unambiguous.
-  if (s.x < start - 185) return;
+  if (pin < start - 185) return;
   const y = 1;
-  g.poly([s.x - 7, y - 7, s.x + 7, y - 7, s.x, y + 5])
+  g.poly([pin - 7, y - 7, pin + 7, y - 7, pin, y + 5])
     .fill(active ? 0xffef3a : 0xfffcee)
     .stroke({ color: ink, width: 2.6, join: 'round' });
 }
@@ -260,6 +263,14 @@ function drawSprings(g: Graphics, center: number, bed: TrampolineBed) {
 
 const TAKEOFF = ['countdown', 'runup', 'approach', 'compression'];
 
+function takeoffCue(s: GameState) {
+  const onTrack =
+    (s.contentVersion ?? 0) >= 11
+      ? s.phase === 'runup'
+      : TAKEOFF.includes(s.phase);
+  return onTrack ? jumpTarget(s, s.runwayPin) : undefined;
+}
+
 function laneVisible(
   view: WorldView | undefined,
   cue: ReturnType<typeof jumpTarget>,
@@ -280,7 +291,7 @@ function takeoff(
   reduced: boolean,
   view?: WorldView,
 ) {
-  const cue = TAKEOFF.includes(s.phase) ? jumpTarget(s) : undefined;
+  const cue = takeoffCue(s);
   const green = s.phase === 'runup' && !!cue?.ready;
   const accent = green ? 0x81ff5a : 0xffd54f;
   const marker = { accent, distance: (cue?.start ?? TRACK.trampoline) - s.x };
@@ -318,8 +329,11 @@ export function drawTrampoline(
   const { accent, distance } = takeoff(g, s, time, reduced, view);
   if (view && !trampolineInView(s, reduced, view)) return;
   const bed = trampolineBed(s);
-  drawPennantPosts(g, center, accent, time, reduced);
+  const festive = isFestive();
+  if (festive) drawCandyPosts(g, center, reduced ? 0 : time);
+  else drawPennantPosts(g, center, accent, time, reduced);
   drawFrame(g, center);
+  if (festive) drawSnowCaps(g, center, TRACK.surface - 3);
   drawSprings(g, center, bed);
   return { bed, distance };
 }

@@ -3,8 +3,11 @@ import { ATMOSPHERE_LIGHT, atmosphereLight } from './atmosphere-light';
 import { WEATHER_VERTEX, weatherVertex } from './atmosphere-motion';
 import { VENUE_INKS } from './venue-light';
 import { VENUE_CARDS } from './venue-motion';
+import { ROAD_CARDS } from './road/motion';
+import { ROAD_INKS } from './road/light';
 import { sceneVertex, unitMeshQuad } from './scene-mesh';
 import {
+  linkScene,
   proceduralProgram,
   SceneShader,
   selectProgram,
@@ -31,6 +34,12 @@ const SKY: Record<WorldId, number> = {
   radio: 15,
   hatchery: 16,
   uranus: 17,
+  morgue: 18,
+  flume: 19,
+  aviary: 20,
+  crypt: 21,
+  noon: 22,
+  nebula: 23,
 };
 
 // Slot nebulaStarfallVeil and spotlightSweep techniques, adapted to a single
@@ -179,6 +188,11 @@ function atmosphereBatch() {
 // original fullscreen shader intact. Assemble and link the new cast only
 // on its first course, out of the earlier tours' fragment programs.
 function source(slot: number) {
+  if (slot >= SKY.morgue)
+    return proceduralProgram(
+      weatherVertex(ROAD_CARDS),
+      atmosphereLight(ROAD_INKS),
+    );
   if (slot >= SKY.glue)
     return proceduralProgram(
       weatherVertex(VENUE_CARDS),
@@ -187,6 +201,11 @@ function source(slot: number) {
   if (slot >= SKY.reef)
     return proceduralProgram(WEATHER_VERTEX, ATMOSPHERE_LIGHT);
   return proceduralProgram(SKY_VERTEX, FRAGMENT, WEATHER_HASH);
+}
+
+/** Later circuits use a different vertex layout from the display probe. */
+export function linkAtmosphere(renderer: Renderer, world: WorldId) {
+  if (SKY[world] >= SKY.reef) linkScene(renderer, source(SKY[world]));
 }
 
 function weatherProgram(slot: number, geometry: MeshGeometry) {
@@ -251,8 +270,7 @@ function positionPrint(
 export class WorldAtmosphere {
   private readonly first = weatherProgram(SKY.farm, unitMeshQuad(0, 0));
   private batch?: MeshGeometry;
-  private second?: ReturnType<typeof weatherProgram>;
-  private third?: ReturnType<typeof weatherProgram>;
+  private readonly circuits = [this.first];
   private active = this.first;
   readonly view = new Mesh({
     label: 'world-atmosphere',
@@ -261,12 +279,11 @@ export class WorldAtmosphere {
   });
 
   private sky(world: WorldId) {
-    const slot = SKY[world];
-    if (slot < SKY.reef) return this.first;
-    const batch = (this.batch ??= atmosphereBatch());
-    if (slot < SKY.glue)
-      return (this.second ??= weatherProgram(SKY.reef, batch));
-    return (this.third ??= weatherProgram(SKY.glue, batch));
+    const circuit = Math.floor(SKY[world] / 6);
+    return (this.circuits[circuit] ??= weatherProgram(
+      6 * circuit,
+      (this.batch ??= atmosphereBatch()),
+    ));
   }
 
   update(
@@ -353,7 +370,7 @@ export class WorldAtmosphere {
     }
   }
   restoreGraphics() {
-    for (const sky of [this.first, this.second, this.third]) {
+    for (const sky of this.circuits) {
       if (!sky) continue;
       sky.prepared = false;
       sky.displayed = false;
@@ -361,7 +378,7 @@ export class WorldAtmosphere {
   }
   dispose() {
     this.view.destroy();
-    for (const sky of [this.first, this.second, this.third]) {
+    for (const sky of this.circuits) {
       sky?.shader.destroy();
     }
     this.first.geometry.destroy(true);

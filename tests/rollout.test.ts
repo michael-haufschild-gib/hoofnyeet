@@ -3,7 +3,7 @@ import { Coast } from '../lib/game/crash/comedy/coast';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initPhysics } from '../lib/game/crash';
-import { sceneRate } from '../lib/game/data/motion-clock';
+import { roadSpeed, sceneRate } from '../lib/game/data/motion-clock';
 import { ringAt, RINGS } from '../lib/game/catalogue/encores/banking';
 import { STEP } from '../lib/game/simulation';
 import { drop } from './support/landing';
@@ -237,4 +237,21 @@ void test('the last gas payout survives a glass spill, a jackpot or the surgeon 
     assert.equal(out.caption, paid.caption, finale + ' ' + shots);
     assert.equal(out.show?.bank?.paid, paid.show.bank.paid);
   }
+});
+
+void test('the paused speed follows actual recoil and recovery behind a previous record', async (t) => {
+  await initPhysics();
+  const { state: s, wreck } = drop({ ...launch, version: 11 });
+  t.after(() => wreck.dispose());
+  s.paused = true;
+  s.filmTime = 5;
+  s.distance = 677;
+  const history = [{ ...s, time: 4.85 }];
+  for (const speed of [-500, 0, 500]) {
+    s.wreck = { ...wreck.snapshot(), velocityX: speed };
+    assert.equal(roadSpeed(s, history), speed === 0 ? 0 : 75);
+    assert.equal(s.distance, 677);
+  }
+  s.hitStop = 0.06;
+  assert.equal(roadSpeed(s, history), 0);
 });

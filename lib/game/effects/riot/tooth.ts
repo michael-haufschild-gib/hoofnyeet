@@ -8,9 +8,10 @@ function pop(
   age: number,
   size: number,
   x: number,
-  y: number,
+  w: CrashFrame,
 ) {
   if (age < 0 || age > 0.43 || !l.streak) return;
+  const y = w.focusY;
   const t = age / 0.43;
   const opacity = Math.min(1, (1 - t) * 3);
   for (let i = 0; i < Math.min(2 + l.streak, 6); i++) {
@@ -27,6 +28,7 @@ function pop(
       0xffd123,
     );
   }
+  if (w.tumble) return;
   player.print(
     'crown',
     x,
@@ -94,8 +96,8 @@ function still(reduced: boolean, age: number) {
   return reduced && age >= 0 && age < 0.43 ? 0.21 : age;
 }
 
-/** The tooth from the trampoline flaps up beside a good lift. A clean
- * hand-off gives it a crown. Both beats are receipts in the recorded shot. */
+/** The tooth from the trampoline flaps up beside a good lift. Gold teeth
+ * mark the hand-off, with the old crown only on the smaller rider. */
 export function toothFairy(
   player: Players,
   w: CrashFrame,
@@ -112,7 +114,7 @@ export function toothFairy(
   const y = w.focusY;
   if (link.fired !== undefined) {
     const age = w.time - link.fired;
-    pop(player, link, still(reduced, age), size, x, y);
+    pop(player, link, still(reduced, age), size, x, w);
     return;
   }
   if (link.caught && t < 0.195) shoes(player, w, size, still(reduced, t) / 0.2);

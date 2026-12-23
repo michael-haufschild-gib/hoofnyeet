@@ -1,4 +1,8 @@
+import { costumesFor, type StandIns } from '../special/booking';
+import { bookSpecial } from '../special/repertory';
 import { portraits } from '../crew/boss/portrait';
+import { bookRival } from '../art/rivals/company';
+import { loadStep } from '../load-step';
 import { MOVES } from '../equipment/second';
 import { EXTRA_RELICS } from '../equipment/catalogue';
 import { booksCloud } from '../acts/delivery';
@@ -8,14 +12,20 @@ import { looseHats } from '../data/sprite-list';
 import { isKitWorld, KITS } from '../catalogue/kits';
 import type { WorldId } from '../content';
 import type { Playbill } from '../acts/casting';
+import { PROGRAMMES } from '../acts/soloists';
 import { SIDESHOW_ART } from '../effects/motion/spectator-motion';
+import { hasToes } from '../effects/viscera/foot-mesh';
+import { isFestive } from '../festive/season';
+import { partyAt } from '../mayhem/party/cast';
 import { frameAtlas, guestSheets } from './atlas';
 import { fanSheets } from './grandstand';
 
 interface Stage {
+  gentle?: boolean;
+  special?: { standIns: StandIns };
   disposed: boolean;
   textures: Record<string, Texture>;
-  artwork: { load: (path: string) => Promise<Texture> };
+  artwork: { load: (path: string) => Promise<Texture>; signal?: AbortSignal };
 }
 
 /** Only one unwitting neighbour appears through the hole. The selected
@@ -39,7 +49,8 @@ async function visit(stage: Stage, key: string) {
   if (!stage.disposed) stage.textures[key] = illustration;
 }
 
-function framesFor(sheet: Sheet) {
+/** Where each drawing is on a sheet for guests. */
+export function framesFor(sheet: Sheet) {
   const frames = guestSheets[sheet];
   if (!frames) throw new Error('Missing illustration grid for ' + sheet);
   return frames;
@@ -56,8 +67,49 @@ async function dress(stage: Stage, sheet: keyof typeof guestSheets) {
 
 type Sheet = keyof typeof guestSheets;
 
-function venue(id: WorldId): Sheet[] {
-  const art: Sheet[] = [`rail-${id}`, ...fanSheets(id)];
+/** Every course can hurt every spectator. */
+const MAYHEM = [
+  'mayhem-casualties',
+  'mayhem-sites-1',
+  'mayhem-sites-2',
+  'mayhem-sites-3',
+  'mayhem-sky-1',
+  'mayhem-sky-2',
+  'mayhem-fear-1',
+  'mayhem-fear-2',
+  'mayhem-fear-3',
+  'mayhem-dust',
+  'mayhem-gush',
+] as const;
+
+/** Booked with the switch in season.ts. */
+const FESTIVE = [
+  'mayhem-xmas-1',
+  'mayhem-xmas-2',
+  'mayhem-xmas-fear',
+  'mayhem-xmas-props',
+  'mayhem-xmas-headwear',
+] as const;
+
+const company = isFestive() ? [...MAYHEM, ...FESTIVE] : MAYHEM;
+
+/** Santa wears every shoe that has no toes of its own. */
+export function shoe(id: WorldId) {
+  const wearer = isFestive() && !hasToes(id) ? 'santa' : id;
+  return '/arcade/stomp-' + wearer + '.webp';
+}
+
+function venue(id: WorldId, gentle?: boolean): Sheet[] {
+  const art: Sheet[] = [
+    `rail-${id}`,
+    `ground-${id}`,
+    `offcut-${id}`,
+    `special-${id}`,
+    ...company,
+    ...partyAt(id).sheets,
+    ...costumesFor(id, gentle),
+    ...fanSheets(id),
+  ];
   if (isKitWorld(id)) art.push(`kit-${id}`);
   return art;
 }
@@ -77,14 +129,24 @@ function bookings(bill?: Playbill) {
   return cast;
 }
 
+/** The lady with the pearls takes over for a singer who misses the show, and
+ * the dentures for any other mouth. */
+function standbys({ soloist, mouth }: Partial<Playbill> = {}): Sheet[] {
+  const cast: Sheet[] = [];
+  if (soloist) cast.push(`solo-${PROGRAMMES[soloist].face}`);
+  if (mouth && mouth !== 'dentures') cast.push(`jaw-${mouth}`);
+  return cast;
+}
+
 interface VenuePicture {
   key: string;
   path: string;
   sheet?: Sheet;
   boss?: boolean;
+  optional?: boolean;
 }
 
-/** The rail, shoe, prop and six-cell cast follow the backdrop's lifetime.
+/** Local rails, boots, souvenirs and stage props retire with the backdrop.
  * Fans, guest acts and equipment can appear on other courses. */
 export function venuePictures(id: WorldId) {
   const pictures: VenuePicture[] = [
@@ -94,11 +156,34 @@ export function venuePictures(id: WorldId) {
       path: `/arcade/grudge-${id}.webp`,
       boss: true,
     },
+    {
+      key: 'special-' + id + '-0',
+      optional: true,
+      sheet: `special-${id}`,
+      path: '/arcade/special-' + id + '.webp',
+    },
     { key: id + 'Rail', sheet: `rail-${id}`, path: `/arcade/rail-${id}.webp` },
-    { key: 'stomp-' + id, path: '/arcade/stomp-' + id + '.webp' },
+    {
+      key: 'ground-' + id,
+      optional: true,
+      sheet: `ground-${id}`,
+      path: `/arcade/ground-${id}.webp`,
+    },
+    { key: 'stomp-' + id, path: shoe(id) },
+    {
+      key: 'offcut-' + id,
+      sheet: `offcut-${id}`,
+      path: `/arcade/offcut-${id}.webp`,
+    },
     ...SIDESHOW_ART[id].map((key) => ({
       key,
       path: '/art/carnage/' + key + '.webp',
+    })),
+    ...partyAt(id).sheets.map((sheet) => ({
+      key: Object.keys(framesFor(sheet))[0] ?? sheet,
+      sheet,
+      path: '/arcade/' + sheet + '.webp',
+      optional: true,
     })),
   ];
   if (isKitWorld(id)) {
@@ -118,7 +203,10 @@ async function arrive(
   restore: boolean,
   retain: () => () => void,
 ) {
-  if (!restore && stage.textures[key]) return;
+  // An archived handle has explicitly closed its pixels. A resident GPU
+  // texture, including one without a CPU mirror, needs no second fetch.
+  const resident = stage.textures[key];
+  if (!restore && resident && resident.source.resource !== null) return;
   const release = retain();
   try {
     const image = await stage.artwork.load(path);
@@ -129,6 +217,19 @@ async function arrive(
   } finally {
     release();
   }
+}
+
+function optional(stage: Stage, key: string, work: Promise<void>) {
+  return (
+    stage.special?.standIns.optional(key, work, stage.artwork.signal) ?? work
+  );
+}
+
+/** Request an alternate wardrobe if the player enables Gentle in the pause menu. */
+export function extraCostumes(stage: Stage, id: WorldId) {
+  return costumesFor(id, stage.gentle).map((sheet) =>
+    optional(stage, sheet, dress(stage, sheet)),
+  );
 }
 
 /** Keep normal and challenge bookings independent. A retry on the same
@@ -143,9 +244,24 @@ export function loadVenue(
   const opponent = booking === 'opponent';
   const cast = venuePictures(id)
     .filter((p) => !!p.boss === opponent)
-    .map((p) => arrive(stage, p, booking !== 'opening', retain));
-  if (!opponent)
+    .map((p) => {
+      const load = arrive(stage, p, booking !== 'opening', retain);
+      return p.optional ? optional(stage, p.key, load) : load;
+    });
+  if (!opponent) {
+    cast.push(
+      loadStep(
+        'Trackside animation',
+        () => bookRival(id),
+        stage.artwork.signal,
+      ),
+    );
+    cast.push(optional(stage, 'motions-' + id, bookSpecial(id)));
+    cast.push(...extraCostumes(stage, id));
     for (const sheet of fanSheets(id)) cast.push(dress(stage, sheet));
+    for (const sheet of company)
+      cast.push(optional(stage, sheet, dress(stage, sheet)));
+  }
   return Promise.all(cast);
 }
 
@@ -187,6 +303,9 @@ export async function loadGuests(
   await Promise.all([
     ...singles(ability, bill, equipment).map((key) => visit(stage, key)),
     ...bookings(bill).map((sheet) => dress(stage, sheet)),
+    ...standbys(bill).map((sheet) =>
+      optional(stage, sheet, dress(stage, sheet)),
+    ),
   ]);
 }
 
@@ -224,7 +343,11 @@ export function courseCast(
   ]);
   if (id === 'moon') active.add(hatById('space').art);
   if (booksCloud(ability, bill)) active.add('nuclear-cloud');
-  for (const sheet of [...venue(id), ...bookings(bill)])
+  for (const sheet of [
+    ...venue(id, stage.gentle),
+    ...bookings(bill),
+    ...standbys(bill),
+  ])
     for (const frame of Object.keys(framesFor(sheet))) active.add(frame);
   const cast: Texture[] = [];
   for (const [key, texture] of Object.entries(stage.textures)) {

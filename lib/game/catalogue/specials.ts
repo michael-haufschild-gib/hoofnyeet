@@ -16,6 +16,12 @@ export const SPECIALS = {
   radio: { name: 'Bass drop', points: 400 },
   hatchery: { name: 'First steps', points: 450 },
   uranus: { name: 'Unplugged', points: 500 },
+  morgue: { name: 'Defib derby', points: 300 },
+  flume: { name: 'Rubber ducked', points: 300 },
+  aviary: { name: 'Rest in peas', points: 350 },
+  crypt: { name: 'Open wide', points: 400 },
+  noon: { name: 'Beanslinger', points: 450 },
+  nebula: { name: 'Butter fingers', points: 500 },
 } as const satisfies Record<KitWorld, { name: string; points: number }>;
 
 /** Only recordings of a successful stunt carry the prize. */

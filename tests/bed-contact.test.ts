@@ -1,3 +1,4 @@
+import { gallopToStar } from './support/takeoff';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { CanvasTextMetrics, Mesh, type Sprite } from 'pixi.js';
@@ -32,12 +33,10 @@ function jump(mode: Jump) {
     phase: 'runup',
     equipment: ['spring', 'magnet'],
   });
-  if (mode === 'normal' || mode === 'late') {
-    while (
-      s.x <
-      jumpTarget(s).end - s.speed * (mode === 'normal' ? 0.56 : 0.01)
-    ) {
-      if (mode === 'normal' && s.phaseTime >= s.taps / 5) act(s, 'primary');
+  if (mode === 'long' || mode === 'assisted') s.contentVersion = 10;
+  if (mode === 'normal') gallopToStar(s);
+  if (mode === 'late') {
+    while (s.x < jumpTarget(s).end - s.speed * 0.01) {
       stepGame(s);
     }
   }
@@ -330,7 +329,8 @@ void test('an immediate disco turn gets the full stroke back as the rear leg cle
   act(s, 'primary');
   act(s, 'secondary');
   let cleared = 0;
-  for (let i = 0; i < 38; i++) {
+  // At a walking edge strike it takes longer to clear the far post.
+  for (let i = 0; i < 80 && cleared < 12; i++) {
     draw(s, 120);
     const leg = r.ponyParts.backLeg2;
     if (!leg) assert.fail('No heel');

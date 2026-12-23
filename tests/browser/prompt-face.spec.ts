@@ -236,6 +236,7 @@ test('the spring joke and first keyboard command both stay readable on takeoff',
       const b = receipt.getBounds();
       rows.push({
         time: state.phaseTime,
+        action: hint.parentElement?.dataset.action,
         key: hint.textContent,
         stamp: !!stamp,
         duplicate: !!(word && stamp),
@@ -252,7 +253,13 @@ test('the spring joke and first keyboard command both stay readable on takeoff',
   await page.keyboard.up('d');
   expect(frames.length).toBeGreaterThan(1);
   const worst = frames.reduce((a, b) => (a.gap < b.gap ? a : b));
-  expect(worst.key).toMatch(/^Press [AD]$/);
+  // The first airborne command can offer STUNT before a rider opens.
+  for (const row of frames)
+    expect([
+      'primary:Press A',
+      'secondary:Press D',
+      'special:Press W',
+    ]).toContain(row.action + ':' + row.key);
   expect(frames.filter((row) => row.duplicate)).toEqual([]);
   if (info.project.name === 'phone')
     expect(frames.some((row) => row.stamp)).toBe(true);

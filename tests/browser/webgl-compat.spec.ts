@@ -128,7 +128,7 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
     probe.width = 160;
     probe.height = 90;
     const ctx = probe.getContext('2d');
-    if (!ctx) throw new Error('Cannot read the pressure wave pixels');
+    if (!ctx) throw new Error('Cannot read the vortex pixels');
     const shot = () => {
       r.app.render();
       ctx.drawImage(r.canvas, 0, 0, probe.width, probe.height);
@@ -136,18 +136,17 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       return new Uint32Array(pixels.data.buffer);
     };
 
-    // Only change the wave strength. Keep the filter running so a change
-    // in antialiasing from toggling the framebuffer cannot pass the test.
-    const slot = lens.resources.lens.uniforms.uWave0;
+    // Only change the twist. Keep the filter running so a change in
+    // antialiasing from toggling the framebuffer cannot pass the test.
+    const slot = lens.resources.lens.uniforms.uVortex;
     if (!(slot instanceof Float32Array))
-      throw new Error('Missing wave uniform');
-    const strength = slot[3];
-    if (strength === undefined || strength <= 0)
-      throw new Error('Expected an active pressure wave in the first slot');
-    const wave = shot();
+      throw new Error('Missing vortex uniform');
+    slot.set([r.w / 2, r.h / 2, r.h / 2, 1]);
+    lens.enabled = true;
+    const twisted = shot();
     slot[3] = 0;
     const unchangedScene = shot();
-    slot[3] = strength;
+    slot[3] = 1;
     const replay = shot();
     if (!('gl' in r.app.renderer)) throw new Error('Expected a WebGL renderer');
     const gl = r.app.renderer.gl;
@@ -166,7 +165,7 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       ['uHeat'],
       ['uSeed', 'uTime'],
       ['uGentle', 'uAge', 'float rays'],
-      ['uWave0'],
+      ['uVortex'],
       ['uGhost'],
       ['uRayCount'],
       ['uMode', 'uMotion'],
@@ -177,7 +176,7 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       ['uVolume', 'uSpan'],
       ['uWater', 'uReply'],
       ['uWater', 'uLift'],
-      ['uInk', 'vLight'],
+      ['vShade', 'vLight'],
     ].filter(
       (terms) =>
         !programs.some((source) =>
@@ -189,9 +188,9 @@ test('WebGL1 links every effect without fragment highp and paints a repeatable p
       error: gl.getError(),
       missing,
       active: lens.enabled,
-      colors: new Set(wave).size,
-      painted: wave.some((color, index) => color !== unchangedScene[index]),
-      repeatable: wave.every((color, index) => color === replay[index]),
+      colors: new Set(twisted).size,
+      painted: twisted.some((color, index) => color !== unchangedScene[index]),
+      repeatable: twisted.every((color, index) => color === replay[index]),
     };
   });
   expect(report.version).toMatch(/^WebGL 1\.0/);

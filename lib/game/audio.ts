@@ -1,11 +1,16 @@
-import { AudioWake } from './session/audio-wake';
+import type { WildFoot } from './catalogue/shoes/footwear';
+import { AudioWake } from './session/sound/audio-wake';
 import { recordings } from './audio/recordings';
 import * as gate from './audio/envelope';
-import { contactSound } from './catalogue/audio-assets';
-import type { AudioId, AudioKit } from './catalogue/audio-assets';
+import {
+  gentleSound,
+  type AudioId,
+  type AudioKit,
+} from './catalogue/audio-assets';
 import * as cues from './audio/generated';
 import * as live from './audio/live-mix';
 import * as samples from './audio/samples';
+import { cachedVoice } from './audio/mix/strike';
 import { Soundtrack } from './audio/music';
 import * as graph from './audio/graph';
 import type { CrewId } from './catalogue/crew';
@@ -90,6 +95,11 @@ export class HorseAudio {
   get muted() {
     return !this.music && !this.effects;
   }
+  /** The player wants sound and the browser still wants a tap first. */
+  get waiting() {
+    if (this.muted || this.paused || !this.context) return false;
+    return this.context.state !== 'running';
+  }
 
   async unlock() {
     if (this.disposed || this.muted) return;
@@ -132,7 +142,7 @@ export class HorseAudio {
   }
 
   private effectBuffer(c: AudioContext, id: AudioId | cues.GeneratedId) {
-    const cached = this.buffers.get(id);
+    const cached = cachedVoice(this.buffers, id, this.voices, this.gentle);
     if (cached) return cached;
     if (cues.isGenerated(id)) {
       if (!this.limited) return cues.generate(c, this.buffers, id);
@@ -145,21 +155,15 @@ export class HorseAudio {
     if (this.paused || this.disposed || !this.effects) return null;
     return this.context?.state === 'running' ? this.effectGain : null;
   }
-  private sample = (
-    id: AudioId | cues.GeneratedId,
-    volume = 1,
-    rate = 1,
-    move = false,
-  ) => {
+  private sample: samples.PlaySound = (id, volume, rate = 1, event) => {
     const c = this.context;
     const bus = this.activeEffects();
-    if (!c || !bus) return;
     // Substitute just the recording. The original contact keeps its
     // weight and place in a crowded mix.
-    const key = this.gentle ? (contactSound(id)?.gentle ?? id) : id;
+    const key = this.gentle ? gentleSound(id) : id;
+    if (!c || !bus || !key) return;
     const buffer = this.effectBuffer(c, key);
-    if (!buffer) return;
-    graph.playBuffer(c, bus, this.voices, buffer, id, volume, rate, move);
+    graph.playBuffer(c, bus, this.voices, buffer, id, volume, rate, event);
   };
   private hoof(trigger: GameEvent | GameState) {
     const c = this.context;
@@ -183,9 +187,10 @@ export class HorseAudio {
     this.play(e);
   }
   private play(e: GameEvent) {
+    if (this.context && graph.roadHandoff(this.context, this.voices, e)) return;
     if (e.kind === 'tap' && !e.propulsion && (!e.sound || e.sound === 'gallop'))
       this.hoof(e);
-    else samples.playEventSounds(e, this.sample);
+    else samples.playEventSounds(e, this.sample, this.buffers, this.gentle);
     const duck = this.duckGain;
     if (duck && this.context && this.effects)
       graph.duckImpact(duck, this.context, e);
@@ -196,7 +201,7 @@ export class HorseAudio {
     if (this.context?.state !== 'running' || this.paused || this.disposed)
       return;
     if (this.music) this.soundtrack?.titleBoop();
-    if (this.effects) this.sample(friend ? `go-${friend}` : 'bloop');
+    if (this.effects) this.sample(friend ? `go-${friend}` : 'bloop', 1);
   }
 
   /** Re-cue on the next frame after scrubbing or changing replay speed. */
@@ -209,14 +214,27 @@ export class HorseAudio {
     this.live?.observe(s);
     const c = this.context;
     if (!c || c.state !== 'running' || this.paused || s.paused) return;
+    graph.trackGround(c, this.voices, s);
     this.restoreMix();
+    const queue = this.effects && this.live?.queued(s, this.gentle);
+    if (queue) this.live?.startLanding(this.batch(queue, true).load);
     if (!this.live?.waiting(s, this.soundtrack) && this.music)
       this.soundtrack?.tick(s);
     if (this.effects && s.phase === 'runup' && this.beats.due(s, c.currentTime))
       this.hoof(s);
   }
+  // All lanes share the same partial retry and course-ownership rules.
+  private batch(files?: readonly AudioId[], later = false) {
+    const course = this.course;
+    const read = recordings(download, files, this.buffers, this.loading, later);
+    return {
+      active: () => !this.disposed && this.course === course,
+      load: (id: AudioId) => this.load(id, read),
+    };
+  }
   async prepare(events: GameEvent[], s: GameState) {
     this.live = undefined;
+    this.voices.version = s.contentVersion;
     return this.prepareSet(live.recordedSet(events, s, this.gentle));
   }
 
@@ -227,29 +245,33 @@ export class HorseAudio {
     signal?: AbortSignal,
     bill?: GameState['bill'],
     kit?: AudioKit,
+    version = 0,
   ) {
     if (this.disposed || signal?.aborted) return;
     if (this.music) this.soundtrack?.pickup();
     // An optional cue can fail while the rest of the cast is still loading.
     // Only a new course should retry that device's allocation.
     this.limited = false;
-    this.live = new live.LiveMix(world, boss, kit, bill);
-    return this.prepareSet(
-      this.live.select(this.context ? this : undefined),
+    const scene = (this.live = new live.LiveMix(world, boss, kit, bill));
+    const { set, report } = scene.open(
+      this.context ? this : undefined,
+      version,
       progress,
-      signal,
+      () => {
+        if (!signal?.aborted && this.live === scene)
+          void this.prepareComedy(version);
+      },
     );
+    return this.prepareSet(set, report, signal);
   }
 
   private restoreMix() {
     const booking = this.live;
     if (booking?.version === undefined || !booking.missing(this)) return;
     const set = booking.restore(this, this.soundtrack);
-    const ready: samples.MusicReady = (waitingForScore) => {
-      // Results have no continuous animation frame to start the band.
-      const results = booking.ready(set, waitingForScore);
-      if (results && this.live === booking) this.tick(results);
-    };
+    const ready = booking.afterRestore(set, (s) => {
+      if (this.live === booking) this.tick(s);
+    });
     const job = this.prepareSet(set, undefined, undefined, ready);
     void job.catch(() => {
       // Keep the current game playable on the cached samples and short tones.
@@ -261,19 +283,17 @@ export class HorseAudio {
   /** Incidental performers share power sounds. Keep the loading bar
    * independent of them and allow a missing extra to retry on impact. */
   async prepareComedy(version: number) {
-    const course = this.course;
     const c = this.context;
     if (version < 9 || !c || this.disposed || !this.effects) return;
-    const active = () => !this.disposed && course === this.course;
-    try {
-      await samples.warmComedy(c, this.buffers, course, active, (id) =>
-        this.load(id),
-      );
-    } catch {
-      // A browser that exhausted its AudioBuffer pool must not attempt the
-      // same allocation in the middle of a collision. Use the short tone.
-      if (active()) this.limited = true;
-    }
+    const cast = this.live?.incidental(version, this.gentle);
+    const extras = { ...this.batch(cast), course: this.course, cast };
+    const warmed = await samples.warmComedy(c, this.buffers, extras, version);
+    if (!warmed.ok && extras.active()) this.limited = true;
+  }
+
+  async prepareFootsteps(world: WorldId, guest?: WildFoot) {
+    const load = this.effects ? (id: AudioId) => this.load(id) : undefined;
+    return live.bookFootsteps(world, guest, this.live, load, this.gentle);
   }
 
   private cancelSounds(files: AudioId[]) {
@@ -287,7 +307,7 @@ export class HorseAudio {
    * across handoffs. A cancelled launch frees even the six active slots.
    */
   private async prepareSet(
-    set: live.SoundSet,
+    set: samples.SoundSet,
     progress: (value: number) => void = () => {},
     signal?: AbortSignal,
     restored?: samples.MusicReady,
@@ -295,36 +315,23 @@ export class HorseAudio {
     if (this.disposed || signal?.aborted) return;
     this.opening?.discard();
     // Autoplay permission never blocks a launch on a silent browser.
-    const { world, files, music, optional } = set;
+    const { files } = set;
     this.course = files;
-    if (!this.context || files.length === 0) return progress(1);
-    // Cancellation, a replacement course and disposal all revoke this list.
-    const active = () => this.course === files;
-    const cancel = () => this.cancelSounds(files);
-    const { discard, prepare } = samples.soundPlan(
-      world,
-      files,
-      music ? this.soundtrack : undefined,
+    if (!this.context || !files.length) return progress(1);
+    return samples.prepareSet(
+      this.context,
+      set,
+      {
+        buffers: this.buffers,
+        loading: this.loading,
+        band: this.soundtrack,
+        progress,
+        ...this.batch(files),
+        cancel: () => this.cancelSounds(files),
+      },
+      signal,
+      restored,
     );
-    this.loading.cancel(discard);
-    const read = recordings(download, files, this.buffers, this.loading);
-    const load = (id: AudioId) => this.load(id, read);
-    signal?.addEventListener('abort', cancel, { once: true });
-    try {
-      await Promise.all([
-        prepare({ active, load, progress, optional }, restored),
-        cues.prepareCues(this.context, this.buffers, set.cues, active),
-      ]);
-      if (!active()) return;
-      for (const id of discard) this.buffers.delete(id);
-    } catch (error) {
-      // A generated cue can reject while six recordings are still pending.
-      // Free the launch before Retry. A live unmute can still use the rest.
-      if (signal) cancel();
-      throw error;
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-    }
   }
 
   recordingStream() {
@@ -362,32 +369,21 @@ export class HorseAudio {
   pause() {
     const context = this.context;
     if (!context || context.state === 'closed' || this.paused) return;
-    void this.suspend(context, this.fadeOut());
-  }
-  private async suspend(context: AudioContext, quiet: Promise<void>) {
-    // Chromium can report a running context with a frozen clock when
-    // suspend is sent before a pending resume opens the device.
-    const active = () =>
-      !this.disposed && this.paused === quiet && context.state !== 'suspended';
-    try {
-      await (context.state === 'suspended' ? this.opening?.ready : quiet);
-      if (active()) await context.suspend();
-    } catch {
-      // Keep the gate closed and release loops if the clock cannot freeze.
-      if (!active()) return;
+    const quiet = this.fadeOut();
+    const current = () => !this.disposed && this.paused === quiet;
+    const pending = this.opening?.ready;
+    void gate.suspendOutput(context, quiet, pending, current, () => {
+      // If the device cannot freeze its clock, release the loops by hand.
       this.releaseEffects();
       this.soundtrack?.silence();
-    }
+    });
   }
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
     const context = this.context;
     const recording = this.recording;
-    void this.fadeOut().then(() => {
-      for (const track of recording?.stream.getTracks() ?? []) track.stop();
-      graph.release(context);
-    });
+    void this.fadeOut().then(() => graph.release(context, recording));
     this.loading.cancel();
     this.course = undefined;
     this.live = undefined;
@@ -397,7 +393,6 @@ export class HorseAudio {
     this.soundtrack = undefined;
     this.reset();
     this.context = null;
-    this.output = null;
-    this.musicGain = this.effectGain = this.duckGain = null;
+    this.output = this.musicGain = this.effectGain = this.duckGain = null;
   }
 }

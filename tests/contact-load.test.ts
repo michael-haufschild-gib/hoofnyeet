@@ -73,6 +73,37 @@ void test('old wrecks retain their original absolute speed and sound', async () 
   assert.equal(old.sound?.sound, 'blood-bag');
 });
 
+void test('each body reuses its own pre-impact velocity without moving recorded poses', async () => {
+  await initPhysics();
+  const { wreck } = drop({ version: 11, catches: 0 });
+  try {
+    const left = wreck.spawn('piano', -800, -900, 140, 110);
+    const right = wreck.spawn('piano', 800, -900, 140, 110);
+    left.body.setLinvel({ x: 3, y: -4 }, true);
+    right.body.setLinvel({ x: -8, y: 6 }, true);
+    wreck.step(STEP);
+    const a = left.arrival;
+    const b = right.arrival;
+    if (!a || !b) assert.fail('Both pianos need pre-impact samples');
+    assert.notEqual(a, b);
+    assert.deepEqual([a.x, a.y, b.x, b.y], [3, -4, -8, 6]);
+    assert.equal(left.impactSpeed, 5);
+    assert.equal(right.impactSpeed, 10);
+    const first = wreck.snapshot();
+    const kept = first.bodies.map((pose) => ({ ...pose }));
+    left.body.setLinvel({ x: -5, y: 12 }, true);
+    right.body.setLinvel({ x: 7, y: -24 }, true);
+    wreck.step(STEP);
+    assert.equal(left.arrival, a);
+    assert.equal(right.arrival, b);
+    assert.deepEqual([a.x, a.y, b.x, b.y], [-5, 12, 7, -24]);
+    assert.notDeepEqual(wreck.snapshot().bodies, kept);
+    assert.deepEqual(first.bodies, kept);
+  } finally {
+    wreck.dispose();
+  }
+});
+
 void test('real scenery collisions leave a directional, bounded and immutable record', async () => {
   await initPhysics();
   const { wreck } = drop({ version: 10, catches: 3, speed: 824 });

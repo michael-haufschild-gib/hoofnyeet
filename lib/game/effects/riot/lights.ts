@@ -1,7 +1,11 @@
 import { Container, Mesh, type MeshGeometry, type Renderer } from 'pixi.js';
 import { SCENE_MESH_VERTEX, unitMeshQuad } from '../shaders/scene-mesh';
 import { prepareMesh } from '../shaders/prepare-pipelines';
-import { proceduralProgram, SceneShader } from '../shaders/procedural-program';
+import {
+  linkScene,
+  proceduralProgram,
+  SceneShader,
+} from '../shaders/procedural-program';
 import { PRINTS, type Ink } from './ink';
 import type { Direction } from '../../catalogue/encores/riot';
 
@@ -24,6 +28,13 @@ const PLANES = {
   foam: 'back',
 } satisfies Record<Ink, 'front' | 'back' | 'gloss'>;
 const INKS = Object.keys(PLANES).filter((ink): ink is Ink => ink in PRINTS);
+
+/** These effects share the same geometry. Link their fragment programs
+ * while the course downloads, before creating any live lamps. */
+export function linkLights(renderer: Renderer) {
+  for (const fragment of Object.values(PRINTS))
+    linkScene(renderer, proceduralProgram(SCENE_MESH_VERTEX, fragment));
+}
 
 interface Exposure {
   cue: Direction;

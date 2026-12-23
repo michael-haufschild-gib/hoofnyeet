@@ -18,10 +18,18 @@
   width: 1em;
   height: 1em;
   background: url('/arcade/kit-heckle.webp') no-repeat 100% 0 / 300% 200%;
+  background-image: image-set(
+    url('/arcade/kit-heckle.avif') type('image/avif'),
+    url('/arcade/kit-heckle.webp') type('image/webp')
+  );
 }
 .ring-prop.buck,
 .ring-prop.bite {
   background-image: url('/arcade/kit-dental.webp');
+  background-image: image-set(
+    url('/arcade/kit-dental.avif') type('image/avif'),
+    url('/arcade/kit-dental.webp') type('image/webp')
+  );
   background-position: 50% 0;
 }
 .ring-prop.bite {
@@ -86,40 +94,136 @@
 
 .crew-siren {
   background-image: url('/arcade/kit-reef.webp');
+  background-image: image-set(
+    url('/arcade/kit-reef.avif') type('image/avif'),
+    url('/arcade/kit-reef.webp') type('image/webp')
+  );
 }
 .crew-gravy {
   background-image: url('/arcade/kit-feast.webp');
+  background-image: image-set(
+    url('/arcade/kit-feast.avif') type('image/avif'),
+    url('/arcade/kit-feast.webp') type('image/webp')
+  );
 }
 .crew-hamlet {
   background-image: url('/arcade/kit-jurassic.webp');
+  background-image: image-set(
+    url('/arcade/kit-jurassic.avif') type('image/avif'),
+    url('/arcade/kit-jurassic.webp') type('image/webp')
+  );
 }
 .crew-vibrato {
   background-image: url('/arcade/kit-opera.webp');
+  background-image: image-set(
+    url('/arcade/kit-opera.avif') type('image/avif'),
+    url('/arcade/kit-opera.webp') type('image/webp')
+  );
 }
 .crew-friar {
   background-image: url('/arcade/kit-gut.webp');
+  background-image: image-set(
+    url('/arcade/kit-gut.avif') type('image/avif'),
+    url('/arcade/kit-gut.webp') type('image/webp')
+  );
 }
 .crew-snooze {
   background-image: url('/arcade/kit-clock.webp');
+  background-image: image-set(
+    url('/arcade/kit-clock.avif') type('image/avif'),
+    url('/arcade/kit-clock.webp') type('image/webp')
+  );
 }
 .crew-gecko {
   background-image: url('/arcade/kit-glue.webp');
+  background-image: image-set(
+    url('/arcade/kit-glue.avif') type('image/avif'),
+    url('/arcade/kit-glue.webp') type('image/webp')
+  );
 }
 .crew-bear {
   background-image: url('/arcade/kit-chapel.webp');
+  background-image: image-set(
+    url('/arcade/kit-chapel.avif') type('image/avif'),
+    url('/arcade/kit-chapel.webp') type('image/webp')
+  );
 }
 .crew-leech {
   background-image: url('/arcade/kit-vault.webp');
+  background-image: image-set(
+    url('/arcade/kit-vault.avif') type('image/avif'),
+    url('/arcade/kit-vault.webp') type('image/webp')
+  );
 }
 .crew-macaw {
   background-image: url('/arcade/kit-radio.webp');
+  background-image: image-set(
+    url('/arcade/kit-radio.avif') type('image/avif'),
+    url('/arcade/kit-radio.webp') type('image/webp')
+  );
 }
 .crew-sock {
   background-image: url('/arcade/kit-hatchery.webp');
+  background-image: image-set(
+    url('/arcade/kit-hatchery.avif') type('image/avif'),
+    url('/arcade/kit-hatchery.webp') type('image/webp')
+  );
 }
 .crew-tissue {
   background-image: url('/arcade/kit-uranus.webp');
+  background-image: image-set(
+    url('/arcade/kit-uranus.avif') type('image/avif'),
+    url('/arcade/kit-uranus.webp') type('image/webp')
+  );
 }
+.crew-penguin {
+  background-image: url('/arcade/kit-morgue.webp');
+  background-image: image-set(
+    url('/arcade/kit-morgue.avif') type('image/avif'),
+    url('/arcade/kit-morgue.webp') type('image/webp')
+  );
+}
+.crew-loofah {
+  background-image: url('/arcade/kit-flume.webp');
+  background-image: image-set(
+    url('/arcade/kit-flume.avif') type('image/avif'),
+    url('/arcade/kit-flume.webp') type('image/webp')
+  );
+}
+.crew-vulture {
+  background-image: url('/arcade/kit-aviary.webp');
+  background-image: image-set(
+    url('/arcade/kit-aviary.avif') type('image/avif'),
+    url('/arcade/kit-aviary.webp') type('image/webp')
+  );
+}
+.crew-gobbet {
+  background-image: url('/arcade/kit-crypt.webp');
+  background-image: image-set(
+    url('/arcade/kit-crypt.avif') type('image/avif'),
+    url('/arcade/kit-crypt.webp') type('image/webp')
+  );
+}
+.crew-tumbleweed {
+  background-image: url('/arcade/kit-noon.webp');
+  background-image: image-set(
+    url('/arcade/kit-noon.avif') type('image/avif'),
+    url('/arcade/kit-noon.webp') type('image/webp')
+  );
+}
+.crew-croissant {
+  background-image: url('/arcade/kit-nebula.webp');
+  background-image: image-set(
+    url('/arcade/kit-nebula.avif') type('image/avif'),
+    url('/arcade/kit-nebula.webp') type('image/webp')
+  );
+}
+.crew-penguin,
+.crew-loofah,
+.crew-vulture,
+.crew-gobbet,
+.crew-tumbleweed,
+.crew-croissant,
 .crew-gecko,
 .crew-bear,
 .crew-leech,
@@ -136,7 +240,6 @@
 }
 
 .sky-scene {
-  --float: 1.3%;
   position: absolute;
   width: 51.5%;
   right: 2.7%;
@@ -161,12 +264,26 @@
   position: relative;
 }
 
-.boop img {
-  width: 100%;
-  height: auto;
+.boop picture {
+  display: none;
+}
+.boop::before {
+  content: '';
   display: block;
-  transform-origin: 48% 55%;
-  animation: sails 3.6s ease-in-out 4 forwards;
+  padding-bottom: 79.8333%;
+}
+.boop span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.boop i {
+  position: absolute;
+  background-image: var(--paint);
+  background-repeat: no-repeat;
 }
 
 .sky-wind {
@@ -194,17 +311,21 @@
 }
 
 .loose-shoe {
-  top: 81%;
-  right: 14%;
+  top: 82%;
+  right: 20%;
   font-size: 0.94em;
   transform: rotate(32deg);
 }
 
 .loose-hen {
-  left: 17%;
-  top: 1%;
+  left: 12%;
+  top: 2%;
   font-size: 1.53em;
   transform: rotate(-18deg);
+}
+
+.sky-surprise[data-cast='eggatha'] ~ .loose-hen {
+  visibility: hidden;
 }
 
 .loose-hen i {
@@ -251,12 +372,12 @@
 }
 
 .sky-stars i:nth-child(1) {
-  top: 7%;
-  left: 46%;
+  top: 0;
+  left: 42%;
 }
 .sky-stars i:nth-child(2) {
-  top: 14%;
-  left: 42%;
+  top: 6%;
+  left: 39%;
   background: white;
   font-size: 0.46em;
   animation-delay: -1s;
@@ -269,8 +390,8 @@
   animation-delay: -2.5s;
 }
 .sky-stars i:nth-child(4) {
-  top: 67%;
-  right: 3%;
+  top: 76%;
+  right: 2%;
   animation-delay: -2s;
 }
 .sky-stars i:nth-child(5) {
@@ -287,38 +408,32 @@
 .sky-hop {
   display: block;
 }
+.sky-surprise {
+  z-index: 2;
+}
 .sky-throw {
   position: absolute;
-  top: 55%;
-  left: 52%;
+  top: 40%;
+  left: 54%;
   font-size: 1.8em;
-  animation: lob 1.35s linear both;
+  animation: lob 1.3s linear 90ms both;
 }
 .sky-hop {
-  animation: fall 1.35s cubic-bezier(0.333, -1, 0.667, -0.667) both;
+  animation: fall 1.3s cubic-bezier(0.333, -0.52, 0.667, -0.58) 90ms both;
 }
 .sky-hop i {
-  animation: cartwheel 1.35s linear both;
+  animation: cartwheel 1.3s ease-out 90ms both;
 }
 .sky-surprise b {
   position: absolute;
-  top: 56%;
-  left: 58%;
+  top: 60%;
+  right: 4%;
   color: #fff45f;
   font: 400 0.8em/1 var(--display);
   text-shadow: var(--poster-outline);
-  animation: shout 1.1s both;
+  animation: shout 1.08s 90ms both;
 }
 
-@keyframes sails {
-  0%,
-  100% {
-    transform: translateY(var(--float)) rotate(-1.7deg);
-  }
-  50% {
-    transform: translateY(calc(-1 * var(--float))) rotate(1.4deg);
-  }
-}
 @keyframes scatter {
   0%,
   100% {
@@ -341,8 +456,14 @@
 @keyframes lob {
   0% {
     visibility: visible;
+    opacity: 0;
+  }
+  6%,
+  84% {
+    opacity: 1;
   }
   100% {
+    opacity: 0;
     visibility: hidden;
     transform: translateX(-330%);
   }
@@ -353,8 +474,14 @@
   }
 }
 @keyframes cartwheel {
+  from {
+    transform: scale(0.2);
+  }
+  32% {
+    transform: rotate(-170deg) scale(1.28);
+  }
   to {
-    transform: rotate(-450deg);
+    transform: rotate(-450deg) scale(0.66);
   }
 }
 @keyframes shout {

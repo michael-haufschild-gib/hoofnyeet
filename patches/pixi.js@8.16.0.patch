@@ -114,3 +114,265 @@ diff --git a/lib/filters/FilterSystem.mjs b/lib/filters/FilterSystem.mjs
      this._passthroughFilter?.destroy(true);
      this._passthroughFilter = null;
    }
+diff --git a/lib/rendering/renderers/gl/shader/GlShaderSystem.d.ts b/lib/rendering/renderers/gl/shader/GlShaderSystem.d.ts
+--- a/lib/rendering/renderers/gl/shader/GlShaderSystem.d.ts
++++ b/lib/rendering/renderers/gl/shader/GlShaderSystem.d.ts
+@@ -59,6 +59,8 @@
+      */
+     _getProgramData(program: GlProgram): GlProgramData;
+     private _createProgramData;
++    /** Queue a GL link. First use collects the program and its uniforms. */
++    precompile(program: GlProgram): void;
+     destroy(): void;
+     /**
+      * Creates a function that can be executed that will sync the shader as efficiently as possible.
+diff --git a/lib/rendering/renderers/gl/shader/GlShaderSystem.js b/lib/rendering/renderers/gl/shader/GlShaderSystem.js
+--- a/lib/rendering/renderers/gl/shader/GlShaderSystem.js
++++ b/lib/rendering/renderers/gl/shader/GlShaderSystem.js
+@@ -16,8 +16,10 @@
+     this._programDataHash = /* @__PURE__ */ Object.create(null);
+     this._shaderSyncFunctions = /* @__PURE__ */ Object.create(null);
+     this._renderer = renderer;
++    this._linking = new Map();
+   }
+   contextChange(gl) {
++    this._discardLinks();
+     this._gl = gl;
+     this._programDataHash = /* @__PURE__ */ Object.create(null);
+     this._shaderSyncFunctions = /* @__PURE__ */ Object.create(null);
+@@ -92,12 +94,28 @@
+   _getProgramData(program) {
+     return this._programDataHash[program._key] || this._createProgramData(program);
+   }
++  precompile(program) {
++    const key = program._key;
++    if (!this._programDataHash[key] && !this._linking.has(key)) {
++      this._linking.set(key, generateProgram.linkProgram(this._gl, program));
++    }
++  }
++  _discardLinks() {
++    for (const { webGLProgram, glVertShader, glFragShader } of this._linking.values()) {
++      this._gl.deleteProgram(webGLProgram);
++      this._gl.deleteShader(glVertShader);
++      this._gl.deleteShader(glFragShader);
++    }
++    this._linking.clear();
++  }
+   _createProgramData(program) {
+     const key = program._key;
+-    this._programDataHash[key] = generateProgram.generateProgram(this._gl, program);
++    this._programDataHash[key] = generateProgram.generateProgram(this._gl, program, this._linking.get(key));
++    this._linking.delete(key);
+     return this._programDataHash[key];
+   }
+   destroy() {
++    this._discardLinks();
+     for (const key of Object.keys(this._programDataHash)) {
+       this._programDataHash[key].destroy();
+     }
+diff --git a/lib/rendering/renderers/gl/shader/GlShaderSystem.mjs b/lib/rendering/renderers/gl/shader/GlShaderSystem.mjs
+--- a/lib/rendering/renderers/gl/shader/GlShaderSystem.mjs
++++ b/lib/rendering/renderers/gl/shader/GlShaderSystem.mjs
+@@ -1,6 +1,6 @@
+ import { ExtensionType } from '../../../../extensions/Extensions.mjs';
+ import { generateShaderSyncCode } from './GenerateShaderSyncCode.mjs';
+-import { generateProgram } from './program/generateProgram.mjs';
++import { generateProgram, linkProgram } from './program/generateProgram.mjs';
+
+ "use strict";
+ const defaultSyncData = {
+@@ -14,8 +14,10 @@
+     this._programDataHash = /* @__PURE__ */ Object.create(null);
+     this._shaderSyncFunctions = /* @__PURE__ */ Object.create(null);
+     this._renderer = renderer;
++    this._linking = new Map();
+   }
+   contextChange(gl) {
++    this._discardLinks();
+     this._gl = gl;
+     this._programDataHash = /* @__PURE__ */ Object.create(null);
+     this._shaderSyncFunctions = /* @__PURE__ */ Object.create(null);
+@@ -90,12 +92,28 @@
+   _getProgramData(program) {
+     return this._programDataHash[program._key] || this._createProgramData(program);
+   }
++  precompile(program) {
++    const key = program._key;
++    if (!this._programDataHash[key] && !this._linking.has(key)) {
++      this._linking.set(key, linkProgram(this._gl, program));
++    }
++  }
++  _discardLinks() {
++    for (const { webGLProgram, glVertShader, glFragShader } of this._linking.values()) {
++      this._gl.deleteProgram(webGLProgram);
++      this._gl.deleteShader(glVertShader);
++      this._gl.deleteShader(glFragShader);
++    }
++    this._linking.clear();
++  }
+   _createProgramData(program) {
+     const key = program._key;
+-    this._programDataHash[key] = generateProgram(this._gl, program);
++    this._programDataHash[key] = generateProgram(this._gl, program, this._linking.get(key));
++    this._linking.delete(key);
+     return this._programDataHash[key];
+   }
+   destroy() {
++    this._discardLinks();
+     for (const key of Object.keys(this._programDataHash)) {
+       this._programDataHash[key].destroy();
+     }
+diff --git a/lib/rendering/renderers/gl/shader/program/generateProgram.js b/lib/rendering/renderers/gl/shader/program/generateProgram.js
+--- a/lib/rendering/renderers/gl/shader/program/generateProgram.js
++++ b/lib/rendering/renderers/gl/shader/program/generateProgram.js
+@@ -10,7 +10,7 @@
+ var logProgramError = require('./logProgramError.js');
+
+ "use strict";
+-function generateProgram(gl, program) {
++function linkProgram(gl, program) {
+   const glVertShader = compileShader.compileShader(gl, gl.VERTEX_SHADER, program.vertex);
+   const glFragShader = compileShader.compileShader(gl, gl.FRAGMENT_SHADER, program.fragment);
+   const webGLProgram = gl.createProgram();
+@@ -29,6 +29,10 @@
+     }
+   }
+   gl.linkProgram(webGLProgram);
++  return { webGLProgram, glVertShader, glFragShader };
++}
++function generateProgram(gl, program, link = linkProgram(gl, program)) {
++  const { webGLProgram, glVertShader, glFragShader } = link;
+   if (!gl.getProgramParameter(webGLProgram, gl.LINK_STATUS)) {
+     logProgramError.logProgramError(gl, webGLProgram, glVertShader, glFragShader);
+   }
+@@ -53,5 +57,6 @@
+   return glProgram;
+ }
+
++exports.linkProgram = linkProgram;
+ exports.generateProgram = generateProgram;
+ //# sourceMappingURL=generateProgram.js.map
+diff --git a/lib/rendering/renderers/gl/shader/program/generateProgram.mjs b/lib/rendering/renderers/gl/shader/program/generateProgram.mjs
+--- a/lib/rendering/renderers/gl/shader/program/generateProgram.mjs
++++ b/lib/rendering/renderers/gl/shader/program/generateProgram.mjs
+@@ -8,7 +8,7 @@
+ import { logProgramError } from './logProgramError.mjs';
+
+ "use strict";
+-function generateProgram(gl, program) {
++function linkProgram(gl, program) {
+   const glVertShader = compileShader(gl, gl.VERTEX_SHADER, program.vertex);
+   const glFragShader = compileShader(gl, gl.FRAGMENT_SHADER, program.fragment);
+   const webGLProgram = gl.createProgram();
+@@ -27,6 +27,10 @@
+     }
+   }
+   gl.linkProgram(webGLProgram);
++  return { webGLProgram, glVertShader, glFragShader };
++}
++function generateProgram(gl, program, link = linkProgram(gl, program)) {
++  const { webGLProgram, glVertShader, glFragShader } = link;
+   if (!gl.getProgramParameter(webGLProgram, gl.LINK_STATUS)) {
+     logProgramError(gl, webGLProgram, glVertShader, glFragShader);
+   }
+@@ -51,5 +55,5 @@
+   return glProgram;
+ }
+
+-export { generateProgram };
++export { generateProgram, linkProgram };
+ //# sourceMappingURL=generateProgram.mjs.map
+diff --git a/lib/rendering/renderers/gl/texture/GlTextureSystem.mjs b/lib/rendering/renderers/gl/texture/GlTextureSystem.mjs
+--- a/lib/rendering/renderers/gl/texture/GlTextureSystem.mjs
++++ b/lib/rendering/renderers/gl/texture/GlTextureSystem.mjs
+@@ -171,7 +171,7 @@
+     applyStyleParams(
+       source.style,
+       gl,
+-      source.mipLevelCount > 1,
++      this._useMipmaps(source),
+       this._renderer.context.extensions.anisotropicFiltering,
+       "texParameteri",
+       glTexture.target,
+@@ -214,10 +214,15 @@
+       throw new Error("[GlTextureSystem] Unsupported texture target for empty allocation.");
+     }
+     this._applyMipRange(glTexture, source);
+-    if (source.autoGenerateMipmaps && source.mipLevelCount > 1) {
++    if (source.autoGenerateMipmaps && this._useMipmaps(source)) {
+       this.onUpdateMipmaps(source, false);
+     }
+   }
++  _useMipmaps(source) {
++    // A partial sheet can also be open in a WebGL1 export. Choose the
++    // filter per context and leave the other reader's source intact.
++    return source.mipLevelCount > 1 && (source.lodMaxClamp == null || this._renderer.context.webGLVersion === 2);
++  }
+   onUpdateMipmaps(source, bind = true) {
+     if (bind) this.bindSource(source, 0);
+     const glTexture = this.getGlSource(source);
+@@ -338,7 +343,7 @@
+     const gl = this._gl;
+     const maxLevel = Math.max((source.mipLevelCount | 0) - 1, 0);
+     gl.texParameteri(glTexture.target, gl.TEXTURE_BASE_LEVEL, 0);
+-    gl.texParameteri(glTexture.target, gl.TEXTURE_MAX_LEVEL, maxLevel);
++    gl.texParameteri(glTexture.target, gl.TEXTURE_MAX_LEVEL, Math.min(maxLevel, source.lodMaxClamp ?? maxLevel));
+   }
+   _initSampler(style) {
+     const gl = this._gl;
+@@ -347,7 +352,7 @@
+     applyStyleParams(
+       style,
+       gl,
+-      this._boundTextures[this._activeTextureLocation].mipLevelCount > 1,
++      this._useMipmaps(this._boundTextures[this._activeTextureLocation]),
+       this._renderer.context.extensions.anisotropicFiltering,
+       "samplerParameteri",
+       glSampler,
+diff --git a/lib/rendering/renderers/gl/texture/GlTextureSystem.js b/lib/rendering/renderers/gl/texture/GlTextureSystem.js
+--- a/lib/rendering/renderers/gl/texture/GlTextureSystem.js
++++ b/lib/rendering/renderers/gl/texture/GlTextureSystem.js
+@@ -173,7 +173,7 @@
+     applyStyleParams.applyStyleParams(
+       source.style,
+       gl,
+-      source.mipLevelCount > 1,
++      this._useMipmaps(source),
+       this._renderer.context.extensions.anisotropicFiltering,
+       "texParameteri",
+       glTexture.target,
+@@ -216,10 +216,15 @@
+       throw new Error("[GlTextureSystem] Unsupported texture target for empty allocation.");
+     }
+     this._applyMipRange(glTexture, source);
+-    if (source.autoGenerateMipmaps && source.mipLevelCount > 1) {
++    if (source.autoGenerateMipmaps && this._useMipmaps(source)) {
+       this.onUpdateMipmaps(source, false);
+     }
+   }
++  _useMipmaps(source) {
++    // A partial sheet can also be open in a WebGL1 export. Choose the
++    // filter per context and leave the other reader's source intact.
++    return source.mipLevelCount > 1 && (source.lodMaxClamp == null || this._renderer.context.webGLVersion === 2);
++  }
+   onUpdateMipmaps(source, bind = true) {
+     if (bind) this.bindSource(source, 0);
+     const glTexture = this.getGlSource(source);
+@@ -340,7 +345,7 @@
+     const gl = this._gl;
+     const maxLevel = Math.max((source.mipLevelCount | 0) - 1, 0);
+     gl.texParameteri(glTexture.target, gl.TEXTURE_BASE_LEVEL, 0);
+-    gl.texParameteri(glTexture.target, gl.TEXTURE_MAX_LEVEL, maxLevel);
++    gl.texParameteri(glTexture.target, gl.TEXTURE_MAX_LEVEL, Math.min(maxLevel, source.lodMaxClamp ?? maxLevel));
+   }
+   _initSampler(style) {
+     const gl = this._gl;
+@@ -349,7 +354,7 @@
+     applyStyleParams.applyStyleParams(
+       style,
+       gl,
+-      this._boundTextures[this._activeTextureLocation].mipLevelCount > 1,
++      this._useMipmaps(this._boundTextures[this._activeTextureLocation]),
+       this._renderer.context.extensions.anisotropicFiltering,
+       "samplerParameteri",
+       glSampler,

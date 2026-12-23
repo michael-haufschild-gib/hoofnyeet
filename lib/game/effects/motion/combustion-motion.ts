@@ -18,7 +18,7 @@ const smooth = (n: number) => {
 
 /**
  * The billow for one ignition at `time`, or null when the cue is not an
- * ignition or has burnt out. `width` and `height` are world units, `alpha` and
+ * ignition or has burnt out. `width` and `height` are world units, `burn` and
  * `heat` are 0..1 shader weights, and `y` is pinned at or above the ground
  * plane. `cue.power` is clamped to 0.4..2.2 before it sizes anything.
  */
@@ -26,17 +26,17 @@ export function combustionPose(cue: CarnageCue, time: number) {
   const age = time - cue.at;
   if (cue.kind !== 'ignite' || age < 0 || time >= cue.at + COMBUSTION_LIFE)
     return null;
-  const growth = smooth(age / 0.19);
-  const fade = 1 - smooth((age - 0.68) / (COMBUSTION_LIFE - 0.68));
+  // It leaps past its size and drops back before it starts to feed.
+  const growth = 1 - Math.exp(-17 * age) * Math.cos(19 * age);
   const power = Math.max(0.4, Math.min(2.2, cue.power));
   return {
     id: cue.id,
     age,
     x: cue.x,
     y: Math.min(-2, cue.y + 8),
-    width: (100 + power * 74) * (0.45 + growth * 0.55),
-    height: (90 + power * 59) * (0.38 + growth * 0.62) + age * 19,
-    alpha: growth * fade * 0.93,
+    width: (118 + power * 84) * (0.4 + growth * 0.6),
+    height: (142 + power * 92) * growth + age * 22,
+    burn: smooth((age - 0.52) / (COMBUSTION_LIFE - 0.52)),
     seed: noise(cue.seed, 231) * 19,
     heat: 1 - smooth((age - 0.34) / 0.91),
   };

@@ -1,3 +1,4 @@
+import { support, type Footing } from './encores/support';
 import RAPIER from '@dimforge/rapier2d-compat';
 import {
   stompCharge,
@@ -6,22 +7,14 @@ import {
   type LastStomp,
 } from '../catalogue/crash-show';
 import { GROUND_Y } from '../art/geometry';
+import type { GameState } from '../game-state';
+import { footfall, spitUp } from './comedy/footfall';
 import { CARRIAGE_FINISH } from '../catalogue/encores/banking';
 import { floorOnly } from './pieces';
 import type { CarnageLog } from './log';
 import { SCALE, underSole, type CrashStage } from './stage';
 
 type Rig = Map<number, RAPIER.RigidBody>;
-
-interface Footing extends RAPIER.Vector {
-  bodyId: number;
-  propId?: number;
-}
-
-interface Support {
-  body: RAPIER.RigidBody;
-  contact?: Footing;
-}
 
 /** Tuck upward for a split second, close to the apex for the best score. */
 export function beginStomp(
@@ -51,9 +44,10 @@ export function beginStomp(
     if (!body.isDynamic()) continue;
     const v = body.linvel();
     body.setGravityScale(1, true);
-    body.setLinvel({ x: v.x * 0.55, y: Math.min(-4, v.y * 0.55) }, true);
+    if (!stage.rolling)
+      body.setLinvel({ x: v.x * 0.55, y: Math.min(-4, v.y * 0.55) }, true);
   }
-  stage.focus.setAngvel(7, true);
+  if (!stage.rolling) stage.focus.setAngvel(7, true);
   log.emit('stomp', p.x * SCALE, p.y * SCALE, 0.85);
   return {
     ...show,
@@ -89,56 +83,6 @@ function grip(stage: CrashStage, planted: boolean) {
   const rule = RAPIER.CoefficientCombineRule;
   jaw.setFriction(planted ? 1.6 : 0);
   jaw.setFrictionCombineRule(planted ? rule.Average : rule.Min);
-}
-
-function lowerContact(
-  stage: CrashStage,
-  from: RAPIER.Collider,
-  to: RAPIER.Collider,
-): RAPIER.Vector | null {
-  let contact: RAPIER.Vector | null = null;
-  stage.world.contactPair(from, to, (m, flipped) => {
-    if (m.numSolverContacts() && (flipped ? -1 : 1) * m.normal().y > 0.35)
-      contact = m.solverContactPoint(0);
-  });
-  return contact;
-}
-
-function queueSupports(
-  stage: CrashStage,
-  queue: Map<number, Support>,
-  { body, contact }: Support,
-) {
-  if (!body.numColliders()) return;
-  const collider = body.collider(0);
-  stage.world.contactPairsWith(collider, (other) => {
-    const next = other.parent();
-    if (!next || queue.has(next.handle)) return;
-    const point = lowerContact(stage, collider, other);
-    if (!point) return;
-    // Keep the pair touching the pony all the way down a stack of props.
-    queue.set(next.handle, {
-      body: next,
-      contact: contact ?? {
-        x: point.x,
-        y: point.y,
-        bodyId: body.handle,
-        propId: stage.pieces.get(next.handle)?.body.handle,
-      },
-    });
-  });
-}
-
-// Follow contacts down through the pile. Magnet cargo can be four thousand
-// pixels up, so landing on another falling body must not brake the dive.
-function support(stage: CrashStage, rig: Rig) {
-  const queue = new Map<number, Support>();
-  for (const body of rig.values()) queue.set(body.handle, { body });
-  for (const step of queue.values()) {
-    if (step.contact && !step.body.isDynamic()) return step.contact;
-    queueSupports(stage, queue, step);
-  }
-  return undefined;
 }
 
 function scatter(
@@ -292,7 +236,12 @@ export function stepStomp(
   show: CrashShow,
   stomp: LastStomp,
   version: number | undefined,
+  game?: GameState,
 ): CrashShow {
+  if (stomp.strike) {
+    spitUp(game, log, stage.elapsed, stomp.strike);
+    return show;
+  }
   // A possessed bomb can vanish during windup. Follow the surviving head
   // without charging twice or moving the boot in earlier replay frames.
   if (show.antics && stomp.bodyId !== stage.focus.handle) {
@@ -307,9 +256,13 @@ export function stepStomp(
     if (show.antics) grip(stage, false);
     return show;
   }
-  const finish = settleSole(stage, log, show, stomp, version);
-  if (version === 10 && finish.stomp?.strike) flatten(stage);
-  return finish;
+  return settleSole(stage, log, show, stomp, version ?? 0, game);
+}
+
+// Twelve 120 Hz ticks hold the compressed frame for a real 100 ms.
+// Legacy replays and missed launches retain the original short pause.
+function pauseAtStrike(version: number, game?: GameState) {
+  return version >= 11 && !game?.jumpMiss && !game?.failed ? 0.098 : 0.07;
 }
 
 function settleSole(
@@ -317,7 +270,8 @@ function settleSole(
   log: CarnageLog,
   show: CrashShow,
   stomp: LastStomp,
-  version: number | undefined,
+  version: number,
+  game?: GameState,
 ): CrashShow {
   const rig = stage.connectedBodies();
   const hit = support(stage, rig);
@@ -327,8 +281,16 @@ function settleSole(
   }
   if (show.antics) grip(stage, true);
   const strike = land(stage, stomp, rig, hit);
-  if ((version ?? 0) >= 10) stamp(stage, log, hit, strike.energy);
-  log.emit('wallop', hit.x * SCALE, hit.y * SCALE, 0.95, 0.07);
+  if (version >= 10) stamp(stage, log, hit, strike.energy);
+  log.emit(
+    'wallop',
+    hit.x * SCALE,
+    hit.y * SCALE,
+    0.95,
+    pauseAtStrike(version, game),
+  );
   if (!show.bank) log.havoc += strike.points;
+  if (version >= 10) flatten(stage);
+  if (game && version >= 11) footfall(log, game, stage.elapsed);
   return { ...show, stomp: { ...stomp, strike } };
 }

@@ -27,7 +27,7 @@ function obstruction(cast: Director, a: Act) {
   // Let the wheels pass or the chute open before inviting the next act.
   // An airborne lead gets a clean stage instead of an empty drive-by.
   if (a.mark.y < -147 || a.rise < -6) return 0;
-  if (!cast.drove && a.roll() < 0.45) {
+  if (!a.stage.rolling && !cast.drove && a.roll() < 0.45) {
     emergency(a, true);
     return 0.566;
   }
@@ -176,7 +176,7 @@ export class LastLaugh {
     const target = a.lead(0.077);
     // After the note, the wet remains settle into the heap. This is
     // ordinary drag on the principal. The stage is still free to collapse.
-    a.stage.focus.setLinearDamping(3.1);
+    if (!a.stage.rolling) a.stage.focus.setLinearDamping(3.1);
     // Let the hit land, show the recoil, then the boot. Throwing another
     // lorryload at this point used to bury the result of every hand.
     this.readyAt = this.solo

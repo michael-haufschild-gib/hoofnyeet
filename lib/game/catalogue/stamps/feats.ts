@@ -1,9 +1,9 @@
 import type { WorldId } from '../../content';
-import type { GameState } from '../../game-state';
+import { LATER_CIRCUITS } from './later-circuits';
 
 import {
   count,
-  type Reading,
+  type CourseFeats,
   landed,
   rolls,
   flap,
@@ -13,23 +13,12 @@ import {
   sends,
   volunteers,
   boostTask,
-  paidTask,
   both,
 } from './readings';
 
-interface Feat {
-  title: string;
-  task: string;
-  hint: string;
-  read: (game: GameState) => Reading;
-}
-
 /** Each course teaches one airborne choice and one wreck move. The boss
  * combines the same two receipts, independently of the visiting cast. */
-export const FEATS: Record<
-  WorldId,
-  { flight: Feat; crash: Feat & { paidBounces?: number }; boss: string }
-> = {
+export const FEATS: Record<WorldId, CourseFeats> = {
   farm: {
     flight: {
       title: 'Grade A eggs',
@@ -235,89 +224,5 @@ export const FEATS: Record<
     },
     boss: 'Cuckoo coup',
   },
-  glue: {
-    flight: {
-      title: 'Rubber cement',
-      task: 'Spin twice',
-      hint: 'Two turns roll you into one convenient lump.',
-      read: (s) => rolls(s, 2),
-    },
-    crash: {
-      title: 'Peel here',
-      task: 'Send 2 guests and boost',
-      hint: 'Spin for two riders. Bounce them off. BOOST or leave it to the shoe.',
-      read: (s) => sends(s, 2, 2),
-    },
-    boss: 'Stuck for life',
-  },
-  chapel: {
-    flight: {
-      title: 'Till bits do us part',
-      task: 'Flap and catch a guest',
-      hint: 'Flap once. Spin for a witness. Either order.',
-      read: (s) => both(guests(s, 1), flap(s)),
-    },
-    crash: {
-      title: 'His and hearse',
-      ...paidTask(2),
-    },
-    boss: 'Just buried',
-  },
-  vault: {
-    flight: {
-      title: 'The inside man',
-      task: 'Spin twice and catch a guest',
-      hint: 'Get a getaway driver. Two spins should knock one loose.',
-      read: (s) => both(rolls(s, 2), guests(s, 1)),
-    },
-    crash: {
-      title: 'Overdrawn',
-      paidBounces: 3,
-      task: 'Send 1 and boost 3 bounces',
-      hint: 'Bring a rider. Bounce 3 times. BOOST what you can. The shoe takes the rest.',
-      read: (s) => sends(s, 1, 3),
-    },
-    boss: 'Pints of interest',
-  },
-  radio: {
-    flight: {
-      title: 'Two for the show',
-      task: 'Catch 2 guests',
-      hint: 'Spin until two idiots join your breakfast show.',
-      read: (s) => guests(s, 2),
-    },
-    crash: {
-      title: 'First caller',
-      task: 'Recruit a volunteer and boost',
-      hint: 'Bounce your riders off, then again for a volunteer. Hit BOOST.',
-      read: (s) => volunteers(s, 1),
-    },
-    boss: 'Offensive content',
-  },
-  hatchery: {
-    flight: {
-      title: 'Breech delivery',
-      task: 'Flap and spin twice',
-      hint: 'Flap once, spin twice. Either order. If it pecks back, push harder.',
-      read: (s) => both(rolls(s, 2), flap(s)),
-    },
-    crash: {
-      title: 'Incubator trauma',
-      ...paidTask(4),
-    },
-    boss: 'Big little bastard',
-  },
-  uranus: {
-    flight: {
-      title: 'Orbital blockage',
-      task: 'Spin 3 times',
-      hint: 'Unscrew the planet. Three whole spins. Either way up at impact.',
-      read: (s) => rolls(s, 3),
-    },
-    crash: {
-      title: 'Five cheek salute',
-      ...paidTask(5),
-    },
-    boss: 'The second Big Bang',
-  },
+  ...LATER_CIRCUITS,
 };

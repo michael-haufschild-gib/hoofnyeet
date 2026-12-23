@@ -1,3 +1,4 @@
+import { MUSIC_AUDIO, courseTrack } from '../lib/game/audio/mix/backing';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
@@ -9,12 +10,7 @@ import {
 } from '../lib/game/audio/arcade';
 import { CHARTS } from '../lib/game/audio/charts';
 import { scoreCue } from '../lib/game/audio/conductor';
-import {
-  MUSIC_AUDIO,
-  courseTrack,
-  eventAudio,
-  levelAudio,
-} from '../lib/game/catalogue/audio-assets';
+import { eventAudio, levelAudio } from '../lib/game/catalogue/audio-assets';
 import { KITS, type KitWorld } from '../lib/game/catalogue/kits';
 import { WORLDS, worldById } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';

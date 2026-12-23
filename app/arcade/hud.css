@@ -117,7 +117,7 @@
 .crew-strip small {
   display: block;
   font:
-    900 var(--sub)/1 Nunito,
+    900 var(--sub)/1 var(--copy),
     sans-serif;
   text-transform: none;
   text-wrap: balance;
@@ -242,7 +242,7 @@
 .ability-hint small {
   display: block;
   font:
-    900 var(--sub)/1 Nunito,
+    900 var(--sub)/1 var(--copy),
     sans-serif;
   margin-top: 4px;
 }
@@ -302,7 +302,7 @@
 
 .boss-tasks {
   font:
-    900 0.94em/1 Nunito,
+    900 0.94em/1 var(--copy),
     sans-serif;
 }
 

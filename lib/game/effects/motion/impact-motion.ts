@@ -44,34 +44,3 @@ export function impactMote(m: MoteMotion, time: number) {
     size: m.size * (1 - p + p * m.grow),
   };
 }
-
-/**
- * A shock ring queued by an impact: `born` and `life` in seconds, `x`/`y` in
- * world units, `radius` the world-unit reach it expands to, and `power` its
- * peak strength (0..1) before the falloff.
- */
-export interface PressureWave {
-  born: number;
-  x: number;
-  y: number;
-  life: number;
-  radius: number;
-  power: number;
-}
-
-/**
- * The ring's state at `time`, or null before it is born and after it expires.
- * The radius eases from 8 world units out to `wave.radius` while the power
- * falls off quadratically, so the distortion weakens as the ring widens.
- */
-export function pressureWave(wave: PressureWave, time: number) {
-  const age = time - wave.born;
-  if (time < wave.born || time >= wave.born + wave.life) return null;
-  const p = age / wave.life;
-  return {
-    x: wave.x,
-    y: wave.y,
-    radius: 8 + wave.radius * (1 - (1 - p) ** 2),
-    power: wave.power * (1 - p) ** 2,
-  };
-}

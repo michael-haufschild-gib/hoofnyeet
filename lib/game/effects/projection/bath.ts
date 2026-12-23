@@ -1,7 +1,9 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
+import { openingFade, shareSky } from '../../acts/curtain';
 import type { GameState } from '../../game-state';
 import { smoothStep } from '../../weather/clock';
 import { BREATH, soapWindow } from '../../acts/shampoo';
+import { shrink, solid } from '../motion/exit';
 import { FILTER_VERTEX } from '../shaders/filter-vertex';
 import { proceduralProgram, SceneFilter } from '../shaders/procedural-program';
 import { SOAP } from './refraction';
@@ -28,12 +30,17 @@ function film(s: GameState) {
   const opening = soapWindow(s);
   const shot = pop(s, opening, flight);
   if (!shot) return;
+  // The bubble becomes a real flap opportunity. Bring its rim back with
+  // the seal, before the earliest playable breath at 0.36 seconds.
+  const seal = flight ? smoothStep(0, 0.29, s.phaseTime) : 0;
+  const arrival =
+    smoothStep(0.0, 0.69, age) * (1 - openingFade(s) * (1 - seal));
   return {
     ...shot,
     charge: Number(flight && s.phaseTime >= opening),
     flight,
-    arrival: smoothStep(0.0, 0.69, age),
-    seal: flight ? smoothStep(0, 0.29, s.phaseTime) : 0,
+    arrival,
+    seal,
     fill: running ? smoothStep(0.7, 3.8, age) : 1,
     fade: 1 - smoothStep(0.89, 1.43, shot.elapsed),
   };
@@ -41,14 +48,20 @@ function film(s: GameState) {
 
 type Lather = NonNullable<ReturnType<typeof film>>;
 
-function tub(r: Picture, p: Lather, t: number) {
+function tub(r: Picture, p: Lather, t: number, room: number) {
   const tall = r.h > r.w;
   const hang = r.reduced ? 1 : smoothStep(0, 0.75, p.elapsed);
   const out = r.reduced ? 0 : 1 - p.fade;
-  const scale = Math.min(r.w * (tall ? 0.44 : 0.21), r.h * 0.361);
+  const split = tall ? room : 0;
+  const scale = Math.min(
+    r.w * (tall ? 0.44 - 0.17 * split : 0.21),
+    r.h * 0.361,
+  );
   const size = scale * (0.68 + 0.32 * p.arrival) * (1 - 0.42 * p.seal);
   const x =
-    (tall ? r.w * (0.3 - 0.113 * p.seal) : r.w * 0.165) +
+    (tall
+      ? r.w * (0.3 - 0.113 * p.seal - 0.135 * split * (1 - p.seal))
+      : r.w * 0.165) +
     size * 0.064 * Math.sin(t * 3) -
     out * size;
   const y =
@@ -136,10 +149,10 @@ export class Bath {
     const shot = film(s);
     if (!shot) return;
     const clock = r.reduced ? 1.5 : now;
-    const pose = tub(r, shot, clock);
+    const pose = tub(r, shot, clock, shareSky(s, r.reduced));
     this.view.visible = true;
-    this.view.alpha = shot.arrival;
-    this.blow(pose, shot, clock);
+    this.view.alpha = r.reduced ? shot.arrival : solid(shot.arrival);
+    this.blow(pose, shot, clock, r.reduced);
     if (shot.spit >= 0) this.spit(pose, shot.spit, r.reduced, r.gentle);
     else this.float(pose, shot, clock, r.gentle, s.seed);
     this.bite(pose, shot, r.reduced, r.gentle);
@@ -160,12 +173,13 @@ export class Bath {
     this.filter.enabled = true;
   }
 
-  private blow(b: Bowl, p: Lather, t: number) {
+  private blow(b: Bowl, p: Lather, t: number, still: boolean) {
     const { x, y, size } = b;
     const { elapsed, won } = p;
     this.whale.visible = p.fade > 0;
     if (!this.whale.visible) return;
-    this.whale.alpha = p.fade;
+    this.whale.alpha = still ? p.fade : solid(p.fade);
+    const whole = still ? 1 : shrink(p.arrival * p.fade);
     const pop = won && elapsed > 0.035;
     const tex = this.art[pop ? 'deflated' : 'whale'];
     if (tex) this.whale.texture = tex;
@@ -177,8 +191,8 @@ export class Bath {
       y + size * surprise * 0.17,
     );
     this.whale.setSize(
-      size * (1 - breath + surprise * 0.28),
-      size * (1 + breath + surprise * 0.23),
+      size * whole * (1 - breath + surprise * 0.28),
+      size * whole * (1 + breath + surprise * 0.23),
     );
     this.whale.rotation = 0.068 * Math.cos(t * 3.72) - 0.26 * surprise;
   }
@@ -211,7 +225,7 @@ export class Bath {
     );
     teeth.setSize(size * (0.32 + 0.48 * smoothStep(0, 0.16, t)));
     teeth.rotation = still ? 0 : -9.4 * t;
-    teeth.alpha = 1 - smoothStep(0.58, 0.76, age);
+    teeth.alpha = solid(1 - smoothStep(0.58, 0.76, age));
   }
 
   private bite(b: Bowl, p: Lather, still: boolean, gentle: boolean) {
@@ -232,6 +246,6 @@ export class Bath {
     const size = b.size * (0.38 + 0.43 * take);
     this.prize.setSize(size * (1 + up / b.size));
     this.prize.rotation = still ? 0 : -5.94 * (1 - take) - leave * 6.9;
-    this.prize.alpha = p.fade * (1 - smoothStep(0.7, 1.33, t));
+    this.prize.alpha = solid(p.fade * (1 - smoothStep(0.7, 1.33, t)));
   }
 }

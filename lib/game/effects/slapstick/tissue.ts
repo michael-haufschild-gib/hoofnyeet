@@ -39,6 +39,9 @@ void main() {
 }
 `;
 
+/** Also used by the loading pass before any stroke buffers exist. */
+export const tissueProgram = { vertex, fragment };
+
 // A solid stroke has no texture coordinates or texture index. Keep the
 // positions in the same local float precision and the same four ink bytes.
 function paper() {
@@ -122,7 +125,7 @@ export class Tissue extends Mesh<Geometry, Shader> {
   /** A standalone brush can be measured without a WebGL display. */
   mount() {
     this.shader ??= new SceneShader({
-      gl: { vertex, fragment },
+      gl: tissueProgram,
       resources: {},
     });
     return this;

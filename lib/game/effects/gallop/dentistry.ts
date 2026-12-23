@@ -84,7 +84,7 @@ function clap(p: Players, rig: Mount, z: number, pulse: number, age: number) {
 }
 
 // A tooth lands the hit, then immediately regrets it.
-function witness(p: Players, age: number) {
+function witness(p: Players, age: number, foam: boolean) {
   const t = (age - 0.153) / 0.41;
   if (t < 0 || t >= 1) return;
   const fall = t * (t * 153 - 148);
@@ -92,9 +92,11 @@ function witness(p: Players, age: number) {
   const y = -13 + fall;
   const alpha = 1 - smoothStep(0.66, 1, t);
   const size = 66 * (0.53 + 0.47 * smoothStep(0, 0.13, t));
+  // This molar belongs to the wind-up dentures. They spit furious
+  // little bars of soap. Save the red spray for an actual casualty.
   for (let i = 0; i < Math.ceil(6 * p.density); i++) {
     p.print(
-      'droplet',
+      foam ? 'soap' : 'droplet',
       x + 16 + Math.sin(61 * i) * 46 * t,
       y + t * (25 * i - 39),
       10 + i * 1.6,
@@ -123,6 +125,7 @@ export function launchProps(p: Players, rig: Mount, s: GameState, z: number) {
   if (rig.reduced) return;
   // Snaps are at least 310 ms apart. A tooth clears after 563 ms,
   // so at most two throws can be in flight together.
-  if (v.priorSnapAt !== undefined) witness(p, t - v.priorSnapAt);
-  witness(p, age);
+  const foam = (s.contentVersion ?? 0) >= 11;
+  if (v.priorSnapAt !== undefined) witness(p, t - v.priorSnapAt, foam);
+  witness(p, age, foam);
 }

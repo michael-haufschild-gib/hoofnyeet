@@ -1,4 +1,6 @@
 import { vaultCarry } from '../../acts/vault';
+import { GOLD_QUALITY } from '../../data/takeoff';
+export { GOLD_QUALITY };
 import {
   PHYSICS,
   TRACK,
@@ -6,7 +8,10 @@ import {
   type jumpTarget,
 } from '../../game-state';
 
-type Takeoff = Pick<GameState, 'quality' | 'speed' | 'vault'>;
+type Takeoff = Pick<
+  GameState,
+  'quality' | 'speed' | 'vault' | 'contentVersion'
+>;
 
 /** World units between stride beats. Shared by the four-hoof gallop and audio. */
 export const HOOFBEAT = 34;
@@ -18,8 +23,6 @@ export function hoofPosition(x: number) {
 
 /** A hoof-width of gold in the middle of the board. No frame-perfect
  * bullseye required. The two sides of the stripe have identical physics. */
-export const GOLD_QUALITY = 0.87;
-/** Half the width of the gold takeoff stripe, in course pixels. */
 export const GOLD_RADIUS = TRACK.width * 0.5 * (1 - GOLD_QUALITY);
 
 /** Only paint the part of the target that can be reached before the post. */
@@ -39,7 +42,10 @@ export function launchPower(s: Takeoff) {
     strike *
     (0.48 + 0.52 * strike) *
     (0.63 + 0.37 * Math.min(1, Math.max(0, speed)));
-  return Math.min(1, power + vaultCarry(s.vault));
+  // Tricks can recover part of a weak strike. Preserve the advantage of
+  // better timing even when both vault controls are hammered every tick.
+  const room = (s.contentVersion ?? 0) >= 11 ? 1 - power : 1;
+  return Math.min(1, power + vaultCarry(s.vault) * room);
 }
 
 /** Reserve 100 for full pace and a genuine hit. A millimetre outside the

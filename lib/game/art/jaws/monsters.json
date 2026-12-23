@@ -1,0 +1,158 @@
+{
+  "jaw-shark": {
+    "jaw-shark-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 127
+    },
+    "jaw-shark-lower": {
+      "left": 2,
+      "top": 133,
+      "width": 502,
+      "height": 74
+    },
+    "jaw-shark-bed": {
+      "left": 2,
+      "top": 211,
+      "width": 508,
+      "height": 55
+    },
+    "jaw-shark-snack": {
+      "left": 2,
+      "top": 270,
+      "width": 116,
+      "height": 79
+    }
+  },
+  "jaw-toad": {
+    "jaw-toad-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 148
+    },
+    "jaw-toad-lower": {
+      "left": 2,
+      "top": 154,
+      "width": 494,
+      "height": 80
+    },
+    "jaw-toad-bed": {
+      "left": 2,
+      "top": 238,
+      "width": 508,
+      "height": 66
+    },
+    "jaw-toad-snack": {
+      "left": 2,
+      "top": 308,
+      "width": 116,
+      "height": 101
+    }
+  },
+  "jaw-piano": {
+    "jaw-piano-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 158
+    },
+    "jaw-piano-lower": {
+      "left": 2,
+      "top": 164,
+      "width": 501,
+      "height": 78
+    },
+    "jaw-piano-bed": {
+      "left": 2,
+      "top": 246,
+      "width": 508,
+      "height": 54
+    },
+    "jaw-piano-snack": {
+      "left": 2,
+      "top": 304,
+      "width": 48,
+      "height": 116
+    }
+  },
+  "jaw-toilet": {
+    "jaw-toilet-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 195
+    },
+    "jaw-toilet-lower": {
+      "left": 2,
+      "top": 201,
+      "width": 460,
+      "height": 93
+    },
+    "jaw-toilet-bed": {
+      "left": 2,
+      "top": 298,
+      "width": 508,
+      "height": 70
+    },
+    "jaw-toilet-snack": {
+      "left": 2,
+      "top": 372,
+      "width": 85,
+      "height": 116
+    }
+  },
+  "jaw-burger": {
+    "jaw-burger-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 163
+    },
+    "jaw-burger-lower": {
+      "left": 2,
+      "top": 169,
+      "width": 506,
+      "height": 114
+    },
+    "jaw-burger-bed": {
+      "left": 2,
+      "top": 287,
+      "width": 508,
+      "height": 61
+    },
+    "jaw-burger-snack": {
+      "left": 2,
+      "top": 352,
+      "width": 116,
+      "height": 112
+    }
+  },
+  "jaw-gift": {
+    "jaw-gift-upper": {
+      "left": 2,
+      "top": 2,
+      "width": 508,
+      "height": 160
+    },
+    "jaw-gift-lower": {
+      "left": 2,
+      "top": 166,
+      "width": 482,
+      "height": 67
+    },
+    "jaw-gift-bed": {
+      "left": 2,
+      "top": 237,
+      "width": 508,
+      "height": 44
+    },
+    "jaw-gift-snack": {
+      "left": 2,
+      "top": 285,
+      "width": 116,
+      "height": 115
+    }
+  }
+}

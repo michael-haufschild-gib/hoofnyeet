@@ -1,3 +1,4 @@
+@import './key-picker.css';
 .settings-tabs {
   display: grid;
   grid-template-columns: 1.15fr 1.35fr 0.94fr;
@@ -32,31 +33,22 @@
   display: flex;
   gap: 5px;
   align-items: center;
-  margin: 6px 0 6px auto;
+  margin: 14px auto 0;
+  min-height: 42px;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: 13px;
+  background: #ffdfb5;
+  border: 2px solid #d99d7e;
   color: #762671;
   font-weight: 1000;
-  min-height: 36px;
 }
 .collection-link:hover {
   text-decoration: underline;
 }
-.setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75em 0;
-  gap: 1em;
-  min-height: 52px;
-  cursor: pointer;
-}
-.setting-row + .setting-row {
-  border-top: 2px dashed #e9b77c;
-}
-.setting-row b,
 .challenge-choices b {
   font: 400 1.3em/1.15 var(--display);
 }
-.setting-row small,
 .challenge-choices small {
   display: block;
   color: #743659;
@@ -96,20 +88,12 @@
 .horse-dialog [data-checked] [data-slot='switch-thumb'] {
   transform: translateX(23px);
 }
-#stable-controls h3 {
-  margin-top: 1em;
-}
-.remap-buttons,
 .challenge-choices {
   display: grid;
   gap: 10px;
   margin-top: 0.78em;
 }
-.remap-buttons {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.challenge-choices button,
-.remap-buttons button {
+.challenge-choices button {
   background: white;
   border: 2.5px solid;
   border-radius: 13px;
@@ -117,15 +101,8 @@
   min-height: 46px;
   padding: 0.66em;
 }
-.remap-buttons button {
-  font-size: 0.88em;
-  line-height: 1.26;
-  font-weight: 900;
-}
-.remap-buttons button[aria-pressed='true'] {
-  background: #ffe743;
-}
 .rule-intro {
+  margin-top: 18px;
   color: #67284e;
 }
 .challenge-choices button {
@@ -151,6 +128,7 @@
   box-shadow: none;
 }
 .wardrobe-heading {
+  margin-top: 18px;
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -256,8 +234,7 @@
 @media (hover: hover) {
   .pony-option:enabled:hover,
   .hat-option:enabled:hover,
-  .challenge-choices button:enabled:hover,
-  .remap-buttons button:hover {
+  .challenge-choices button:enabled:hover {
     transform: translateY(-3px);
     background: #fff488;
   }
@@ -307,9 +284,6 @@
   }
   .hat-option {
     display: flex;
-  }
-  .remap-buttons {
-    grid-template-columns: 1fr;
   }
 }
 @media (max-height: 425px) {

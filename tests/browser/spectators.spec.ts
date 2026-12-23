@@ -1,7 +1,6 @@
-import { test, expect } from './fixtures';
+import { test, expect, openStudio } from './fixtures';
 import { streamFrames } from './proof';
 import type { Graphics, Sprite } from 'pixi.js';
-import type { GameState } from '../../lib/game/simulation';
 import {
   WORLDS as courses,
   type WorldDefinition,
@@ -10,26 +9,22 @@ import {
 test('each world keeps its original reactions and adds a recorded, grounded spectator disaster', async ({
   page,
 }, info) => {
-  // Keep the original five seconds per world for ten poses and six stills.
-  test.setTimeout(courses.length * 5000);
-  const errors: string[] = [],
-    artRequests: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
+  // Each world performs 30 full-buffer readbacks, ten replay checks and
+  // six still encodes. Allow eight seconds on a shared GPU plus page setup.
+  test.setTimeout(15_000 + courses.length * 8_000);
+  const artRequests: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('/carnage/')) artRequests.push(r.url());
   });
-  await page.goto('/');
-  await page.waitForFunction(() => window.__hoof?.ready);
+  const errors = await openStudio(page);
   expect(artRequests).toEqual([]);
   await streamFrames(page, info, 'sideshow');
   const proof = await page.evaluate(async () => {
-    const simPath = '/lib/game/simulation.ts',
-      contentPath = '/lib/game/content.ts';
-    const { createGame } = await import(simPath),
-      { WORLDS } = await import(contentPath);
+    const contentPath = '/lib/game/content.ts',
+      supportPath = '/tests/support/dignified.ts';
+    const { WORLDS } = await import(contentPath);
+    const { dignifiedLanding }: typeof import('../support/dignified') =
+      await import(supportPath);
     const c = window.__hoof;
     c.setExporting(true);
     const r = c.renderer;
@@ -59,63 +54,7 @@ test('each world keeps its original reactions and adds a recorded, grounded spec
         r.gentle = gentle;
         r.reduced = gentle;
         for (const age of [0.75, 1.65, 2.7, 4.7, 5.5]) {
-          const s = createGame() as GameState;
-          Object.assign(s, {
-            phase: 'landing',
-            world: world.id,
-            x: 3000,
-            impactX: 3000,
-            reactive: true,
-            landing: 'dignified',
-            time: 8 + age,
-            sceneTime: 8 + age,
-          });
-          s.wreck = {
-            bodies: [
-              {
-                id: 1,
-                part: 'offended-head',
-                x: 3000,
-                y: -43,
-                w: 74,
-                h: 83,
-                angle: 0,
-                tint: 0xffffff,
-                alpha: 1,
-                boss: false,
-              },
-            ],
-            focusId: 1,
-            headId: 1,
-            focusX: 3000,
-            focusY: -43,
-            time: 8 + age,
-            kicks: 0,
-            abilityReady: false,
-            abilityAge: 20,
-            havoc: 20,
-            bossHits: 0,
-            caption: '',
-            flash: 0,
-            synergy: '',
-            carnage: {
-              cues: [
-                {
-                  id: 'sideshow-contact',
-                  kind: 'landing',
-                  stage: 0,
-                  at: 8,
-                  x: 3000,
-                  y: 0,
-                  seed: 31,
-                  power: 1,
-                  world: world.id,
-                  landing: 'dignified',
-                },
-              ],
-              attachments: [],
-            },
-          };
+          const s = dignifiedLanding(world.id, age, 'sideshow-contact');
           r.reset();
           r.draw(s, 0, s.time);
           const matches = window.__freezeFrame();

@@ -90,7 +90,12 @@ export class Director {
   }
   private callEngine(kind: Moment, y: number, vy: number) {
     return (
-      this.dispatch && kind === 'skid' && !this.drove && y > -2.1 && vy > -5
+      !this.room.stage.rolling &&
+      this.dispatch &&
+      kind === 'skid' &&
+      !this.drove &&
+      y > -2.1 &&
+      vy > -5
     );
   }
   step(jam: boolean, show: CrashShow) {

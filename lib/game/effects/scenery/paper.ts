@@ -1,7 +1,7 @@
 /**
- * Deform the print, keeping the physical rectangle pinned. All distances are
- * in short-side units. The larger sheet slides behind the viewport, carrying
- * its scored folds with it. Only the propagating load is tied to the contact.
+ * The landscape is painted on rubber. Its rectangle stays pinned, and every
+ * blow sends a swell through the hills. All distances are in short-side
+ * units.
  */
 export const PAPER_VERTEX = `
 in vec2 aPosition;
@@ -21,7 +21,7 @@ uniform vec4 uChannel;
 uniform vec4 uEmber;
 out vec2 vLight;
 out vec2 vPaint;
-out vec4 vCrease;
+out float vShade;
 out vec4 vColor;
 
 float mound(float x) {
@@ -29,25 +29,21 @@ float mound(float x) {
   return h*h;
 }
 
-// The front lifts the hills. A smaller trough drags them back. At the
-// crest each half of a pleat tilts the other way, like a paper fan.
-vec4 buckle(vec2 p, float score) {
+// The front lifts the hills. A smaller trough drags them back, and a
+// last shiver runs behind both.
+vec2 buckle(vec2 p) {
   vec2 delta = p - uPulse.xy;
   float radius = length(delta);
   float ahead = radius - uPulse.z;
-  float crest = mound(ahead * 4.25);
-  float trough = mound((ahead + 0.26) * 3.34);
-  float load = uPulse.w * (crest - 0.54 * trough);
-  float folded = uPulse.w * max(crest, 0.68 * trough);
-  float ridge = 4.0 * abs(fract(score) - 0.5) - 1.0;
-  vec2 kick = vec2(0.0, 0.019) - delta * (0.046 / max(0.16, radius));
-  vec2 crimp = vec2(0.023, 0.018) * ridge;
-  return vec4(kick * load + crimp * folded, abs(folded), load * 0.047);
+  float load = mound(ahead * 3.4) - 0.62 * mound((ahead + 0.31) * 3.1);
+  load += 0.3 * mound((ahead + 0.62) * 3.4);
+  vec2 kick = vec2(0.0, 0.031) - delta * (0.067 / max(0.16, radius));
+  return kick * (load * uPulse.w);
 }
 
 // The two hems of the wake run backwards from the pony's shoulders.
 // Keep the horizontal pull even as one hem lifts and the other sinks.
-vec3 billow(vec2 p) {
+vec2 billow(vec2 p) {
   vec2 tail = uWake.xy - p;
   float run = smoothstep(-0.15, 0.1, tail.x) * (1.0 - smoothstep(0.16, 0.82, tail.x));
   float span = 0.088 + tail.x * 0.24;
@@ -56,9 +52,7 @@ vec3 billow(vec2 p) {
   float sway = sin(tail.x * 17.0 - uWake.z);
   float force = uWake.w * run * hem;
   vec2 pull = vec2(0.038 + sway * 0.012, 0.019 * sway + tail.y * 0.054);
-  float lip = mound((seam - 0.05) * 16.0) - mound((seam + 0.016) * 16.0);
-  float glint = force * (0.043 + 0.037 * sway) + lip * (0.072 * run * uWake.w);
-  return vec3(pull * force, glint);
+  return pull * force;
 }
 
 // A slow, scalloped cloud shadow leaves sunny strips between the squalls.
@@ -100,66 +94,50 @@ void main() {
   vec2 source = uSheet.xy + aUV * uSheet.zw;
   vec2 sheetSize = uPlane.xy / uSheet.zw;
   vec2 printAt = source * sheetSize;
-  vec4 fold = vec4(0.0);
-  float score = 0.0;
-  if (uPulse.w != 0.0) {
-    float kink = abs(fract(printAt.y * 1.2 + printAt.x * 0.14) - 0.5);
-    score = printAt.x * 3.46 + kink * 0.72 + 0.074 * sin(dot(printAt, vec2(5.3, 7.5)));
-    fold = buckle(viewport, score);
-  }
-  vec3 air = uWake.w > 0.0 ? billow(viewport) : vec3(0.0);
+  vec2 swell = uPulse.w != 0.0 ? buckle(viewport) : vec2(0.0);
+  if (uWake.w > 0.0) swell += billow(viewport);
   vec2 edge = max(vec2(0.0), min(source, 1.0 - source) * sheetSize);
   vec2 hold = smoothstep(vec2(0.0), vec2(0.11), edge);
   vec2 limit = edge * 0.82;
-  vec2 warp = clamp((fold.xy + air.xy) * hold, -limit, limit) / sheetSize;
+  vec2 warp = clamp(swell * hold, -limit, limit) / sheetSize;
   vec2 base=clamp(source + warp, uPlane.zw, 1.0 - uPlane.zw);
   vPaint = base;
-  float shadow = uCloud.y > 0.0 ? squall(printAt) : 0.0;
-  vCrease = vec4(score, fold.z, fold.w + air.z, shadow);
+  vShade = uCloud.y > 0.0 ? squall(printAt) : 0.0;
   vLight = castLight(viewport);
 }
 `;
 
-/**
- * A narrow cream rim, blue-grey crease and a displaced red printing plate.
- * The plate is the only extra sample, gated uniformly per draw. No gradients,
- * scene copy, filter or precision-dependent noise.
- */
+/** One sample of the painting, under the squall and the lightning. */
 export const PAPER_FRAGMENT = `
 in vec2 vPaint;
-in vec4 vCrease;
+in float vShade;
 in vec2 vLight;
 in vec4 vColor;
 uniform sampler2D uTexture;
-uniform vec4 uInk;
+uniform vec4 uHigh;
+uniform vec4 uLow;
+uniform vec4 uGlow;
 out vec4 finalColor;
 
+// Another time of day. The light changes from the zenith to the horizon,
+// lamps and windows stay on, and the last of it hangs over the ground.
+vec3 dusk(vec3 paint, float a) {
+  float down = smoothstep(0.0, 1.0, vPaint.y / uLow.a);
+  vec3 dim = paint * mix(uHigh.rgb, uLow.rgb, down);
+  float lamp = smoothstep(0.66, 0.97, paint.r) * smoothstep(0.12, 0.5, paint.r - paint.b);
+  dim = mix(dim, paint, lamp * uHigh.a * smoothstep(0.3, 0.7, down));
+  float far = (vPaint.y - uLow.a) * 3.4;
+  return dim + uGlow.rgb * exp(-far * far) * (a - 0.6 * dim);
+}
+
 void main() {
-  vec2 at = vPaint;
-  vec4 ink = texture(uTexture, at);
-  if (uInk.x > 0.5) {
-    float strength = vCrease.y;
-    if (uInk.x > 1.5) {
-      vec2 offset = vec2(min(uInk.z, at.x + uInk.y * strength), at.y);
-      vec4 plate = texture(uTexture, offset);
-      ink.rb = mix(ink.rb, plate.rb, vec2(0.89, 0.27));
-    }
-    float leaf = fract(vCrease.x);
-    float spine = abs(leaf * 2.0 - 1.0);
-    float lip = smoothstep(1.0 - uInk.w, 1.0, spine);
-    float groove = 1.0 - smoothstep(0.0, 0.23, spine);
-    float tilt = (smoothstep(0.455, 0.545, leaf) - 0.5) * (1.0 - lip);
-    float trim = smoothstep(0.66, 1.0, spine) * (1.0 - lip);
-    ink.rgb *= 1.0 + strength * (0.26 * tilt - 0.27 * groove - 0.21 * trim);
-    vec3 paper = vec3(1.0, 0.958, 0.77) * ink.a;
-    ink.rgb = mix(ink.rgb, paper, min(0.97, strength * lip));
-  }
-  ink.rgb += vec3(1.0, 0.94, 0.72) * (vCrease.z * ink.a);
-  if (vCrease.w > 0.0) {
+  vec4 ink = texture(uTexture, vPaint);
+  if (uGlow.a > 0.0) ink.rgb = dusk(ink.rgb, ink.a);
+  if (vShade > 0.0) {
     float wash = dot(ink.rgb, vec3(0.22, 0.64, 0.14));
     vec3 midnight = ink.rgb * vec3(0.15, 0.32, 0.4);
     midnight += vec3(0.02, 0.16, 0.18) * wash + vec3(0.022, 0.055, 0.096) * ink.a;
-    ink.rgb = mix(ink.rgb, midnight, vCrease.w);
+    ink.rgb = mix(ink.rgb, midnight, vShade);
   }
   vec3 fire = vec3(.68,.20,.034)*vLight.y;
   vec3 arc = vec3(.25,.45,.79)*max(0.0,vLight.x);

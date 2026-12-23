@@ -2,7 +2,7 @@ import type { WorldId } from '../../content';
 import type { Antics } from '../../catalogue/encores/antics';
 import { isKitWorld, KITS } from '../../catalogue/kits';
 import { changePieceArt } from '../pieces';
-import type { Piece } from '../stage';
+import { SCALE, type Piece } from '../stage';
 import { type Act, fling, point, shift, type Spot, weight } from './act';
 
 // The three things that come down when the local stage gives way.
@@ -80,6 +80,18 @@ const swingLines = {
   radio: ['THIS NEXT ONE’S BY YOUR SPLEEN.', 'WOOFER ATE THE FUCKING MIC.'],
   hatchery: ['THE EGG’S WEARING SPURS.', 'I HEARD A CLUCK IN THAT BOOT.'],
   uranus: ['WHO ORDERED THE EXTRA CORN?', 'THE TURD’S GOT ITS OWN MOON.'],
+  morgue: [
+    'SHOULD WE TRY THE OTHER PADDLE?',
+    'WHICH ONE OF YOU THAWED THE BOSS?',
+  ],
+  flume: [
+    'NO RUNNING. CRAWLING’S FINE.',
+    'THE WARRANTY DOESN’T COVER PIRANHAS.',
+  ],
+  aviary: ['CRAP FROM A GREAT HEIGHT.', 'THEY’RE HAVING A WAKE. SHE’S AWAKE.'],
+  crypt: ['WHO PUT A DOORBELL ON THE COFFIN?', 'THE LID’S ON BACKWARDS.'],
+  noon: ['IT WAS A DRAW. OF BLOOD.', 'SOMEONE BURP THE HORSE.'],
+  nebula: ['THE UNIVERSE IS OVER EASY.', 'THAT WAS SUPPOSED TO BE THE MIXER.'],
 } satisfies Record<WorldId, readonly [string, string]>;
 
 /** Caption triggered by the end of the act, after the real load hits. */
@@ -102,7 +114,7 @@ interface Cue {
 }
 
 function heft(a: Act, p: Piece, load: number) {
-  weight(p, load, 0.73);
+  weight(p, load, a.stage.rolling ? 0.32 : 0.73);
   p.protected = true;
   p.body.collider(0).setRestitution(0.05);
   p.body.setAngularDamping(1.75);
@@ -112,6 +124,12 @@ function heft(a: Act, p: Piece, load: number) {
     p.body.setLinearDamping(2.36);
   });
   return p;
+}
+
+// Keep a falling prop in the cast until it connects. Rolling wrecks
+// can shoulder it out of the way on the very next stroke.
+function spent(a: Act, piece: Piece) {
+  if (a.stage.rolling) piece.protected = false;
 }
 
 // Two thick boxing gloves on a collision course. The prize and whoever
@@ -146,12 +164,13 @@ function haymakers({ a, at, bill, spill }: Cue) {
       (q, victim) => {
         a.sound('metalcrash', q, 0.78, 0.042);
         if (victim?.horse) a.blood(q, victim, 1.24);
+        fling(p, side * 9, -5, side * 4);
         a.toss(bill.prop, shift(q, -side * 76, -54), 96, [
           side * 8,
           -13,
           side * 5,
         ]);
-        fling(p, side * 9, -5, side * 4);
+        spent(a, p);
         spill();
       },
       () => Math.abs(point(p).x - at.x) < 231,
@@ -199,18 +218,33 @@ function overpressure({ a, at, bill, spill }: Cue) {
   });
 }
 
+// Carry the cart's speed into the links. Dropping the full machine
+// head-on used to reverse the whole horse on the very last skip.
+function swingPath(a: Act, at: Spot) {
+  if (!a.stage.rolling)
+    return { target: at, drift: -5.3, load: 4.2, swing: -3 };
+  const drift = 2.4 + 0.48 * Math.max(0, a.forward);
+  const target = shift(at, 0.15 * drift * SCALE, 0);
+  return { target, drift, load: 2.1, swing: drift - 1.5 };
+}
+
 // Three bodies swing together until the mass on the end hits something.
 // The red joints in the picture connect the same pieces as the solver.
 function gutSwing({ a, at, bill, spill }: Cue) {
-  const hammer = heft(a, a.drop(bill.stage, at, 202, 413, 0.638, -5.3, 2), 4.2);
+  const { target, drift, load, swing } = swingPath(a, at);
+  const hammer = heft(
+    a,
+    a.drop(bill.stage, target, 202, 413, 0.638, drift, 2),
+    load,
+  );
   const mid = heft(
     a,
-    a.toss(bill.prop, shift(point(hammer), -142, -47), 122, [-3, 9, -4]),
+    a.toss(bill.prop, shift(point(hammer), -142, -47), 122, [swing, 9, -4]),
     0.66,
   );
   const end = heft(
     a,
-    a.toss(bill.cargo, shift(point(mid), -128, -36), 116, [-3, 3, 4]),
+    a.toss(bill.cargo, shift(point(mid), -128, -36), 116, [swing, 3, 4]),
     1.1,
   );
   const release = a.hinge(hammer, mid, [-87, -25], [55, 22], 0.77);
@@ -221,6 +255,7 @@ function gutSwing({ a, at, bill, spill }: Cue) {
     (p, victim) => {
       release();
       snap();
+      spent(a, hammer);
       a.sound('rib-xylophone', p, 0.95, 0.044);
       if (a.alive(mid)) fling(mid, 8, -16, 8);
       if (a.alive(end)) fling(end, -10, -9, -7);

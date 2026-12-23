@@ -127,6 +127,12 @@ export function reconcileProgress(
   local.stamps = union(incoming.stamps, local.stamps);
   syncStampHats(local);
   local.discoveries = union(incoming.discoveries, local.discoveries);
+  local.soles = {
+    ...(rounds || incoming.rounds === before.rounds
+      ? local.soles
+      : incoming.soles),
+    home: union(incoming.soles.home, local.soles.home),
+  };
   local.landings = union(incoming.landings, local.landings);
   local.priorQuick = records(local.priorQuick, {}, incoming.priorQuick);
   local.daily = records(local.daily, before.daily, incoming.daily);

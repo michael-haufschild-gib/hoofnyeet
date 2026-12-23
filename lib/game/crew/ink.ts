@@ -1,4 +1,5 @@
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Passenger } from '../art/spine/passenger';
+import { Container, Graphics, Text } from 'pixi.js';
 import { smoothStep } from '../weather/clock';
 import { marquee, type ArcadeShot, type flightTarget } from './staging';
 
@@ -87,9 +88,9 @@ export class StarPop {
     this.view.visible = u >= 0 && u < 1;
     if (!this.view.visible) return;
     this.view.position.set(shot.x, shot.y);
-    this.view.alpha = Math.min(1, (1 - u) * 3.5);
+    this.view.alpha = 1;
     const count = Math.ceil((large ? 18 : 12) * density);
-    const scale = (large ? 1 : 0.75) * (1 - 0.5 * u);
+    const scale = (large ? 1 : 0.75) * (1 - 0.5 * u - 0.5 * u ** 6);
     const travel = radius - Math.min(radius * 0.5, startRadius);
     const spread = radius - travel * (1 - u) ** 3;
     for (const [i, g] of this.stars.entries()) {
@@ -159,7 +160,7 @@ type Seal = 'open' | 'check' | 'star';
 export class GuestBubble extends Container {
   readonly ring = new Graphics();
   private readonly frame = bubbleRing();
-  private readonly guest = new Sprite({ anchor: 0.5 });
+  readonly guest = new Passenger();
   private seal?: Seal;
 
   constructor() {
@@ -199,7 +200,6 @@ export class GuestBubble extends Container {
 
   draw(
     t: ReturnType<typeof flightTarget>,
-    texture: Texture | undefined,
     hostColor: number,
     onTarget: boolean,
     reservedAge: number | undefined,
@@ -208,7 +208,6 @@ export class GuestBubble extends Container {
     this.alpha = t.alpha;
     this.position.set(t.x, t.y);
     this.scale.set(t.size / 100);
-    this.guest.texture = texture ?? Texture.EMPTY;
     this.tuck(t.angle, reservedAge, reduced);
     const held = reservedAge !== undefined;
     this.stamp(held, onTarget);

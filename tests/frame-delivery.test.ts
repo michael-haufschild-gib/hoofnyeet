@@ -171,3 +171,30 @@ void test('removing the play HUD waits for the settled arena size before repaint
   game.observeHud(null);
   assert.equal(game.resizePending, true);
 });
+
+void test('a 120 Hz phone still handles every RUN between draws and keeps the same game and replay clocks', async (t) => {
+  const { RenderBudget } = await import('../lib/game/art/render-budget');
+  const { game, draw } = await arena(t);
+  game.renderer.budget = new RenderBudget(2, true);
+  await game.launch();
+  reach(game, 'runup');
+  game.clock.reset();
+  game.action('primary');
+  advanceFrame(game, game.last + 1000 / 120);
+  const start = game.recordTick;
+  const before = game.recordTime;
+  draw.mock.resetCalls();
+  for (let i = 0; i < 48; i++) advanceFrame(game, game.last + 1000 / 120);
+  assert.ok(game.recordTick - start >= 48);
+  assert.ok(Math.abs(game.recordTime - before - 0.4) < 1 / 120);
+  assert.ok(
+    draw.mock.callCount() >= 23 && draw.mock.callCount() < 32,
+    'painted ' + draw.mock.callCount(),
+  );
+  const taps = game.state.taps;
+  game.action('primary');
+  const calls = draw.mock.callCount();
+  advanceFrame(game, game.last + 1);
+  assert.equal(draw.mock.callCount(), calls + 1);
+  assert.equal(game.state.taps, taps + 1);
+});

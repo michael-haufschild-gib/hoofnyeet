@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { preload } from 'react-dom';
 import { HOME_TEAM } from '@/lib/game/catalogue/crew';
 import { hasDeal } from '../quick/gear';
 import { items, type RunState } from '@/lib/game/run';
@@ -25,17 +26,9 @@ function LoadingCast({ run, world }: { run: RunState | null; world: WorldId }) {
   );
 }
 
-/** The load bar includes its own label only when embedded in the guide. */
-export function CourseProgress({
-  progress,
-  guide = false,
-}: {
-  progress: number;
-  guide?: boolean;
-}) {
+function CourseProgress({ progress }: { progress: number }) {
   return (
     <div className="loading-track">
-      {guide && <span>Preparing course</span>}
       <progress aria-label="Course assets" max={1} value={progress} />
       <strong>{Math.round(progress * 100)}%</strong>
     </div>
@@ -56,6 +49,16 @@ export function CourseLoading({
   guide?: boolean;
   onBack: () => void;
 }) {
+  // The same caps are nine-sliced by CSS. Let the main pictures and
+  // physics go first, then overlap these small reads with GPU setup.
+  if (progress >= 0.55) {
+    for (const colour of ['blue', 'orange', 'gold'])
+      if (colour !== 'gold' || (run?.contentVersion ?? 11) >= 11)
+        preload('/arcade/pad-' + colour + '.webp', {
+          as: 'image',
+          fetchPriority: 'low',
+        });
+  }
   if (guide)
     return (
       <div className="course-loading" aria-hidden="true">

@@ -1,5 +1,6 @@
 import sharp from 'sharp';
-import { test, expect } from './fixtures';
+import { courseBehindCard, expect, test } from './fixtures';
+import { waitForTakeoff } from './inputs';
 
 test.use({ preload: false, firstRun: true });
 
@@ -48,6 +49,8 @@ test('both hand-lettered faces load locally with one compressed file per weight'
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Quick play' }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  expect(fonts).toEqual(['/fonts/nunito-bold-ui.woff2']);
   const loaded = await page.evaluate(async () => {
     const labels = [
       '400 20px "Lilita One"',
@@ -56,14 +59,61 @@ test('both hand-lettered faces load locally with one compressed file per weight'
     const faces = await Promise.all(
       labels.map((name) => document.fonts.load(name)),
     );
+    await Promise.all(
+      labels.map((name) =>
+        document.fonts.load(name, 'Piñata · OH CRÊPE! “Purée” − × → ✓ ★'),
+      ),
+    );
     return faces.map((face) => face[0]?.status);
   });
   expect(loaded).toEqual(['loaded', 'loaded', 'loaded', 'loaded']);
   expect(fonts.sort()).toEqual([
-    '/fonts/nunito-bold.woff2',
-    '/fonts/nunito-regular.woff2',
-    '/fonts/nunito-semibold.woff2',
+    '/fonts/nunito-bold-ui.woff2',
+    '/fonts/nunito-regular-ui.woff2',
+    '/fonts/nunito-semibold-ui.woff2',
   ]);
+});
+
+test('Nunito keeps the original label pixels and complete multilingual faces', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const label = page.locator('.quick-play small');
+  await label.waitFor();
+  const matches = await label.evaluate(async (node) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1300;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas missing');
+    const print = (font: string, text: string) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = font;
+      ctx.fillText(text, 8, 41);
+      return canvas.toDataURL();
+    };
+    const sample = 'Quick play · Who’s in the boot? Piñata a\u0301 × 23…';
+    const other = 'Łódź, Їжа, Я! Hòa Bình';
+    document.documentElement.lang = 'pl';
+    const family = getComputedStyle(node).fontFamily;
+    const results = [];
+    for (const weight of [400, 700, 900]) {
+      const ui = weight + ' 32px Nunito';
+      const complete = weight + ' 32px ' + family;
+      const extra = await document.fonts.load(ui, 'ŁЇЯộ');
+      await document.fonts.load(ui, sample);
+      await document.fonts.load(complete, other);
+      results.push({
+        fallback: extra.some((face) => face.status === 'loaded'),
+        same: print(ui, sample) === print(complete, sample),
+      });
+    }
+    return { family, results };
+  });
+  expect(matches.family).toContain('Nunito Full');
+  expect(matches.results).toEqual(
+    Array(3).fill({ fallback: true, same: true }),
+  );
 });
 
 function olderWebKit() {
@@ -112,6 +162,7 @@ test('older engines launch a returning player with an unlocked coat', async ({
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();
+  await page.getByRole('button', { name: 'LET’S GO' }).click();
   await expect(page.getByRole('button', { name: 'Pause game' })).toBeVisible();
   await expect
     .poll(() =>
@@ -152,13 +203,13 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
   await expect(settings).toBeFocused();
   await launcher.click();
   const play = label('LET’S GO');
-  await expect(play).toBeVisible();
+  await courseBehindCard(page);
   expect(resources).toHaveLength(1);
   expect(resources[0]).toContain('rapier-mvp');
   await play.click();
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   for (let tap = 0; tap < 8; tap++) await page.keyboard.press('d');
-  await page.waitForFunction(() => window.__hoof.snapshot().jump.ready);
+  await waitForTakeoff(page);
   await page.keyboard.press('a');
   await page.locator('.action-pad.secondary.hot').click();
   await page.waitForFunction(() => window.__hoof.state.crew?.team.length === 1);
@@ -176,7 +227,11 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
   const result = await page.evaluate(() => {
     const c = window.__hoof;
     const recording = c.recording();
-    const frame = recording.frames[recording.frames.length - 1];
+    const { frames } = recording;
+    const frame = frames[frames.length - 1];
+    const start = frames[0]?.time ?? 0;
+    const contact = frames.find((f) => f.wreck);
+    const strike = frames.find((f) => f.wreck?.show?.stomp?.strike);
     return {
       crew: frame?.crew?.team.length,
       called: frame?.wreck?.show?.calls,
@@ -187,17 +242,27 @@ test('older engines can open menus, launch, climb aboard, hit the ground and rep
       music: c.save.music,
       native: typeof WeakRef,
       time: recording.duration,
+      flight: frames.some((f) => f.phase === 'flight' && !f.wreck),
+      contact: (contact?.time ?? 0) - start,
+      strike: (strike?.time ?? 0) - start,
+      settled: frame?.wreck?.settled,
     };
   });
   expect(result).toMatchObject({
     crew: 1,
     called: 1,
     landed: true,
+    flight: true,
+    settled: true,
     rounds: 1,
     music: false,
     native: 'undefined',
   });
-  expect(result.time).toBeGreaterThan(14);
+  // The length now depends on momentum. The saved film must still include
+  // the approach to the floor, the whole tumble, the strike and its hold.
+  expect(result.contact).toBeGreaterThan(0);
+  expect(result.strike).toBeGreaterThan(result.contact);
+  expect(result.time - result.strike).toBeGreaterThan(0.16);
   expect(result.fuel).toBeGreaterThanOrEqual(750);
   await label('Replay').click();
   await label('Pause replay').click();
@@ -230,7 +295,7 @@ test('a transient WebAssembly outage can be retried on the same course and does 
   const setup = await page.evaluate(() => window.__hoof.run);
   expect(setup?.attempt).toBe(0);
   await page.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'LET’S GO' })).toBeVisible();
+  await courseBehindCard(page);
   expect(await page.evaluate(() => window.__hoof.run)).toMatchObject({
     seed: setup?.seed,
     insurance: setup?.insurance,

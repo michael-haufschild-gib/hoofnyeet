@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Screen } from '../lib/game/controller';
-import type { Action, Phase } from '../lib/game/simulation';
-import { isBindingCode } from '../lib/game/session/bindings';
+import type { Control, Phase } from '../lib/game/simulation';
+import { bindingIssue, isBindingCode } from '../lib/game/session/bindings';
 import * as input from '../lib/game/session/session-input';
 
 function session(screen: Screen = 'game', phase: Phase = 'runup') {
-  const actions: Action[] = [];
+  const actions: Control[] = [];
   const held = new Set<string>();
   const state = { paused: false, phase };
   return {
@@ -15,14 +15,14 @@ function session(screen: Screen = 'game', phase: Phase = 'runup') {
     held,
     actions,
     save: { primaryKey: 'Space', secondaryKey: 'ArrowUp' },
-    action(action: Action) {
+    action(action: Control) {
       actions.push(action);
     },
     pause() {
       state.paused = !state.paused;
       held.clear();
     },
-    pointerDown(key: string, action: Action) {
+    pointerDown(key: string, action: Control) {
       if (held.has(key)) return;
       held.add(key);
       actions.push(action);
@@ -119,19 +119,27 @@ void test('holding a key only sends a new action after a real release', () => {
   assert.deepEqual(c.actions, ['primary', 'secondary', 'primary']);
 });
 
-void test('only a fresh Run hold can cross the loading screen after opting in', () => {
+void test('a fresh Run hold accepts the start card and crosses the loading screen, nothing else does', () => {
+  let accepted = 0;
   const c = {
     ...session('briefing', 'title'),
     preparation: { failed: false, guide: 'reading' },
+    dismissTutorial() {
+      accepted++;
+      c.preparation.guide = 'queued';
+    },
   };
   c.save.secondaryKey = 'KeyP';
-  assert.equal(press(c, 'KeyP'), false);
-  c.preparation.guide = 'queued';
   assert.equal(press(c, 'Space'), false);
   assert.equal(press(c, 'KeyP', { repeat: true }), true);
+  assert.equal(accepted, 0);
   assert.equal(c.held.size, 0);
   assert.equal(press(c, 'KeyP'), true);
+  assert.equal(accepted, 1);
   assert.deepEqual([...c.held], ['KeyP']);
+  c.held.clear();
+  assert.equal(press(c, 'KeyP'), true);
+  assert.equal(accepted, 1);
   c.held.clear();
   c.preparation.failed = true;
   assert.equal(press(c, 'KeyP'), false);
@@ -167,16 +175,18 @@ void test('remapping accepts physical letter and arrow codes without losing the 
     'KeyA',
     'KeyP',
     'KeyZ',
+    'Digit1',
+    'Numpad9',
     'Space',
     'ArrowLeft',
     'ArrowDown',
     'ArrowRight',
   ]) {
     assert.equal(isBindingCode(code), true);
-    assert.equal(input.bindingIssue(save, 'primaryKey', code), null);
+    assert.equal(bindingIssue(save, 'primaryKey', code), null);
   }
-  assert.equal(input.bindingIssue(save, 'primaryKey', 'ArrowUp'), 'duplicate');
-  assert.equal(input.bindingIssue(save, 'secondaryKey', 'Space'), 'duplicate');
+  assert.equal(bindingIssue(save, 'primaryKey', 'ArrowUp'), 'duplicate');
+  assert.equal(bindingIssue(save, 'secondaryKey', 'Space'), 'duplicate');
   for (const invalid of [
     '',
     'Key1',
@@ -186,16 +196,14 @@ void test('remapping accepts physical letter and arrow codes without losing the 
     'Arrow',
     'KeyA ',
     'ShiftLeft',
-    'Digit1',
+    'Digit10',
+    'NumpadEnter',
     true,
     null,
     {},
   ]) {
     assert.equal(isBindingCode(invalid), false);
-    assert.equal(
-      input.bindingIssue(save, 'primaryKey', invalid),
-      'unsupported',
-    );
+    assert.equal(bindingIssue(save, 'primaryKey', invalid), 'unsupported');
   }
 });
 
@@ -226,7 +234,7 @@ void test('touch and pen divide the actual canvas while mouse buttons work anywh
     );
     assert.equal(
       input.fieldAction({ pointerType: 'mouse', button: 1, clientX }, canvas),
-      null,
+      'special',
     );
   }
 });

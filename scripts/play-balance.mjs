@@ -218,6 +218,7 @@ async function play(run, world, mode, hz) {
   Object.assign(c, { mode, hz, bodies: 0, pile: 0, presses: Number(holding) });
   c.save.unlocked = run.pool;
   c.save.controlsSeen = true;
+  c.save.guide = false;
   c.clock = clockFor(c);
   try {
     await launch(c, world, hz);

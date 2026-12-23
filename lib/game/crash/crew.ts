@@ -1,3 +1,4 @@
+import type { Footwork } from './encores/footwork';
 import { quiet } from '../catalogue/encores/antics';
 import type { GameState } from '../simulation';
 import { CREW, type FlightCrew } from '../catalogue/crew';
@@ -19,12 +20,13 @@ import { SCALE, type CrashStage } from './stage';
 /** Failed launches never open a crew queue. Only new runs get a bank. */
 export function landingCast(s: GameState) {
   if (!s.crew || s.failed) return;
-  const live = s.launched && (s.contentVersion ?? 0) >= 8;
+  const version = s.contentVersion ?? 0;
+  const live = s.launched && version >= 8;
   const show = crashLineup(s.crew, s.bill, live ? s.seed : undefined);
-  if (live && (s.contentVersion ?? 0) >= 10) {
-    show.antics = quiet;
-    if (show.pinball) show.pinball.queued = 0;
-  }
+  if (!live || version < 10) return show;
+  show.antics = quiet;
+  if (version >= 11) show.rolling = true;
+  if (show.pinball) show.pinball.queued = 0;
   return show;
 }
 
@@ -117,6 +119,7 @@ export function rebound(
   log: CarnageLog,
   crew: FlightCrew,
   force = 1,
+  stroke?: Footwork,
 ): CrashShow {
   const at = stage.elapsed;
   const beat = nextRebound(show, at);
@@ -140,12 +143,14 @@ export function rebound(
   if (show.bank && show.duet) show = echoAria(show, lastTap, log);
   const duet = dislodgeTeeth(show, lastTap, stage, log);
   const extra = duet?.bite ? 4 : 0;
-  stage.propel(
-    effect.drive * force + extra,
-    effect.lift * force + extra,
-    effect.minimum * force + extra,
-  );
-  stage.focus.setAngvel(beat.index % 2 ? 6 : -6, true);
+  const drive = effect.drive * force + extra;
+  const lift = effect.lift * force + extra;
+  const minimum = effect.minimum * force + extra;
+  if (stroke) stroke.uppercut(drive, lift, minimum);
+  else {
+    stage.propel(drive, lift, minimum);
+    stage.focus.setAngvel(beat.index % 2 ? 6 : -6, true);
+  }
   log.havoc += effect.havoc;
   log.emit(effect.sound, x, y, 0.9, effect.freeze);
   log.gore('confetti', x, y, effect.burst, stage.focus.handle);

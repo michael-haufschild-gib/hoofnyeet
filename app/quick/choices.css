@@ -30,7 +30,7 @@
 .quick-choices .press small {
   margin-top: 0.15em;
   font:
-    1000 max(10px, 0.48em)/1 Nunito,
+    1000 max(10px, 0.48em)/1 var(--copy),
     sans-serif;
 }
 @media (orientation: portrait) {
@@ -77,7 +77,7 @@
 .arcade-button.shuffle small {
   display: block;
   font:
-    1000 max(11px, 0.63em)/1.1 Nunito,
+    1000 max(11px, 0.63em)/1.1 var(--copy),
     sans-serif;
   text-transform: none;
   margin-top: 0.16em;
@@ -176,7 +176,7 @@
   gap: 6px;
   color: var(--ink);
   font:
-    800 13px/1.18 Nunito,
+    800 13px/1.18 var(--copy),
     sans-serif;
   text-align: left;
 }

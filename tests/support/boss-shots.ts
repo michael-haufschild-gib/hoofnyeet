@@ -50,7 +50,6 @@ export function loss(world: WorldId, distant = true) {
     abilityReady: false,
     abilityAge: 5,
     caption: '',
-    flash: 0,
     carnage: { cues: [cue], attachments: [] },
   };
   return { body, cue, wreck, hits };

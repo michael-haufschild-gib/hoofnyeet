@@ -1,5 +1,6 @@
 import type { Graphics, Sprite } from 'pixi.js';
 import { propulsionPuff } from './motion/perk-motion';
+import { shrink, solid } from './motion/exit';
 
 /** Outline colour every hand-drawn equipment accent is inked with. */
 export const ink = 0x31534b;
@@ -77,12 +78,13 @@ export function posePuff(
   p.visible = true;
   p.position.set(at.x, at.y);
   const heat = reduced ? 0 : at.heat;
-  const scale = (at.size * readable * (reduced ? 0.75 : 1)) / p.texture.width;
+  const size = at.size * shrink(at.alpha) * (reduced ? 0.75 : 1);
+  const scale = (size * readable) / p.texture.width;
   const stretch = 1 + 0.62 * heat;
   p.scale.set(scale * stretch, scale / stretch);
   p.tint = 0xffffff - (Math.round(heat * 166) << 8) - Math.round(heat * 216);
   p.rotation = reduced ? 0 : at.angle;
-  p.alpha = at.alpha;
+  p.alpha = solid(at.alpha);
 }
 
 /**

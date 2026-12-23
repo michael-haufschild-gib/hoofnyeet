@@ -4,13 +4,13 @@ import { venues } from './data/venues';
  * Revision stamp for every piece of authored content and every save shape that
  * depends on it. Daily seeds, share links and stored records embed this number
  * to keep scoreboards separate when a balance change makes older results
- * incomparable. Existing recordings and v7–9 routes retain their revision.
+ * incomparable. Existing recordings and v7–10 routes retain their revision.
  */
-export const CONTENT_VERSION = 10;
+export const CONTENT_VERSION = 11;
 
 /** Keep prior course revisions playable from an invitation or checkpoint. */
-export function playableVersion(v: unknown): v is 7 | 8 | 9 | 10 {
-  return v === 7 || v === 8 || v === 9 || v === CONTENT_VERSION;
+export function playableVersion(v: unknown): v is 7 | 8 | 9 | 10 | 11 {
+  return v === 7 || v === 8 || v === 9 || v === 10 || v === CONTENT_VERSION;
 }
 
 /** Save-stable key of a course. Persisted in runs and share links verbatim. */

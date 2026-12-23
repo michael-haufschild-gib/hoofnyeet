@@ -9,10 +9,11 @@ import {
   Texture,
   UniformGroup,
 } from 'pixi.js';
-import { ImpactLens } from '../lib/game/effects/impact-lens';
+import { AbilityLens } from '../lib/game/effects/ability-lens';
 import { CostumeSheen } from '../lib/game/effects/shaders/costume-sheen';
 import { ponyPalette } from '../lib/game/effects/shaders/pony-palette';
 import { Getaway } from '../lib/game/effects/escape/stage';
+import { Deluge } from '../lib/game/effects/deluge/stage';
 import { planet } from '../lib/game/effects/invasion/orbit';
 import { sun } from '../lib/game/effects/projection/sun';
 import { prepareMesh } from '../lib/game/effects/shaders/prepare-pipelines';
@@ -189,7 +190,7 @@ void test('all copies share the prepared program through a context switch withou
   }
 });
 
-void test('the warm stage switches the sun, planet, flesh and both splashes with the display', (t) => {
+void test('the warm stage switches the sun, planet, flesh and all three splashes with the display', (t) => {
   const { r } = theatre(t);
   const context = { webGLVersion: 2 };
   const renderer = r.app.renderer;
@@ -197,6 +198,7 @@ void test('the warm stage switches the sun, planet, flesh and both splashes with
   const sky = [sun(), planet(Texture.WHITE).view];
   const flesh = new Tissue().mount();
   const escape = new Getaway({});
+  const deluge = new Deluge({});
   t.after(() => {
     for (const mesh of sky) {
       mesh.shader?.destroy();
@@ -205,23 +207,30 @@ void test('the warm stage switches the sun, planet, flesh and both splashes with
     }
     flesh.destroy();
     escape.dispose();
+    deluge.dispose();
     r.dispose();
   });
-  const jars = escape.view.getChildrenByLabel('fresh-jam', true);
-  assert.equal(jars.length, 2);
+  const jars = [escape, deluge].flatMap((owner) =>
+    owner.view.getChildrenByLabel('fresh-jam', true),
+  );
+  assert.equal(jars.length, 3);
   for (const version of [2, 1, 2]) {
     context.webGLVersion = version;
     prepareMesh(renderer, [...sky, flesh]);
     escape.prepare(renderer, true);
+    deluge.prepare(renderer);
+    const splashes = new Set<GlProgram>();
     for (const mesh of [...sky, flesh, ...jars]) {
       if (!(mesh instanceof Mesh) || !mesh.shader) assert.fail('No shader');
       const shader: Shader = mesh.shader;
+      if (mesh.label === 'fresh-jam') splashes.add(shader.glProgram);
       assert.equal(
         shader.glProgram.vertex?.startsWith('#version 300 es'),
         version === 2,
         mesh.label,
       );
     }
+    assert.equal(splashes.size, 1);
   }
 });
 
@@ -236,7 +245,7 @@ void test('baked portraits, costumes and live filters select the current display
   const filters = [
     ponyPalette('midnight'),
     new CostumeSheen().filter,
-    new ImpactLens().filter,
+    new AbilityLens().filter,
   ];
   t.after(() => {
     for (const fx of filters) fx.destroy();

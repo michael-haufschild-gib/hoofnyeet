@@ -1,6 +1,8 @@
 import type { WorldId } from '../content';
+import { arrivals } from '../data/fourth';
+import { loadStep } from '../load-step';
 import { master, MUSIC_HZ, note } from './instruments';
-import { allocateScore, writeScore, type Score } from './score';
+import type { Score } from './score';
 
 /** Split preparation into bounded batches and give the browser a chance
  * to paint the loader. No timer participates in playback. */
@@ -10,7 +12,33 @@ export function audioTurn() {
 
 type Bank = { ready: true; buffers: Score<AudioBuffer> } | { ready: false };
 
-function bank(context: AudioContext): Bank {
+type Scorebook = Pick<typeof import('./score'), 'allocateScore' | 'writeScore'>;
+
+async function players(world: WorldId): Promise<Scorebook> {
+  if (arrivals.some(({ id }) => id === world)) return import('./score');
+  const { allocateScore, playMeasures } = await import('./house/notation');
+  return { allocateScore, writeScore: playMeasures };
+}
+
+type Booking =
+  | { source: 'players'; book: Scorebook }
+  | { source: 'recording'; cause: unknown };
+
+// A failed or stalled import can still use the course recording. Keep
+// this recovery at the I/O boundary so errors in a tune still surface.
+async function scorebook(
+  world: WorldId,
+  signal: AbortSignal,
+): Promise<Booking> {
+  try {
+    const book = await loadStep('Scorebook', () => players(world), signal);
+    return { source: 'players', book };
+  } catch (cause) {
+    return { source: 'recording', cause };
+  }
+}
+
+function bank(context: BaseAudioContext, { allocateScore }: Scorebook): Bank {
   try {
     const buffers = allocateScore((n) => context.createBuffer(1, n, MUSIC_HZ));
     return { ready: true, buffers };
@@ -27,27 +55,32 @@ function bank(context: AudioContext): Bank {
 export class Arrangement {
   readonly pending: Promise<void>;
   score?: Score<AudioBuffer>;
-  private cancelled = false;
+  private readonly request = new AbortController();
 
   readonly world: WorldId;
 
-  constructor(context: AudioContext, world: WorldId) {
+  constructor(context: BaseAudioContext, world: WorldId) {
     this.world = world;
     this.pending = this.render(context);
   }
 
   cancel() {
-    this.cancelled = true;
+    this.request.abort();
     this.score = undefined;
   }
 
-  private async render(context: AudioContext) {
-    await audioTurn();
-    if (this.cancelled) return;
-    const result = bank(context);
+  private async render(context: BaseAudioContext) {
+    const { signal } = this.request;
+    const [booking] = await Promise.all([
+      scorebook(this.world, signal),
+      audioTurn(),
+    ]);
+    if (signal.aborted || booking.source === 'recording') return;
+    const { book } = booking;
+    const result = bank(context, book);
     if (!result.ready) return;
     const { band, hook, crowd, failure } = result.buffers;
-    const score = writeScore(this.world, {
+    const score = book.writeScore(this.world, {
       band: band.getChannelData(0),
       hook: hook.getChannelData(0),
       crowd: crowd.getChannelData(0),
@@ -56,7 +89,7 @@ export class Arrangement {
     let groups = 0;
     while (!score.next().done) {
       if (++groups % 2 === 0) await audioTurn();
-      if (this.cancelled) return;
+      if (signal.aborted) return;
     }
     this.score = result.buffers;
   }

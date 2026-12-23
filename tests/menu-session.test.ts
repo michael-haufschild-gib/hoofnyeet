@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { deriveView } from '../app/screens/derive-view';
-import { LiveAnnouncer } from '../app/screens/shell-chrome';
+import { LiveAnnouncer } from '../app/screens/live-announcer';
 import { menu, studioMenu } from './support/menu';
 import { jumpTarget, type GameEvent } from '../lib/game/game-state';
 import { GameRenderer } from '../lib/game/renderer';

@@ -1,10 +1,17 @@
-import type { WorldId } from '../../lib/game/content';
+import { WORLDS as TOUR, type WorldId } from '../../lib/game/content';
 import {
   KITS,
   TRACKSIDE_FANS,
   type KitWorld,
 } from '../../lib/game/catalogue/kits';
+import { hasToes } from '../../lib/game/effects/viscera/foot-mesh';
+import { isFestive } from '../../lib/game/festive/season';
 import { expect, openArena, test } from './fixtures';
+
+/** In December every shoe without toes is the same red boot, which stays. */
+function ownShoe(id: WorldId) {
+  return !isFestive() || hasToes(id);
+}
 
 test('each new stage uploads its own rail and only its booked cast before play', async ({
   page,
@@ -13,12 +20,13 @@ test('each new stage uploads its own rail and only its booked cast before play',
   const local = (id: KitWorld) => [
     `/arcade/kit-${id}.webp`,
     `/arcade/rail-${id}.webp`,
-    `/arcade/stomp-${id}.webp`,
+    `/arcade/offcut-${id}.webp`,
+    ...(ownShoe(id) ? [`/arcade/stomp-${id}.webp`] : []),
   ];
   const watched = new Set(worlds.flatMap(local));
   const requests: string[] = [];
   page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
+    const path = new URL(request.url()).pathname.replace(/avif$/, 'webp');
     if (watched.has(path)) requests.push(path);
   });
   const errors = await openArena(page);
@@ -56,6 +64,8 @@ test('each new stage uploads its own rail and only its booked cast before play',
           ...cells,
           rail,
           lookup('stomp-' + world),
+          lookup('offcut-' + world),
+          lookup('joint-' + world),
           r.backgrounds.get(world),
           r.terrainTextures.get(world),
         ];
@@ -107,11 +117,13 @@ test('long tours close native venue images and return every actor pixel without 
 }) => {
   const urls: string[] = [];
   page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
+    const path = new URL(request.url()).pathname.replace(/avif$/, 'webp');
     if (path.endsWith('.webp')) urls.push(path);
   });
   const errors = await openArena(page);
-  const report = await page.evaluate(async () => {
+  const feet = ['candy', 'reef'] as const;
+  const shoes = feet.filter(ownShoe).map((id) => 'stomp-' + id);
+  const report = await page.evaluate(async (local) => {
     const c = window.__hoof;
     c.setExporting(true);
     const r = c.renderer;
@@ -148,9 +160,12 @@ test('long tours close native venue images and return every actor pixel without 
     const keys = [
       'candyRail',
       'reefRail',
-      'stomp-candy',
+      ...local,
+      'offcut-candy',
+      'joint-candy',
       'organ-cart',
-      'stomp-reef',
+      'offcut-reef',
+      'joint-reef',
       'lobster',
       'siren',
     ];
@@ -179,7 +194,8 @@ test('long tours close native venue images and return every actor pixel without 
     const shared = fan === picture('sealFan').source && !!fan.resource;
     const boots = WORLDS.map(({ id }) => picture('stomp-' + id).source);
     const rails = WORLDS.map(({ id }) => picture(id + 'Rail').source);
-    const counts = [boots, rails].map((textures) => ({
+    const offcuts = WORLDS.map(({ id }) => picture('offcut-' + id).source);
+    const counts = [boots, rails, offcuts].map((textures) => ({
       decoded: textures.filter((s) => s.resource).length,
       uploaded: textures.filter((s) => s._gpuData[native.uid]).length,
       sources: new Set(textures).size,
@@ -208,22 +224,30 @@ test('long tours close native venue images and return every actor pixel without 
       queue: native.prepare.getQueue().length,
       error: native.gl.getError(),
     };
-  });
+  }, shoes);
   expect(report.released).toBe(true);
   expect(report.shared).toBe(true);
-  for (const { decoded, uploaded, sources } of report.counts) {
+  const boots = TOUR.filter(({ id }) => ownShoe(id)).length;
+  expect(report.counts.map(({ sources }) => sources)).toEqual([
+    boots + Number(boots < TOUR.length),
+    TOUR.length,
+    TOUR.length,
+  ]);
+  for (const { decoded, uploaded } of report.counts.slice(1)) {
     expect(decoded).toBeLessThanOrEqual(4);
     expect(uploaded).toBeLessThanOrEqual(3);
-    expect(sources).toBe(18);
   }
-  expect(report.exact).toEqual([true, true, true, true, true, true, true]);
+  expect(report.exact).toEqual(
+    Array.from({ length: 9 + shoes.length }, () => true),
+  );
   expect(report.queue).toBe(0);
   expect(report.error).toBe(0);
   for (const path of [
     ...TRACKSIDE_FANS.map((name) => `/arcade/fan-${name}.webp`),
     '/arcade/rail-candy.webp',
     '/arcade/rail-reef.webp',
-    '/arcade/stomp-reef.webp',
+    ...(ownShoe('reef') ? ['/arcade/stomp-reef.webp'] : []),
+    '/arcade/offcut-reef.webp',
     '/arcade/kit-reef.webp',
     '/art/carnage/organ-cart.webp',
   ])

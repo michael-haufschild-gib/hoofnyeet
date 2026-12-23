@@ -1,5 +1,5 @@
 import { test, expect, openArena } from './fixtures';
-import { nativeActions, resumePlay, returnHome } from './inputs';
+import { runwayStep, nativeActions, resumePlay, returnHome } from './inputs';
 import { RELICS, WORLDS } from '../../lib/game/content';
 import type { Sprite } from 'pixi.js';
 
@@ -166,12 +166,12 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
     info.project.name === 'firefox',
   );
   let fired = false;
+  let secondPress = Infinity;
   let contactDistance: number | undefined;
   let lastDistance = 0;
   for (let i = 0; i < 450; i++) {
     const s = await page.evaluate(() => window.__hoof.snapshot());
-    if (s.phase === 'runup')
-      await action(s.jump.ready ? 'secondary' : 'primary');
+    if (s.phase === 'runup') await runwayStep(page, action, s.jump.ready);
     if (s.phase === 'flight') {
       if (s.flaps > 0 && s.y > -630) await action('primary');
       if (s.y < -120) await action('secondary');
@@ -181,9 +181,12 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
       expect(s.distance).toBeGreaterThanOrEqual(lastDistance);
       lastDistance = s.distance;
       if (!fired) {
-        expect(
-          await page.evaluate(() => window.__hoof.state.wreck?.abilityReady),
-        ).toBe(false);
+        // The horse takes the first impact before the fuse fires.
+        await expect
+          .poll(() =>
+            page.evaluate(() => window.__hoof.state.wreck?.abilityReady),
+          )
+          .toBe(false);
         const left = page.locator('.action-pad.primary');
         const right = page.locator('.action-pad.secondary');
         await expect(left).toBeEnabled();
@@ -209,11 +212,12 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
           path: `output/playwright/navigation-${info.project.name}-explosion.png`,
         });
         await landingAction('secondary');
-        expect(
-          await page.evaluate(
-            () => window.__hoof.state.wreck?.show?.bank?.boosts?.length,
-          ),
-        ).toBe(1);
+        const after = await page.evaluate(() => ({
+          boosts: window.__hoof.state.wreck?.show?.bank?.boosts?.length,
+          at: window.__hoof.state.wreck?.time ?? 0,
+        }));
+        expect(after.boosts).toBe(1);
+        secondPress = after.at;
       }
     }
     if (s.phase === 'results') break;
@@ -229,7 +233,7 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
     const events = recording.events.filter((e) => e.sound === 'explosion');
     return {
       nuclear: recording.events.filter((e) => e.sound === 'nuclear').length,
-      bursts: c.state.wreck?.show?.bank?.boosts?.length,
+      boosts: c.state.wreck?.show?.bank?.boosts?.map(({ at }) => at) ?? [],
       explosions: events.length,
       unique: new Set(events.map((e) => e.id)).size,
       distance: c.state.distance,
@@ -239,7 +243,12 @@ test('dynamite erupts on impact and a charged DETONATE sends a second volley', a
     };
   });
   expect(incident.nuclear).toBe(1);
-  expect(incident.bursts).toBe(1);
+  // Bounces after the volley can fill the pot again. It pays itself out when
+  // she runs dry, long after the press that had nothing to spend.
+  expect(incident.boosts.length).toBeGreaterThan(0);
+  expect(incident.boosts.slice(1).every((at) => at > secondPress + 1)).toBe(
+    true,
+  );
   expect(incident.explosions).toBeGreaterThan(0);
   expect(incident.unique).toBe(incident.explosions);
   expect(incident.distance).toBeGreaterThan(contactDistance!);

@@ -16,7 +16,7 @@ test('the page, live game and export share one image request per common illustra
     'gear/spring',
   ].map((name) => '/arcade/' + name + '.webp');
   const modern = paths.map((path) =>
-    path.replace(/(crew|faces)\.webp$/, '$1.avif'),
+    path.replace(/(crew|faces|kit-[a-z]+)\.webp$/, '$1.avif'),
   );
   const requests: string[] = [];
   page.on('request', (request) => {
@@ -47,7 +47,8 @@ test('the page, live game and export share one image request per common illustra
       files.map(async (file) => {
         const sheet = /\/(crew|faces)\.webp$/.test(file);
         const icon = sheet ? null : new Image();
-        if (icon) icon.src = file;
+        // The style sheets offer the kits in both formats.
+        if (icon) icon.src = file.replace(/(kit-[a-z]+)\.webp$/, '$1.avif');
         const [a, b] = await Promise.all([
           live.load(file),
           film.load(file),

@@ -54,7 +54,7 @@ void main(){
   vec3 cream = vec3(1.,.975,.756);
   vec3 punch = vec3(1.,.757,.13);
   vec3 gas = vec3(.372,1.,.914);
-  vec3 edge = mix(cream, mix(punch,gas,uStroke.z), uStroke.w);
+  vec3 edge = mix(cream, mix(punch,gas,uStroke.z), uStroke.w*.3);
   vec3 line = mix(vec3(.134,.031,.136),edge,paper);
   finalColor = (paint + vec4(line,1.) * (hem*(1.-paint.a))) * vColor;
 }`;
@@ -123,6 +123,7 @@ export class FaceInk {
     zoom: number,
     head: Pick<Container, 'scale' | 'rotation'>,
     pose: ReturnType<typeof strain>,
+    offsets?: Float32Array,
   ) {
     const { view, stroke } = this;
     const { width, height } = art;
@@ -136,7 +137,7 @@ export class FaceInk {
     view.scale.set(width, height);
     const { scale, rotation } = head;
     if (reduced) this.toss.fill(0);
-    else tossManeAndChin(this.toss, w, rotation, pose?.k ?? 0);
+    else this.flinch(w, rotation, pose?.k ?? 0, offsets);
     const x = Math.abs(scale.x) * width,
       y = Math.abs(scale.y) * height;
     const pulse = edgePulse(w, stroke, reduced);
@@ -152,6 +153,18 @@ export class FaceInk {
     else g.positions.set(rest);
     g.getBuffer('aPosition').update();
     this.bent = !!pose;
+  }
+
+  private flinch(
+    w: CrashFrame,
+    rotation: number,
+    k: number,
+    offsets?: Float32Array,
+  ) {
+    tossManeAndChin(this.toss, w, rotation, k);
+    if (!offsets) return;
+    for (let i = 0; i < 4; i++)
+      this.toss[i] = (this.toss[i] ?? 0) + (offsets[i] ?? 0);
   }
 
   dispose() {

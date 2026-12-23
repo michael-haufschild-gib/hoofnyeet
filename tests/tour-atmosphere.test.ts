@@ -98,7 +98,7 @@ void test('Vault narrows its searchlights before pivoting about the towers and c
   }
 });
 
-void test('eighteen skies keep their replay slots and compile one program per circuit', (t) => {
+void test('twenty-four skies keep their replay slots and compile one program per circuit', (t) => {
   const atmosphere = sky(t);
   const first = atmosphere.view.shader!;
   const stages = new Set();
@@ -118,7 +118,7 @@ void test('eighteen skies keep their replay slots and compile one program per ci
     }
     assert.equal(stages.size, Math.floor(slot / 6) + 1, id);
   }
-  assert.equal(stages.size, 3);
+  assert.equal(stages.size, 4);
 });
 
 void test('the third tour registers its moving landmarks against the live print, even after a seek', (t) => {
@@ -166,7 +166,7 @@ void test('reduced tour weather holds still through camera travel and never revi
   }
 });
 
-void test('one small static WebGL1 batch serves both touring casts and both sets of buffers are reclaimed', () => {
+void test('one small static WebGL1 batch serves all three touring casts and both sets of buffers are reclaimed', () => {
   const atmosphere = sky();
   const mesh = atmosphere.view;
   const old = mesh.geometry;
@@ -215,7 +215,7 @@ void test('one small static WebGL1 batch serves both touring casts and both sets
       );
       assert.equal(mesh.geometry, old);
     }
-    assert.equal(fields.size, 2);
+    assert.equal(fields.size, 3);
     assert.deepEqual(batch.positions, positions);
     assert.deepEqual(batch.uvs, uvs);
     assert.deepEqual(old.indexBuffer.data, new Uint16Array([0, 1, 2, 0, 2, 3]));
@@ -256,18 +256,21 @@ void test('course preparation warms only its own circuit and leaves the playing 
     JSON.stringify(view.shader!.resources.weather.uniforms),
     original,
   );
-  const start = draw('clock', 9.5);
-  const third = draw('glue', 9.5);
+  const route = ['clock', 'glue', 'nebula'] as const;
+  const starts = route.map((id) => draw(id, 9.5));
   for (const { id } of WORLDS) draw(id, 13);
-  assert.equal(draw('clock', 9.5), start);
-  assert.equal(calls, 3);
-  atmosphere.restoreGraphics();
-  assert.equal(draw('clock', 9.5), start);
+  assert.deepEqual(
+    route.map((id) => draw(id, 9.5)),
+    starts,
+  );
   assert.equal(calls, 4);
+  atmosphere.restoreGraphics();
+  for (const [i, id] of route.entries()) {
+    assert.equal(draw(id, 9.5), starts[i]);
+    assert.equal(calls, 5 + i);
+  }
   assert.equal(draw('moon', 1.5), original);
-  assert.equal(calls, 5);
-  assert.equal(draw('glue', 9.5), third);
-  assert.equal(calls, 6);
+  assert.equal(calls, 8);
 });
 
 void test('warming a new sky never touches the current picture and a failed display submission can retry', (t) => {
@@ -309,12 +312,15 @@ void test('warming a new sky never touches the current picture and a failed disp
   assert.equal(atmosphere.primeDisplay(renderer, 'clock'), false);
   assert.equal(atmosphere.primeDisplay(renderer, 'uranus'), true);
   assert.equal(atmosphere.primeDisplay(renderer, 'vault'), false);
+  assert.equal(atmosphere.primeDisplay(renderer, 'morgue'), true);
+  assert.equal(atmosphere.primeDisplay(renderer, 'nebula'), false);
   assert.equal(active.shader, original);
   atmosphere.restoreGraphics();
   assert.equal(atmosphere.primeDisplay(renderer, 'opera'), true);
   assert.equal(atmosphere.primeDisplay(renderer, 'radio'), true);
-  assert.equal(flushes, 4);
-  assert.equal(seen.length, 5);
+  assert.equal(atmosphere.primeDisplay(renderer, 'noon'), true);
+  assert.equal(flushes, 6);
+  assert.equal(seen.length, 7);
   assert.ok(seen.every((probe) => probe.destroyed));
 });
 

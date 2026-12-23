@@ -40,16 +40,20 @@ function restore(value: unknown) {
   return readCheckpoint(value, []);
 }
 
-void test('one choice per act gives 27 distinct routes, with conflicting and oversized fields rejected before masking', () => {
+function archivedDaily(day: string) {
+  return newRun('daily', undefined, false, day, 'standard', 'classic', 10);
+}
+
+void test('v10 retains 27 distinct routes, with conflicting and oversized fields rejected before masking', () => {
   const legal = new Set<number>();
   for (const first of [0, 1, 8])
     for (const second of [0, 2, 16])
       for (const third of [0, 4, 32]) legal.add(first + second + third);
   assert.equal(legal.size, 27);
-  const run = newRun('tour', 17);
+  const run = newRun('tour', 17, false, '', 'standard', 'classic', 10);
   const base = query(run) + '&pairs=';
   for (let mask = 0; mask <= 64; mask++) {
-    assert.equal(validPairs(mask), legal.has(mask));
+    assert.equal(validPairs(mask, 10), legal.has(mask));
     const invited = runFromChallenge(base + mask);
     if (!mask || !legal.has(mask)) {
       assert.equal(invited, null);
@@ -74,7 +78,7 @@ void test('one choice per act gives 27 distinct routes, with conflicting and ove
     0.5,
     2 ** 32 + 8,
   ]) {
-    assert.equal(validPairs(pairs), false);
+    assert.equal(validPairs(pairs, 10), false);
     assert.equal(restore({ ...run, pairs }), null);
   }
   for (const pairs of [9, 18, 36, 63, 64, 2 ** 32]) {
@@ -148,9 +152,6 @@ void test('v7–9 retain twelve Quick destinations and eight Tour routes includi
       assert.equal(tour.pairs, undefined);
     }
   }
-  const current = newRun('quick', 17);
-  assert.equal(ids(current).length, 18);
-  assert.equal(runFromChallenge(query(current) + '&pairs=8'), null);
 });
 
 void test('through 23 December every published Daily keeps its route and older revisions retain it across future years', () => {
@@ -183,18 +184,15 @@ void test('through 23 December every published Daily keeps its route and older r
         assert.equal(run.contentVersion, version);
         assert.equal(run.pairs ?? 0, expected);
         assert.deepEqual(booked(run), booked(daily));
-        assert.equal(
-          dailyRecordKey(run),
-          version === 10 ? 'v10:' + date(day) : null,
-        );
+        assert.equal(dailyRecordKey(run), null);
       }
     }
   }
 });
 
-void test('24 December opens a Daily with three new pairs, then rotates all 27 routes without repeating any adjacent stop', () => {
-  assert.equal(dailyPairs('2026-12-24'), 56);
-  const first = newRun('daily', undefined, false, '2026-12-24');
+void test('v10 opens its third circuit on 24 December and rotates all 27 archived routes without adjacent repeats', () => {
+  assert.equal(dailyPairs('2026-12-24', 10), 56);
+  const first = archivedDaily('2026-12-24');
   assert.deepEqual(booked(first), [
     'glue',
     'chapel',
@@ -205,10 +203,10 @@ void test('24 December opens a Daily with three new pairs, then rotates all 27 r
   ]);
   const masks = new Set<number>();
   const block = new Set<string>();
-  let previous = booked(newRun('daily', undefined, false, '2026-12-23'));
+  let previous = booked(archivedDaily('2026-12-23'));
   for (let index = 0; index < 27; index++) {
     const utc = date(index + 8);
-    const run = newRun('daily', undefined, false, utc);
+    const run = archivedDaily(utc);
     const worlds = booked(run);
     masks.add(run.pairs ?? 0);
     for (const id of worlds) {
@@ -223,7 +221,8 @@ void test('24 December opens a Daily with three new pairs, then rotates all 27 r
     const restored = restore(run);
     if (!invited || !restored) assert.fail('Lost Daily ' + utc);
     for (const copy of [invited, restored]) {
-      assert.equal(dailyRecordKey(copy), 'v10:' + utc);
+      assert.equal(dailyRecordKey(copy), null);
+      assert.equal(copy.contentVersion, 10);
       assert.deepEqual(booked(copy), worlds);
       assert.deepEqual(pairChoices(copy), []);
     }
@@ -234,7 +233,7 @@ void test('24 December opens a Daily with three new pairs, then rotates all 27 r
     assert.equal(dailyRecordKey(edited), null);
     assert.equal(restore(edited), null);
     assert.equal(runFromChallenge(query(edited)), null);
-    assert.equal(dailyPairs(date(index + 35)), run.pairs ?? 0);
+    assert.equal(dailyPairs(date(index + 35), 10), run.pairs ?? 0);
     previous = worlds;
   }
   assert.equal(masks.size, 27);
@@ -250,10 +249,11 @@ void test('24 December opens a Daily with three new pairs, then rotates all 27 r
   assert.equal(runFromChallenge(query(undated) + '&pairs=56'), null);
 });
 
-void test('a pristine Tour offers all three pairs, persists selection and refuses switches during loading and retries', async (t) => {
+void test('a v10 Tour offers all three pairs, persists selection and refuses switches during loading and retries', async (t) => {
   const { game } = menu();
   t.after(() => game.dispose());
-  game.startRun('tour');
+  game.save.run = newRun('tour', 17, false, '', 'standard', 'classic', 10);
+  await game.resumeRun();
   const run = game.run;
   if (!run) assert.fail('No run');
   game.switchPair(1);

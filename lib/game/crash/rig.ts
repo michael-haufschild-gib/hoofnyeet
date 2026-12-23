@@ -1,9 +1,7 @@
 import RAPIER from '@dimforge/rapier2d-compat';
-import {
-  CATASTROPHES,
-  type Catastrophe,
-  type Mechanism,
-} from '../catalogue/catastrophes';
+import { CATASTROPHES } from '../catalogue/catastrophes';
+import { bossPart, firstWave, BOSS_BOX } from '../catalogue/encores/first-wave';
+export { bossPart };
 import type { WorldId } from '../content';
 import {
   artFoot,
@@ -13,9 +11,10 @@ import {
   LONG_NECK,
   PONY_BODY_Y,
 } from '../art/geometry';
-import { KITS, isKitWorld } from '../catalogue/kits';
+import { isKitWorld } from '../catalogue/kits';
 import { bossPose } from '../catalogue/machinery';
 import type { GameState } from '../simulation';
+import { STEP } from '../data/course-tuning';
 import { nextTask } from '../load-step';
 import { startSolver } from '../physics-loader';
 import { createPiece } from './pieces';
@@ -120,26 +119,15 @@ export function propPart(world: WorldId, disaster: number) {
   )[world][disaster % 4];
 }
 
-/** The heavy machine that stalks the wreck in each world. */
-export function bossPart(world: WorldId) {
-  if (isKitWorld(world)) return KITS[world].boss;
-  return (
-    {
-      farm: 'baler',
-      candy: 'jaws',
-      carnival: 'piano',
-      office: 'officeGoose',
-      moon: 'ufo',
-      afterlife: 'reaper',
-    } as const
-  )[world];
+/** Begin at the last fully airborne position. The first Rapier step
+ * supplies the remaining distance. The launch score still ends at impactX. */
+export function rollOrigin(s: GameState, rolling: boolean) {
+  return rolling ? (s.impactStartX ?? s.impactX) : s.impactX;
 }
 
-/**
- * The impact velocity handed to every rig body, in metres per second, clamped
- * so a very fast or very slow landing still reads as a crash.
- */
-export function entrySpeed(s: GameState) {
+/** Continue the real descent. Earlier films used a capped entry speed. */
+function entrySpeed(s: GameState, rolling?: boolean) {
+  if (rolling) return { vx: s.vx / SCALE, vy: s.vy / SCALE };
   return {
     vx: Math.max(3, Math.min(19, s.vx / SCALE)),
     vy: Math.min(12, Math.max(2, s.vy / SCALE)),
@@ -150,8 +138,9 @@ export function entrySpeed(s: GameState) {
  * A fresh Rapier world for one landing: gravity scaled by the run modifier, a
  * fixed 1/120 s timestep, and the deep ground slab the wreck lands on.
  */
-export function createCrashWorld(s: GameState) {
-  const world = new RAPIER.World({ x: 0, y: 11 * s.mod.gravity });
+export function createCrashWorld(s: GameState, rolling: boolean) {
+  const weight = rolling ? 21 : 11;
+  const world = new RAPIER.World({ x: 0, y: weight * s.mod.gravity });
   try {
     world.timestep = 1 / 120;
     const ground = world.createRigidBody(
@@ -160,7 +149,9 @@ export function createCrashWorld(s: GameState) {
     world.createCollider(
       // Keep the same visible surface, with depth for joint corrections and
       // high-speed impacts to resolve into instead of crossing a thin slab.
-      RAPIER.ColliderDesc.cuboid(1500, 50).setFriction(0.55),
+      RAPIER.ColliderDesc.cuboid(1500, 50)
+        .setFriction(0.55)
+        .setRestitution(rolling ? 0.29 : 0),
       ground,
     );
     return world;
@@ -205,11 +196,11 @@ export function buildPony(stage: CrashStage) {
     true,
   ).body;
   stage.connect(torso, head, joint, { x: -joint.dx, y: -joint.dy });
-  for (let i = 0; i < 4; i++) {
+  for (const { x, y } of LEG_HIPS) {
     const leg = stage.spawn(
       'straightLeg',
-      LEG_HIPS[i].x,
-      PONY_BODY_Y + LEG_HIPS[i].y + LEG_SIZE.height * (0.5 - LEG_SIZE.anchorY),
+      x,
+      PONY_BODY_Y + y + LEG_SIZE.height * (0.5 - LEG_SIZE.anchorY),
       LEG_SIZE.width,
       LEG_SIZE.height,
       true,
@@ -217,7 +208,7 @@ export function buildPony(stage: CrashStage) {
     stage.connect(
       torso,
       leg.body,
-      { x: LEG_HIPS[i].x, y: LEG_HIPS[i].y },
+      { x, y },
       { x: 0, y: -LEG_SIZE.height * (0.5 - LEG_SIZE.anchorY) },
     );
   }
@@ -232,22 +223,24 @@ export function buildPony(stage: CrashStage) {
  * exactly on the ground rather than starting inside it.
  */
 export function orientRig(stage: CrashStage, s: GameState) {
-  const { vx, vy } = entrySpeed(s);
+  const { vx, vy } = entrySpeed(s, stage.rolling);
+  const spin = stage.rolling ? (s.impactSpin ?? 0) : s.impactRotation ? 4 : 1;
+  const sweep = stage.rolling ? spin : 0;
+  const a =
+    s.impactRotation - (s.impactStartX === undefined ? 0 : sweep * STEP);
+  const root = PONY_BODY_Y / SCALE;
+  const c = Math.cos(a),
+    sn = Math.sin(a);
   for (const p of stage.pieces.values()) {
-    const q = p.body.translation(),
-      a = s.impactRotation,
-      xx = q.x,
-      yy = q.y - PONY_BODY_Y / SCALE;
-    p.body.setTranslation(
-      {
-        x: xx * Math.cos(a) - yy * Math.sin(a),
-        y: xx * Math.sin(a) + yy * Math.cos(a) + PONY_BODY_Y / SCALE,
-      },
-      true,
-    );
+    const q = p.body.translation();
+    const x = q.x * c - (q.y - root) * sn;
+    const y = q.x * sn + (q.y - root) * c;
+    p.body.setTranslation({ x, y: y + root }, true);
     p.body.setRotation(a, true);
-    p.body.setLinvel({ x: vx, y: vy }, true);
-    p.body.setAngvel(s.impactRotation ? 4 : 1, true);
+    // A rolling hoof travels faster than the belly on the outside of
+    // a flip. Matching both sides of each hinge avoids a false first hit.
+    p.body.setLinvel({ x: vx - sweep * y, y: vy + sweep * x }, true);
+    p.body.setAngvel(spin, true);
   }
   // The rotated rig enters physics at first opaque contact, never inside the floor.
   const lowest = Math.max(
@@ -266,33 +259,6 @@ export function orientRig(stage: CrashStage, s: GameState) {
   }
 }
 
-/** Start position and painted size, in pixels, of hazard prop `index`. */
-function hazardSpot(mechanism: Mechanism, index: number) {
-  if (mechanism === 'fence')
-    return { x: 120 + index * 45, y: -75, w: 24, h: 170 };
-  const y = -20 - Math.floor(index / 3) * 58;
-  if (mechanism === 'swarm') return { x: 180 + index * 62, y, w: 58, h: 58 };
-  return { x: 160 + (index % 3) * 65, y, w: 58, h: 58 };
-}
-
-function buildHazards(stage: CrashStage, spec: Catastrophe) {
-  for (let i = 0; i < spec.count; i++) {
-    const spot = hazardSpot(spec.mechanism, i);
-    const p = stage.spawn(spec.prop, spot.x, spot.y, spot.w, spot.h);
-    if (spec.mechanism === 'swarm') p.body.setLinvel({ x: -4, y: 0 }, true);
-  }
-}
-
-function buildDebris(stage: CrashStage) {
-  for (let i = 0; i < 4; i++)
-    stage.spawn(i % 2 ? 'bone' : 'helmet', 420 + i * 85, -25, 45, 38);
-}
-
-function buildFlock(stage: CrashStage) {
-  if (!stage.has('sheepish')) return;
-  for (let i = 0; i < 3; i++) stage.spawn('sheep', 80 + i * 90, -80, 75, 68);
-}
-
 function buildHats(stage: CrashStage) {
   if (!stage.has('helmet')) return;
   for (let i = 0; i < 3; i++)
@@ -309,7 +275,15 @@ function buildEyes(stage: CrashStage, vx: number, vy: number) {
 
 function buildBoss(stage: CrashStage, s: GameState) {
   if (!s.boss) return;
-  const boss = stage.spawn(bossPart(s.world), 430, -105, 190, 180, false, true);
+  const boss = stage.spawn(
+    bossPart(s.world),
+    430,
+    -105,
+    BOSS_BOX.w,
+    BOSS_BOX.h,
+    false,
+    true,
+  );
   boss.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
   const at = bossPose(s.world, 0, boss);
   boss.body.setTranslation({ x: at.x / SCALE, y: at.y / SCALE }, true);
@@ -321,10 +295,12 @@ function buildBoss(stage: CrashStage, s: GameState) {
  * bones and helmets, whatever the run's equipment brings along, and the boss.
  */
 export function buildScenery(stage: CrashStage, s: GameState) {
-  const { vx, vy } = entrySpeed(s);
-  buildHazards(stage, CATASTROPHES[s.world][s.disaster % 4]);
-  buildDebris(stage);
-  buildFlock(stage);
+  const { vx, vy } = entrySpeed(s, stage.rolling);
+  const props = firstWave(s.world, s.disaster, stage.has('sheepish'));
+  for (const spot of props) {
+    const p = stage.spawn(spot.part, spot.x, spot.y, spot.w, spot.h);
+    if (spot.dx) p.body.setLinvel({ x: spot.dx / SCALE, y: 0 }, true);
+  }
   buildHats(stage);
   buildEyes(stage, vx, vy);
   return buildBoss(stage, s);

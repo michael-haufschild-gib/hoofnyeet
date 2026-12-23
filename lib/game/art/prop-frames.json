@@ -265,7 +265,7 @@
       "logicalHeight": 224
     }
   },
-  "props-6f20a58eca51": {
+  "props-d058bfec96b7": {
     "tnt": {
       "left": 2,
       "top": 2,
@@ -282,16 +282,16 @@
       "logicalWidth": 383,
       "logicalHeight": 464
     },
-    "wing-left": {
-      "left": 400,
-      "top": 2,
-      "width": 115,
-      "height": 192,
-      "logicalWidth": 191,
-      "logicalHeight": 320
+    "ink-pool": {
+      "left": 402,
+      "top": 4,
+      "width": 116,
+      "height": 24,
+      "logicalWidth": 116,
+      "logicalHeight": 24
     },
     "sheep": {
-      "left": 516,
+      "left": 520,
       "top": 2,
       "width": 205,
       "height": 224,
@@ -299,7 +299,7 @@
       "logicalHeight": 366
     },
     "offended-head": {
-      "left": 722,
+      "left": 726,
       "top": 2,
       "width": 288,
       "height": 266,
@@ -322,14 +322,6 @@
       "logicalWidth": 295,
       "logicalHeight": 320
     },
-    "magnetic-horseshoe": {
-      "left": 838,
-      "top": 270,
-      "width": 168,
-      "height": 192,
-      "logicalWidth": 168,
-      "logicalHeight": 192
-    },
     "skin": {
       "left": 4,
       "top": 324,
@@ -338,13 +330,29 @@
       "logicalWidth": 320,
       "logicalHeight": 250
     },
-    "barrel": {
+    "bonepile": {
       "left": 232,
       "top": 460,
       "width": 192,
-      "height": 155,
-      "logicalWidth": 256,
-      "logicalHeight": 206
+      "height": 146,
+      "logicalWidth": 320,
+      "logicalHeight": 243
+    },
+    "helmet": {
+      "left": 836,
+      "top": 268,
+      "width": 174,
+      "height": 192,
+      "logicalWidth": 203,
+      "logicalHeight": 224
+    },
+    "magnetic-horseshoe": {
+      "left": 428,
+      "top": 460,
+      "width": 168,
+      "height": 192,
+      "logicalWidth": 168,
+      "logicalHeight": 192
     },
     "eyeball-right": {
       "left": 2,
@@ -355,27 +363,27 @@
       "logicalHeight": 128
     },
     "teeth": {
-      "left": 426,
-      "top": 458,
+      "left": 598,
+      "top": 460,
       "width": 159,
       "height": 192,
       "logicalWidth": 212,
       "logicalHeight": 256
     },
-    "party-cone": {
-      "left": 586,
-      "top": 460,
-      "width": 148,
-      "height": 192,
-      "logicalWidth": 279,
-      "logicalHeight": 363
+    "eyeball-up": {
+      "left": 230,
+      "top": 322,
+      "width": 123,
+      "height": 128,
+      "logicalWidth": 123,
+      "logicalHeight": 128
     },
-    "wing-right": {
-      "left": 734,
-      "top": 464,
-      "width": 115,
+    "jetpack": {
+      "left": 760,
+      "top": 460,
+      "width": 173,
       "height": 192,
-      "logicalWidth": 192,
+      "logicalWidth": 289,
       "logicalHeight": 320
     },
     "ufo": {
@@ -386,53 +394,37 @@
       "logicalWidth": 379,
       "logicalHeight": 357
     },
-    "bonepile": {
+    "barrel": {
       "left": 228,
-      "top": 618,
+      "top": 610,
       "width": 192,
-      "height": 146,
-      "logicalWidth": 320,
-      "logicalHeight": 243
+      "height": 155,
+      "logicalWidth": 256,
+      "logicalHeight": 206
     },
     "hay": {
       "left": 424,
-      "top": 654,
+      "top": 656,
       "width": 192,
       "height": 137,
       "logicalWidth": 256,
       "logicalHeight": 182
     },
-    "eyeball-up": {
-      "left": 230,
-      "top": 322,
-      "width": 123,
-      "height": 128,
-      "logicalWidth": 123,
-      "logicalHeight": 128
-    },
-    "skeletal-front-leg-straight": {
-      "left": 850,
-      "top": 464,
-      "width": 76,
-      "height": 192,
-      "logicalWidth": 107,
-      "logicalHeight": 271
-    },
     "piano": {
       "left": 618,
-      "top": 658,
+      "top": 656,
       "width": 193,
       "height": 224,
       "logicalWidth": 387,
       "logicalHeight": 449
     },
-    "jetpack": {
-      "left": 814,
-      "top": 656,
-      "width": 173,
+    "party-cone": {
+      "left": 812,
+      "top": 654,
+      "width": 148,
       "height": 192,
-      "logicalWidth": 289,
-      "logicalHeight": 320
+      "logicalWidth": 279,
+      "logicalHeight": 363
     },
     "skeletal-torso": {
       "left": 2,
@@ -441,14 +433,6 @@
       "height": 116,
       "logicalWidth": 320,
       "logicalHeight": 194
-    },
-    "bentLeg": {
-      "left": 926,
-      "top": 464,
-      "width": 86,
-      "height": 192,
-      "logicalWidth": 150,
-      "logicalHeight": 334
     },
     "ghost-portal-ring": {
       "left": 194,
@@ -460,35 +444,115 @@
     },
     "crate": {
       "left": 398,
-      "top": 792,
+      "top": 794,
       "width": 219,
       "height": 224,
       "logicalWidth": 250,
       "logicalHeight": 256
     },
-    "helmet": {
-      "left": 2,
-      "top": 830,
-      "width": 174,
-      "height": 192,
-      "logicalWidth": 203,
-      "logicalHeight": 224
-    },
     "pastry": {
       "left": 814,
-      "top": 852,
+      "top": 848,
       "width": 192,
       "height": 168,
       "logicalWidth": 224,
       "logicalHeight": 196
     },
+    "wing-left": {
+      "left": 400,
+      "top": 30,
+      "width": 115,
+      "height": 192,
+      "logicalWidth": 191,
+      "logicalHeight": 320
+    },
+    "ink-gentle": {
+      "left": 660,
+      "top": 228,
+      "width": 54,
+      "height": 36,
+      "logicalWidth": 54,
+      "logicalHeight": 36
+    },
+    "bentLeg": {
+      "left": 934,
+      "top": 460,
+      "width": 86,
+      "height": 192,
+      "logicalWidth": 150,
+      "logicalHeight": 334
+    },
+    "skeletal-front-leg-straight": {
+      "left": 2,
+      "top": 830,
+      "width": 76,
+      "height": 192,
+      "logicalWidth": 107,
+      "logicalHeight": 271
+    },
     "bean-propulsion-cloud": {
       "left": 618,
-      "top": 882,
+      "top": 880,
       "width": 192,
       "height": 125,
       "logicalWidth": 320,
       "logicalHeight": 208
+    },
+    "ink-straw": {
+      "left": 962,
+      "top": 654,
+      "width": 54,
+      "height": 24,
+      "logicalWidth": 54,
+      "logicalHeight": 24
+    },
+    "ink-syrup3": {
+      "left": 356,
+      "top": 324,
+      "width": 36,
+      "height": 86,
+      "logicalWidth": 36,
+      "logicalHeight": 86
+    },
+    "wing-right": {
+      "left": 78,
+      "top": 830,
+      "width": 115,
+      "height": 192,
+      "logicalWidth": 192,
+      "logicalHeight": 320
+    },
+    "ink-paper": {
+      "left": 962,
+      "top": 682,
+      "width": 54,
+      "height": 36,
+      "logicalWidth": 54,
+      "logicalHeight": 36
+    },
+    "ink-trail": {
+      "left": 356,
+      "top": 414,
+      "width": 12,
+      "height": 12,
+      "logicalWidth": 12,
+      "logicalHeight": 12
+    },
+    "ink-syrup2": {
+      "left": 962,
+      "top": 722,
+      "width": 36,
+      "height": 64,
+      "logicalWidth": 36,
+      "logicalHeight": 64
+    },
+    "ink-syrup1": {
+      "left": 962,
+      "top": 790,
+      "width": 36,
+      "height": 46,
+      "logicalWidth": 36,
+      "logicalHeight": 46
     }
   }
 }

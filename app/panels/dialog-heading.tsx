@@ -1,4 +1,4 @@
-import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DialogDescription, DialogTitle } from './game-modal';
 import { WORLDS, DISASTER_COUNT } from '@/lib/game/content';
 import type { SaveData } from '@/lib/game/storage';
 import type { PanelId } from '../screens/types';
@@ -29,7 +29,7 @@ function panelDescription(panel: PanelId, save: SaveData) {
   if (panel === 'stamps')
     return 'Choose a world and a stamp to see how to earn it.';
   if (panel === 'help')
-    return 'Two buttons take you from gallop to crash landing.';
+    return 'Run, jump and yeet Buttercup with three controls.';
   if (panel === 'daily')
     return 'Continue your saved daily run or start today’s course.';
   if (panel === 'settings') {
@@ -75,12 +75,14 @@ export function DialogHeading({
 }
 
 /** Extra classes the dialog shell needs for the panel it is showing. */
-export function dialogClassName(panel: PanelId) {
+export function dialogClassName(panel: PanelId, reduced = false) {
+  // Base UI mounts the popup outside the page's reduced-motion subtree.
+  const motion = reduced ? ' reduced-motion' : '';
   const clip = panel === 'clip' ? 'clip-dialog' : '';
   const browse =
     panel === 'levels' || panel === 'upgrades' ? 'browse-dialog' : '';
   const equipment = panel === 'replacement' ? 'equipment-dialog' : '';
   if (panel === 'free')
-    return 'horse-dialog browse-dialog panel-levels panel-free';
-  return `horse-dialog panel-${panel} ${clip} ${browse} ${equipment}`;
+    return 'horse-dialog browse-dialog panel-levels panel-free' + motion;
+  return `horse-dialog panel-${panel} ${clip} ${browse} ${equipment}${motion}`;
 }

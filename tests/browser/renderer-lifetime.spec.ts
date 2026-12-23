@@ -219,23 +219,30 @@ test('rotating and reducing the canvas retires oversized filter targets and reus
     const gamePath = '/lib/game/simulation.ts';
     const { createGame }: typeof import('../../lib/game/simulation') =
       await import(gamePath);
+    const crashPath = '/lib/game/crash.ts';
+    const { CrashWorld }: typeof import('../../lib/game/crash') = await import(
+      crashPath
+    );
     const state = Object.assign(createGame(), {
-      phase: 'flight' as const,
-      launched: true,
+      phase: 'landing' as const,
+      reactive: true,
       x: 2300,
-      y: -180,
+      impactX: 2300,
+      vx: 250,
+      vy: 500,
+      ability: 'blackhole' as const,
       time: 3.1,
       sceneTime: 3.1,
     });
+    const crash = new CrashWorld(state);
+    state.wreck = crash.snapshot();
+    crash.dispose();
+    Object.assign(state.wreck, { abilityReady: false, abilityAge: 0.5 });
     const draw = (stage: typeof r) => {
       stage.reset();
-      stage.impactEffects.lens.event(
-        { kind: 'land', x: state.x, y: state.y, sceneTime: 3 },
-        3,
-      );
       stage.draw(state, 0, 3.1);
       if (!stage.impactEffects.lens.filter.enabled)
-        throw new Error('Missing contact wave');
+        throw new Error('Missing vortex');
       return stage.canvas.toDataURL();
     };
     await r.prepareLevel('farm', 'buttercup');

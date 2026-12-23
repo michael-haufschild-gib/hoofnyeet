@@ -2,6 +2,8 @@ import { Container, Graphics, type Texture } from 'pixi.js';
 import { GROUND_Y } from '../../art/geometry';
 import type { WorldId } from '../../content';
 import { PHYSICS, TRACK, type GameState } from '../../game-state';
+import { ActLayer } from '../act-layer';
+import { shrink, solid } from '../motion/exit';
 import { heelFlare, hoofFlash, roadCloud, SURFACE, windCut } from './road';
 import { Runaway } from './runaway';
 
@@ -32,7 +34,7 @@ class Skid {
     p.position.set(this.x - origin - 32 - age * 32, -1 - 6 * age * age);
     p.scale.set(0.35 + 0.4 * pop + 0.28 * speed, 0.6 + pop * (1 - age) * 0.72);
     p.tint = tint;
-    p.alpha = 1 - age * age;
+    p.alpha = solid(1 - age * age);
   }
 }
 
@@ -41,7 +43,7 @@ function puff(p: Graphics, age: number, speed: number, kick: number) {
   const growth = (0.5 + swell * 0.69) * (0.8 + 0.45 * speed);
   p.position.set(-41 - age * 132, -2 - age * age * (18 + speed * 25));
   p.scale.set(growth * (1 + kick * 0.23), growth * (0.74 + age * 0.67));
-  p.alpha = (1 - age * age) * (0.72 + 0.24 * speed);
+  p.alpha = solid(1 - age * age);
 }
 
 function cut(p: Graphics, age: number, speed: number, kick: number, y: number) {
@@ -53,7 +55,7 @@ function cut(p: Graphics, age: number, speed: number, kick: number, y: number) {
 
 /** A trackside layer behind the rig. All transforms are sampled from
  * distance, the two latest taps and scene time. No ticker or emitted sprites. */
-export class GallopEffects extends Container {
+export class GallopEffects extends ActLayer {
   soleX = 0;
   private readonly runner: Runaway;
   private readonly spark = new Graphics({ label: 'hoof-spark' });
@@ -64,6 +66,13 @@ export class GallopEffects extends Container {
   private readonly chips = new Container({ label: 'road-flecks' });
   private readonly low = new Graphics();
   private readonly high = new Graphics();
+  private readonly loose = [
+    this.previous.view,
+    ...this.clouds,
+    this.current.view,
+    this.low,
+    this.high,
+  ];
   private readonly wind = new Container({ label: 'speed-slashes' });
   private readonly top = windCut();
   private readonly middle = windCut();
@@ -95,7 +104,7 @@ export class GallopEffects extends Container {
   }
 
   reset() {
-    this.visible = false;
+    this.park();
     this.current.at = this.previous.at = -Infinity;
     this.soleX = 0;
   }
@@ -124,11 +133,11 @@ export class GallopEffects extends Container {
   ) {
     const leap = s.phase === 'approach' ? s.phaseTime : 0;
     const running = s.phase === 'runup';
-    this.visible =
-      running || (s.phase === 'approach' && leap < 0.24 && !reduced);
-    if (!this.visible) return;
+    if (!running && !(s.phase === 'approach' && leap < 0.24 && !reduced))
+      return this.park();
+    this.show();
     this.x = s.x - s.vx * leap;
-    this.alpha = 1 - leap / 0.24;
+    const rest = 1 - leap / 0.24;
     const speed = clamp((s.speed - PHYSICS.minSpeed) / span);
     const age = time - this.current.at;
     const kick = age < 0 ? 0 : clamp(1 - age / 0.23);
@@ -146,10 +155,22 @@ export class GallopEffects extends Container {
       s.world,
       s.x,
       room,
-      clamp((speed - 0.66) / 0.22),
+      clamp((speed - 0.66) / 0.22) * rest,
       kick,
       density === 1,
     );
+    this.settle(rest);
+  }
+
+  /** Once she has jumped, her dust stays behind and shrinks on the spot. */
+  private settle(rest: number) {
+    this.wind.alpha = rest;
+    this.spark.alpha *= rest;
+    const size = shrink(rest);
+    for (const p of this.loose) {
+      p.scale.set(p.scale.x * size, p.scale.y * size);
+      p.alpha *= solid(rest);
+    }
   }
 
   private flash(

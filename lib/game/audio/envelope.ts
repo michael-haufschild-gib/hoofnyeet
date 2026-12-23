@@ -14,6 +14,20 @@ export function audioTime(context: AudioContext) {
   return context.currentTime + ahead;
 }
 
+/** Leave a concurrent punch or stunt the first 90 ms. Ease the toy
+ * answer back up just before the earliest mallet strike at 123 ms. */
+export function effectEnvelope(
+  gain: AudioParam,
+  at: number,
+  volume: number,
+  trim: number,
+  liftAnswer: boolean,
+) {
+  const level = volume * 0.65;
+  gain.value = level * trim;
+  if (liftAnswer) gain.setTargetAtTime(level * 0.88, at + 0.09, 0.02);
+}
+
 /** Targets start at the actual rendered level. Reversing a linear ramp
  * would erase its endpoint and rewrite audio between now and the turn.
  * Tighten the decay as it approaches silence, then pin the exact endpoint.
@@ -91,7 +105,13 @@ export function fadeTail(
   return pcm;
 }
 
-// Only the mono/stereo Lavc prints produced by scripts/audio/print.mjs
+// MPEG-2 stereo shares the 17-byte side information size of MPEG-1 mono.
+function infoOffset(half: boolean, mono: boolean) {
+  if (half) return mono ? 13 : 21;
+  return mono ? 21 : 36;
+}
+
+// Only the mono/stereo Lavc prints produced by scripts/audio
 // have this Info layout. Unknown files still get the normal buffer fades.
 function printHeader(view: DataView) {
   if (view.byteLength < 10 || view.getUint32(0) !== 0x49443304) return;
@@ -102,8 +122,16 @@ function printHeader(view: DataView) {
   if (header !== 0xfffb && header !== 0xfff3) return;
   const half = header === 0xfff3;
   const mono = view.getUint8(frame + 3) >>> 6 === 3;
-  const info = frame + (half ? 13 : mono ? 21 : 36);
+  const info = frame + infoOffset(half, mono);
   return { frame, info, half };
+}
+
+/** MPEG-2 Layer III at 22.05 kHz. Higher rate and replacement masters
+ * should keep the device's normal decode path. */
+export function compactPrint(data: ArrayBuffer) {
+  const view = new DataView(data);
+  const header = printHeader(view);
+  return !!header?.half && !(view.getUint8(header.frame + 2) & 0x0c);
 }
 
 /** Capture encoder delay and padding before decodeAudioData takes the bytes.
@@ -147,6 +175,7 @@ export function softenEdges(
   bounds?: ReturnType<typeof cueBounds>,
 ) {
   const attack = Math.ceil(0.001 * buffer.sampleRate);
+  let skip = 0;
   for (let i = 0; i < buffer.numberOfChannels; i++) {
     let pcm = buffer.getChannelData(i);
     // WebKit can leave both ends padded. Silence the decoder ringing
@@ -156,6 +185,7 @@ export function softenEdges(
       Math.abs(pcm.length - bounds.duration * buffer.sampleRate) < 2
     ) {
       const first = Math.round(bounds.start * buffer.sampleRate);
+      skip = first / buffer.sampleRate;
       const end = Math.round(bounds.end * buffer.sampleRate);
       pcm.fill(0, 0, first);
       pcm.fill(0, end);
@@ -172,6 +202,39 @@ export function softenEdges(
     taper(pcm, attack, 0, 1);
     fadeTail(pcm, buffer.sampleRate, tail);
   }
+  return skip;
+}
+
+const unmarked = { skip: 0, last: Infinity };
+const timings = new WeakMap<AudioBuffer, typeof unmarked>();
+
+// A slap can ring for 100 ms in a 520 ms file. At full polyphony a new
+// impact can reclaim its masked tail without touching a fresh hit.
+function tailOf(buffer: AudioBuffer) {
+  if (buffer.numberOfChannels !== 1 || !buffer.duration || buffer.duration > 3)
+    return Infinity;
+  const samples = buffer.getChannelData(0);
+  let last = samples.length - 1;
+  while (last > 0 && Math.abs(samples[last] ?? 0) < 0.05) last--;
+  return last / buffer.sampleRate + 0.024;
+}
+
+/** Remember the encoder lead-in separately. Skip it on a full take, but
+ * preserve the original sample positions for individually sliced hooves. */
+export function prepareEffect(
+  buffer: AudioBuffer,
+  bounds: ReturnType<typeof cueBounds>,
+) {
+  const skip = softenEdges(buffer, RELEASE, bounds);
+  timings.set(buffer, { skip, last: tailOf(buffer) - skip });
+  return buffer;
+}
+
+/** Attack offset and voice release in seconds, relative to a cue in the print. */
+export function takeTiming(buffer: AudioBuffer, offset = 0) {
+  const timing = timings.get(buffer) ?? unmarked;
+  if (!offset) return timing;
+  return { skip: timing.skip + offset, last: timing.last - offset };
 }
 
 // Each player has its own context. While suspended neither voice releases
@@ -266,4 +329,23 @@ export function drainOutput(
     marker.start(now);
     marker.stop(end + (recording ? 0.024 : 0));
   });
+}
+
+/** Chromium can report a running context with a frozen clock when suspend
+ * is sent before a pending resume opens the device. A newer gesture owns
+ * the output again, even if the previous pause subsequently rejects. */
+export async function suspendOutput(
+  context: AudioContext,
+  quiet: Promise<void>,
+  opening: Promise<void> | undefined,
+  current: () => boolean,
+  silence: () => void,
+) {
+  const active = () => current() && context.state !== 'suspended';
+  try {
+    await (context.state === 'suspended' ? opening : quiet);
+    if (active()) await context.suspend();
+  } catch {
+    if (active()) silence();
+  }
 }

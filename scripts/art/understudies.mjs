@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { savePicture } from './mayhem/sheet.mjs';
 import {
   COMPANY,
   DRESS_REHEARSAL,
@@ -44,8 +45,9 @@ export async function packCompany(runtime, pack) {
     channels: 4,
     background: { r: 0, g: 0, b: 0, alpha: 0 },
   };
-  return sharp({ create })
-    .composite(tiles)
-    .webp({ quality: 76, alphaQuality: 71, effort: 6, smartSubsample: true })
-    .toFile(runtime + '/understudies.webp');
+  return savePicture(
+    sharp({ create }).composite(tiles),
+    runtime + '/understudies',
+    { quality: 76, alphaQuality: 71, effort: 6, smartSubsample: true },
+  );
 }

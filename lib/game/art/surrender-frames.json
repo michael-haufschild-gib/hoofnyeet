@@ -1,0 +1,54 @@
+{
+  "stowaway": {
+    "left": 4,
+    "top": 4,
+    "width": 120,
+    "height": 108
+  },
+  "horseJaw": {
+    "left": 132,
+    "top": 4,
+    "width": 120,
+    "height": 104
+  },
+  "whiteFlag": {
+    "left": 260,
+    "top": 4,
+    "width": 102,
+    "height": 120
+  },
+  "cavity": {
+    "left": 4,
+    "top": 132,
+    "width": 120,
+    "height": 103
+  },
+  "humerus": {
+    "left": 132,
+    "top": 132,
+    "width": 47,
+    "height": 120
+  },
+  "littleRibs": {
+    "left": 260,
+    "top": 132,
+    "width": 120,
+    "height": 114
+  },
+  "nearStraight": {
+    "left": 388,
+    "top": 4,
+    "width": 78,
+    "height": 192,
+    "logicalWidth": 149,
+    "logicalHeight": 366
+  },
+  "nearBent": {
+    "left": 474,
+    "top": 4,
+    "width": 86,
+    "height": 192,
+    "logicalWidth": 150,
+    "logicalHeight": 334
+  }
+}

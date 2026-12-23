@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { Texture } from 'pixi.js';
-import { courseCast } from '../lib/game/renderer/visitors';
+import { courseCast, shoe } from '../lib/game/renderer/visitors';
 import { ArenaArtwork } from '../lib/game/renderer/asset-loading';
 import { theatre } from './renderer-theatre';
 import { WORLDS, worldById, type WorldId } from '../lib/game/content';
+import { ownBoots } from './support/boots';
+import { welcomeArt } from './support/welcome';
 
-const route = ['gut', 'feast', 'opera', 'jurassic', 'clock'] as const;
+const route = ['gut', 'crypt', 'opera', 'jurassic', 'clock'] as const;
 const reef = '/arcade/kit-reef.webp';
-const shoe = '/arcade/stomp-reef.webp';
+const boot = shoe('reef');
 
 async function show(t: TestContext) {
   const { r, files, restore } = theatre(t);
@@ -30,7 +32,9 @@ async function show(t: TestContext) {
     if (!image) assert.fail('Missing actor ' + key);
     return image;
   }
-  const downloads = (path: string) => requests.filter((p) => path === p).length;
+  // A sheet with a smaller AVIF may arrive in either format, but only once.
+  const downloads = (path: string) =>
+    requests.filter((p) => path === p.replace(/avif$/, 'webp')).length;
   return { r, play, picture, leave, downloads, restore, files };
 }
 
@@ -55,6 +59,12 @@ void test('each stop books only its own rail and visiting fans before play, even
     radio: ['seal', 'gummy'],
     hatchery: ['mouse'],
     uranus: [],
+    morgue: ['guard'],
+    flume: ['seal'],
+    aviary: [],
+    crypt: [],
+    noon: ['cow'],
+    nebula: ['mouse'],
   };
   const expected = new Set<string>();
   const crowd = () =>
@@ -94,16 +104,25 @@ void test('distant rails, boots, props and six-cell casts shed their pixels and 
   await play('reef');
   const keys = [
     'candyRail',
-    'stomp-candy',
+    ...ownBoots('candy', 'reef'),
+    'offcut-candy',
+    'special-candy-0',
     'organ-cart',
     'reefRail',
-    'stomp-reef',
+    'offcut-reef',
+    'special-reef-0',
+    ...welcomeArt('candy'),
+    ...welcomeArt('reef'),
     'lobster',
     'siren',
   ];
+  assert.equal(picture('offcut-reef').source, picture('joint-reef').source);
   const actors = keys.map(picture);
   const local = actors.slice(0, -1).map((image) => watch(t, image));
   const fan = watch(t, picture('sealFan'));
+  const common = ['special-air-0', 'special-ground-0'].map((key) =>
+    watch(t, picture(key)),
+  );
   const rig = r.sideshow.getChildByLabel('reef');
   assert.equal(rig?.label, 'reef');
   await leave();
@@ -112,16 +131,24 @@ void test('distant rails, boots, props and six-cell casts shed their pixels and 
     assert.equal(actor.source.resource, null, actor.label);
   }
   assert.equal(fan.closed(), 0);
+  for (const shared of common) assert.equal(shared.closed(), 0);
   assert.notEqual(picture('reefRail').source, picture('clockRail').source);
   restore();
   const before = files.releases.read;
   await Promise.all([play('reef'), play('reef')]);
   assert.equal(r.sideshow.getChildByLabel('reef'), rig);
   await play('candy');
-  assert.equal(files.releases.read, before + 8);
+  // Each local source plus the two backgrounds needs a fresh decode.
+  assert.equal(files.releases.read, before + local.length + 2);
   for (const path of [
     reef,
-    shoe,
+    boot,
+    '/arcade/offcut-reef.webp',
+    '/arcade/offcut-candy.webp',
+    '/arcade/special-reef.webp',
+    '/arcade/special-candy.webp',
+    '/arcade/special-air.webp',
+    '/arcade/special-ground.webp',
     '/art/carnage/organ-cart.webp',
     '/arcade/rail-reef.webp',
     '/arcade/rail-candy.webp',
@@ -134,7 +161,7 @@ void test('distant rails, boots, props and six-cell casts shed their pixels and 
     assert.equal(actor.source.resource?.width, 2048);
   }
   r.dispose();
-  for (const actor of local) assert.equal(actor.closed(), 1);
+  for (const actor of [...local, ...common]) assert.equal(actor.closed(), 1);
   assert.equal(fan.closed(), 1);
   assert.equal(files.releases.read, files.releases.closed);
 });
@@ -150,7 +177,7 @@ void test('a live return reclaims an archived cast even while another renderer o
   assert.equal(cast.source, other.source);
   await leave();
   assert.equal(first.closed(), 0);
-  assert.equal(picture('stomp-reef').source.resource, null);
+  assert.equal(picture('offcut-reef').source.resource, null);
   await play('reef');
   peer.dispose();
   assert.equal(first.closed(), 0);
@@ -222,7 +249,7 @@ void test('a losing course request cannot strand its late cast when the backdrop
   assert.equal(returned.resource?.width, 2048);
   assert.equal(returned, sheet.source);
   assert.equal(downloads(reef), 1);
-  assert.equal(downloads(shoe), 1);
+  assert.equal(downloads(boot), 1);
 });
 
 void test('displayed and recently decoded world pieces outlive quick hops and a cancelled launch', async (t) => {
@@ -230,7 +257,7 @@ void test('displayed and recently decoded world pieces outlive quick hops and a 
   await play('reef');
   const rail = picture('reefRail');
   const guest = watch(t, picture('lobster'));
-  const shoe = watch(t, picture('stomp-reef'));
+  const boots = ownBoots('reef').map((key) => watch(t, picture(key)));
   r.lastWorld = 'reef';
   const abort = new AbortController();
   const blocked = Promise.withResolvers<void>();
@@ -245,7 +272,7 @@ void test('displayed and recently decoded world pieces outlive quick hops and a 
   abort.abort();
   await leave();
   assert.equal(guest.closed(), 0);
-  assert.equal(shoe.closed(), 0);
+  for (const own of boots) assert.equal(own.closed(), 0);
   const candy = watch(t, picture('organ-cart'));
   blocked.resolve();
   await next;
@@ -254,7 +281,7 @@ void test('displayed and recently decoded world pieces outlive quick hops and a 
   r.lastWorld = 'opera';
   await leave();
   assert.equal(guest.closed(), 1);
-  assert.equal(shoe.closed(), 1);
+  for (const own of boots) assert.equal(own.closed(), 1);
   assert.equal(candy.closed(), 1);
   assert.equal(rail.destroyed, false);
   for (const { id } of WORLDS)

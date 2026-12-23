@@ -8,7 +8,7 @@ import { OperaTheatre } from '../effects/opera/stage';
 import { OperatingTheatre } from '../effects/surgery/stage';
 import { StageScenery } from '../effects/scenery/stage';
 import { WeatherStage } from '../weather/stage';
-import { Gnashers } from '../art/gnashers';
+import { Gnashers } from '../art/jaws/gnashers';
 import { Headwear } from '../art/headwear';
 import { CarnageEffects } from '../effects/slapstick/carnage-effects';
 import { ImpactEffects } from '../effects/impact-effects';
@@ -17,10 +17,13 @@ import { RoutineShow } from '../effects/shows/routine-show';
 import { CombinationShow } from '../effects/shows/combination-show';
 import { WorldAtmosphere } from '../effects/shaders/world-atmosphere';
 import { ROCKET_ART } from '../art/rocket-rig';
+import { Surrender } from '../art/spine/surrender';
+import { Coat } from '../art/spine/coat';
 import { LEG_SIZE } from '../art/geometry';
 import type { RenderStage } from './layers';
 import { prepareTargets, type CourseLaunch } from './display-pipelines';
 import { FocusMarker } from './focus-marker';
+import { Mayhem } from '../mayhem/stage';
 
 /** Pony sprites in painting order, back to front. */
 const PONY_PART_ORDER = [
@@ -59,16 +62,19 @@ const GEAR_ANCHORS: Record<string, readonly [number, number]> = {
  */
 export function buildSceneGraph(r: RenderStage) {
   r.app.stage.addChild(r.scene, r.cast.overlay);
-  r.scene.addChild(r.background, r.world, r.screenFx);
+  r.scene.addChild(r.background, r.world);
   r.world.addChild(
     r.terrain,
     r.crowdLayer,
     r.track,
     r.decor,
     r.shadow,
+    r.waitingProps,
     r.cast.parade.wake,
+    r.special.back,
     r.actors,
     r.fx,
+    r.special.front,
   );
 }
 
@@ -101,10 +107,12 @@ function buildEffects(r: RenderStage) {
     r.breakout,
     r.app.stage.getChildIndex(routineShow.front),
   );
+  // The front of the road can bleed under a distance sign or the rider.
+  r.world.addChildAt(carnageEffects.road.view, r.world.getChildIndex(r.decor));
   r.world.addChildAt(carnageEffects.behind, r.world.getChildIndex(r.actors));
   r.fx.addChild(carnageEffects.front);
   r.fx.addChild(combinationShow.view);
-  r.scene.addChild(carnageEffects.screen, carnageEffects.getaway.view);
+  r.scene.addChild(carnageEffects.getaway.view);
   // Let the real head, hat and paddles interrupt the funeral.
   r.scene.addChild(r.cast.boss.sendoff);
   r.world.addChildAt(perkEffects.behind, r.world.getChildIndex(r.actors));
@@ -124,15 +132,23 @@ function buildEffects(r: RenderStage) {
 export function assembleScene(r: RenderStage, launch?: CourseLaunch) {
   const effects = buildEffects(r);
   r.terrain.addChild(r.groundBase);
-  r.decor.addChild(r.landingLabel);
+  // The distance is painted on the near rail, in front of ground splashes.
+  r.world.addChildAt(r.landingLabel, r.world.getChildIndex(r.actors));
   // Assign the real print at draw time. Assembly can finish before a course
   // arrives, or without any course at all for the wardrobe.
   const scenery = r.own(new StageScenery(r, Texture.WHITE));
   buildActors(r, effects.perkEffects);
   buildDecor(r);
   buildEquipment(r);
-  const headwear = r.own(new Headwear(r.textures));
-  const crashHeadwear = r.own(new Headwear(r.textures));
+  const head = r.ponyParts.head;
+  if (head)
+    r.surrender = r.pony.addChildAt(
+      new Surrender(r.textures),
+      r.pony.getChildIndex(head),
+    );
+  const paint = (part: string) => r.ponyTexture(part);
+  const headwear = r.own(new Headwear(r.textures, paint));
+  const crashHeadwear = r.own(new Headwear(r.textures, paint));
   r.pony.addChild(headwear.view);
   r.actors.addChild(crashHeadwear.view);
   const gnashers = r.own(new Gnashers(r.textures));
@@ -141,11 +157,15 @@ export function assembleScene(r: RenderStage, launch?: CourseLaunch) {
   r.cast.opera = opera;
   r.scene.addChildAt(opera.view, r.scene.getChildIndex(r.world));
   r.cast.overlay.addChildAt(opera.response, 0);
-  const ward = r.own(new OperatingTheatre(r.textures));
-  r.cast.surgery = ward;
-  r.world.addChildAt(ward.view, r.world.getChildIndex(r.actors));
+  r.cast.overlay.addChildAt(opera.words, 0);
   const deluge = r.own(new Deluge(r.textures));
-  r.world.addChildAt(deluge.view, r.world.getChildIndex(ward.view));
+  r.world.addChildAt(deluge.road.back, r.world.getChildIndex(r.actors));
+  r.app.stage.addChildAt(
+    deluge.road.front,
+    r.app.stage.getChildIndex(effects.routineShow.front),
+  );
+  r.world.addChildAt(deluge.view, r.world.getChildIndex(deluge.road.back));
+  r.world.addChildAt(deluge.balcony.lens, r.world.getChildIndex(r.fx));
   const gearShow = r.own(new GearShow(r.textures));
   r.world.addChildAt(gearShow.view, r.world.getChildIndex(r.actors));
   // Keep the riders above the rear stunt art and boost cloud, still
@@ -163,6 +183,11 @@ export function assembleScene(r: RenderStage, launch?: CourseLaunch) {
   r.world.addChildAt(jet.view, r.world.getChildIndex(r.actors));
   const monocle = r.own(new Monocle());
   r.world.addChildAt(monocle.view, r.world.getChildIndex(r.actors));
+  const mayhem = r.own(new Mayhem(r));
+  // The surgeon keeps operating in front of whatever has just collapsed.
+  const ward = r.own(new OperatingTheatre(r.textures));
+  r.cast.surgery = ward;
+  r.world.addChildAt(ward.view, r.world.getChildIndex(r.actors));
   const weather = r.own(new WeatherStage(r));
   if (launch && !launch.signal.aborted) {
     // The real filters are now available. Submit before the upload queue
@@ -183,7 +208,16 @@ export function assembleScene(r: RenderStage, launch?: CourseLaunch) {
     gearShow,
     riot,
     deluge,
+    mayhem,
   };
+}
+
+// A cut in mid-wreck can leave the intact horse and distant props detached.
+// Return the rig to Pixi for the usual costume and geometry cleanup.
+function releaseActors(r: RenderStage) {
+  if (!r.pony.parent) r.actors.addChild(r.pony);
+  for (const body of r.bodySprites.values()) body.destroy();
+  r.bodySprites.clear();
 }
 
 /**
@@ -201,9 +235,11 @@ export function buildActors(r: RenderStage, perks = r.perkEffects) {
     r.pony.addChild(sprite);
     r.ponyParts[key] = sprite;
   }
+  r.coat = new Coat(r.pony, r.ponyParts, (name) => r.ponyTexture(name));
   r.pony.addChildAt(r.aura, 0);
   const locator = new FocusMarker(r.playerMarker, r.playerLabel);
   r.actors.addChild(r.pony, perks.attached, locator.outline);
+  r.own({ dispose: () => releaseActors(r) });
   r.fx.addChild(perks.front);
   // Keep the label crisp through camera moves and impact filters. Crew
   // reactions and timing prompts still have the last word.
@@ -233,6 +269,7 @@ export function buildDecor(r: RenderStage) {
     r.decor.addChild(sprite);
     r.courseProps.push(sprite);
   }
+  r.decor.addChild(r.roadshow);
 }
 
 /** Inserts one accessory at the depth its silhouette needs within the rig. */
@@ -284,6 +321,8 @@ export function restoreEffects(r: RenderStage) {
   r.jet?.restoreGraphics();
   r.gearShow?.restoreGraphics();
   r.riot?.restoreGraphics();
+  r.mayhem?.restoreGraphics();
+  r.deluge?.balcony.splatter.restoreGraphics();
   r.gnashers?.sign.restoreGraphics();
   r.atmosphere.restoreGraphics();
 }

@@ -35,10 +35,6 @@ test('course preparation compiles every effect pipeline and preserves live state
       effects.carnageEffects.combustion.flames[0],
       effects.perkEffects.exhaust.flames[0],
     ];
-    const programs = [
-      ...filters.map((f) => f.glProgram!),
-      ...meshes.map((m) => m.shader!.glProgram!),
-    ] as GlProgram[];
     const shader = native.shader as unknown as {
       _programDataHash: Record<string, unknown>;
     };
@@ -51,6 +47,12 @@ test('course preparation compiles every effect pipeline and preserves live state
       undefined,
       ['rocket'],
     );
+    // Warmup selects GLSL 300 on WebGL2. Inspect the programs that the
+    // live stage will actually bind, after it knows the context version.
+    const programs = [
+      ...filters.map((f) => f.glProgram!),
+      ...meshes.map((m) => m.shader!.glProgram!),
+    ] as GlProgram[];
     const resident = programs.map((p) => !!shader._programDataHash[p._key]);
     const beforePrograms = Object.keys(shader._programDataHash);
     const path = '/lib/game/effects/shaders/prepare-pipelines.ts',

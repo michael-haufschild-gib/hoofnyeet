@@ -316,6 +316,10 @@ void test('restarting a course reuses resident sources and uploads an evicted at
     ...PALETTED_PARTS,
     'camera',
     'stomp-farm',
+    'offcut-farm',
+    'special-farm-0',
+    'special-air-0',
+    'special-ground-0',
     'farmRail',
     'cowFan',
   ])

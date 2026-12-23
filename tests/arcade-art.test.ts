@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
+import { CELL, frames as guestFrames } from '../lib/game/effects/deluge/ink';
 import { REGULARS } from '../lib/game/catalogue/crew';
 import { WORLDS } from '../lib/game/content';
 import bandwagon from '../lib/game/art/bandwagon-frames.json';
@@ -19,6 +20,7 @@ async function checkSeams(
   frames: Record<string, Frame>,
   size: [number, number],
   kilobytes: number,
+  gap = 2,
 ) {
   const path = 'public/arcade/' + sheet + '.webp';
   const { data, info } = await sharp(path)
@@ -30,8 +32,8 @@ async function checkSeams(
   assert.ok((await fs.stat(path)).size < kilobytes * 1024);
   for (const [key, rect] of Object.entries(frames)) {
     let filled = 0;
-    for (let y = -2; y < rect.height + 2; y++) {
-      for (let x = -2; x < rect.width + 2; x++) {
+    for (let y = -gap; y < rect.height + gap; y++) {
+      for (let x = -gap; x < rect.width + gap; x++) {
         const alpha = data[(y + rect.top) * width + x + rect.left] ?? -1;
         if (x < 0 || y < 0 || x >= rect.width || y >= rect.height)
           assert.equal(alpha, 0, key);
@@ -310,7 +312,7 @@ void test('the alternate cast and faces preserve over 99.9% of their WebP silhou
 void test('every AVIF drawing keeps its WebP fallback dimensions and alpha in a smaller file', async () => {
   for (const [name, widths] of [
     ['wordmark', [608, 816, 1088]],
-    ['buttercup', [640, 864, 1200]],
+    ['buttercup', [640, 864, 1024, 1200]],
     ['pasture', [960, 1672]],
     ['arcade-icons', [480]],
     ['faces', [576]],
@@ -332,4 +334,25 @@ void test('every AVIF drawing keeps its WebP fallback dimensions and alpha in a 
       assert.ok(avif.length < webp.length * budget, path);
     }
   }
+});
+
+void test('all 54 cast and spray cells have four clear texels on every side', async () => {
+  const parts = Object.entries(guestFrames());
+  assert.equal(parts.length, 54);
+  assert.equal(
+    new Set(parts.map(([, f]) => f.top * 9 * CELL + f.left)).size,
+    54,
+  );
+  const inset = Object.fromEntries(
+    parts.map(([key, f]) => [
+      key,
+      {
+        left: f.left + 4,
+        top: f.top + 4,
+        width: f.width - 8,
+        height: f.height - 8,
+      },
+    ]),
+  );
+  await checkSeams('giggle-guts', inset, [9 * CELL, 6 * CELL], 450, 4);
 });

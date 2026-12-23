@@ -113,7 +113,7 @@ test('the weakest judge names the actual Run binding and the matching touch or m
       c.publish();
     }, source);
     await expect(page.locator('.landing-lesson p')).toContainText(
-      `Wreck · ${expected} on dirt to BOUNCE`,
+      `Wreck · She hops solo. ${expected} to BOUNCE higher!`,
     );
     const trigger = page.getByRole('button', {
       name: 'Judges and routine breakdown',
@@ -143,9 +143,9 @@ test('close scores show the missing moves, both bindings and the Wreck swap limi
     ],
     [17, 0, 26, 42, 'Filth · Press → / D again after FLOCK. FART on me!'],
     [17, 16, 0, 42, 'Wreck · Press ← / A again after BOUNCE. PUNCH his beak!'],
-    [17, 9, 26, 42, 'Filth · 4 farts shy of 10! Press → / D on dirt.'],
+    [17, 9, 26, 42, 'Filth · 4 farts shy of 10! Press → / D for gas.'],
     [17, 16, 26, 6, 'Wreck · 6/14 swaps. Press ← / A. Press → / D!'],
-    [17, 16, 20, 42, 'Wreck · 4 punches shy of 10! Press ← / A on dirt.'],
+    [17, 16, 20, 42, 'Wreck · 4 punches shy of 10! Press ← / A mid-bounce.'],
   ] as const) {
     await page.evaluate(
       async ({ rolls, farts, punches, switches }) => {
@@ -295,8 +295,16 @@ test('the same three birds react at the edge of play, skate on and keep one hung
     const spin = shot('spin');
     land(s);
     const w = (c.crash = new c.physics(s));
+    // Keep rolling through the panel with actual inputs. An abandoned
+    // landing can finish before the Wreck judge gets a solo reaction.
+    const taps = [0.9, 1.31, 2.67, 3.08, 4.44, 4.85];
+    let turn = 0;
     const until = (at: number) => {
       while (w.elapsed < at) {
+        if (w.elapsed >= (taps[turn] ?? Infinity)) {
+          w.action(turn % 2 ? 'secondary' : 'primary');
+          turn++;
+        }
         w.step(STEP);
         s.time += STEP;
         s.phaseTime += STEP;
@@ -308,8 +316,11 @@ test('the same three birds react at the edge of play, skate on and keep one hung
     until(3.04);
     const bite = shot('hungry');
     until(6.4);
+    if (s.wreck?.show?.stomp) throw Error('Paddles outlived the tumble');
+    const count = s.wreck?.show?.bounces ?? 0;
     w.action('primary');
     applyCrashFrame(s, w.snapshot());
+    if (s.wreck?.show?.bounces !== count + 1) throw Error('Bounce failed');
     until(6.58);
     const bounce = shot('bounce');
     r.reduced = true;

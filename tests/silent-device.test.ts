@@ -3,11 +3,13 @@ import test, { type TestContext } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as preferences from '../lib/game/session/session-preferences';
 import { GameRenderer } from '../lib/game/renderer';
+import { readSave, STORAGE_KEY } from '../lib/game/storage';
 import { menu } from './support/menu';
 import { pair } from './support/save-tabs';
-import { Stage, Output } from './support/studio';
+import { Stage, Output, plugIn } from './support/studio';
 
-function stage(t: TestContext) {
+/** The browser lets the page play at once, like after an earlier visit. */
+function stage(t: TestContext, sound = true) {
   const opened: Monitor[] = [];
   class Monitor extends Stage {
     destination = new Output();
@@ -29,13 +31,18 @@ function stage(t: TestContext) {
     }
   }
 
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
-  Object.defineProperty(globalThis, 'AudioContext', {
-    configurable: true,
-    value: Monitor,
-  });
+  const release = plugIn(t, Monitor, opened);
   const data = new Map<string, string>();
   const writes: string[] = [];
+  const tracks: string[] = [];
+  const load = async (id: string) => {
+    tracks.push(id);
+    return { duration: 30 };
+  };
+  if (!sound) {
+    const save = { ...readSave(), music: false, effects: false };
+    data.set(STORAGE_KEY, JSON.stringify(save));
+  }
   const { game, screens } = menu({
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => {
@@ -43,19 +50,8 @@ function stage(t: TestContext) {
       writes.push(value);
     },
   });
-  const tracks: string[] = [];
-  Object.assign(game.audio, {
-    load: async (id: string) => {
-      tracks.push(id);
-      return { duration: 30 };
-    },
-  });
-  t.after(() => {
-    game.dispose();
-    for (const device of opened) device.advance(0.1);
-    if (previous) Object.defineProperty(globalThis, 'AudioContext', previous);
-    else Reflect.deleteProperty(globalThis, 'AudioContext');
-  });
+  Object.assign(game.audio, { load });
+  release(game);
   async function start() {
     await game.audio.unlock();
     const device = opened[0];
@@ -65,32 +61,37 @@ function stage(t: TestContext) {
   return { game, screens, writes, opened, tracks, start };
 }
 
-void test('turning down either bus on a fresh title leaves its unopened device alone', async (t) => {
-  const { game, opened, tracks } = stage(t);
-  game.setPreference('music', false);
-  assert.equal(opened.length, 0);
-  game.setPreference('effects', false);
+void test('a page saved with the sound off opens no device until both buses return', async (t) => {
+  const { game, screens, writes, opened, tracks } = stage(t, false);
   await game.audio.unlock();
   assert.equal(game.audio.context, null);
-  assert.deepEqual(tracks, []);
-});
-
-void test('the global menu button saves both buses once without opening audio until enabled', async (t) => {
-  const { game, screens, writes, opened, tracks } = stage(t);
+  assert.deepEqual([opened.length, tracks.length], [0, 0]);
   const initial = screens.length;
-  preferences.toggleSound(game);
-  assert.equal(opened.length, 0);
-  assert.equal(screens.length, initial + 1);
-  assert.equal(writes.length, 1);
-  assert.deepEqual([game.save.music, game.save.effects], [false, false]);
   preferences.toggleSound(game);
   await turn();
   assert.equal(opened.length, 1);
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 1);
   assert.equal(screens.length, initial + 2);
   assert.deepEqual([game.save.music, game.save.effects], [true, true]);
   assert.deepEqual(tracks, ['main']);
   assert.equal(opened[0]?.starts.filter((s) => s.loop).length, 1);
+});
+
+void test('the title music starts with the page and one press on Mute saves both buses once', async (t) => {
+  const { game, writes, opened, tracks } = stage(t);
+  await turn();
+  const [device] = opened;
+  if (!device) assert.fail('The page did not open a device');
+  assert.deepEqual(tracks, ['main']);
+  assert.equal(device.live().filter((s) => s.loop).length, 1);
+  preferences.toggleSound(game);
+  device.advance(0.03);
+  await turn();
+  assert.equal(writes.length, 1);
+  assert.deepEqual([game.save.music, game.save.effects], [false, false]);
+  assert.equal(device.state, 'suspended');
+  assert.deepEqual(device.live(), []);
+  assert.equal(opened.length, 1);
 });
 
 void test('a mixed global Mute keeps both edits after a denied write and a newer tab save', (t) => {
@@ -112,18 +113,19 @@ void test('a mixed global Mute keeps both edits after a denied write and a newer
 });
 
 void test('a late title recording cannot start after Mute closes the output', async (t) => {
-  const { game, start } = stage(t);
-  const device = await start();
+  const { game, opened } = stage(t);
   const response = Promise.withResolvers<{ duration: number }>();
   Object.assign(game.audio, { load: () => response.promise });
-  game.publish();
+  await turn();
+  const [device] = opened;
+  if (!device) assert.fail('The page did not open a device');
   preferences.toggleSound(game);
   response.resolve({ duration: 30 });
   await turn();
   device.advance(0.03);
   await turn();
   assert.equal(device.state, 'suspended');
-  assert.deepEqual(device.starts, []);
+  assert.deepEqual(device.live(), []);
 });
 
 void test('only the last muted bus sleeps the device after the song and thunder release', async (t) => {
@@ -179,9 +181,10 @@ void test('silent Resume and Run keep audio frozen while recording the new press
   await turn();
   assert.equal(device.state, 'running');
   assert.equal(device.resumes, 1);
+  const heard = device.starts.length;
   game.audio.event({ kind: 'weather', sound: 'foley-thunder', x: 0, y: 0 });
-  assert.equal(device.starts.length, 1);
-  assert.equal(device.starts[0]?.loop, false);
+  assert.equal(device.starts.length, heard + 1);
+  assert.equal(device.starts.at(-1)?.loop, false);
 });
 
 void test('unmuting before the drain ends cancels suspension without reviving the old song', async (t) => {
@@ -230,6 +233,7 @@ for (const hold of ['hidden', 'exporting', 'graphicsLost'] as const) {
     game.audio.pause();
     device.advance(0.03);
     await turn();
+    const heard = device.starts.length;
     if (hold === 'hidden') Object.assign(document, { hidden: true });
     else game[hold] = true;
     game.setPreference('music', false);
@@ -237,7 +241,7 @@ for (const hold of ['hidden', 'exporting', 'graphicsLost'] as const) {
     await turn();
     assert.equal(device.resumes, 0);
     assert.equal(device.state, 'suspended');
-    assert.deepEqual(device.starts, []);
+    assert.equal(device.starts.length, heard);
   });
 }
 
@@ -259,7 +263,7 @@ void test('a late native resume cannot strand an already muted device awake', as
   device.advance(0.03);
   await turn();
   assert.equal(device.state, 'suspended');
-  assert.deepEqual(device.starts, []);
+  assert.deepEqual(device.live(), []);
 });
 
 for (const action of ['pause', 'return', 'deny'] as const) {
@@ -270,6 +274,7 @@ for (const action of ['pause', 'return', 'deny'] as const) {
     device.advance(0.04);
     await turn();
     assert.equal(device.state, 'suspended');
+    const heard = device.starts.length;
     const late = Promise.withResolvers<void>();
     device.waiting = late.promise;
     const first = game.audio.unlock();
@@ -290,6 +295,6 @@ for (const action of ['pause', 'return', 'deny'] as const) {
     device.waiting = undefined;
     await game.audio.unlock();
     assert.equal(device.state, 'running');
-    assert.deepEqual(device.starts, []);
+    assert.equal(device.starts.length, heard);
   });
 }

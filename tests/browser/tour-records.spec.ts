@@ -85,7 +85,6 @@ test('a completed Grand Tour settles one personal record and the next route reta
         havoc: 2200,
         bossHits: 9,
         caption: '',
-        flash: 0,
         synergy: '',
         show: {
           ...crashLineup(crew),

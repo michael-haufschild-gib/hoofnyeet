@@ -76,9 +76,9 @@ function brainstorm(a: Act) {
       if (!a.alive(brain)) return;
       const newIdea = point(brain);
       a.sound('foley-cork', newIdea, 0.69);
-      a.toss('panicEgg', shift(newIdea, -87, -4), 122, [-24, -4, -17]);
       if (a.loose(brain)) a.stage.reskin(brain, 'pianist', 142, 142);
       fling(brain, -4, -9, 3);
+      a.toss('panicEgg', shift(newIdea, -87, -4), 122, [-24, -4, -17]);
     });
   });
 }

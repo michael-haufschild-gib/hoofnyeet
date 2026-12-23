@@ -1,7 +1,6 @@
-import { EXPRESSIONS } from '../equipment/expressions';
 import { Container, Rectangle, Sprite, Texture } from 'pixi.js';
-import { terrainGraphic } from '../art/terrain';
-import { ponyPalette } from '../effects/shaders/pony-palette';
+import { cutaway, terrainGraphic } from '../art/terrain';
+import { recolour } from '../effects/shaders/pony-palette';
 import { printTexture } from '../effects/shaders/texture-print';
 import { Headwear } from '../art/headwear';
 import { PONIES, type PonyId } from '../catalogue/cosmetics';
@@ -10,20 +9,22 @@ import type { Hat } from '../simulation';
 import type { RenderStage } from './layers';
 import { faceFrames, frameAtlas } from './atlas';
 import { venuePictures } from './visitors';
+import { WORN_EARS } from '../festive/worn';
 
-const LEG_SHAPES = ['straightLeg', 'bentLeg'];
+const LEG_SHAPES = ['straightLeg', 'bentLeg', 'nearStraight', 'nearBent'];
 
 /**
  * Sprite keys that carry a per-pony recolour. Every other key resolves to the
  * one shared source texture, whichever pony is selected.
  */
 export const PALETTED_PARTS = new Set([
-  ...EXPRESSIONS,
+  ...Object.keys(faceFrames),
   'head',
   'surprisedHead',
   'offended-head',
   'tail',
   'torso',
+  'flatButtercup',
   ...LEG_SHAPES,
   'cube',
 ]);
@@ -66,12 +67,26 @@ function uploading(r: RenderStage, picture: Texture | undefined) {
   );
 }
 
+/** Pictures that a course still in the gallery shares with this one. */
+function lent(r: RenderStage, id: WorldId) {
+  const others = new Set([
+    ...r.backgrounds.keys(),
+    ...r.backdropReaders.keys(),
+  ]);
+  others.delete(id);
+  return new Set(
+    [...others].flatMap((world) => venuePictures(world).map((p) => p.path)),
+  );
+}
+
 // An upload of any frame still needs the pixels behind the entire sheet.
 // Keep the group together until it can be retired without a partial cast.
 function retireVenue(r: RenderStage, id: WorldId, archive: boolean) {
   const pictures = venuePictures(id);
   if (pictures.some(({ key }) => uploading(r, r.textures[key]))) return;
+  const kept = lent(r, id);
   for (const { key, path } of pictures) {
+    if (kept.has(path)) continue;
     if (retirePicture(r, path, r.textures[key], archive))
       r.dormantVenues.add(id);
   }
@@ -97,44 +112,29 @@ export function keepRecent(r: RenderStage, id: WorldId, backdrop: Texture) {
 
 /**
  * Returns the cached 1024x360 ground strip for a world, rendering it on first
- * use from the world's vector terrain.
+ * use from the world's vector road and the painting below it.
  *
  * A failed GPU allocation destroys the scratch graphic and caches nothing, so
  * the next call retries rather than serving a broken texture.
  */
 export function terrainTexture(r: RenderStage, id: WorldId) {
-  let texture = r.terrainTextures.get(id);
+  const art = cutaway(r.textures, id);
+  let texture = r.terrainTextures.current(id, art);
   if (!texture) {
-    const g = terrainGraphic(id);
+    const g = terrainGraphic(id, art);
     try {
       texture = printTexture(r.app.renderer, {
         target: g,
+        antialias: true,
         resolution: r.terrainTextures.resolution(id),
         frame: new Rectangle(0, 0, 1024, 360),
       });
     } finally {
       g.destroy();
     }
-    r.terrainTextures.set(id, texture);
+    r.terrainTextures.keep(id, texture, art);
   }
   return texture;
-}
-
-function recolour(
-  r: RenderStage,
-  target: Container,
-  id: PonyId,
-  faces = false,
-  frame?: Rectangle,
-) {
-  const filter = ponyPalette(id, faces);
-  target.filters = [filter];
-  try {
-    return printTexture(r.app.renderer, { target, frame, resolution: 1 });
-  } finally {
-    target.destroy({ children: true });
-    filter.destroy();
-  }
 }
 
 // Only the framed views keep the print alive until a context reset.
@@ -155,13 +155,18 @@ function sharePrint(
 function printFaces(r: RenderStage, base: Texture, id: PonyId) {
   const sheet = new Texture({ source: base.source });
   try {
-    sharePrint(r, id, faceFrames, recolour(r, new Sprite(sheet), id, true));
+    sharePrint(
+      r,
+      id,
+      faceFrames,
+      recolour(r.app.renderer, new Sprite(sheet), id, true),
+    );
   } finally {
     sheet.destroy(false);
   }
 }
 
-// The two legs come from different prop sheets. Stack only their native
+// The four legs come from different prop sheets. Stack only their native
 // texels with a clear gutter, preserving the logical sizes used by the rig.
 function printLegs(r: RenderStage, id: PonyId) {
   const legs = LEG_SHAPES.map((name) => {
@@ -189,7 +194,7 @@ function printLegs(r: RenderStage, id: PonyId) {
     frame.width = Math.max(frame.width, width);
     frame.height = top + height;
   }
-  sharePrint(r, id, layout, recolour(r, pair, id, false, frame));
+  sharePrint(r, id, layout, recolour(r.app.renderer, pair, id, false, frame));
 }
 
 /** Detach each frame before destroying its shared GPU source once. */
@@ -207,7 +212,11 @@ export function releasePalettes(r: RenderStage) {
  * outside the palette always share the unmodified source texture. */
 export function ponyTexture(r: RenderStage, part: string, id: PonyId): Texture {
   const base = r.textures[part];
-  if (id === 'buttercup' || !PALETTED_PARTS.has(part)) return base;
+  if (
+    id === 'buttercup' ||
+    !(PALETTED_PARTS.has(part) || (part === WORN_EARS && base))
+  )
+    return base;
   const key = `${id}:${part}`;
   const cached = r.paletteTextures.get(key);
   if (cached) return cached;
@@ -215,7 +224,8 @@ export function ponyTexture(r: RenderStage, part: string, id: PonyId): Texture {
   if (Object.prototype.hasOwnProperty.call(faceFrames, part))
     printFaces(r, base, id);
   else if (LEG_SHAPES.includes(part)) printLegs(r, id);
-  else r.paletteTextures.set(key, recolour(r, new Sprite(base), id));
+  else
+    r.paletteTextures.set(key, recolour(r.app.renderer, new Sprite(base), id));
   const print = r.paletteTextures.get(key);
   if (!print) throw new Error('Missing palette print ' + key);
   return print;
@@ -225,7 +235,7 @@ export function ponyTexture(r: RenderStage, part: string, id: PonyId): Texture {
  * resident, so they never need to spend a slot in the deferred image queue. */
 export function preparePrints(r: RenderStage, id: WorldId, pony: PonyId) {
   terrainTexture(r, id);
-  for (const part of PALETTED_PARTS) ponyTexture(r, part, pony);
+  for (const part of [...PALETTED_PARTS, WORN_EARS]) ponyTexture(r, part, pony);
   r.terrainTextures.retain(id, r.lastWorld);
 }
 
@@ -244,7 +254,7 @@ function renderPortrait(
   });
   sprite.width = 71;
   sprite.height = 87;
-  const headwear = new Headwear(r.textures);
+  const headwear = new Headwear(r.textures, (part) => ponyTexture(r, part, id));
   target.addChild(sprite, headwear.view);
   try {
     headwear.fit(hat, sprite, 'head', false, 0, true, r.gentle);

@@ -1,4 +1,4 @@
-import type { ContactLoad } from '../catalogue/escalation';
+import { impactWeight, type ContactLoad } from '../catalogue/escalation';
 import type { CarnageLog } from './log';
 import { SCALE, type CrashStage, type Piece } from './stage';
 
@@ -74,6 +74,15 @@ function load(
 
 function gradeFor(speed: number) {
   return speed >= 22 ? 3 : speed >= 8.5 ? 2 : 1;
+}
+
+// Drive comic injury by energy lost into the surface, never distance slid.
+// The trampoline fall has its own smaller speed range. Keep ordinary
+// bruising, the score and archived contact grades independent.
+function crush(load: ContactLoad) {
+  if (load.rig) return 2 * (impactWeight(load) - load.grade);
+  const speed = Math.max(0, load.speed - 4);
+  return Math.min(32, Math.round((speed * speed) / 22));
 }
 
 function pressure(hit: ContactLoad) {
@@ -176,6 +185,14 @@ export class ContactPass {
     return landing && landing.load.speed > next.load.speed ? landing : next;
   }
 
+  private harm(log: CarnageLog, victim: Piece, load: ContactLoad) {
+    const damage = this.trauma(victim, load);
+    log.trauma += damage;
+    if (this.stage.rolling && damage) log.crush += crush(load);
+    if (victim.horse)
+      victim.injury = Math.min(3, (victim.injury ?? 0) + load.grade);
+  }
+
   flush(log: CarnageLog) {
     const pick = this.takeHit();
     if (!pick) return;
@@ -183,9 +200,7 @@ export class ContactPass {
     const now = this.stage.elapsed;
     this.lastAt = now;
     this.lastGrade = load.grade;
-    log.trauma += this.trauma(victim, load);
-    if (victim.horse)
-      victim.injury = Math.min(3, (victim.injury ?? 0) + load.grade);
+    this.harm(log, victim, load);
     const cue = log.gore(
       'impact',
       x,

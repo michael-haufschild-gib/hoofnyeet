@@ -1,55 +1,155 @@
-import type { Graphics } from 'pixi.js';
-/** A straw stalk with its split tip, drawn in the caller's rotated frame. */
-export function drawStraw(g: Graphics, alpha: number) {
-  g.moveTo(-8, 0).lineTo(8, 0).stroke({ color: 0x96632f, width: 3, alpha });
-  g.moveTo(-8, -0.7)
-    .lineTo(7, -0.7)
-    .stroke({ color: 0xfbe499, width: 1.4, alpha });
-  g.moveTo(-3, -3)
-    .lineTo(-1, 0)
-    .lineTo(-3, 3)
-    .stroke({ color: 0xe7bf63, width: 1.5, alpha });
-}
+import { Particle, ParticleContainer, type Texture } from 'pixi.js';
+import syrup from './syrup.json';
+import { SPRAY_AIR_CAP, type SprayTarget } from './motion/spray-motion';
 
-/** A torn memo with two lines of ruined text, in the caller's rotated frame.
- * Candy mode inks the text violet so the page never reads as blood-spotted. */
-export function drawPaper(g: Graphics, alpha: number, gentle: boolean) {
-  g.poly([-8, -5, 5, -5, 9, 0, 7, 6, -8, 4])
-    .fill({ color: 0xffedbf, alpha })
-    .stroke({ color: 0x846870, width: 0.8, alpha });
-  g.moveTo(-5, -2)
-    .lineTo(3, -2)
-    .moveTo(-5, 1)
-    .lineTo(5, 1)
-    .stroke({
-      color: gentle ? 0xb77ae4 : 0xb82148,
-      width: 1,
-      alpha,
-    });
-}
+const shortLimit = (syrup.short.stretch + syrup.medium.stretch) / 2;
+const longLimit = (syrup.medium.stretch + syrup.long.stretch) / 2;
+const { radius, heel, width } = syrup;
 
-/** Syrup spatter uses the same droplet trajectory as the full palette. */
-export function drawSyrup(
-  g: Graphics,
-  x: number,
-  y: number,
-  r: number,
-  elongation: number,
-  angle: number,
-  alpha: number,
-) {
-  const cs = Math.cos(angle),
-    sn = Math.sin(angle);
-  g.save().setTransform(cs, sn, -sn, cs, x, y);
-  g.moveTo(0, -r * 2.5 * elongation)
-    .bezierCurveTo(r * 0.25, -r * 0.6, r, -r * 0.3, r, 0)
-    .bezierCurveTo(r, r * 1.2, -r, r * 1.2, -r, 0)
-    .bezierCurveTo(-r, -r * 0.3, -r * 0.25, -r * 0.6, 0, -r * 2.5 * elongation)
-    .fill({ color: 0xa579e6, alpha })
-    .stroke({ color: 0x5c387b, alpha, width: 0.8 });
-  g.ellipse(-r * 0.25, -r * 0.1, r * 0.2, r * 0.35).fill({
-    color: 0xf1d5ff,
-    alpha,
+/** Each pool uses one physical sheet. A reused slot can change everything
+ * from material to pivot between frames, including a backwards seek. */
+export function sprayBatch(label: string) {
+  return new ParticleContainer<Particle>({
+    label,
+    visible: false,
+    dynamicProperties: {
+      vertex: true,
+      position: true,
+      rotation: true,
+      uvs: true,
+      color: true,
+    },
   });
-  g.restore();
+}
+
+/** These small strokes used to rebuild hundreds of curves in one frame.
+ * Course-sheets bakes the paths at their original pivots on the second
+ * prop sheet. Keep the old paint order and only upload live quads. */
+export class SprayInk {
+  readonly view = sprayBatch('spray-materials-and-magnetism');
+  private readonly marks: Particle[] = [];
+  private readonly textures: Record<string, Texture>;
+  private trails = 0;
+
+  constructor(textures: Record<string, Texture>) {
+    this.textures = textures;
+  }
+
+  clear() {
+    this.view.particleChildren.length = 0;
+    this.trails = 0;
+  }
+
+  end() {
+    this.view.visible = this.view.particleChildren.length > 0;
+    this.view.update();
+  }
+
+  private paint(
+    key: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    angle: number,
+    alpha: number,
+    tint = 0xffffff,
+    pivot = 0.5,
+  ) {
+    const texture = this.textures[key];
+    if (!texture || alpha <= 0) return;
+    const live = this.view.particleChildren;
+    const p = (this.marks[live.length] ??= new Particle(texture));
+    p.texture = texture;
+    p.anchorX = 0.5;
+    p.anchorY = pivot;
+    p.x = x;
+    p.y = y;
+    p.scaleX = width / texture.width;
+    p.scaleY = height / texture.height;
+    p.rotation = angle;
+    p.tint = tint;
+    p.alpha = alpha;
+    live.push(p);
+  }
+
+  material(
+    p: SprayTarget & { alpha: number },
+    angle: number,
+    straw: boolean,
+    gentle: boolean,
+  ) {
+    const key = straw ? 'ink-straw' : gentle ? 'ink-gentle' : 'ink-paper';
+    this.paint(key, p.x, p.y, 20, straw ? 9 : 14, angle, p.alpha);
+  }
+
+  tether(
+    p: SprayTarget & { alpha: number },
+    magnet: SprayTarget,
+    tooth: boolean,
+  ) {
+    if (this.trails >= SPRAY_AIR_CAP) return;
+    const dx = magnet.x - p.x;
+    const dy = magnet.y - p.y;
+    this.trails++;
+    this.paint(
+      'ink-trail',
+      p.x + dx / 2,
+      p.y + dy / 2,
+      Math.hypot(dx, dy),
+      tooth ? 1.5 : 1.2,
+      Math.atan2(dy, dx),
+      p.alpha * (tooth ? 0.45 : 0.3),
+      0x72f5e3,
+    );
+  }
+
+  pool(x: number, y: number, width: number, alpha: number) {
+    this.paint('ink-pool', x, y, width, width * 0.16, 0, alpha * 0.8, 0xa579e6);
+    this.paint(
+      'ink-pool',
+      x - width * 0.1,
+      y - 1,
+      width * 0.36,
+      2,
+      0,
+      alpha,
+      0xf1d5ff,
+    );
+  }
+
+  syrup(
+    x: number,
+    y: number,
+    r: number,
+    stretch: number,
+    angle: number,
+    alpha: number,
+  ) {
+    const {
+      key,
+      stretch: length,
+      height,
+    } = stretch < shortLimit
+      ? syrup.short
+      : stretch > longLimit
+        ? syrup.long
+        : syrup.medium;
+    // Hold the rounded heel 0.9 radii behind the contact. Match the
+    // original cubic's tip exactly through both stamp transitions.
+    const scale = r / radius;
+    const factor = (2.5 * stretch + 0.9) / (2.5 * length + 0.9);
+    const pivot = 1 - (heel + 0.9 * radius * (1 / factor - 1)) / height;
+    this.paint(
+      key,
+      x,
+      y,
+      width * scale,
+      height * scale * factor,
+      angle,
+      alpha,
+      0xffffff,
+      pivot,
+    );
+  }
 }

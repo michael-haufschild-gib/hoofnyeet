@@ -5,6 +5,9 @@ async function compose(
   page: Page,
   phase: 'gallop' | 'jump' | 'guest' | 'legacy',
 ) {
+  // Countdown can start before React attaches the field. This fixture
+  // freezes the clock and paints once, so the prompt must be listening.
+  await expect(page.locator('.field-prompt')).toBeAttached();
   await page.evaluate(async (phase) => {
     const c = window.__hoof;
     c.setExporting(true);
@@ -38,7 +41,8 @@ async function compose(
       s.crew = boardingOrder(s.world, s.seed);
       // This pose tests the roll. An unpopped Quick play bubble would
       // correctly take priority on the other button at the same instant.
-      if (s.bill?.opening === 'bubbles') s.crew.bubble = { at: 0.7, won: true };
+      if ((s.bill?.stunt ?? s.bill?.opening) === 'bubbles')
+        s.crew.bubble = { at: 0.7, won: true };
     }
     if (phase === 'legacy') {
       if (!c.physics || !s.crew || !c.run) throw Error('Missing world');
@@ -88,6 +92,7 @@ async function tryDevice(page: Page, device: 'keyboard' | 'mouse' | 'touch') {
           ? 'Press →'
           : 'Press ←';
     await expect(prompt).toHaveText(expected);
+    await expect(prompt).toBeVisible();
     await expect(prompt).toBeInViewport({ ratio: 1 });
     const pos = await prompt.evaluate((node) => {
       const b = node.getBoundingClientRect(),

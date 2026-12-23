@@ -1,4 +1,5 @@
-import type { Sprite } from 'pixi.js';
+import type { Sprite, Texture } from 'pixi.js';
+import { bitten, flail } from '../art/spine/nipped';
 import { flightFace } from '../equipment/expressions';
 import { synergies } from '../content';
 import { ponyPose } from '../art/pose';
@@ -51,10 +52,11 @@ function part(
   w: number,
   h: number,
   rotation = 0,
-  art = key,
+  art: string | Texture = key,
 ) {
   const p = r.ponyParts[key];
-  if (key !== 'head') p.texture = r.ponyTexture(art);
+  if (key !== 'head')
+    p.texture = typeof art === 'string' ? r.ponyTexture(art) : art;
   p.position.set(x, y);
   p.width = w;
   p.height = h;
@@ -99,7 +101,8 @@ function poseBody(r: RenderStage, s: GameState, pose: Pose) {
   r.pony.scale.set(pose.xScale, pose.yScale);
   const tail = hinge(rump, pose, pose.tailAngle);
   part(r, 'tail', tail.x, tail.y, 43, 65, pose.tailAngle);
-  part(r, 'torso', 0, 0, 108, 75);
+  const welt = r.anatomy?.opening(s, r);
+  part(r, 'torso', 0, 0, 108, 75, 0, welt);
   for (let i = 0; i < LEG_HIPS.length; i++) {
     const hip = LEG_HIPS[i];
     const bent = folded & (1 << i);
@@ -126,6 +129,10 @@ function jawPosition(pose: Pose, long: boolean, reduced: boolean) {
   return head;
 }
 
+function expression(r: RenderStage, s: GameState) {
+  return bitten(r, s) ?? flightFace(s);
+}
+
 function poseFace(
   r: RenderStage,
   s: GameState,
@@ -134,7 +141,7 @@ function poseFace(
   long: boolean,
 ) {
   const headArt = air ? 'surprisedHead' : 'head';
-  const mood = flightFace(s);
+  const mood = expression(r, s);
   const face = mood && r.textures[mood] ? mood : undefined;
   r.ponyParts.head.texture = r.ponyTexture(face ?? headArt);
   const live = face && (s.contentVersion ?? 0) >= 10;
@@ -236,6 +243,7 @@ export function plantHooves(r: RenderStage, s: GameState, edge: number) {
       1 + stretch * press * smoothStep(0.95, 0.38, Math.abs(leg.rotation));
     leg.height *= bedReach(r, leg, bed, reach, clearance);
   }
+  r.coat?.plant();
   shoePosition(r);
 }
 
@@ -334,50 +342,23 @@ function poseAppearance(
   headArt: 'head' | 'surprisedHead',
   time: number,
 ) {
-  r.ponyParts.torso.tint = combos.includes('arcade')
+  const { torso, head } = r.ponyParts;
+  if (!torso || !head) throw Error('Unbuilt pony');
+  torso.tint = combos.includes('arcade')
     ? 0x94fadd
     : combos.includes('meteor')
       ? 0xffa472
       : 0xffffff;
   r.headwear.fit(
     r.outfit.hat,
-    r.ponyParts.head,
+    head,
     headArt,
     combos.includes('party'),
     time,
     r.reduced || r.budget.density < 1,
     r.gentle,
   );
-}
-
-/**
- * Redraws the synergy halo behind the pony, in pony-local pixels.
- *
- * The graphic is cleared on every frame, so the reduced-motion setting leaves
- * an empty halo rather than a frozen one.
- */
-function poseAura(r: RenderStage, combos: string[], time: number) {
-  r.aura.clear();
-  if (r.reduced) return;
-  if (combos.includes('meteor'))
-    r.aura
-      .poly([-30, -45, -180, 0, -40, 40, -110, 0])
-      .fill({ color: 0xff773d, alpha: 0.5 });
-  if (combos.includes('arcade'))
-    r.aura
-      .circle(0, 0, 85 + Math.sin(time * 8) * 5)
-      .stroke({ color: 0x4ceabf, width: 3, alpha: 0.7 });
-  for (let i = 0; i < 8; i++) {
-    const a = time * 2 + (i * Math.PI) / 4;
-    if (combos.includes('junk'))
-      r.aura
-        .roundRect(Math.cos(a) * 90, Math.sin(a) * 70, 12, 7, 2)
-        .fill(0x68879a);
-    if (combos.includes('recital') || combos.includes('party'))
-      r.aura
-        .star(Math.cos(a) * 95, Math.sin(a) * 90, 5, 6)
-        .fill([0xff7b8d, 0xffdb63, 0x5cdeb7][i % 3]);
-  }
+  return head;
 }
 
 function fitNeck(r: RenderStage, long: boolean) {
@@ -404,11 +385,23 @@ export function poseHorse(r: RenderStage, s: GameState, time: number) {
   const air = AIR_PHASES.includes(s.phase);
   const pose = ponyPose(s, time, r.reduced);
   const long = s.equipment.includes('long');
+  flail(r, s, pose);
   poseBody(r, s, pose);
   const headArt = poseFace(r, s, pose, air, long);
   const combos = synergies(s.equipment).map((c) => c.id);
   poseGear(r, s, pose, combos, air, time);
-  poseAppearance(r, combos, headArt, time);
+  const head = poseAppearance(r, combos, headArt, time);
+  const weight =
+    s.phase === 'flight' && s.vy > 0 ? smoothStep(0, 130, -s.y) : 1;
+  r.coat?.fit(pose.bend, r.textures.bentLeg ? pose.folded : 0, weight);
+  r.surrender?.draw(
+    s,
+    r.gentle,
+    r.reduced,
+    r.pony.rotation,
+    head,
+    r.clinic?.passenger(s),
+  );
   fitNeck(r, long);
-  poseAura(r, combos, time);
+  r.aura.fit(combos, time, r.reduced);
 }

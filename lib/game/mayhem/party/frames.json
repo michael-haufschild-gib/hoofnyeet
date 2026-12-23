@@ -1,0 +1,720 @@
+{
+  "party-sweets": {
+    "party-sweets-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 408,
+      "height": 376
+    },
+    "party-sweets-sky-fear": {
+      "left": 414,
+      "top": 2,
+      "width": 397,
+      "height": 372
+    },
+    "party-sweets-sky-hell": {
+      "left": 815,
+      "top": 2,
+      "width": 376,
+      "height": 420
+    },
+    "party-sweets-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 169,
+      "height": 290
+    },
+    "party-sweets-plant-fear": {
+      "left": 175,
+      "top": 426,
+      "width": 214,
+      "height": 290
+    },
+    "party-sweets-plant-hell": {
+      "left": 393,
+      "top": 426,
+      "width": 200,
+      "height": 300
+    },
+    "party-sweets-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 250,
+      "height": 300
+    },
+    "party-sweets-guest-fear": {
+      "left": 256,
+      "top": 730,
+      "width": 230,
+      "height": 300
+    },
+    "party-sweets-guest-hell": {
+      "left": 490,
+      "top": 730,
+      "width": 282,
+      "height": 242
+    },
+    "party-sweets-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 176,
+      "height": 178
+    },
+    "party-sweets-flyer-hell": {
+      "left": 182,
+      "top": 1034,
+      "width": 210,
+      "height": 187
+    }
+  },
+  "party-showtime": {
+    "party-showtime-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 378,
+      "height": 384
+    },
+    "party-showtime-sky-fear": {
+      "left": 384,
+      "top": 2,
+      "width": 365,
+      "height": 330
+    },
+    "party-showtime-sky-hell": {
+      "left": 753,
+      "top": 2,
+      "width": 402,
+      "height": 420
+    },
+    "party-showtime-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 168,
+      "height": 278
+    },
+    "party-showtime-plant-fear": {
+      "left": 174,
+      "top": 426,
+      "width": 216,
+      "height": 281
+    },
+    "party-showtime-plant-hell": {
+      "left": 394,
+      "top": 426,
+      "width": 167,
+      "height": 300
+    },
+    "party-showtime-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 300,
+      "height": 215
+    },
+    "party-showtime-guest-fear": {
+      "left": 306,
+      "top": 730,
+      "width": 270,
+      "height": 222
+    },
+    "party-showtime-guest-hell": {
+      "left": 580,
+      "top": 730,
+      "width": 274,
+      "height": 232
+    },
+    "party-showtime-flyer": {
+      "left": 2,
+      "top": 966,
+      "width": 177,
+      "height": 176
+    },
+    "party-showtime-flyer-hell": {
+      "left": 183,
+      "top": 966,
+      "width": 180,
+      "height": 210
+    }
+  },
+  "party-paperwork": {
+    "party-paperwork-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 307,
+      "height": 410
+    },
+    "party-paperwork-sky-fear": {
+      "left": 313,
+      "top": 2,
+      "width": 298,
+      "height": 420
+    },
+    "party-paperwork-sky-hell": {
+      "left": 615,
+      "top": 2,
+      "width": 328,
+      "height": 405
+    },
+    "party-paperwork-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 173,
+      "height": 270
+    },
+    "party-paperwork-plant-fear": {
+      "left": 179,
+      "top": 426,
+      "width": 227,
+      "height": 268
+    },
+    "party-paperwork-plant-hell": {
+      "left": 410,
+      "top": 426,
+      "width": 187,
+      "height": 300
+    },
+    "party-paperwork-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 274,
+      "height": 265
+    },
+    "party-paperwork-guest-fear": {
+      "left": 280,
+      "top": 730,
+      "width": 166,
+      "height": 262
+    },
+    "party-paperwork-guest-hell": {
+      "left": 450,
+      "top": 730,
+      "width": 245,
+      "height": 300
+    },
+    "party-paperwork-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 210,
+      "height": 110
+    },
+    "party-paperwork-flyer-hell": {
+      "left": 216,
+      "top": 1034,
+      "width": 169,
+      "height": 158
+    }
+  },
+  "party-orbit": {
+    "party-orbit-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 365,
+      "height": 321
+    },
+    "party-orbit-sky-fear": {
+      "left": 371,
+      "top": 2,
+      "width": 356,
+      "height": 334
+    },
+    "party-orbit-sky-hell": {
+      "left": 731,
+      "top": 2,
+      "width": 406,
+      "height": 420
+    },
+    "party-orbit-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 210,
+      "height": 258
+    },
+    "party-orbit-plant-fear": {
+      "left": 216,
+      "top": 426,
+      "width": 209,
+      "height": 257
+    },
+    "party-orbit-plant-hell": {
+      "left": 429,
+      "top": 426,
+      "width": 180,
+      "height": 300
+    },
+    "party-orbit-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 254,
+      "height": 270
+    },
+    "party-orbit-guest-fear": {
+      "left": 260,
+      "top": 730,
+      "width": 224,
+      "height": 280
+    },
+    "party-orbit-guest-hell": {
+      "left": 488,
+      "top": 730,
+      "width": 297,
+      "height": 300
+    },
+    "party-orbit-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 188,
+      "height": 176
+    },
+    "party-orbit-flyer-hell": {
+      "left": 194,
+      "top": 1034,
+      "width": 191,
+      "height": 210
+    }
+  },
+  "party-seabed": {
+    "party-seabed-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 306,
+      "height": 340
+    },
+    "party-seabed-sky-fear": {
+      "left": 312,
+      "top": 2,
+      "width": 319,
+      "height": 374
+    },
+    "party-seabed-sky-hell": {
+      "left": 635,
+      "top": 2,
+      "width": 315,
+      "height": 420
+    },
+    "party-seabed-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 182,
+      "height": 255
+    },
+    "party-seabed-plant-fear": {
+      "left": 188,
+      "top": 426,
+      "width": 233,
+      "height": 261
+    },
+    "party-seabed-plant-hell": {
+      "left": 425,
+      "top": 426,
+      "width": 190,
+      "height": 300
+    },
+    "party-seabed-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 257,
+      "height": 192
+    },
+    "party-seabed-guest-fear": {
+      "left": 263,
+      "top": 730,
+      "width": 242,
+      "height": 179
+    },
+    "party-seabed-guest-hell": {
+      "left": 509,
+      "top": 730,
+      "width": 300,
+      "height": 246
+    },
+    "party-seabed-flyer": {
+      "left": 2,
+      "top": 980,
+      "width": 176,
+      "height": 151
+    },
+    "party-seabed-flyer-hell": {
+      "left": 182,
+      "top": 980,
+      "width": 210,
+      "height": 139
+    }
+  },
+  "party-midnight": {
+    "party-midnight-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 332,
+      "height": 315
+    },
+    "party-midnight-sky-fear": {
+      "left": 338,
+      "top": 2,
+      "width": 354,
+      "height": 326
+    },
+    "party-midnight-sky-hell": {
+      "left": 696,
+      "top": 2,
+      "width": 366,
+      "height": 420
+    },
+    "party-midnight-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 148,
+      "height": 289
+    },
+    "party-midnight-plant-fear": {
+      "left": 154,
+      "top": 426,
+      "width": 185,
+      "height": 293
+    },
+    "party-midnight-plant-hell": {
+      "left": 343,
+      "top": 426,
+      "width": 165,
+      "height": 300
+    },
+    "party-midnight-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 254,
+      "height": 266
+    },
+    "party-midnight-guest-fear": {
+      "left": 260,
+      "top": 730,
+      "width": 235,
+      "height": 259
+    },
+    "party-midnight-guest-hell": {
+      "left": 499,
+      "top": 730,
+      "width": 287,
+      "height": 300
+    },
+    "party-midnight-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 210,
+      "height": 175
+    },
+    "party-midnight-flyer-hell": {
+      "left": 216,
+      "top": 1034,
+      "width": 208,
+      "height": 205
+    }
+  },
+  "party-frontier": {
+    "party-frontier-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 335,
+      "height": 345
+    },
+    "party-frontier-sky-fear": {
+      "left": 341,
+      "top": 2,
+      "width": 338,
+      "height": 355
+    },
+    "party-frontier-sky-hell": {
+      "left": 683,
+      "top": 2,
+      "width": 342,
+      "height": 420
+    },
+    "party-frontier-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 171,
+      "height": 276
+    },
+    "party-frontier-plant-fear": {
+      "left": 177,
+      "top": 426,
+      "width": 218,
+      "height": 277
+    },
+    "party-frontier-plant-hell": {
+      "left": 399,
+      "top": 426,
+      "width": 157,
+      "height": 300
+    },
+    "party-frontier-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 234,
+      "height": 287
+    },
+    "party-frontier-guest-fear": {
+      "left": 240,
+      "top": 730,
+      "width": 245,
+      "height": 280
+    },
+    "party-frontier-guest-hell": {
+      "left": 489,
+      "top": 730,
+      "width": 284,
+      "height": 300
+    },
+    "party-frontier-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 200,
+      "height": 175
+    },
+    "party-frontier-flyer-hell": {
+      "left": 206,
+      "top": 1034,
+      "width": 210,
+      "height": 185
+    }
+  },
+  "party-innards": {
+    "party-innards-sky": {
+      "left": 2,
+      "top": 2,
+      "width": 375,
+      "height": 364
+    },
+    "party-innards-sky-fear": {
+      "left": 381,
+      "top": 2,
+      "width": 364,
+      "height": 337
+    },
+    "party-innards-sky-hell": {
+      "left": 749,
+      "top": 2,
+      "width": 397,
+      "height": 420
+    },
+    "party-innards-plant": {
+      "left": 2,
+      "top": 426,
+      "width": 172,
+      "height": 283
+    },
+    "party-innards-plant-fear": {
+      "left": 178,
+      "top": 426,
+      "width": 211,
+      "height": 279
+    },
+    "party-innards-plant-hell": {
+      "left": 393,
+      "top": 426,
+      "width": 195,
+      "height": 300
+    },
+    "party-innards-guest": {
+      "left": 2,
+      "top": 730,
+      "width": 254,
+      "height": 277
+    },
+    "party-innards-guest-fear": {
+      "left": 260,
+      "top": 730,
+      "width": 221,
+      "height": 278
+    },
+    "party-innards-guest-hell": {
+      "left": 485,
+      "top": 730,
+      "width": 265,
+      "height": 300
+    },
+    "party-innards-flyer": {
+      "left": 2,
+      "top": 1034,
+      "width": 180,
+      "height": 157
+    },
+    "party-innards-flyer-hell": {
+      "left": 186,
+      "top": 1034,
+      "width": 209,
+      "height": 210
+    }
+  },
+  "party-sweets-street": {
+    "party-sweets-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 173,
+      "height": 300
+    },
+    "party-sweets-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 256,
+      "height": 300
+    }
+  },
+  "party-showtime-street": {
+    "party-showtime-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 175,
+      "height": 300
+    },
+    "party-showtime-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 167,
+      "height": 300
+    }
+  },
+  "party-paperwork-street": {
+    "party-paperwork-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 176,
+      "height": 300
+    },
+    "party-paperwork-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 211,
+      "height": 300
+    }
+  },
+  "party-orbit-street": {
+    "party-orbit-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 139,
+      "height": 300
+    },
+    "party-orbit-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 162,
+      "height": 300
+    }
+  },
+  "party-seabed-street": {
+    "party-seabed-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 186,
+      "height": 300
+    },
+    "party-seabed-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 220,
+      "height": 300
+    }
+  },
+  "party-midnight-street": {
+    "party-midnight-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 179,
+      "height": 300
+    },
+    "party-midnight-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 254,
+      "height": 300
+    }
+  },
+  "party-frontier-street": {
+    "party-frontier-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 161,
+      "height": 300
+    },
+    "party-frontier-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 201,
+      "height": 300
+    }
+  },
+  "party-innards-street": {
+    "party-innards-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 184,
+      "height": 300
+    },
+    "party-innards-lamp": {
+      "left": 2,
+      "top": 306,
+      "width": 151,
+      "height": 300
+    }
+  },
+  "party-farm": {
+    "party-farm-plant-fear": {
+      "left": 2,
+      "top": 2,
+      "width": 271,
+      "height": 300
+    },
+    "party-farm-guest": {
+      "left": 2,
+      "top": 306,
+      "width": 221,
+      "height": 247
+    },
+    "party-farm-guest-fear": {
+      "left": 227,
+      "top": 306,
+      "width": 217,
+      "height": 300
+    },
+    "party-farm-guest-hell": {
+      "left": 448,
+      "top": 306,
+      "width": 222,
+      "height": 252
+    },
+    "party-glue-guest": {
+      "left": 2,
+      "top": 610,
+      "width": 223,
+      "height": 220
+    },
+    "party-glue-guest-fear": {
+      "left": 229,
+      "top": 610,
+      "width": 300,
+      "height": 284
+    },
+    "party-glue-guest-hell": {
+      "left": 533,
+      "top": 610,
+      "width": 198,
+      "height": 200
+    },
+    "party-aviary-guest": {
+      "left": 2,
+      "top": 898,
+      "width": 219,
+      "height": 240
+    },
+    "party-aviary-guest-fear": {
+      "left": 225,
+      "top": 898,
+      "width": 269,
+      "height": 300
+    },
+    "party-aviary-guest-hell": {
+      "left": 498,
+      "top": 898,
+      "width": 242,
+      "height": 280
+    }
+  }
+}

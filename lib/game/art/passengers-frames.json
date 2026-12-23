@@ -1,0 +1,146 @@
+{
+  "eggathaFace": {
+    "left": 4,
+    "top": 4,
+    "width": 95,
+    "height": 104
+  },
+  "eggathaBody": {
+    "left": 116,
+    "top": 4,
+    "width": 93,
+    "height": 94
+  },
+  "eggathaWing": {
+    "left": 220,
+    "top": 4,
+    "width": 76,
+    "height": 78
+  },
+  "eggathaProp": {
+    "left": 308,
+    "top": 4,
+    "width": 55,
+    "height": 64
+  },
+  "porkchopFace": {
+    "left": 4,
+    "top": 116,
+    "width": 96,
+    "height": 104
+  },
+  "porkchopBody": {
+    "left": 116,
+    "top": 116,
+    "width": 94,
+    "height": 75
+  },
+  "porkchopWing": {
+    "left": 220,
+    "top": 116,
+    "width": 62,
+    "height": 78
+  },
+  "porkchopProp": {
+    "left": 308,
+    "top": 116,
+    "width": 38,
+    "height": 64
+  },
+  "flapsFace": {
+    "left": 4,
+    "top": 228,
+    "width": 104,
+    "height": 96
+  },
+  "flapsBody": {
+    "left": 116,
+    "top": 228,
+    "width": 94,
+    "height": 90
+  },
+  "flapsWing": {
+    "left": 220,
+    "top": 228,
+    "width": 56,
+    "height": 78
+  },
+  "flapsProp": {
+    "left": 308,
+    "top": 228,
+    "width": 64,
+    "height": 50
+  },
+  "honchoFace": {
+    "left": 4,
+    "top": 340,
+    "width": 82,
+    "height": 104
+  },
+  "honchoBody": {
+    "left": 116,
+    "top": 340,
+    "width": 94,
+    "height": 79
+  },
+  "honchoWing": {
+    "left": 220,
+    "top": 340,
+    "width": 54,
+    "height": 78
+  },
+  "honchoProp": {
+    "left": 308,
+    "top": 340,
+    "width": 59,
+    "height": 64
+  },
+  "mooniqueFace": {
+    "left": 4,
+    "top": 452,
+    "width": 104,
+    "height": 97
+  },
+  "mooniqueBody": {
+    "left": 116,
+    "top": 452,
+    "width": 94,
+    "height": 70
+  },
+  "mooniqueWing": {
+    "left": 220,
+    "top": 452,
+    "width": 41,
+    "height": 78
+  },
+  "mooniqueProp": {
+    "left": 308,
+    "top": 452,
+    "width": 64,
+    "height": 61
+  },
+  "quackFace": {
+    "left": 4,
+    "top": 564,
+    "width": 104,
+    "height": 79
+  },
+  "quackBody": {
+    "left": 116,
+    "top": 564,
+    "width": 94,
+    "height": 71
+  },
+  "quackWing": {
+    "left": 220,
+    "top": 564,
+    "width": 73,
+    "height": 78
+  },
+  "quackProp": {
+    "left": 308,
+    "top": 564,
+    "width": 64,
+    "height": 24
+  }
+}

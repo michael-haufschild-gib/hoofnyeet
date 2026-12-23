@@ -1,12 +1,15 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs/promises';
 import { driveRound } from './round-driver.mjs';
-import { trackPreviewAssets } from './browser-assets.mjs';
+import { seedPreview, trackPreviewAssets } from './browser-assets.mjs';
 import { localUrl } from './local-url.mjs';
 
 const browser = await chromium.launch({
   headless: process.env.HOOF_HEADED !== '1',
-  args: ['--mute-audio'],
+  args:
+    process.env.HOOF_GPU === '1'
+      ? ['--mute-audio', '--enable-gpu']
+      : ['--mute-audio'],
 });
 const viewport = {
   width: Number(process.env.HOOF_WIDTH ?? 1280),
@@ -25,6 +28,7 @@ page.on('pageerror', (error) => failures.push(error.message));
 const track = trackPreviewAssets(page, failures);
 try {
   await fs.mkdir('output/playwright', { recursive: true });
+  await seedPreview(page);
   const url = localUrl('preview');
   const response = await page.goto(url);
   if (!response?.ok())
@@ -239,7 +243,11 @@ try {
       })(),
     };
   });
-  const { assets: attemptAssets, bytes: firstAttemptBytes } = await track({
+  const {
+    assets: attemptAssets,
+    bytes: firstAttemptBytes,
+    transferred: firstAttemptTransfer,
+  } = await track({
     refined: true,
   });
   const engines = attemptAssets.filter(({ path }) => path.endsWith('.wasm'));
@@ -256,6 +264,7 @@ try {
     input: mobile ? 'native touch' : 'keyboard',
     beforeStart,
     firstAttemptBytes,
+    firstAttemptTransfer,
     actions,
     presses,
     rendering,
@@ -274,6 +283,9 @@ try {
     JSON.stringify(
       {
         megabytes: download.bytes / 1e6,
+        transferredMB: download.transferred / 1e6,
+        beforeStartTransferredMB: beforeStart.transferred / 1e6,
+        firstAttemptTransferredMB: firstAttemptTransfer / 1e6,
         beforeStartMegabytes: beforeStart.bytes / 1e6,
         firstAttemptMegabytes: firstAttemptBytes / 1e6,
         requests: download.requests,

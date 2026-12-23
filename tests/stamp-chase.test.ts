@@ -8,7 +8,7 @@ import {
   stampProgress,
 } from '../lib/game/catalogue/mastery';
 import { STEP } from '../lib/game/game-state';
-import { until, untilGold } from './support/encore';
+import { until, untilGold, tumbleUntil } from './support/encore';
 import { flyLesson } from './support/mastery';
 
 void test('chasing a stamp never asks for a missed flight, riders that cannot arrive, or one more after the shoe', async (t) => {
@@ -71,7 +71,10 @@ void test('Moon drops the optional send when the last required bounce no longer 
   await initPhysics();
   const card = stampCard('moon', 'crash');
   for (const late of [false, true]) {
-    const game = flyLesson('moon', ['spring'], false, 30);
+    // The spring comes to rest under the pile before the deadline.
+    // Ride the tongue clear so this tests the last two ticks of the send.
+    const game = flyLesson('moon', ['wings', 'frog'], false, 30);
+    game.ability = 'frog';
     const crash = new CrashWorld(game);
     t.after(() => crash.dispose());
     const read = () => {
@@ -84,7 +87,7 @@ void test('Moon drops the optional send when the last required bounce no longer 
       until(crash, at + 0.4);
       crash.action('secondary');
     }
-    until(crash, 12.85 + (late ? STEP : 0));
+    tumbleUntil(crash, 12.85 + (late ? STEP : 0));
     assert.deepEqual(
       read(),
       late
@@ -130,12 +133,14 @@ void test('a volunteer hint includes every rider still ahead of them in the queu
 
 void test('the first Supper spend is actionable even with only one more bounce available', async (t) => {
   await initPhysics();
-  const game = flyLesson('feast', ['spring'], false, 30);
+  // Keep a real tumble moving through to the final boost opportunity.
+  const game = flyLesson('feast', ['feather', 'dentures'], false, 30);
+  game.ability = 'dentures';
   const card = stampCard('feast', 'crash');
   const crash = new CrashWorld(game);
   t.after(() => crash.dispose());
   crash.action('primary');
-  until(crash, 12.9);
+  tumbleUntil(crash, 12.9);
   game.wreck = crash.snapshot();
   assert.deepEqual(stampChase(card, game), { kind: 'boost', label: '0/2' });
   crash.action('secondary');

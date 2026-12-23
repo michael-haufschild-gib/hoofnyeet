@@ -108,7 +108,6 @@ void test('a scored rebound leaves lettering to its receipt and keeps the impact
     abilityReady: false,
     havoc: 35,
     bossHits: 0,
-    flash: 0,
     synergy: '',
     caption: '',
     show: {
@@ -145,7 +144,6 @@ void test('the tally, landing tab and timing ring keep clear air in a tight wrec
     havoc: 180,
     bossHits: 0,
     show,
-    flash: 0,
     synergy: '',
     caption: '',
   };
@@ -304,7 +302,6 @@ void test('an ordinary contact cannot leak out of the tail of a crew entrance', 
     havoc: 2300,
     bossHits: 2,
     show,
-    flash: 0,
     synergy: '',
     caption: '',
   };

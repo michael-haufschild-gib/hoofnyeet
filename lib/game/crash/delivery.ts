@@ -1,196 +1,9 @@
-import type cargo from '../art/cargo-frames.json';
-import type { CrewId } from '../catalogue/crew';
+import { stunts, type Stunt } from './encores/cargo';
 import type { Delivery } from '../catalogue/crash-show';
-import type { KitCargo } from '../catalogue/kits';
 import { bossPose } from '../catalogue/machinery';
 import { bossContactTarget } from '../catalogue/crowd-goals';
 import { worldById, type WorldId } from '../content';
 import { SCALE, type CrashStage, type Piece } from './stage';
-
-interface Stunt {
-  cargo: keyof typeof cargo | KitCargo;
-  gravity?: number;
-  friction?: number;
-  size: number;
-  count: number;
-  bounce: number;
-  drive: number;
-  lift: number;
-  spin: number;
-}
-
-const stunts: Record<CrewId, Stunt> = {
-  eggatha: {
-    cargo: 'panicEgg',
-    size: 54,
-    count: 4,
-    bounce: 0.43,
-    drive: 4,
-    lift: 7,
-    spin: 4,
-  },
-  porkchop: {
-    cargo: 'frosty',
-    size: 105,
-    count: 2,
-    bounce: 0.59,
-    drive: 10,
-    lift: 4,
-    spin: 9,
-  },
-  flaps: {
-    cargo: 'beachBall',
-    size: 94,
-    count: 3,
-    bounce: 0.96,
-    drive: 2,
-    lift: 12,
-    spin: 6,
-  },
-  honcho: {
-    cargo: 'stamp',
-    size: 126,
-    count: 2,
-    bounce: 0.08,
-    drive: 8,
-    lift: 5,
-    spin: 0,
-  },
-  moonique: {
-    cargo: 'wedge',
-    gravity: 0.18,
-    size: 84,
-    count: 3,
-    bounce: 0.65,
-    drive: 3,
-    lift: 14,
-    spin: -5,
-  },
-  quack: {
-    cargo: 'soap',
-    friction: 0.005,
-    size: 79,
-    count: 3,
-    bounce: 0.28,
-    drive: 15,
-    lift: 2,
-    spin: 2,
-  },
-  siren: {
-    cargo: 'stopper',
-    size: 99,
-    count: 2,
-    bounce: 0.84,
-    drive: 3,
-    lift: 13,
-    spin: 5,
-    gravity: 1.4,
-  },
-  gravy: {
-    cargo: 'butter',
-    size: 87,
-    count: 3,
-    bounce: 0.04,
-    drive: 14,
-    lift: 3,
-    spin: 0,
-    friction: 0.002,
-  },
-  hamlet: {
-    cargo: 'truffle',
-    size: 82,
-    count: 3,
-    bounce: 0.72,
-    drive: 12,
-    lift: 7,
-    spin: -9,
-  },
-  vibrato: {
-    cargo: 'rose',
-    size: 68,
-    count: 4,
-    bounce: 0.4,
-    drive: 4,
-    lift: 15,
-    spin: -3,
-    gravity: 0.4,
-  },
-  friar: {
-    cargo: 'pill',
-    size: 63,
-    count: 4,
-    bounce: 0.9,
-    drive: 9,
-    lift: 9,
-    spin: 12,
-    gravity: 0.7,
-  },
-  snooze: {
-    cargo: 'alarm',
-    size: 107,
-    count: 2,
-    bounce: 0.64,
-    drive: 11,
-    lift: 6,
-    spin: 7,
-  },
-  gecko: {
-    cargo: 'squeezer',
-    size: 91,
-    count: 2,
-    bounce: 0.2,
-    drive: 13,
-    lift: 2,
-    spin: 0,
-    friction: 0.88,
-  },
-  bear: {
-    cargo: 'tiers',
-    size: 128,
-    count: 1,
-    bounce: 0.21,
-    drive: 3,
-    lift: 16,
-    spin: 2,
-  },
-  leech: {
-    cargo: 'aorta',
-    size: 84,
-    count: 2,
-    bounce: 0.86,
-    drive: 6,
-    lift: 11,
-    spin: 5,
-  },
-  macaw: {
-    cargo: 'mic',
-    size: 75,
-    count: 3,
-    bounce: 0.57,
-    drive: 14,
-    lift: 7,
-    spin: -14,
-  },
-  sock: {
-    cargo: 'spur',
-    size: 89,
-    count: 3,
-    bounce: 0.58,
-    drive: 12,
-    lift: 4,
-    spin: 15,
-  },
-  tissue: {
-    cargo: 'corn',
-    size: 58,
-    count: 4,
-    bounce: 0.67,
-    drive: 11,
-    lift: 8,
-    spin: -8,
-    gravity: 0.48,
-  },
-};
 
 interface Point {
   x: number;
@@ -250,6 +63,21 @@ function arrival(part: Stunt['cargo'], spread: number, to: Point) {
       return {
         x: to.x + Math.sin(spread / 44) * 259,
         y: to.y - 250 - Math.cos(spread / 44) * 117,
+      };
+    case 'gelato':
+      return { x: to.x - 310, y: to.y - 116 + spread * 1.6 };
+    case 'duckfloat':
+      return { x: to.x + spread * 2.6, y: to.y - 330 + Math.abs(spread) };
+    case 'urn':
+      return { x: to.x + 45, y: to.y - 439 };
+    case 'lastwill':
+      return { x: to.x + spread * 4.6, y: to.y - 92 - 2 * Math.abs(spread) };
+    case 'canbeans':
+      return { x: to.x - 319 + spread * 0.35, y: to.y - 127 - spread };
+    case 'butterpat':
+      return {
+        x: to.x + 267 * Math.sin(spread / 36),
+        y: to.y - 297 + 108 * Math.cos(spread / 36),
       };
     case 'stopper':
       return { x: to.x + spread * 0.9, y: to.y - 335 - spread * 0.4 };

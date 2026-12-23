@@ -53,6 +53,7 @@ function strikeKey(a: Act, pianist: Piece, i: number) {
   if (!a.alive(pianist)) return;
   const q = point(pianist);
   const chord = i === 3;
+  if (chord) fling(pianist, 25, -12, 12);
   const note = a.toss(
     chord ? 'jaws' : 'teeth',
     shift(q, -99, -12),
@@ -63,7 +64,6 @@ function strikeKey(a: Act, pianist: Piece, i: number) {
     a.sound(chord ? 'teethchomp' : 'tooth-plink', pos, 0.52);
     if (chord) a.paint('chimes', pos, 0.61, 130);
   });
-  if (chord) fling(pianist, 25, -12, 12);
 }
 
 function arpeggio(a: Act) {

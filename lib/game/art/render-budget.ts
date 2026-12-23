@@ -46,9 +46,15 @@ export class RenderBudget {
   private frames = 0;
   private lateFrames = 0;
   private cooldown = 0.4;
+  private pending = 0;
+  private readonly handheld: boolean;
   readonly maximumResolution: number;
 
-  constructor(resolution: number) {
+  constructor(
+    resolution: number,
+    handheld = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false,
+  ) {
+    this.handheld = handheld;
     this.maximumResolution = Math.max(0.5, Math.min(2, resolution || 1));
   }
   get resolution() {
@@ -63,9 +69,26 @@ export class RenderBudget {
     return this.level === 3 ? 0.35 : 0.55;
   }
   resetSampling() {
+    this.pending = 0;
     this.seconds = this.frames = this.lateFrames = 0;
     this.cooldown = 0.4;
   }
+  /** Two refreshes per image on a 120/144 Hz phone, one on 60/90 Hz.
+   * Never postpone a press, landing, layout change, or a playback cut.
+   * Return the full visual interval so effects keep their real speed. */
+  presentation(dt: number, immediate: boolean, moving = false) {
+    const span = this.pending + dt;
+    // At 240 Hz a desktop would otherwise present three out of every
+    // four frames. Deliver a regular 120 and keep all controller ticks.
+    const interval = this.handheld ? 0.012 : moving ? 1 / 180 : 0;
+    if (!immediate && dt > 0 && dt < 0.0098 && span + 1e-8 < interval) {
+      this.pending = span;
+      return undefined;
+    }
+    this.pending = 0;
+    return dt === 0 ? 0 : Math.min(span, 0.1);
+  }
+
   sample(dt: number, active: boolean) {
     if (unusableFrame(dt, active)) {
       this.resetSampling();

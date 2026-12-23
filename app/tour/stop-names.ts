@@ -20,4 +20,10 @@ export const stopNames: Record<WorldId, string> = {
   radio: 'Radio',
   hatchery: 'Boots',
   uranus: 'Uranus',
+  morgue: 'Toe Tag',
+  flume: 'Flume',
+  aviary: 'Aviary',
+  crypt: 'Crypt',
+  noon: 'High Noon',
+  nebula: 'Egg Cup',
 };

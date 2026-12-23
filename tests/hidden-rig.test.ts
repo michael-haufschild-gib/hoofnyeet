@@ -29,7 +29,6 @@ function wreck(): CrashFrame {
     havoc: 0,
     bossHits: 0,
     caption: '',
-    flash: 0,
     synergy: '',
   };
 }
@@ -77,7 +76,6 @@ function stage(t: TestContext) {
   s.y = -138;
   function paint() {
     const hidden = !!s.wreck;
-    r.pony.visible = !hidden;
     const now = s.sceneTime ?? s.time;
     const rig = poseSubject(r, s, now, hidden, false, s.x);
     const jet = r.gear.jetpack;
@@ -160,6 +158,7 @@ void test('a hidden horse skips costume work on live, frozen and replay wrecks t
   const textures = t.mock.method(r, 'ponyTexture');
   const hats = t.mock.method(r.headwear, 'fit');
   const before = paint();
+  const order = r.actors.children.slice();
   if (!before) assert.fail('Missing initial flight bounds');
   assert.ok(before.left < before.right);
   assert.ok(textures.mock.callCount() > 0);
@@ -167,6 +166,7 @@ void test('a hidden horse skips costume work on live, frozen and replay wrecks t
   for (const phase of ['landing', 'results', 'replay'] as const) {
     land(phase);
     assert.equal(paint(), undefined);
+    assert.equal(r.pony.parent, null);
     s.paused = true;
     assert.equal(paint(), undefined);
     s.paused = false;
@@ -179,6 +179,7 @@ void test('a hidden horse skips costume work on live, frozen and replay wrecks t
   s.x = 187;
   s.rotation = 0.23;
   assert.deepEqual(paint(), before);
+  assert.deepEqual(r.actors.children, order);
   assert.equal(hats.mock.callCount(), 2);
   s.phase = 'landing';
   const scripted = paint();
@@ -228,6 +229,9 @@ void test('the wind-fed fart jets out hot, cools and reuses the same puff on a n
   );
   const cloud = pool[0];
   if (!cloud) assert.fail('Missing bean cloud');
+  assert.equal(pool.length, 32);
+  paint();
+  assert.ok(pool.every((p) => !p.parent));
   emit();
   s.time += 0.05;
   paint();
@@ -238,12 +242,15 @@ void test('the wind-fed fart jets out hot, cools and reuses the same puff on a n
   assert.equal(cloud.scale.x, cloud.scale.y);
   assert.equal(cloud.tint, 0xffffff);
   assert.equal(pool.filter((p) => p.visible).length, 1);
+  assert.ok(pool.every((p) => p.parent === perks.behind));
   r.reduced = false;
   s.time += 0.38;
   paint();
   assert.equal(cloud.scale.x, cloud.scale.y);
   assert.equal(cloud.tint, 0xffffff);
   assert.equal(pool.filter((p) => p.visible).length, 8);
+  assert.deepEqual(perks.behind.children.slice(-33, -1), pool);
+  assert.equal(perks.behind.children.at(-1)?.label, 'pocket-weather');
   perks.reset();
   s.equipment = ['beans'];
   emit();
@@ -253,6 +260,12 @@ void test('the wind-fed fart jets out hot, cools and reuses the same puff on a n
   assert.equal(cloud.tint, 0xffffff);
   assert.equal(cloud.scale.x, cloud.scale.y);
   assert.equal(pool.filter((p) => p.visible).length, 2);
+  assert.ok(pool.every((p) => p.parent === perks.behind));
+  s.time += 2;
+  paint();
+  assert.ok(pool.every((p) => !p.parent && !p.visible));
+  perks.dispose();
+  assert.ok(pool.every((p) => p.destroyed));
 });
 
 function prop(id: number, x: number, part = 'piano'): BodyPose {

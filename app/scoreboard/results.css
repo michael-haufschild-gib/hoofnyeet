@@ -70,7 +70,7 @@
   display: block;
   color: #a13b0c;
   font:
-    900 max(11px, 0.6em)/1.24 Nunito,
+    900 max(11px, 0.6em)/1.24 var(--copy),
     sans-serif;
   letter-spacing: 0.045em;
   text-transform: uppercase;
@@ -116,15 +116,18 @@
   position: relative;
   width: 100%;
   height: auto;
+}
+.interview-sprite,
+.interview-prop > img {
   filter: drop-shadow(0 8px 0 #3b13374d);
   transition: transform 0.16s ease-out;
 }
 @media (hover: hover) {
-  .curtain-call:hover img {
+  .curtain-call:hover .interview-sprite {
     transform: scale(1.04) rotate(2deg);
   }
 }
-.curtain-call:active img {
+.curtain-call:active .interview-sprite {
   transform: scale(1.05, 0.91);
 }
 
@@ -184,6 +187,18 @@
   border: 2px solid var(--ink);
   font: 400 1.12em/1 var(--display);
   letter-spacing: 0.04em;
+  animation: print-verdict 290ms 150ms ease-out;
+}
+@keyframes print-verdict {
+  0% {
+    transform: scale(1.19) rotate(-6deg);
+  }
+  36% {
+    transform: scale(1.07, 0.82) rotate(2deg);
+  }
+  74% {
+    transform: scale(0.99, 1.07) rotate(-1deg);
+  }
 }
 .result-stamp.new-best {
   background: #f42d44;
@@ -235,14 +250,26 @@
   font-size: max(12px, 0.9em);
   font-weight: 900;
   padding: 0.29em 0.32em;
+  transform-origin: center bottom;
+  animation: score-tick 245ms 230ms ease-out;
 }
 .result-stats > span:nth-child(2) {
   background: #bcecfa;
   color: #165989;
+  animation-delay: 285ms;
 }
 .result-stats > span:last-child {
   background: #fce597;
   color: #903512;
+  animation-delay: 340ms;
+}
+@keyframes score-tick {
+  32% {
+    transform: scale(1.035, 0.88);
+  }
+  62% {
+    transform: translateY(-5%) scale(0.96, 1.03);
+  }
 }
 .result-stats .tour-total {
   font: 400 1em/1 var(--display);
@@ -430,7 +457,19 @@
     font-size: clamp(25px, 6.6vw, 35px);
   }
 }
-@media (max-width: 760px) and (min-height: 501px) and (max-height: 745px) {
+/* Keep a face beside the reply even on a small portrait phone. Give
+   the scorecard the first 508px, then let the actor take the spare room. */
+@media (max-width: 509px) and (min-height: 640px) and (max-height: 745px) {
+  .verdict-stage {
+    --portrait: clamp(68px, calc(var(--height) - 508px), 110px);
+    gap: 7px;
+  }
+  .interview {
+    font-size: clamp(15px, 4vw, 18px);
+  }
+}
+@media (max-width: 760px) and (min-height: 501px) and (max-height: 639px),
+  (min-width: 510px) and (max-width: 760px) and (min-height: 640px) and (max-height: 745px) {
   .curtain-call {
     display: none;
   }

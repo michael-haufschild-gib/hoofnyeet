@@ -1,6 +1,7 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import type { WorldId } from '../../content';
 import { INK } from '../../crew/ink';
+import { shrink, solid } from '../motion/exit';
 import { SURFACE } from './road';
 
 function trainer(label: string) {
@@ -84,8 +85,8 @@ export class Runaway extends Container {
     const size = Math.min(1, room / 132) * (0.58 + 0.42 * energy);
     this.x = -Math.min(room - 27 * size, 120 + 6 * swing + 7 * kick);
     this.y = -8 * Math.sin(energy * Math.PI);
-    this.alpha = Math.min(1, energy * 2);
-    this.scale.set(size);
+    this.alpha = solid(energy);
+    this.scale.set(size * shrink(energy));
     const glide = world === 'afterlife';
     const reach = glide ? 5 : 13;
     const leap = course.hop * lift * lift;

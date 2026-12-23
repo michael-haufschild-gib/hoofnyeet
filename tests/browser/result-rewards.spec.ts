@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { TRACK } from '../../lib/game/simulation';
 
 test('earned outfits, failed objectives and expanded skating verdicts keep separate visible hit areas', async ({
   page,
@@ -223,8 +224,19 @@ test('a missed jump teaches the retry beside the score on short screens', async 
   await page.waitForFunction(
     () => window.__hoof.screen === 'results' && window.__hoof.state.failed,
   );
+  const impact = await page.evaluate(() => {
+    const { state, recordedEvents } = window.__hoof;
+    return {
+      miss: state.jumpMiss,
+      x: state.impactX,
+      jumped: recordedEvents.some((e) => e.kind === 'jump'),
+      wreck: !!state.wreck,
+    };
+  });
+  expect(impact).toMatchObject({ miss: 'post', jumped: false, wreck: true });
+  expect(impact.x).toBeGreaterThanOrEqual(TRACK.trampoline - TRACK.width / 2);
   const results = page.getByRole('region', { name: 'Attempt results' });
-  const coach = results.getByText(/RUN first.*JUMP.*post/i);
+  const coach = results.getByText(/RUN first.*JUMP or YEET.*post/i);
   await expect(results).toBeVisible();
   await expect(coach).toBeInViewport({ timeout: 1500 });
   await expect(
@@ -251,7 +263,7 @@ test('a missed jump teaches the retry beside the score on short screens', async 
   );
   await expect(interview.locator('img')).toHaveAttribute(
     'src',
-    '/arcade/curtain-pistachio-dizzy.webp',
+    '/arcade/curtain-pistachio-dizzy.webp?rig=1',
   );
   await interview.click();
   await expect(interview).toHaveAccessibleDescription(

@@ -1,0 +1,8 @@
+{
+  "width": 36,
+  "radius": 14,
+  "heel": 17,
+  "short": { "key": "ink-syrup1", "height": 46, "stretch": 0.7 },
+  "medium": { "key": "ink-syrup2", "height": 64, "stretch": 1.24 },
+  "long": { "key": "ink-syrup3", "height": 86, "stretch": 1.85 }
+}

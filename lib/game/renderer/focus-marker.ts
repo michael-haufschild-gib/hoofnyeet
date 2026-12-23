@@ -1,3 +1,5 @@
+import outlines from '../../../assets/source-art/wipeouts/outlines.json';
+import type { CrashSkin } from './wreck/crash-skin';
 import { JUMP_MISSES } from '../catalogue/jump-miss';
 import type { ArcadeCast } from '../crew/cast';
 import { stageSpace } from '../art/optics';
@@ -8,7 +10,10 @@ import { scoreTag, reboundRadius } from '../crew/encore';
 import { strain } from './wreck/strain';
 import { INK } from '../crew/ink';
 
+const cutouts = new Map(Object.entries(outlines));
+
 interface MarkerShot {
+  bodySprites?: ReadonlyMap<number, CrashSkin>;
   reduced?: boolean;
   w: number;
   h: number;
@@ -35,24 +40,44 @@ class Outline extends Container {
     this.visible = false;
   }
 
-  private shape(art: string) {
+  private shape(art: string, contour?: number[]) {
     if (this.art === art) return;
     this.art = art;
-    const polygon: number[] = [];
-    for (const [u = 0.5, v = 0.5] of artGeometry(art).hull) {
-      polygon.push((u - 0.5) * 100, (v - 0.5) * 100);
-    }
+    const polygon = contour ?? [];
+    if (!contour)
+      for (const [u = 0.5, v = 0.5] of artGeometry(art).hull) {
+        polygon.push((u - 0.5) * 100, (v - 0.5) * 100);
+      }
     this.rim.clear().poly(polygon).fill(INK.plum);
     this.face.clear().poly(polygon).fill(INK.lemon);
   }
 
-  fit(body: BodyPose, art: string, zoom: number, depth: number) {
-    this.shape(art);
+  fit(
+    body: BodyPose,
+    art: string,
+    zoom: number,
+    depth: number,
+    skin?: CrashSkin,
+  ) {
     this.visible = true;
     this.alpha = body.alpha;
     this.zIndex = depth;
-    this.position.set(body.x, body.y);
-    this.rotation = body.angle;
+    const label = skin?.texture.label;
+    const contour = label && cutouts.get(label);
+    if (skin && label && contour) {
+      this.shape(label, contour);
+      this.position.copyFrom(skin.position);
+      this.rotation = skin.rotation;
+      this.scale.set(
+        (skin.scale.x * skin.texture.width) / body.w,
+        (skin.scale.y * skin.texture.height) / body.h,
+      );
+    } else {
+      this.shape(art);
+      this.position.set(body.x, body.y);
+      this.rotation = body.angle;
+      this.scale.set(1);
+    }
     const edge = Math.min(6 / zoom, 0.32 * Math.min(body.w, body.h));
     this.rim.scale.set((body.w + 2 * edge) / 100, (body.h + 2 * edge) / 100);
     this.face.scale.set(
@@ -253,11 +278,21 @@ export class FocusMarker extends Container {
   ) {
     // The loose ribs need a locator. The intact animal already has a
     // unique silhouette, and a flat yellow plate betrays its collapse.
-    if (!body || (w.show?.antics && body.part === 'torso')) {
+    if (
+      !body ||
+      (w.show?.antics && body.part === 'torso') ||
+      w.tumble?.bones.ribs === body.id
+    ) {
       this.outline.visible = false;
       return;
     }
-    this.outline.fit(body, art, r.zoom, w.bodies.length + 1);
+    this.outline.fit(
+      body,
+      art,
+      r.zoom,
+      w.bodies.length + 1,
+      w.carnage?.spill ? r.bodySprites?.get(body.id) : undefined,
+    );
     const pose = !r.reduced && strain(w, body);
     if (!pose) return;
     this.outline.position.set(body.x + pose.dx, body.y + pose.dy);

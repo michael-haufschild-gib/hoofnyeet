@@ -77,6 +77,11 @@ const patches: Record<Instrument, Patch> = {
 
 const waves = new Map<Instrument, Float32Array>();
 
+/** Only the house instruments can be played without a sampled soloist. */
+export function houseInstrument(lead: string): lead is Instrument {
+  return Object.prototype.hasOwnProperty.call(patches, lead);
+}
+
 function wavetable(instrument: Instrument) {
   const cached = waves.get(instrument);
   if (cached) return cached;
@@ -130,13 +135,14 @@ export function note(
   }
 }
 
-type Drum = 'kick' | 'snare' | 'tick' | 'block';
+type Drum = 'kick' | 'snare' | 'tick' | 'block' | 'sleigh';
 const drums = new Map<Drum, Float32Array>();
 const duration: Record<Drum, number> = {
   kick: 0.19,
   snare: 0.138,
   tick: 0.067,
   block: 0.074,
+  sleigh: 0.17,
 };
 
 function drumSound(drum: Drum) {
@@ -160,6 +166,17 @@ function drumSound(drum: Drum) {
   fadeTail(pcm, MUSIC_HZ);
   drums.set(drum, pcm);
   return pcm;
+}
+
+/** A strap of small bells. They never ring at quite the same moment. */
+function jingle(time: number) {
+  const rattle = 0.55 + 0.45 * Math.abs(Math.sin(TAU * 17 * time));
+  const bells =
+    Math.sin(TAU * 3140 * time) +
+    0.8 * Math.sin(TAU * 4470 * time + 1.1) +
+    0.7 * Math.sin(TAU * 5830 * time + 0.4) +
+    0.5 * Math.sin(TAU * 7210 * time + 2.3);
+  return 0.34 * rattle * bells;
 }
 
 function drumColor(
@@ -186,12 +203,14 @@ function drumColor(
         0.62 * Math.sin(TAU * 1139 * time) +
         white * 0.35
       );
+    case 'sleigh':
+      return jingle(time) + brush * 0.12;
     case 'tick':
       return brush * 0.7 + 0.13 * Math.sin(TAU * 5320 * time);
   }
 }
 
-/** Place one repeatable hit, sharing the four drum samples across worlds. */
+/** Place one repeatable hit, sharing the drum samples across worlds. */
 export function hit(out: Float32Array, drum: Drum, at: number, gain: number) {
   const start = Math.round(at * MUSIC_HZ);
   const remaining = out.length - start;

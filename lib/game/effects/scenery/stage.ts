@@ -19,6 +19,7 @@ import {
   selectProgram,
 } from '../shaders/procedural-program';
 import { unitMeshQuad } from '../shaders/scene-mesh';
+import { lightAt } from './mood';
 import { SceneryMotion, type SceneryCamera } from './motion';
 
 interface Stage extends SceneryCamera {
@@ -26,7 +27,7 @@ interface Stage extends SceneryCamera {
   sideshow: Container;
   bgSprites: readonly [Sprite];
   reduced: boolean;
-  budget: { density: number; resolution: number };
+  budget: { density: number };
 }
 
 const ROWS = 36;
@@ -53,11 +54,15 @@ function paperEdge({ world, zoom, h }: SceneryCamera) {
   return lane > 0 && lane < h ? lane : Infinity;
 }
 
-function stormTint(storm: number) {
-  const red = Math.round(255 - 178 * storm);
-  const green = Math.round(255 - 112 * storm);
-  const blue = Math.round(255 - 68 * storm);
-  return (red << 16) | (green << 8) | blue;
+type Light = ReturnType<typeof lightAt>;
+
+/** A plain sprite only knows one colour for the whole sky. */
+function flatTint(storm: number, light: Light) {
+  const [red, green, blue] = [178, 112, 68].map((loss, i) => {
+    const sky = light ? ((light.high[i] ?? 1) + (light.low[i] ?? 1)) / 2 : 1;
+    return Math.round(Math.min(1, sky) * (255 - loss * storm));
+  });
+  return ((red ?? 255) << 16) | ((green ?? 255) << 8) | (blue ?? 255);
 }
 
 /**
@@ -71,12 +76,13 @@ export class StageScenery {
   private readonly plane = new Float32Array(4);
   private prepared = false;
   private painted = false;
-  private readonly ink = new Float32Array(4);
   private readonly cloud = new Float32Array([0, 0, 1]);
   private crop?: Texture;
   private readonly channel = new Float32Array(4);
   private readonly ember = new Float32Array(4);
-  private readonly rich: boolean;
+  private readonly high = new Float32Array(4);
+  private readonly low = new Float32Array([1, 1, 1, 1]);
+  private readonly glow = new Float32Array(4);
   private readonly shader: Shader;
   readonly view: Mesh<MeshGeometry, Shader>;
 
@@ -88,7 +94,6 @@ export class StageScenery {
   ) {
     this.stage = stage;
     const gl = proceduralProgram(PAPER_VERTEX, PAPER_FRAGMENT);
-    this.rich = gl.preferredFragmentPrecision === 'highp';
     this.shader = new SceneShader({
       gl,
       resources: {
@@ -101,7 +106,9 @@ export class StageScenery {
           uCloud: { value: this.cloud, type: 'vec3<f32>' },
           uChannel: { value: this.channel, type: 'vec4<f32>' },
           uEmber: { value: this.ember, type: 'vec4<f32>' },
-          uInk: { value: this.ink, type: 'vec4<f32>' },
+          uHigh: { value: this.high, type: 'vec4<f32>' },
+          uLow: { value: this.low, type: 'vec4<f32>' },
+          uGlow: { value: this.glow, type: 'vec4<f32>' },
         },
       },
     });
@@ -135,7 +142,7 @@ export class StageScenery {
         world: background,
         zoom: 1,
         reduced: false,
-        budget: { density: 1, resolution: 1 },
+        budget: { density: 1 },
       },
       texture,
       'sample',
@@ -210,12 +217,14 @@ export class StageScenery {
       r.budget.density >= 0.55 &&
       print.noFrame &&
       paper.y + paper.height > 0;
-    const active = enabled && (this.motion.sample(r, s) || storm > 0);
+    const light = lightAt(s);
+    this.dim(light, s.world === 'farm' ? 0.84 : 0.73);
+    const active = enabled && this.folds(s, storm, light);
     const warm = enabled && !active && this.prepared && !this.painted;
     this.view.visible = active || warm;
     paper.visible = !active;
     if (!active) {
-      paper.tint = stormTint(storm);
+      paper.tint = flatTint(storm, light);
       paper.texture = this.flat(paper, edge);
     }
     if (!this.view.visible) return;
@@ -230,6 +239,21 @@ export class StageScenery {
     this.cloud[2] = warm
       ? 1
       : Math.min(1, Math.ceil((edge * ROWS) / this.view.scale.y) / ROWS);
+  }
+
+  /** Whether the bare sprite cannot show this frame. */
+  private folds(s: GameState, storm: number, light: Light) {
+    return this.motion.sample(this.stage, s) || storm > 0 || !!light;
+  }
+
+  private dim(light: Light, horizon: number) {
+    this.glow[3] = light ? 1 : 0;
+    if (!light) return;
+    this.high.set(light.high);
+    this.high[3] = light.lamps;
+    this.low.set(light.low);
+    this.low[3] = horizon;
+    this.glow.set(light.glow);
   }
 
   /** The cloud, lens and rig are all in their final poses by this point. */
@@ -255,7 +279,7 @@ export class StageScenery {
     if (warm) this.view.scale.set(6);
   }
   private place(p: Sprite) {
-    const { w, h, budget } = this.stage;
+    const { w, h } = this.stage;
     const span = this.motion.span;
     const width = p.width;
     const height = p.height;
@@ -268,15 +292,8 @@ export class StageScenery {
     const source = p.texture.source;
     this.plane[0] = w / span;
     this.plane[1] = visible / span;
-    const halfWidth = 0.5 / Math.max(1, source.pixelWidth);
-    this.plane[2] = halfWidth;
+    this.plane[2] = 0.5 / Math.max(1, source.pixelWidth);
     this.plane[3] = 0.5 / Math.max(1, source.pixelHeight);
-    const pixels = w * visible * budget.resolution ** 2;
-    const plate = this.rich && budget.density === 1 && pixels <= 1_600_000;
-    this.ink[0] = this.motion.pulse[3] ? (plate ? 2 : 1) : 0;
-    this.ink[1] = Math.min(5.5, span * 0.008) / width;
-    this.ink[2] = 1 - halfWidth;
-    this.ink[3] = Math.min(0.16, Math.max(0.048, 40 / span));
   }
 
   /** The application still owns the paper sprite, texture and texture source. */

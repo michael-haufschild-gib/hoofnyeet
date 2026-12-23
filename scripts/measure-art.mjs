@@ -75,17 +75,22 @@ async function measure(image) {
   }
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const boundary = [...hullSide(points), ...hullSide([...points].reverse())];
-  return {
-    width: info.width,
-    height: info.height,
-    hull: boundary.map(([x, y]) => [
-      +(x / info.width).toFixed(5),
-      +(y / info.height).toFixed(5),
-    ]),
-  };
+  // Nearby pixels tend to differ by just one or two. Ship their exact
+  // integer offsets and reconstruct normalized UVs only for actors on stage.
+  const steps = [];
+  let x = 0,
+    y = 0;
+  for (const [u, v] of boundary) {
+    steps.push(u - x, v - y);
+    x = u;
+    y = v;
+  }
+  return { width: info.width, height: info.height, steps };
 }
 const path = 'lib/game/art-metrics.json';
-const { code, errors } = await format(path, JSON.stringify(metrics));
+const { code, errors } = await format(path, JSON.stringify(metrics), {
+  printWidth: 80,
+});
 if (errors.length) throw new Error('Could not format the collider manifest');
 await fs.writeFile(path, code);
 console.log(`Measured ${Object.keys(metrics).length} sprite silhouettes.`);

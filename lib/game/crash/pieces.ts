@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import { collisionOutline, fitArt } from '../art/geometry';
-import { SCALE, type Piece } from './stage';
+import { SCALE, type Piece, type CrashStage } from './stage';
 
 interface PartSpec {
   part: string;
@@ -11,6 +11,7 @@ interface PartSpec {
   horse: boolean;
   boss: boolean;
   heavy: boolean;
+  rolling?: boolean;
   bounce: number;
 }
 
@@ -32,9 +33,13 @@ function contactEvents(part: string, boss: boolean) {
 /** Create a complete, measured collider before registering the part in the world ledger. */
 export function createPiece(
   world: RAPIER.World,
-  { part, x, y, w, h, horse, boss, heavy, bounce }: PartSpec,
+  { part, x, y, w, h, horse, boss, heavy, bounce, rolling }: PartSpec,
 ): Piece {
   if (!horse) ({ w, h } = fitArt(part, w, h));
+  // The tumbling torso still carries the horse's weight when the
+  // limb joints tear. A loose goose should lose a head-on collision.
+  const chest = rolling && horse && part === 'torso';
+  const density = horse ? (heavy ? 2.8 : 1.8) : 0.8;
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x / SCALE, y / SCALE)
@@ -51,9 +56,9 @@ export function createPiece(
       // Illustrated limbs overlap in a side view. They collide with the course,
       // not with the other layers of the same character.
       .setCollisionGroups(horse ? 0x00020001 : 0x0001ffff)
-      .setDensity(horse ? (heavy ? 2.8 : 1.8) : 0.8)
-      .setRestitution(bounce)
-      .setFriction(0.4)
+      .setDensity(chest ? density * 2.6 : density)
+      .setRestitution(chest ? Math.min(0.8, bounce + 0.105) : bounce)
+      .setFriction(chest ? 0.19 : 0.4)
       .setActiveEvents(contactEvents(part, boss))
       .setContactForceEventThreshold(4),
     body,
@@ -70,6 +75,16 @@ export function createPiece(
     boss,
     activated: horse,
     impactSpeed: 0,
+    // Keep the same property layout as pieces take damage, arm and change
+    // roles. The solver and pose sampler visit the entire cast every tick.
+    arrival: undefined,
+    detonateAt: undefined,
+    moveBlast: undefined,
+    protected: undefined,
+    injury: undefined,
+    charred: undefined,
+    afterRole: undefined,
+    enterAt: undefined,
   };
 }
 
@@ -104,4 +119,18 @@ export function changePieceArt(
     collider.activeEvents() !== RAPIER.ActiveEvents.NONE
   )
     collider.setActiveEvents(events);
+}
+
+/** Never evict a possessed body, a jointed actor or a prop still on cue. */
+export function evictDebris(
+  stage: CrashStage,
+  prop: Piece | null,
+  hazards: { owns: (p: Piece) => boolean },
+) {
+  for (const p of stage.pieces.values()) {
+    if (p.horse || p.boss || p.protected || p.afterRole) continue;
+    if (p.body === stage.focus || p === prop || hazards.owns(p)) continue;
+    stage.retire(p);
+    return;
+  }
 }

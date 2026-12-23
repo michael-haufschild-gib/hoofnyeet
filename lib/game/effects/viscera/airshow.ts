@@ -1,3 +1,5 @@
+import { smoothStep } from '../../weather/clock';
+import { gout } from '../../acts/crossing';
 import { Container, type Sprite, type Texture, type Renderer } from 'pixi.js';
 import {
   pinAt,
@@ -96,13 +98,14 @@ function onBoard(
   xy: Float32Array,
   kick: number,
   reduced: boolean,
+  open: number,
 ) {
   const { at } = rope;
   const time = s.phaseTime;
   const age = time - at;
   const i = xy.length - 2;
   const face = cargoFace(rope, time, s.y > -296 && s.vy > 0);
-  const pop = Math.min(1, age * 6.3);
+  const pop = Math.min(open, age * 6.3);
   const wobble = reduced ? 0 : Math.sin(age * 12);
   const growth = pop * (1 + 0.175 * Math.sin(pop * 3.14));
   const billow = 1 + 0.052 * wobble + 0.105 * kick;
@@ -146,6 +149,23 @@ function onBoard(
   }
 }
 
+// The solver still runs from lift-off. Until the bite the entire
+// passenger is inside. Unspool the live curve out of the actual seam.
+function release(s: GameState, reduced: boolean) {
+  if ((s.contentVersion ?? 0) < 11) return 1;
+  return reduced ? 0 : smoothStep(gout.rise, gout.rise + 0.23, s.phaseTime);
+}
+
+function unfurl(line: Float32Array, open: number) {
+  if (open === 1) return;
+  const x = pinAt(line, 0);
+  const y = pinAt(line, 1);
+  for (let j = 2; j < line.length; j += 2) {
+    line[j] = x + open * (pinAt(line, j) - x);
+    line[j + 1] = y + open * (pinAt(line, j + 1) - y);
+  }
+}
+
 function launching(s: GameState) {
   if (!s.vault) return false;
   if (s.phase === 'flight') return s.phaseTime < 0.58;
@@ -162,13 +182,14 @@ export class Airshow {
   private primed = false;
 
   constructor(art: Record<string, Texture>) {
-    this.passengers = new Players(art);
+    this.passengers = new Players(art, true);
     this.view.addChild(this.rope, this.passengers.view);
     this.view.visible = false;
   }
 
   draw(r: Stand, s: GameState) {
-    const cable = r.gentle ? undefined : s.crew?.entrails;
+    const open = r.gentle ? 0 : release(s, r.reduced);
+    const cable = open > 0 ? s.crew?.entrails : undefined;
     const vault = launching(s);
     if (!vault && ((!cable && !s.airAct) || s.phase !== 'flight')) {
       this.view.visible = false;
@@ -183,20 +204,27 @@ export class Airshow {
     this.view.scale.set(zoom / r.zoom);
     this.passengers.begin(r.budget.density, r.gentle);
     this.rope.visible = !!cable;
-    if (cable) this.unravel(r, s, cable, zoom);
+    if (cable) this.unravel(r, s, cable, zoom, open);
     if (vault) launchProps(this.passengers, r, s, zoom);
     heckleInFlight(this.passengers, r, s, zoom);
     this.passengers.end();
   }
-  private unravel(r: Stand, s: GameState, cable: Entrails, zoom: number) {
+  private unravel(
+    r: Stand,
+    s: GameState,
+    cable: Entrails,
+    zoom: number,
+    open: number,
+  ) {
     const kick = r.reduced
       ? 0
       : Math.max(0, 1 - (s.phaseTime - cable.twitch) * 3.3);
     const age = r.reduced ? 0.17 : s.phaseTime - cable.at;
     project(this.print, r, cable, zoom);
     pleat(this.print, age, kick);
-    pull(this.rope, this.print, age, zoom, kick);
-    onBoard(this.passengers, s, cable, this.print, kick, r.reduced);
+    unfurl(this.print, open);
+    pull(this.rope, this.print, age, zoom, kick, s.bill?.wipeout);
+    onBoard(this.passengers, s, cable, this.print, kick, r.reduced, open);
   }
   prepare(renderer: Renderer) {
     if (this.primed || !('gl' in renderer)) return;

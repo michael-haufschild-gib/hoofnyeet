@@ -1,4 +1,5 @@
 import { WORLDS, type WorldId } from '../content';
+import { GOLD_QUALITY } from '../data/takeoff';
 import type { AirAct } from '../acts/receipts';
 import type { Routine } from '../routine';
 
@@ -236,20 +237,22 @@ function drawLanding(index: number) {
   return arrivals[modulo(index, arrivals.length)] ?? 'haystack';
 }
 
-// Guided takeoffs all hit dead centre. Without a trick, a leap longer
-// than the bed would now always end with the same polite bow. Deal a
-// rotating set of crashes by course and wingbeat. A shorter jump on a
-// motionless horse keeps the original dainty landing.
+// Rotate even when the player nails the same launch on every course.
+// Only archived, guided courses need a long jump to join the rotation.
 function surprise(s: LandingFacts) {
-  if ((s.contentVersion ?? 0) < 10 || !s.reactive || !s.launchSpan) return;
+  const version = s.contentVersion ?? 0;
+  if (version < 10 || !s.reactive || !s.launchSpan) return;
   const flurry = s.airAct?.wings ?? 0;
-  if (s.launchSpan < 270 && !flurry) return;
+  if (version === 10 && s.launchSpan < 270 && !flurry) return;
   const course = WORLDS.findIndex((w) => w.id === s.world);
   // A stage advances the seed by 719, one slot back. Keep both courses
   // of a Tour pair on the same six-show cycle. Counting pairs backwards
   // keeps the next act from repeating the boss's landing.
   const pair = Math.floor(course / 2);
-  return drawLanding(s.seed + flurry - pair);
+  const show = drawLanding(s.seed + flurry - pair);
+  return version >= 11 && show === 'accordion' && s.quality >= GOLD_QUALITY
+    ? 'dignified'
+    : show;
 }
 
 const hoofFalls = ['cartwheel', 'haystack', 'sheep'] as const;
@@ -260,7 +263,7 @@ const cleanups = ['mud', 'fence', 'haystack'] as const;
 // gastric axels still call for a rescue, a wash or a very tight parcel.
 function feetFirst(s: LandingFacts, beans: number) {
   const acts = beans >= 3 ? cleanups : hoofFalls;
-  if (s.contentVersion !== 10 || s.flips <= 3) return acts[0];
+  if ((s.contentVersion ?? 0) < 10 || s.flips <= 3) return acts[0];
   return acts[modulo(s.seed, acts.length)] ?? acts[0];
 }
 
@@ -271,7 +274,7 @@ function bailLanding(s: LandingFacts, beans = 0): LandingId {
   const angle = Math.round((s.impactRotation * 180) / Math.PI);
   // Eject can pitch backwards and Disco turns twice. Keep the full angle
   // on the ragdoll, counting only the final turn for the landing show.
-  const degrees = s.contentVersion === 10 ? modulo(angle, 360) : angle;
+  const degrees = (s.contentVersion ?? 0) >= 10 ? modulo(angle, 360) : angle;
   if (degrees < 60 || degrees >= 330) return feetFirst(s, beans);
   if (degrees < 150) return 'haystack';
   return degrees < 240 ? 'fence' : 'sheep';

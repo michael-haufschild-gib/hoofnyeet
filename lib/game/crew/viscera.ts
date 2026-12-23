@@ -89,7 +89,12 @@ function couple(xy: Float32Array, i: number, segment: number) {
   xy[i + 1] = pinAt(xy, i + 1) - dy * howFar * out;
 }
 
-function solve(xy: Float32Array, segment: number, clearance: number) {
+/** Keep the belly pinned while the heavier last link drags along the road. */
+export function solveCord(
+  xy: Float32Array,
+  segment: number,
+  clearance: number,
+) {
   for (let n = 0; n < 5; n++) {
     for (let i = last; i > 0; i -= 2) couple(xy, i, segment);
     for (let i = 2; i <= last; i += 2) {
@@ -109,7 +114,7 @@ function spill(s: GameState, before: Entrails, dt: number) {
   const kick = Math.max(0, 1 - (t - twitch) * 2.67);
   const flex = 16.3 + 3 * Math.sin(t * 5.1) + 4.3 * kick;
   const segment = 3.1 + (flex - 3.1) * pop;
-  solve(xy, segment, 56 - s.y);
+  solveCord(xy, segment, 56 - s.y);
   return {
     guest: before.guest,
     at: before.at,

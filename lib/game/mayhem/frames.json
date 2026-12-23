@@ -1,0 +1,740 @@
+{
+  "mayhem-casualties": {
+    "mayhem-boots": {
+      "left": 2,
+      "top": 2,
+      "width": 200,
+      "height": 236
+    },
+    "mayhem-skeleton": {
+      "left": 242,
+      "top": 2,
+      "width": 236,
+      "height": 233
+    },
+    "mayhem-fountain": {
+      "left": 482,
+      "top": 2,
+      "width": 171,
+      "height": 236
+    },
+    "mayhem-rocket": {
+      "left": 722,
+      "top": 2,
+      "width": 230,
+      "height": 236
+    },
+    "mayhem-puddle": {
+      "left": 2,
+      "top": 242,
+      "width": 236,
+      "height": 180
+    },
+    "mayhem-ash": {
+      "left": 242,
+      "top": 242,
+      "width": 200,
+      "height": 236
+    },
+    "mayhem-kebab": {
+      "left": 482,
+      "top": 242,
+      "width": 137,
+      "height": 236
+    },
+    "mayhem-halves": {
+      "left": 722,
+      "top": 242,
+      "width": 236,
+      "height": 170
+    },
+    "mayhem-soul": {
+      "left": 2,
+      "top": 482,
+      "width": 167,
+      "height": 236
+    },
+    "mayhem-inside-out": {
+      "left": 242,
+      "top": 482,
+      "width": 152,
+      "height": 236
+    },
+    "mayhem-burst": {
+      "left": 482,
+      "top": 482,
+      "width": 175,
+      "height": 236
+    },
+    "mayhem-ablaze": {
+      "left": 722,
+      "top": 482,
+      "width": 232,
+      "height": 236
+    }
+  },
+  "mayhem-sun": {
+    "mayhem-sun": {
+      "left": 2,
+      "top": 2,
+      "width": 406,
+      "height": 420
+    },
+    "mayhem-sun-nervous": {
+      "left": 426,
+      "top": 2,
+      "width": 420,
+      "height": 404
+    },
+    "mayhem-sun-scream": {
+      "left": 850,
+      "top": 2,
+      "width": 397,
+      "height": 420
+    },
+    "mayhem-sun-melting": {
+      "left": 2,
+      "top": 426,
+      "width": 388,
+      "height": 420
+    },
+    "mayhem-sun-burnt": {
+      "left": 426,
+      "top": 426,
+      "width": 374,
+      "height": 420
+    },
+    "mayhem-sun-egg": {
+      "left": 850,
+      "top": 426,
+      "width": 420,
+      "height": 229
+    }
+  },
+  "mayhem-sweet": {
+    "mayhem-bird": {
+      "left": 2,
+      "top": 2,
+      "width": 209,
+      "height": 232
+    },
+    "mayhem-butterfly": {
+      "left": 238,
+      "top": 2,
+      "width": 232,
+      "height": 223
+    },
+    "mayhem-daisy": {
+      "left": 474,
+      "top": 2,
+      "width": 207,
+      "height": 232
+    },
+    "mayhem-bird-hell": {
+      "left": 710,
+      "top": 2,
+      "width": 199,
+      "height": 232
+    },
+    "mayhem-butterfly-hell": {
+      "left": 2,
+      "top": 238,
+      "width": 199,
+      "height": 232
+    },
+    "mayhem-daisy-hell": {
+      "left": 238,
+      "top": 238,
+      "width": 162,
+      "height": 232
+    }
+  },
+  "mayhem-sites-1": {
+    "mayhem-lemonade": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 434
+    },
+    "mayhem-petting": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 446
+    },
+    "mayhem-wedding": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 402
+    },
+    "mayhem-lemonade-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 394
+    },
+    "mayhem-petting-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 341
+    },
+    "mayhem-wedding-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 387
+    }
+  },
+  "mayhem-sites-2": {
+    "mayhem-hospital": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 420
+    },
+    "mayhem-vegan": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 440
+    },
+    "mayhem-nursery": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 421
+    },
+    "mayhem-hospital-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 423
+    },
+    "mayhem-vegan-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 439
+    },
+    "mayhem-nursery-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 398
+    }
+  },
+  "mayhem-sites-3": {
+    "mayhem-fireworks": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 453
+    },
+    "mayhem-church": {
+      "left": 486,
+      "top": 2,
+      "width": 447,
+      "height": 480
+    },
+    "mayhem-reactor": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 408
+    },
+    "mayhem-fireworks-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 444
+    },
+    "mayhem-church-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 444,
+      "height": 480
+    },
+    "mayhem-reactor-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 457
+    }
+  },
+  "mayhem-sky-1": {
+    "mayhem-balloon": {
+      "left": 2,
+      "top": 2,
+      "width": 425,
+      "height": 480
+    },
+    "mayhem-airliner": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 372
+    },
+    "mayhem-stork": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 401
+    },
+    "mayhem-balloon-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 374,
+      "height": 480
+    },
+    "mayhem-airliner-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 393
+    },
+    "mayhem-stork-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 422
+    }
+  },
+  "mayhem-sky-2": {
+    "mayhem-geese": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 397
+    },
+    "mayhem-sleigh": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 267
+    },
+    "mayhem-angels": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 422
+    },
+    "mayhem-geese-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 447
+    },
+    "mayhem-sleigh-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 402
+    },
+    "mayhem-angels-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 365
+    }
+  },
+  "mayhem-xmas-1": {
+    "mayhem-grotto": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 405
+    },
+    "mayhem-gingerbread": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 433
+    },
+    "mayhem-snowmen": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 412
+    },
+    "mayhem-grotto-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 468
+    },
+    "mayhem-gingerbread-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 465
+    },
+    "mayhem-snowmen-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 378
+    }
+  },
+  "mayhem-xmas-2": {
+    "mayhem-tree": {
+      "left": 2,
+      "top": 2,
+      "width": 442,
+      "height": 480
+    },
+    "mayhem-dinner": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 476
+    },
+    "mayhem-workshop": {
+      "left": 970,
+      "top": 2,
+      "width": 472,
+      "height": 480
+    },
+    "mayhem-tree-ruin": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 475
+    },
+    "mayhem-dinner-ruin": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 376
+    },
+    "mayhem-workshop-ruin": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 448
+    }
+  },
+  "mayhem-xmas-fear": {
+    "mayhem-grotto-fear": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 405
+    },
+    "mayhem-gingerbread-fear": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 433
+    },
+    "mayhem-snowmen-fear": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 412
+    },
+    "mayhem-tree-fear": {
+      "left": 2,
+      "top": 486,
+      "width": 442,
+      "height": 480
+    },
+    "mayhem-dinner-fear": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 476
+    },
+    "mayhem-workshop-fear": {
+      "left": 970,
+      "top": 486,
+      "width": 472,
+      "height": 480
+    }
+  },
+  "mayhem-xmas-props": {
+    "mayhem-santa-hat": {
+      "left": 2,
+      "top": 2,
+      "width": 260,
+      "height": 181
+    },
+    "mayhem-cane-lamp": {
+      "left": 266,
+      "top": 2,
+      "width": 156,
+      "height": 260
+    },
+    "mayhem-fir": {
+      "left": 530,
+      "top": 2,
+      "width": 191,
+      "height": 260
+    },
+    "mayhem-gifts": {
+      "left": 794,
+      "top": 2,
+      "width": 260,
+      "height": 224
+    },
+    "mayhem-drift": {
+      "left": 2,
+      "top": 266,
+      "width": 260,
+      "height": 103
+    },
+    "mayhem-snowchild": {
+      "left": 266,
+      "top": 266,
+      "width": 229,
+      "height": 260
+    },
+    "mayhem-nutcracker": {
+      "left": 530,
+      "top": 266,
+      "width": 209,
+      "height": 260
+    },
+    "mayhem-bauble": {
+      "left": 794,
+      "top": 266,
+      "width": 209,
+      "height": 260
+    },
+    "mayhem-cane-bits": {
+      "left": 2,
+      "top": 530,
+      "width": 260,
+      "height": 158
+    },
+    "mayhem-pudding": {
+      "left": 266,
+      "top": 530,
+      "width": 260,
+      "height": 257
+    },
+    "mayhem-gingerhalf": {
+      "left": 530,
+      "top": 530,
+      "width": 225,
+      "height": 260
+    },
+    "mayhem-antlers": {
+      "left": 794,
+      "top": 530,
+      "width": 260,
+      "height": 219
+    }
+  },
+  "mayhem-xmas-headwear": {
+    "mayhem-santa-worn": {
+      "left": 2,
+      "top": 2,
+      "width": 400,
+      "height": 311
+    },
+    "mayhem-santa-worn-ears": {
+      "left": 406,
+      "top": 2,
+      "width": 400,
+      "height": 311
+    }
+  },
+  "mayhem-dust": {
+    "mayhem-dust-0": {
+      "left": 2,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-1": {
+      "left": 406,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-2": {
+      "left": 810,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-3": {
+      "left": 1214,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-4": {
+      "left": 2,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-5": {
+      "left": 406,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-6": {
+      "left": 810,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-dust-7": {
+      "left": 1214,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    }
+  },
+  "mayhem-gush": {
+    "mayhem-gush-0": {
+      "left": 2,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-1": {
+      "left": 406,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-2": {
+      "left": 810,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-3": {
+      "left": 1214,
+      "top": 2,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-4": {
+      "left": 2,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-5": {
+      "left": 406,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-6": {
+      "left": 810,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    },
+    "mayhem-gush-7": {
+      "left": 1214,
+      "top": 406,
+      "width": 400,
+      "height": 400
+    }
+  },
+  "mayhem-fear-1": {
+    "mayhem-lemonade-fear": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 434
+    },
+    "mayhem-petting-fear": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 446
+    },
+    "mayhem-wedding-fear": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 402
+    },
+    "mayhem-hospital-fear": {
+      "left": 2,
+      "top": 486,
+      "width": 480,
+      "height": 420
+    },
+    "mayhem-vegan-fear": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 440
+    },
+    "mayhem-nursery-fear": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 421
+    }
+  },
+  "mayhem-fear-2": {
+    "mayhem-fireworks-fear": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 453
+    },
+    "mayhem-church-fear": {
+      "left": 486,
+      "top": 2,
+      "width": 447,
+      "height": 480
+    },
+    "mayhem-reactor-fear": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 408
+    },
+    "mayhem-balloon-fear": {
+      "left": 2,
+      "top": 486,
+      "width": 425,
+      "height": 480
+    },
+    "mayhem-airliner-fear": {
+      "left": 486,
+      "top": 486,
+      "width": 480,
+      "height": 372
+    },
+    "mayhem-stork-fear": {
+      "left": 970,
+      "top": 486,
+      "width": 480,
+      "height": 401
+    }
+  },
+  "mayhem-fear-3": {
+    "mayhem-geese-fear": {
+      "left": 2,
+      "top": 2,
+      "width": 480,
+      "height": 397
+    },
+    "mayhem-sleigh-fear": {
+      "left": 486,
+      "top": 2,
+      "width": 480,
+      "height": 267
+    },
+    "mayhem-angels-fear": {
+      "left": 970,
+      "top": 2,
+      "width": 480,
+      "height": 422
+    }
+  }
+}

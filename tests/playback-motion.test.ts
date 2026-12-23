@@ -32,7 +32,6 @@ const wreck: CrashFrame = {
   havoc: 0,
   bossHits: 0,
   caption: 'LET ME DRIVE',
-  flash: 0,
   synergy: '',
 };
 const start: GameState = {

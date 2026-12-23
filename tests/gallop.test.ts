@@ -2,15 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { WORLDS, type WorldId } from '../lib/game/content';
 import { KITS, isKitWorld } from '../lib/game/catalogue/kits';
-import {
-  Application,
-  Container,
-  DOMAdapter,
-  Graphics,
-  Sprite,
-  Texture,
-  TextureSource,
-} from 'pixi.js';
+import { Container, Graphics, Sprite, Texture, TextureSource } from 'pixi.js';
 import {
   LEG_HIPS,
   LEG_SIZE,
@@ -25,7 +17,6 @@ import {
   stepGame,
   TRACK,
 } from '../lib/game/simulation';
-import { ImpactEffects } from '../lib/game/effects/impact-effects';
 import { GallopEffects } from '../lib/game/effects/gallop/gallop';
 import { recordPerkEvent } from '../lib/game/effects/motion/perk-motion';
 
@@ -254,13 +245,19 @@ void test('reduced motion keeps a small grounded input response while budget and
 });
 
 void test('a jump leaves one short ground burst at takeoff and no run effects leak into flight or old incidents', (t) => {
-  const { fx, state, fire, draw } = rig(t);
+  const { fx, state, fire, draw, part } = rig(t);
   state.speed = PHYSICS.maxSpeed;
   const origin = state.x;
+  draw();
+  const runner = part('runaway-cargo');
+  const before = runner.scale.x;
   fire(true);
   stepGame(state, 0.1);
   draw();
   assert.ok(fx.visible && Math.abs(fx.x - origin) < 0.01);
+  // The luggage shrinks behind her. It never turns into a ghost.
+  assert.equal(runner.alpha * fx.alpha, 1);
+  assert.ok(runner.visible && runner.scale.x < before * 0.9);
   const box = fx.getBounds();
   assert.ok(box.maxY < 4 && box.minY > -123);
   stepGame(state, 0.21);
@@ -292,63 +289,24 @@ void test('repainting a paused frame or rewinding a tap never advances poses or 
   const ink = p.context.instructions[0];
   const first = [p.x, p.y, p.rotation, p.scale.x, p.alpha];
   const count = fx.children.length;
+  const order = fx.children.slice();
+  state.phase = 'flight';
+  draw();
+  assert.equal(fx.children.length, 0);
+  state.phase = 'runup';
   for (let i = 0; i < 120; i++) draw(stamp + i / 15);
   draw(stamp + 0.08);
   assert.deepEqual([p.x, p.y, p.rotation, p.scale.x, p.alpha], first);
   assert.equal(p.context.instructions[0], ink);
   assert.equal(fx.children.length, count);
+  assert.deepEqual(fx.children, order);
   draw(stamp - 0.002);
   assert.equal(p.visible, false);
   fx.reset();
   draw(stamp + 0.05);
   assert.equal(p.visible, false);
+  fx.reset();
   fx.destroy({ children: true });
   assert.equal(p.destroyed, true);
   assert.ok(Object.values(atlas).every((texture) => !texture.destroyed));
-});
-
-void test('the live effect owner routes run inputs behind the rig on the recorded scene clock and resets cleanly', (t) => {
-  // No GPU is available here. Keep the real owner, filters and effect timeline.
-  const original = DOMAdapter.get();
-  t.after(() => DOMAdapter.set(original));
-  DOMAdapter.set({
-    ...original,
-    createCanvas: () => ({
-      getContext: () => null,
-      dispatchEvent: () => true,
-      width: 16,
-      height: 16,
-    }),
-  });
-  const app = new Application();
-  Object.assign(app, {
-    renderer: {
-      generateTexture: () =>
-        new Texture({ source: new TextureSource({ width: 32, height: 32 }) }),
-    },
-  });
-  const owner = new ImpactEffects(app.renderer, {});
-  const world = app.stage;
-  world.addChild(owner.backdrop, owner.container);
-  t.after(() => world.destroy({ children: true }));
-  const s = createGame();
-  s.phase = 'runup';
-  s.time = 5;
-  s.x = 239;
-  act(s, 'primary');
-  const tap = s.events.pop();
-  if (!tap) assert.fail('Expected a real tap from the simulation');
-  owner.event({ ...recordPerkEvent(tap, s), time: 75 }, false, false);
-  owner.update(s.time + 0.1, s, false, world);
-  const flash = owner.gallop.getChildByLabel('heel-pop', true);
-  if (!flash) assert.fail('Missing tap trail');
-  assert.equal(owner.gallop.parent, owner.backdrop);
-  assert.ok(flash.visible && flash.alpha > 0.5);
-  assert.equal(owner.shakeAt(s.time + 0.1), 0);
-  assert.equal(owner.lens.filter.enabled, false);
-  owner.reset();
-  owner.update(s.time + 0.1, s, false, world);
-  assert.equal(flash.visible, false);
-  owner.dispose();
-  assert.equal(owner.gallop.destroyed, true);
 });

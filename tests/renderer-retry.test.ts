@@ -6,6 +6,7 @@ import { worldById } from '../lib/game/content';
 import { createGame } from '../lib/game/game-state';
 import { paintBackdrop } from '../lib/game/renderer/camera-stage';
 import { assertStage, theatre } from './renderer-theatre';
+import { shoe } from '../lib/game/renderer/visitors';
 
 void test('retrying after the final weather shader fails keeps one context and one cast without leaking previous textures', async (t) => {
   const { session, files, r, init, destroy, generated, fail } = theatre(t);
@@ -307,8 +308,10 @@ void test('a cold launch fetches the cast and selected boot together without wai
   release.resolve();
   await preparing;
   assert.equal(requested.includes('/art/sprites/astronaut-helmet.webp'), true);
-  assert.equal(requested.includes('/arcade/stomp-moon.webp'), true);
-  assert.equal(requested.includes('/arcade/stomp-farm.webp'), false);
+  assert.deepEqual(
+    requested.filter((path) => path.startsWith('/arcade/stomp-')),
+    [shoe('moon')],
+  );
   await r.prepareLevel('moon', 'buttercup');
   assert.equal(paths.includes(worldById('farm').art), false);
   assert.equal(paths.filter((p) => p === worldById('moon').art).length, 1);
@@ -329,8 +332,8 @@ void test('a cold launch fetches the cast and selected boot together without wai
   paintBackdrop(r, state, 0, false);
   assert.equal(r.bgSprites[0].texture, r.backgrounds.get('candy'));
   assert.equal(
-    paths.filter((path) => path === '/arcade/stomp-moon.webp').length,
-    1,
+    paths.filter((path) => path === shoe('moon')).length,
+    shoe('moon') === shoe('candy') ? 2 : 1,
   );
 });
 
@@ -342,7 +345,7 @@ void test('a failed boot does not poison a simultaneous wardrobe preview', async
   const release = Promise.withResolvers<void>();
   const load = r.artwork.load.bind(r.artwork);
   t.mock.method(r.artwork, 'load', async (path: string) => {
-    if (path === '/arcade/stomp-candy.webp') {
+    if (path === shoe('candy')) {
       boot.resolve();
       await release.promise;
       throw new Error('Missing shoe');

@@ -10,7 +10,7 @@ import {
 import { prepareFilters, prepareMesh } from './shaders/prepare-pipelines';
 import { fitImpact, unitMeshQuad } from './shaders/scene-mesh';
 import { ImpactBurst, type ImpactShot } from './impact-caption';
-import { ImpactLens } from './impact-lens';
+import { AbilityLens } from './ability-lens';
 import { portalVortex, usesPortal } from './shaders/portal-vortex';
 import { GallopEffects } from './gallop/gallop';
 import { NuclearEffects } from './nuclear';
@@ -50,7 +50,7 @@ export class ImpactEffects {
   density = 1;
   container = new Container();
   backdrop = new Container();
-  readonly lens = new ImpactLens();
+  readonly lens = new AbilityLens();
   readonly nuclear: NuclearEffects;
   readonly breach: ScreenBreak;
   readonly gallop: GallopEffects;
@@ -233,7 +233,6 @@ export class ImpactEffects {
       this.gallop.kick(e.x, born);
       return;
     }
-    this.lens.event(e, this.elapsed);
     const hit = e.carnage?.contact;
     if (hit) return this.jolt(born, KICK[impactWeight(hit)]);
     // Capacity is evaluated at the contact tick, including when several ticks
@@ -252,6 +251,7 @@ export class ImpactEffects {
       -0.095 + rng() * 0.14,
       big,
       born,
+      !gentle,
     );
   }
   private jolt(born: number, power: number) {
@@ -355,7 +355,7 @@ export class ImpactEffects {
     this.shakePower = 0;
     this.seen.clear();
     this.breach.filter.enabled = false;
-    this.lens.reset();
+    this.lens.filter.enabled = false;
     this.nuclear.reset();
     this.gallop.reset();
     this.portal.visible = false;

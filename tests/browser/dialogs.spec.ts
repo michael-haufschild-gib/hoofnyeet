@@ -57,7 +57,7 @@ test('dialog dismissal preserves its picture until exit and returns keyboard foc
   }
 });
 
-test('closing settings leaves gameplay paused and native resume reclaims both controls', async ({
+test('closing settings leaves gameplay paused and native resume reclaims all three controls', async ({
   page,
 }) => {
   await page.goto('/');
@@ -74,9 +74,15 @@ test('closing settings leaves gameplay paused and native resume reclaims both co
     1,
   );
   const toggles = page.getByRole('switch');
-  await expect(toggles.first()).toHaveAccessibleName('Music');
-  await expect(toggles).toHaveCount(2);
-  await expect(toggles.last()).toHaveAccessibleName('Sound effects');
+  await expect(toggles).toHaveCount(5);
+  for (const [i, label] of [
+    'Music',
+    'Sound effects',
+    'Reduced motion',
+    'Gentle mode',
+    'Controls before each run',
+  ].entries())
+    await expect(toggles.nth(i)).toHaveAccessibleName(label);
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
   expect(await page.evaluate(() => window.__hoof.state.paused)).toBe(true);

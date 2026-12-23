@@ -31,6 +31,12 @@ export const HOME_TEAM = {
   radio: KITS.radio.guest,
   hatchery: KITS.hatchery.guest,
   uranus: KITS.uranus.guest,
+  morgue: KITS.morgue.guest,
+  flume: KITS.flume.guest,
+  aviary: KITS.aviary.guest,
+  crypt: KITS.crypt.guest,
+  noon: KITS.noon.guest,
+  nebula: KITS.nebula.guest,
 } as const satisfies Record<WorldId, CrewId>;
 
 /** Names and punchlines stay in the catalogue so recordings need only the id. */
@@ -142,6 +148,42 @@ export const CREW = {
     call: 'REAR ENTRY!',
     verdict: 'ONE SMALL STEP IN A MASSIVE SHIT.',
     color: 0x68e0db,
+  },
+  penguin: {
+    name: 'Chill Bill',
+    call: 'CLEAR!',
+    verdict: 'THAT’S THE ICE CREAM MACHINE.',
+    color: 0x87fff8,
+  },
+  loofah: {
+    name: 'Sir Suds',
+    call: 'DEEP CLEAN!',
+    verdict: 'THE WATER WAS WARM WHEN I GOT HERE.',
+    color: 0xff8bd5,
+  },
+  vulture: {
+    name: 'Peckham',
+    call: 'BAG IT!',
+    verdict: 'SHE’S WARM. I CAN WAIT.',
+    color: 0xff9490,
+  },
+  gobbet: {
+    name: 'Uncle Wisp',
+    call: 'BOO, BITCH!',
+    verdict: 'I LEFT YOU MY WORM COLLECTION.',
+    color: 0x97ffa0,
+  },
+  tumbleweed: {
+    name: 'Dusty Balls',
+    call: 'DRAW!',
+    verdict: 'I SHOT THE SHERIFF IN THE SPHINCTER.',
+    color: 0xffbd4c,
+  },
+  croissant: {
+    name: 'Jean Flake',
+    call: 'OH CRÊPE!',
+    verdict: 'NOBODY MOVE. I’VE LOST A LAYER.',
+    color: 0xffc667,
   },
 } as const;
 

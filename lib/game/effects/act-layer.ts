@@ -32,13 +32,15 @@ export class ActLayer extends Container {
   }
 }
 
-/** A pool mounts sprites in draw order. Leave a few hidden for the next
- * burst, but stop walking a whole inactive crowd on every frame. */
+/** A pool mounts sprites in draw order. Keep a little slack as an active
+ * burst ebbs, then detach the entire pool when its last sprite goes out. */
 export function trimSpritePool(layer: Container, used: number) {
   const attached = layer.children.length;
+  if (attached <= used) return;
   for (let i = used; i < attached; i++) {
     const sprite = layer.children[i];
     if (sprite) sprite.visible = false;
   }
-  if (attached > used + 32) layer.removeChildren(used + 16);
+  if (!used) layer.removeChildren();
+  else if (attached > used + 12) layer.removeChildren(used + 6);
 }

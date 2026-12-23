@@ -1,5 +1,11 @@
 import RAPIER from '@dimforge/rapier2d-compat';
 import type { Catastrophe } from '../catalogue/catastrophes';
+import {
+  fieldPressure,
+  PORTAL_RELEASE,
+  type TrapField,
+} from '../data/trap-field';
+import { gatherParts, portalKick } from './encores/lift';
 import { BOSS_FLINCH } from '../catalogue/crowd-goals';
 import { floorOnly } from './pieces';
 import { CRASH_DURATION } from '../catalogue/escalation';
@@ -26,6 +32,8 @@ import { SCALE, type CrashStage, type Piece } from './stage';
  */
 export class HazardDirector {
   boss?: Piece;
+  field?: TrapField;
+  private pendingReward = false;
   private mechanisms: {
     piece: Piece;
     anchorX: number;
@@ -54,6 +62,7 @@ export class HazardDirector {
   }
   /** Drops a machine whose body has been removed from the world. */
   forget(piece: Piece) {
+    if (this.field?.id === piece.body.handle) this.field = undefined;
     if (piece === this.boss) this.boss = undefined;
     this.mechanisms = this.mechanisms.filter(({ piece: p }) => p !== piece);
   }
@@ -116,13 +125,22 @@ export class HazardDirector {
     // Later collisions may just be two props miles behind the horse.
     if ((this.s.contentVersion ?? 0) >= 10) this.log.narrate(spec.punchline);
     else this.log.caption = 'THIS IS PROBABLY FINE.';
-    paySpecial(this.s, this.stage, this.log);
+    // The credited trick is a counterblow. Let the arriving trap
+    // hit before it fires or a crusher can absorb the entire reward.
+    if (this.stage.rolling) this.pendingReward = true;
+    else paySpecial(this.s, this.stage, this.log);
     if (spec.mechanism === 'slide') {
       const slide = this.stage.spawn('bone', 250, 0, 430, 35);
       slide.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
       slide.body.setRotation(0.23, true);
     }
   }
+  recoil() {
+    if (!this.pendingReward) return;
+    this.pendingReward = false;
+    paySpecial(this.s, this.stage, this.log);
+  }
+
   private updateMechanisms(spec: Catastrophe, dt: number) {
     for (const mechanism of this.mechanisms) {
       const { piece: trap, anchorX, startedAt } = mechanism;
@@ -157,6 +175,9 @@ export class HazardDirector {
   ) {
     const trap = mechanism.piece;
     mechanism.released = true;
+    const kind = spec.mechanism;
+    if (this.stage.rolling && (kind === 'tractor' || kind === 'portal'))
+      this.field = { kind, id: trap.body.handle, at: spec.beat };
     trap.body.collider(0).setEnabled(true);
     if (!drivenMechanisms.includes(spec.mechanism)) {
       trap.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
@@ -182,9 +203,12 @@ export class HazardDirector {
     pos: { x: number; y: number },
     dt: number,
   ) {
+    if (this.field && age > 0 && !fieldPressure(this.field.kind, age))
+      this.field = undefined;
     switch (spec.mechanism) {
       case 'tractor':
-        this.tractorLift(dt);
+        if (this.stage.rolling) gatherParts(this.stage, pos, age, dt);
+        else this.tractorLift(dt);
         break;
       case 'portal':
         this.portalWarp(age, pos);
@@ -200,8 +224,13 @@ export class HazardDirector {
         p.body.applyImpulse({ x: 0, y: -dt * 12 }, true);
   }
   private portalWarp(age: number, pos: { x: number; y: number }) {
-    if (age <= 0.6 || this.log.done('portal-warp')) return;
+    if (age <= PORTAL_RELEASE || this.log.done('portal-warp')) return;
     this.log.mark('portal-warp');
+    if (this.stage.rolling) {
+      if (portalKick(this.stage, pos, this.s.mod.gravity))
+        this.log.emit('ufo', pos.x * SCALE, pos.y * SCALE);
+      return;
+    }
     const player = this.stage.focus.translation();
     // Portals catch only nearby bodies and release them ahead of entry.
     // The old fixed destination pulled escaped players back to the start.

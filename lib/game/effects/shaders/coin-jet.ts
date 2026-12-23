@@ -3,6 +3,7 @@ import { burningBoost } from '../../catalogue/encores/banking';
 import type { CrashFrame } from '../../catalogue/wreck';
 import { jetPose } from '../motion/boost';
 import {
+  linkScene,
   proceduralProgram,
   SceneShader,
   selectProgram,
@@ -93,6 +94,11 @@ void main(){
   finalColor=vec4(clamp(c,0.,1.)*alpha,alpha)*vColor;
 }
 `;
+
+/** Queue the opening course's turbo program before its first bind. */
+export function linkJet(renderer: Renderer) {
+  linkScene(renderer, proceduralProgram(SCENE_MESH_VERTEX, FRAGMENT));
+}
 
 interface Frame {
   budget: { density: number };

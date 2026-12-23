@@ -53,6 +53,13 @@ interface TipProps {
 }
 
 function tryAgain(game: GameState) {
+  if ((game.contentVersion ?? 0) >= 11) {
+    if (game.jumpMiss === 'early' && game.taps)
+      return 'Hold RUN. Wait for green, then tap JUMP or YEET.';
+    if (game.jumpMiss === 'late')
+      return 'Go sooner! Tap JUMP or YEET as soon as it turns green.';
+    return 'RUN first. Tap JUMP or YEET on green before the post.';
+  }
   if (!game.jumpMiss)
     return 'Keep running. Press JUMP once when it turns green.';
   if ((game.contentVersion ?? 0) >= 10)

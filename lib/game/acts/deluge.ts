@@ -26,10 +26,9 @@ export function actAt(seed: number, index: number) {
   return gallery[slot] ?? gallery[0];
 }
 
-/** The new physical stage shares a bill with at most three guest inserts.
- * Each pair of slots gets one chance. Older recordings booked all six. */
+/** Only the two sparse film editions skipped guest accidents. */
 export function paradeSlot(seed: number, index: number, version = 0) {
-  if (version < 9) return true;
+  if (version < 9 || version >= 11) return true;
   const pair = Math.floor(index / 2);
   const flags =
     Math.imul((seed ^ (seed >>> 13)) + 0x7d8125 + pair * 53417, 0x45d9f3b) >>>

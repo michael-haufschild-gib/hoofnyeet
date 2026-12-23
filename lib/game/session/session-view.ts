@@ -8,7 +8,7 @@ import {
   createGame,
   jumpTarget,
   type GameState,
-  type Action,
+  type Control,
   type Hat,
 } from '../simulation';
 import { buildRecording, recordedCut } from './capture';
@@ -27,7 +27,9 @@ import {
   type SaveSnapshot,
 } from '../storage';
 import { checkpoint, reconcileProgress } from './checkpoints';
+import { LiveMotion } from './motion';
 import { TabSettings } from './tab-settings';
+import { primeAudioOutput } from '../audio/prime-output';
 import { HorseAudio } from '../audio';
 import { LoadBatch, loadStep } from '../load-step';
 import type { CourseKit, GameRenderer } from '../renderer';
@@ -52,6 +54,8 @@ export class GameSession {
   graphicsLost = false;
   preparation: ViewState['preparation'] = null;
   tutorial = false;
+  /** A new outing from the title. A rematch or the next stop is not one. */
+  fresh = false;
   newBest = false;
   newQuickBest = false;
   newTourBest = false;
@@ -62,6 +66,7 @@ export class GameSession {
   hatRequest = 0;
   fps = 60;
   clock = createClock();
+  readonly motion = new LiveMotion();
   raf = 0;
   last = 0;
   lastPublish = 0;
@@ -74,7 +79,7 @@ export class GameSession {
   playInput?: PlayInput;
   keyPair?: ViewState['keyPair'];
   held = new Set<string>();
-  readonly padContacts: Partial<Record<Action, (key?: string) => void>> = {};
+  readonly padContacts: Partial<Record<Control, (key?: string) => void>> = {};
   storage: Storage | undefined;
   protected readonly saved: SaveSnapshot = {};
   readonly settings = new TabSettings();
@@ -180,15 +185,14 @@ export class GameSession {
   /** Use one storage owner for progress and the separate recent-deal cursor. */
   protected restoreSave() {
     this.quickDeck.remember(this.storage);
-    // A hidden preference from a previous installation must not keep
-    // muting the new cast. Saved films carry their own appearance.
+    // Current courses always allow a held Run. Keep the chosen comfort
+    // settings across sessions, while saved films carry their own appearance.
     this.save = {
       ...readSave(this.storage, this.saved),
-      gentle: false,
-      reduced: false,
       assisted: false,
     };
     this.syncPreferences();
+    if (!this.audio.muted) primeAudioOutput();
   }
   /** Pushes the saved settings onto the audio and drawing owners. */
   syncPreferences() {
@@ -268,13 +272,7 @@ export class GameSession {
     this.publish();
   }
 
-  /** The chicken teaches the prompts without registering a real input. */
-  practiceKeys(pair: NonNullable<ViewState['keyPair']>) {
-    this.keyPair = pair;
-    this.publish();
-  }
-
-  /** Key releases do not need a full game snapshot. Refresh only the two pads. */
+  /** Key releases do not need a full game snapshot. Refresh only the pads. */
   releaseControl(key: string) {
     if (this.held.delete(key)) this.refreshContacts();
   }
@@ -282,6 +280,7 @@ export class GameSession {
   private refreshContacts() {
     this.padContacts.primary?.();
     this.padContacts.secondary?.();
+    this.padContacts.special?.();
   }
 
   /** Forgets every held control, so nothing repeats across a screen change. */
@@ -385,6 +384,7 @@ function viewState(c: GameSession): ViewState {
     archiveFailed: c.archiveFailed,
     wardrobe: c.wardrobe ? { ...c.wardrobe } : null,
     fps: Math.round(c.fps),
+    soundWaiting: c.screen !== 'game' && c.audio.waiting,
   };
 }
 

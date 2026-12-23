@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import Home from './page';
+import { isFestive, SEASON } from '@/lib/game/festive/season';
 import './arcade/browser.css';
 import './globals.css';
 import './game-ui.css';
@@ -8,7 +9,6 @@ import './arcade/title.css';
 import './arcade/title-layout.css';
 import './arcade/buttons.css';
 import './arcade/lessons.css';
-import './arcade/rehearsal.css';
 import './quick/choices.css';
 import './tour/itinerary.css';
 import './tour/route.css';
@@ -37,6 +37,8 @@ if (!CSS.supports('height', '100dvh')) {
       window.visualViewport?.removeEventListener('resize', fit);
     });
 }
+
+if (isFestive()) document.documentElement.dataset.season = SEASON;
 
 const root = document.getElementById('root');
 if (!root) throw new Error('The game root is missing.');

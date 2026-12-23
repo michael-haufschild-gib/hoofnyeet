@@ -46,7 +46,7 @@ test('illustrated dressing room saves the pony and both previous daily records s
     path: `output/playwright/${info.project.name}-wardrobe.png`,
   });
   await page.getByRole('tab', { name: 'Controls & sound' }).click();
-  await expect(page.getByRole('switch')).toHaveCount(2);
+  await expect(page.getByRole('switch')).toHaveCount(5);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Daily$/ })).toHaveAttribute(
     'title',

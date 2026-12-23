@@ -8,8 +8,8 @@ import { drop } from './landing';
 
 /** Run one actual act in a cleared Rapier rig. An unrelated catastrophe
  * or a new deal must not decide which patient a test is about to hit. */
-export function matinee(seed = 7534) {
-  const { wreck: stage, state } = drop({ version: 9, seed });
+export function matinee(seed = 7534, version = 9) {
+  const { wreck: stage, state } = drop({ version, seed });
   stage.clearJoints();
   for (const p of stage.pieces.values())
     if (p.body !== stage.focus) stage.retire(p);

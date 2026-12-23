@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 import { INK } from '../../crew/ink';
+import { phraseAge } from '../../catalogue/encores/chorus';
 import { score } from '../../catalogue/encores/aria';
 import type { OperaPose } from './blocking';
 import { clamp } from '../motion/easing';
@@ -42,16 +43,25 @@ function glove(p: OperaPose, hand: Sprite, side: number) {
   hand.position.set(p.x + size * side * across, p.y + size * (0.32 - shrug));
 }
 
-// Velvet sleeves with an elastic elbow. The cuffs are part of the artwork.
+// Pixi tessellates each round cap from its radius in drawing units. Work
+// smaller, then scale the six strokes together. Keep the original half-pixel
+// tolerance along the elbow, even on a large stage.
+const SLEEVE_SCALE = 16;
+const ELBOW_SMOOTHNESS = 1 - 0.5 / SLEEVE_SCALE;
+
 function sleeve(g: Graphics, pose: OperaPose, hand: Sprite, side: number) {
-  const { x, y, size } = pose;
+  const x = pose.x / SLEEVE_SCALE;
+  const y = pose.y / SLEEVE_SCALE;
+  const size = pose.size / SLEEVE_SCALE;
   const a = x + side * size * 0.095;
   const b = y + size * 0.38;
   const elbow = y + size * (0.64 - 0.08 * pose.voice);
   const edge = x + side * size * 0.43;
+  const cuffX = hand.x / SLEEVE_SCALE;
+  const cuffY = hand.y / SLEEVE_SCALE;
   for (const [color, width] of cloth) {
     g.moveTo(a, b)
-      .quadraticCurveTo(edge, elbow, hand.x, hand.y)
+      .quadraticCurveTo(edge, elbow, cuffX, cuffY, ELBOW_SMOOTHNESS)
       .stroke({ color, width: size * width, cap: 'round' });
   }
 }
@@ -66,7 +76,7 @@ function noteInFlight(note: Sprite, i: number, p: OperaPose, density: number) {
   const phrase = score(p.quick)[i % 2];
   if (!phrase) return;
   const n = Math.floor(i / 2);
-  const u = (p.time - phrase.start - 0.117 - n * 0.082) / 0.94;
+  const u = (phraseAge(p.time, p.entry, phrase) - 0.117 - n * 0.082) / 0.94;
   note.visible = !p.reduced && n < 4 * density && u > 0 && u < 1;
   if (!note.visible) return;
   const side = n % 2 === 0 ? 1 : -1;
@@ -87,13 +97,15 @@ export class Orchestra {
   readonly pit = new Container({ label: 'concertina' });
   readonly hands = new Container({ label: 'conductor' });
   private readonly rays = aureole();
-  private readonly arms = new Graphics();
+  private readonly arms = new Graphics({ label: 'velvet-sleeves' });
   private readonly music: Sprite[];
   private readonly bellows: Sprite;
   private readonly left: Sprite;
   private readonly right: Sprite;
 
   constructor(art: Record<string, Texture>) {
+    this.arms.scale.set(SLEEVE_SCALE);
+    this.arms.context.batchMode = 'batch';
     this.bellows = new Sprite({ texture: art.bellows, anchor: 0.5 });
     this.right = new Sprite({
       texture: art.baton,

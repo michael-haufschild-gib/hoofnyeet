@@ -25,23 +25,78 @@
   font-weight: 400;
   font-display: swap;
 }
+/* The title, menus, practice and canvas share one request per weight.
+   Extended letters and Cyrillic still use the complete originals.
+   Keep both ranges in sync with scripts/prepare-fonts.py. */
 @font-face {
   font-family: 'Nunito';
-  src: url('/fonts/nunito-bold.woff2') format('woff2');
-  font-weight: 900 1000;
+  src: url('/fonts/nunito-regular-ui.woff2') format('woff2');
+  font-weight: 400 500;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0300-03FF, U+2000-10FFFF;
 }
 @font-face {
   font-family: 'Nunito';
   src: url('/fonts/nunito-regular.woff2') format('woff2');
   font-weight: 400 500;
   font-display: swap;
+  unicode-range: U+0100-02FF, U+0400-052F, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('/fonts/nunito-semibold-ui.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0300-03FF, U+2000-10FFFF;
 }
 @font-face {
   font-family: 'Nunito';
   src: url('/fonts/nunito-semibold.woff2') format('woff2');
   font-weight: 600 800;
   font-display: swap;
+  unicode-range: U+0100-02FF, U+0400-052F, U+1E00-1EFF;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('/fonts/nunito-bold-ui.woff2') format('woff2');
+  font-weight: 900 1000;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0300-03FF, U+2000-10FFFF;
+}
+@font-face {
+  font-family: 'Nunito';
+  src: url('/fonts/nunito-bold.woff2') format('woff2');
+  font-weight: 900 1000;
+  font-display: swap;
+  unicode-range: U+0100-02FF, U+0400-052F, U+1E00-1EFF;
+}
+
+/* Use one continuous font for translated text so letters and adjacent
+   punctuation keep their kerning across the ranges above. */
+@font-face {
+  font-family: 'Nunito Full';
+  src: url('/fonts/nunito-regular.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nunito Full';
+  src: url('/fonts/nunito-semibold.woff2') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nunito Full';
+  src: url('/fonts/nunito-bold.woff2') format('woff2');
+  font-weight: 900 1000;
+  font-display: swap;
+}
+:root,
+[lang] {
+  --copy: 'Nunito Full';
+}
+[lang]:lang(en) {
+  --copy: 'Nunito';
 }
 
 :root,
@@ -120,7 +175,7 @@ body {
 .course-loading,
 .error-screen,
 noscript {
-  font-family: 'Nunito', ui-rounded, sans-serif;
+  font-family: var(--copy), ui-rounded, sans-serif;
 }
 html,
 body,

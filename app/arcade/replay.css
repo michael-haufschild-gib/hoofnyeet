@@ -101,7 +101,7 @@
 .replay-slug small {
   margin-left: auto;
   font:
-    900 max(13px, 0.8em)/1 'Nunito',
+    900 max(13px, 0.8em)/1 var(--copy),
     sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

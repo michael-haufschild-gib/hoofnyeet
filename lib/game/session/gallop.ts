@@ -1,6 +1,6 @@
 import { alternateKey, type Bindings } from './bindings';
 import type { PlayInput } from './model';
-import { act, STEP, type Action, type GameState } from '../simulation';
+import { act, STEP, type Control, type GameState } from '../simulation';
 
 type Mode = { assisted: boolean; contentVersion?: number };
 
@@ -21,7 +21,7 @@ interface Runner {
 
 /** A fresh Run can start during any countdown, even on a Quick retry.
  * The last runway input chooses the directions for the rest of the ride. */
-export function ride(c: Runner, action: Action, via: PlayInput) {
+export function ride(c: Runner, action: Control, via: PlayInput) {
   const { state } = c;
   const running = state.phase === 'runup';
   if (running || (state.phase === 'countdown' && action === 'primary'))

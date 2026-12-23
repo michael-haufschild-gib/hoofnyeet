@@ -14,6 +14,7 @@ export type { ArcadeShot } from './sightlines';
 import { GATE, rollWindow, type CrewId } from '../catalogue/crew';
 import { SWING } from '../catalogue/encores/polka';
 import type { CrashFrame } from '../catalogue/wreck';
+export { bootPose } from './boot-pose';
 
 function bounded(n: number, min: number, max: number) {
   return min > max ? (min + max) / 2 : Math.max(min, Math.min(max, n));
@@ -89,6 +90,12 @@ const acts: Record<CrewId, Act> = {
   macaw: { cargo: KITS.radio.cargo, direction: 1, spring: 1.25 },
   sock: { cargo: KITS.hatchery.cargo, direction: -1, spring: 0.92 },
   tissue: { cargo: KITS.uranus.cargo, direction: 1, spring: 1.46 },
+  penguin: { cargo: KITS.morgue.cargo, direction: 1, spring: 1.28 },
+  loofah: { cargo: KITS.flume.cargo, direction: -1, spring: 1.66 },
+  vulture: { cargo: KITS.aviary.cargo, direction: 1, spring: 1.08 },
+  gobbet: { cargo: KITS.crypt.cargo, direction: -1, spring: 1.52 },
+  tumbleweed: { cargo: KITS.noon.cargo, direction: 1, spring: 1.32 },
+  croissant: { cargo: KITS.nebula.cargo, direction: -1, spring: 1.79 },
 };
 
 const luggage = new Set<string>(Object.values(acts).map((act) => act.cargo));
@@ -363,38 +370,5 @@ export function bowPose(shot: ArcadeShot, wreck: CrashFrame, reduced: boolean) {
     width,
     height: Math.min(width, bounded(62 * shot.zoom, 28, 88)) * billow,
     alpha: smoothStep(0, 0.07, age) * smoothStep(SWING, SWING - 0.1, age),
-  };
-}
-
-/** Distance from the sole to its subject in screen pixels. While falling, track
- * the actual rider. Once contact is recorded, spring away from that exact mark.
- */
-export function bootPose(
-  shot: ArcadeShot,
-  age: number,
-  windup: number,
-  since: number | undefined,
-  energy: number,
-  reduced: boolean,
-) {
-  const unit = Math.min(shot.w * 0.55, shot.h * 0.51, 384);
-  const size = unit * (reduced ? 0.7 : 0.86 + 0.14 * energy);
-  const progress = bounded(age / windup, 0, 1);
-  const time = since ?? 0;
-  const spring = bounded((time - 0.12) / 0.54, 0, 1);
-  const squeeze = Math.sin(Math.min(1, time / 0.12) * Math.PI);
-  const deform = reduced
-    ? 0
-    : (0.18 + energy * 0.12) * squeeze - 0.11 * Math.sin(spring * Math.PI);
-  const drop = (1 - progress * progress * progress) * (shot.y + unit * 0.22);
-  const retreat = spring * (1.6 - spring * 0.6) * unit;
-  const height = since === undefined ? drop + unit * 0.1 : retreat;
-  return {
-    offset: reduced || height === 0 ? 0 : -height,
-    unit,
-    width: size * (1 + deform),
-    height: size * (1 - deform),
-    angle: reduced ? 0 : 0.33 * (1 - progress) - 0.3 * spring,
-    opacity: bounded((0.65 - time) * 4, 0, 1),
   };
 }

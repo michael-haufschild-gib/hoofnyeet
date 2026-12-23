@@ -74,6 +74,30 @@ const stunts: Record<KitWorld, (stage: CrashStage) => void> = {
     s.propel(14, 13, 18);
     s.focus.setAngvel(-10, true);
   },
+  morgue: (s) => {
+    s.propel(19, 2, 22);
+    s.focus.setAngvel(4, true);
+  },
+  flume: (s) => {
+    s.propel(8, 15, 13);
+    s.focus.setAngvel(7, true);
+  },
+  aviary: (s) => {
+    s.propel(4, 19, 10);
+    purge(s);
+  },
+  crypt: (s) => {
+    s.propel(12, 9, 16);
+    s.focus.setAngvel(-15, true);
+  },
+  noon: (s) => {
+    s.propel(22, 6, 24);
+    purge(s);
+  },
+  nebula: (s) => {
+    s.propel(10, 16, 14);
+    s.focus.setAngvel(17, true);
+  },
 };
 
 /** Machine arrival is a one-shot beat. No extra checks on other ticks. */

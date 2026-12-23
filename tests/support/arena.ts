@@ -1,5 +1,6 @@
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { RenderBudget } from '../../lib/game/art/render-budget';
 import { GameController } from '../../lib/game/controller';
 import { relicArt } from '../../lib/game/content';
 import { CrashWorld, initPhysics } from '../../lib/game/crash';
@@ -42,6 +43,7 @@ export async function arena(t: TestContext, run = newRun('tour', 127)) {
   game.run = run;
   game.screen = 'briefing';
   game.save.controlsSeen = true;
+  game.save.guide = false;
   game.physics = CrashWorld;
   const renderer = new GameRenderer(game.canvas, 1);
   renderer.ready = true;
@@ -51,6 +53,17 @@ export async function arena(t: TestContext, run = newRun('tour', 127)) {
   const draw = t.mock.method(renderer, 'draw', () => {});
   const prepare = t.mock.method(renderer, 'prepareLevel', async () => {});
   return { game, run, prepare, draw, reload: () => readSave(game.storage) };
+}
+
+/** Run the same flight under a chosen refresh profile without a test
+ * runner's speed triggering the renderer's emergency fallback. */
+export async function motionArena(t: TestContext, phone: boolean) {
+  const session = await arena(t, newRun('quick', 15));
+  const { game } = session;
+  game.renderer.budget = new RenderBudget(1, phone);
+  t.mock.method(game.renderer, 'observeFrame', () => false);
+  await game.launch();
+  return session;
 }
 
 /** Let queued physics advance up to the requested live phase. */

@@ -4,62 +4,6 @@
   gap: clamp(12px, 2vh, 20px);
   grid-template-columns: minmax(0, 1fr);
 }
-.mail-address,
-.mail-strip {
-  display: grid;
-  align-items: center;
-  gap: clamp(9px, 2.2vw, 18px);
-  text-align: center;
-}
-.mail-address {
-  grid-template-columns: 42px minmax(0, 1fr) 42px;
-}
-.mail-address button {
-  display: grid;
-  place-items: center;
-  height: 42px;
-  border-radius: 50%;
-  border: 2.5px solid;
-  background: #9ce8ff;
-  box-shadow: 0 2px var(--ink);
-}
-.mail-address button:hover {
-  background: #ffb9d6;
-}
-.mail-address svg {
-  stroke-width: 3.5;
-  flex-shrink: 0;
-}
-.mail-address label {
-  position: relative;
-  /* WebKit counts long, invisible option text in the dialog's scroll width. */
-  overflow: hidden;
-  display: grid;
-  align-items: center;
-  min-height: 44px;
-  border-radius: 9px;
-  font: 400 clamp(20px, 5.6vw, 33px)/1.05 var(--display);
-}
-.mail-address label span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35em;
-}
-.mail-address label:focus-within {
-  outline: 3px solid #00678d;
-  outline-offset: 1px;
-}
-.mail-address select {
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  top: 0;
-  left: 0;
-  cursor: pointer;
-  opacity: 0;
-  font-size: 16px;
-}
 .mail-strip {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 7px 1% 5px;
@@ -113,6 +57,24 @@
 }
 .mail-stamp:focus-visible {
   outline-offset: 7px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel-stamps:not(.reduced-motion)
+    .mail-stamp[aria-pressed='true']
+    .mail-cutout {
+    animation: stamp-snap 310ms ease-out;
+  }
+}
+@keyframes stamp-snap {
+  from {
+    transform: rotate(-6deg) scale(0.82);
+  }
+  46% {
+    transform: rotate(3deg) scale(1.07);
+  }
+  72% {
+    transform: rotate(-1deg) scale(0.98);
+  }
 }
 .mail-label {
   font: 400 clamp(18px, 4vw, 25px)/1.1 var(--display);
@@ -269,7 +231,7 @@
   }
   .mail-book,
   .mail-body {
-    row-gap: 8px;
+    row-gap: 6px;
   }
   .mail-stamp {
     padding-block: 6px;
@@ -304,6 +266,11 @@
   .mail-note h3 + p {
     display: inline;
     margin-right: 0.35em;
+  }
+}
+@media (max-height: 590px) {
+  .mail-note h3 {
+    font-size: 1.42em;
   }
 }
 @media (max-height: 475px), (max-width: 540px) and (max-height: 555px) {

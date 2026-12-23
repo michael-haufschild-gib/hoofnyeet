@@ -1,12 +1,6 @@
 import { useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  LockKeyhole,
-} from 'lucide-react';
-import { WORLDS, type WorldId, worldById } from '@/lib/game/content';
+import { Check, LockKeyhole } from 'lucide-react';
+import { WORLDS, type WorldId } from '@/lib/game/content';
 import {
   STAMP_KINDS,
   STAMP_REWARDS,
@@ -21,6 +15,7 @@ import { hatAsset, hatById } from '@/lib/game/catalogue/cosmetics';
 import type { ViewState } from '@/lib/game/controller';
 import { MOVES, signature } from '@/lib/game/equipment/second';
 import { keyLabel } from '@/lib/game/session/bindings';
+import { Destinations } from './destinations';
 import { postscript } from './letters';
 import { Cutout, stampPrize } from './postmark';
 import './album.css';
@@ -65,43 +60,20 @@ function Address({
   stamps: StampId[];
   change: (next: StampCard) => void;
 }) {
-  const number = WORLDS.findIndex((w) => w.id === card.world);
-  function turn(index: number) {
-    const world = WORLDS[(index + WORLDS.length) % WORLDS.length];
-    if (world) change(pageForWorld(world.id, stamps));
-  }
+  const collected = new Set(stamps);
   return (
-    <div className="mail-address">
-      <button onClick={() => turn(number - 1)} aria-label="Previous world">
-        <ChevronLeft />
-      </button>
-      <label>
-        <span>
-          {worldById(card.world).name} <ChevronDown size={18} />
-        </span>
-        <select
-          aria-label="Choose stamp world"
-          value={card.world}
-          onChange={(event) => turn(event.currentTarget.selectedIndex)}
-        >
-          {WORLDS.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name} ·{' '}
-              {
-                STAMP_KINDS.filter((k) =>
-                  stamps.includes(stampCard(w.id, k).id),
-                ).length
-              }
-              /{STAMP_KINDS.length}
-              {stamps.includes(stampCard(w.id, 'boss').id) && ' · Boss ✓'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button onClick={() => turn(number + 1)} aria-label="Next world">
-        <ChevronRight />
-      </button>
-    </div>
+    <Destinations
+      label="Choose stamp world"
+      current={card.world}
+      turn={(world) => change(pageForWorld(world, stamps))}
+      report={({ id }) => {
+        const count = STAMP_KINDS.filter((kind) =>
+          collected.has(stampCard(id, kind).id),
+        ).length;
+        const boss = collected.has(stampCard(id, 'boss').id);
+        return count + '/' + STAMP_KINDS.length + (boss ? ' · Boss ✓' : '');
+      }}
+    />
   );
 }
 
@@ -178,6 +150,15 @@ function Guide({ view, kind }: { view: ViewState; kind: StampKind }) {
         </span>
         Left · flap / bounce
         <br />
+        {(view.screen === 'home' || (view.game.contentVersion ?? 0) >= 11) && (
+          <>
+            <span className="guide-run-key">
+              {keyLabel(view.save, 'special', { pair: view.keyPair })} or{' '}
+            </span>
+            Middle · YEET
+            <br />
+          </>
+        )}
         <span className="guide-run-key">
           {keyLabel(view.save, 'secondary', { pair: view.keyPair })} or{' '}
         </span>

@@ -1,3 +1,5 @@
+import type { Container, Rectangle, Renderer } from 'pixi.js';
+import { printTexture } from './texture-print';
 import { SceneFilter } from './procedural-program';
 import { PONIES, type PonyId } from '../../catalogue/cosmetics';
 
@@ -60,4 +62,27 @@ export function ponyPalette(id: PonyId, faces = false) {
       },
     },
   });
+}
+
+/** Make one colour print for the selected coat while the sheet is warm. */
+export function recolour(
+  renderer: Renderer,
+  target: Container,
+  id: PonyId,
+  faces = false,
+  frame?: Rectangle,
+) {
+  const filter = ponyPalette(id, faces);
+  target.filters = [filter];
+  try {
+    return printTexture(renderer, {
+      target,
+      frame,
+      antialias: true,
+      resolution: 1,
+    });
+  } finally {
+    target.destroy({ children: true });
+    filter.destroy();
+  }
 }

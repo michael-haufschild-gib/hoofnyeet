@@ -1,3 +1,4 @@
+import { gallopToStar } from './support/takeoff';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ponyPose } from '../lib/game/art/pose';
@@ -18,9 +19,9 @@ function start(move: Move) {
   const s = createGame();
   s.phase = 'runup';
   s.reactive = true;
-  act(s, 'primary');
+  gallopToStar(s);
   act(s, 'secondary');
-  for (let i = 0; i < 45; i++) stepGame(s);
+  for (let i = 0; i < 20; i++) stepGame(s);
   if (move !== 'bite') act(s, 'primary');
   if (move !== 'buck') act(s, 'secondary');
   return s;

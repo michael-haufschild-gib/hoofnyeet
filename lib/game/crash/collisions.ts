@@ -96,7 +96,7 @@ export class CollisionRouter {
   }
   private markImpactSpeeds() {
     for (const p of this.stage.pieces.values()) {
-      const velocity = p.body.linvel();
+      const velocity = p.body.linvel(p.arrival);
       p.arrival = velocity;
       p.impactSpeed = Math.hypot(velocity.x, velocity.y);
       if (p.detonateAt !== undefined)
@@ -155,6 +155,23 @@ export class CollisionRouter {
     this.spreadContact(spec, pa, pb);
     this.scoreDebris(pa, pb);
     this.bossHit(pa, pb);
+  }
+  /** After both event queues drain, apply the combinations in impact
+   * order. A haunted piano can still spend the controller's free kick. */
+  resolveCombinations(encore: () => void) {
+    if (!this.log.pendingCombinations.length) return;
+    for (const combo of this.log.pendingCombinations) {
+      this.log.combination(combo.kind, combo.source.body, combo.target);
+      if (combo.kind === 'retina-zap') this.stage.propel(9, 8, 20);
+      if (combo.kind === 'haunted-encore') {
+        encore();
+        this.log.verdictUntil = Math.max(
+          this.log.verdictUntil,
+          this.stage.elapsed + 1.5,
+        );
+      }
+    }
+    this.log.pendingCombinations = [];
   }
   private singleContact(piece: Piece | undefined) {
     if (!piece) return;

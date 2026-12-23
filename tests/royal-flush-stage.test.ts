@@ -179,6 +179,34 @@ void test('a seeded queen can change seats and her loaded judges stay inside eac
   }
 });
 
+void test('the judges pop up from under the road in one piece, and only a calm screen fades them in', () => {
+  const rig = setup();
+  try {
+    const { ready } = watch(2);
+    const { crew } = ready;
+    if (!crew?.rally) assert.fail('No court in session');
+    const { rally } = crew;
+    const seat = (age: number, reduced: boolean) => {
+      const since = ready.phaseTime - age;
+      const early = { ...ready, crew: { ...crew, rally: { ...rally, since } } };
+      const court = rig.draw(views[3] ?? assert.fail(), early, reduced);
+      const judge = court.getChildrenByLabel('throne-room', true)[0];
+      if (!judge) assert.fail('Empty seat');
+      return { y: judge.y, alpha: judge.alpha * court.alpha };
+    };
+    const rising = seat(0.05, false);
+    const seated = seat(0.6, false);
+    assert.equal(rising.alpha, 1);
+    assert.equal(seated.alpha, 1);
+    assert.ok(rising.y > seated.y + 80, rising.y + ' above ' + seated.y);
+    const calm = seat(0.05, true);
+    assert.ok(calm.alpha > 0 && calm.alpha < 0.2, 'alpha ' + calm.alpha);
+    assert.equal(calm.y, seat(0.6, true).y);
+  } finally {
+    rig.close();
+  }
+});
+
 void test('a crown strike transfers to both neighbours and rewinding restores all three judges', () => {
   const rig = setup();
   try {

@@ -1,15 +1,26 @@
 import { expect, openArena, test } from './fixtures';
-import { nativeActions, quickCountdown } from './inputs';
+import { GOLD_QUALITY } from '../../lib/game/catalogue/encores/runway';
+import { nativeActions, quickCountdown, waitForTakeoff } from './inputs';
 import { location } from './result-field';
 
 for (const first of ['JUMP', 'RUN']) {
-  test(`two thumbs launch together with ${first} touching down first`, async ({
+  test(`a v10 invitation still guides two thumbs with ${first} touching down first`, async ({
     page,
   }, info) => {
     test.skip(info.project.name !== 'phone-landscape');
     await page.setViewportSize({ width: 375, height: 667 });
-    const errors = await openArena(page);
-    await quickCountdown(page);
+    const errors = await openArena(
+      page,
+      '/?v=10&mode=quick&seed=17&world=farm',
+    );
+    await page
+      .getByRole('button', { name: 'Play Borrowed Farm', exact: true })
+      .click();
+    await page.waitForFunction(() => window.__hoof.state.phase === 'countdown');
+    expect(await page.evaluate(() => window.__hoof.state.contentVersion)).toBe(
+      10,
+    );
+    await expect(page.locator('.special-pad,.pad-clock')).toHaveCount(0);
     const pads = page.locator('.action-pad');
     const fingers = await pads.evaluateAll((buttons) =>
       buttons.map((button, i) => {
@@ -27,8 +38,19 @@ for (const first of ['JUMP', 'RUN']) {
         type: 'touchStart',
         touchPoints: fingers.slice(0, 1),
       });
-      if (first === 'JUMP')
-        await page.waitForFunction(() => window.__hoof.state.phaseTime > 0.06);
+      await page.waitForFunction((first) => {
+        const c = window.__hoof;
+        // Let the first thumb actually start the hop before inspecting
+        // its short rescue window, even on a heavily loaded runner.
+        if (
+          first === 'JUMP' &&
+          (c.state.phase !== 'approach' || c.state.phaseTime <= 0.06)
+        )
+          return false;
+        if (first === 'RUN' && !c.state.taps) return false;
+        c.setExporting(true);
+        return true;
+      }, first);
       const other = await pads
         .nth(first === 'JUMP' ? 1 : 0)
         .evaluate((pad) => ({
@@ -50,6 +72,7 @@ for (const first of ['JUMP', 'RUN']) {
       });
       await expect(pads.first()).toHaveAccessibleName('BUCK');
       await expect(pads.last()).toHaveAccessibleName('BITE');
+      await page.evaluate(() => window.__hoof.setExporting(false));
       await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
       const result = await page.evaluate(() => {
         const { state: s, held, recordedEvents } = window.__hoof;
@@ -78,7 +101,7 @@ for (const first of ['JUMP', 'RUN']) {
   });
 }
 
-test('two thumbs stay live from RUN to the real wings without a launch meter', async ({
+test('the jump dial gives way to two live vault controls and then the real wings', async ({
   page,
 }, info) => {
   const errors = await openArena(page);
@@ -86,13 +109,24 @@ test('two thumbs stay live from RUN to the real wings without a launch meter', a
   const press = await nativeActions(page, !!info.project.use.hasTouch);
   const state = await page.evaluateHandle(() => window.__hoof.state);
   await page.waitForFunction((s) => s.phase === 'runup', state);
+  // Some trampolines bite with the very sounds that are counted below.
+  await state.evaluate((s) => Object.assign(s.bill ?? {}, { mouth: 'toilet' }));
   const hud = page.locator('.hud');
   await expect(hud).toBeEmpty();
-  await press('primary');
-  await press('secondary');
-  // A held RUN can earn another stride before the keyboard sends keyup.
-  const steps = await state.evaluate((s) => s.taps);
+  await expect(page.locator('.action-pad.secondary .pad-clock')).toBeVisible();
+  await press('run');
+  await waitForTakeoff(page);
+  await press('jump');
+  // The jump runs on the real clock. Pin its two short poses while the
+  // browser inspects the controls so a slow runner cannot skip the vault.
+  const steps = await state.evaluate((s) => {
+    if (s.phase !== 'approach' || s.launchSpan === undefined)
+      throw Error('Missed the jump window');
+    window.__hoof.setExporting(true);
+    return s.taps;
+  });
   expect(steps).toBeGreaterThanOrEqual(1);
+  await expect(page.locator('.pad-clock')).toHaveCount(0);
   expect(await page.locator('.hud meter').count()).toBe(0);
   const names = await page
     .locator('.action-pad')
@@ -116,9 +150,15 @@ test('two thumbs stay live from RUN to the real wings without a launch meter', a
   await expect(antics.locator('strong')).toHaveText(['Bucks 1', 'Bites 1']);
   await page.getByRole('button', { name: 'RESUME', exact: true }).click();
   await expect(antics).toHaveCount(0);
-  await page.waitForFunction((s) => s.phase === 'compression', state);
+  await page.evaluate(() => window.__hoof.setExporting(false));
+  await page.waitForFunction((s) => {
+    if (s.phase !== 'compression' || s.phaseTime < 0.16) return false;
+    window.__hoof.setExporting(true);
+    return true;
+  }, state);
   await press('primary');
   await press('secondary');
+  await page.evaluate(() => window.__hoof.setExporting(false));
   await page.waitForFunction((s) => s.phase === 'flight', state);
   await expect(hud.locator('.metres:only-child')).toHaveText(/^\d+\.\d m$/);
   const result = await page.evaluate(() => {
@@ -127,6 +167,8 @@ test('two thumbs stay live from RUN to the real wings without a launch meter', a
     return {
       bucks: s.vault?.bucks,
       bites: s.vault?.bites,
+      quality: s.quality,
+      error: s.takeoffError,
       taps: s.taps,
       intact: s.flaps === s.maxFlaps,
       notes: c.recordedEvents
@@ -150,8 +192,15 @@ test('two thumbs stay live from RUN to the real wings without a launch meter', a
     'mule-bell',
     'teethchomp',
   ]);
-  expect(result.words).toMatch(/\w/);
-  expect(result.words).not.toMatch(/BULLSEYE|EARLY|LATE|%/);
+  if (result.error === undefined) throw Error('Missed the trampoline');
+  const grade =
+    result.quality >= GOLD_QUALITY
+      ? 'BULLSEYE'
+      : result.error < 0
+        ? 'EARLY'
+        : 'LATE';
+  expect(result.words).toContain(grade);
+  expect(result.words).toMatch(/\w+ .+ (BULLSEYE|EARLY|LATE) \d+%/);
   expect(errors).toEqual([]);
 });
 

@@ -1,3 +1,4 @@
+import { RoadDirector } from './road/director';
 import RAPIER from '@dimforge/rapier2d-compat';
 import { artFoot, fitArt, GROUND_Y } from '../art/geometry';
 import { Clothesline } from './comedy/clothesline';
@@ -24,6 +25,7 @@ function afterRolePair(a: Piece, b: Piece) {
  * the incident to its verdict.
  */
 export class AftermathDirector {
+  readonly road?: RoadDirector;
   private readonly quick: boolean;
   private anchor = 0;
   private entryY = 0;
@@ -37,6 +39,7 @@ export class AftermathDirector {
     quick = false,
   ) {
     this.quick = quick;
+    if (stage.rolling && !s.failed) this.road = new RoadDirector(s, stage, log);
   }
   /** World x, in pixels, the landing's set piece was anchored to. */
   get anchorX() {
@@ -72,6 +75,7 @@ export class AftermathDirector {
   // Leave a second to read the setup. The warning bell and equipment
   // still land on their original beats. Only the judges can award tens.
   private warning(id: LandingId, script: AftermathScript) {
+    if (this.road && id === 'mud') return;
     const current = (this.s.contentVersion ?? 0) >= 10;
     this.log.beat('after-line', current ? 2.7 : 3.8, () => {
       this.log.narrate(
@@ -87,19 +91,20 @@ export class AftermathDirector {
   private landingArrival(id: LandingId, script: AftermathScript) {
     this.anchor = this.stage.focus.translation().x * SCALE;
     const hero = this.stage.pieces.get(this.stage.focus.handle)!;
-    this.log.narrate(script.arrival);
+    if (!this.road || id !== 'mud') this.log.narrate(script.arrival);
     switch (id) {
       case 'haystack':
         this.stage.reskin(hero, 'cube', 105, 75);
         this.props.appendage(hero.body, 'straightLeg', -24, 38, 15, 30);
         this.props.appendage(hero.body, 'straightLeg', 24, 38, 15, 30);
-        hero.body.setLinvel(
-          { x: Math.max(13, hero.body.linvel().x), y: -2 },
-          true,
-        );
+        if (!this.stage.rolling)
+          hero.body.setLinvel(
+            { x: Math.max(13, hero.body.linvel().x), y: -2 },
+            true,
+          );
         break;
       case 'mud':
-        this.props.rescue();
+        if (!this.road) this.props.rescue();
         break;
       case 'accordion': {
         this.entryY = hero.body.translation().y * SCALE - 500;
@@ -156,11 +161,13 @@ export class AftermathDirector {
     // performer, never a forced camera/control jump back to the wreck.
     if (Math.hypot(head.x - focus.x, head.y - focus.y) * SCALE < 140)
       this.stage.possess(this.stage.head);
-    this.stage.head.setLinvel(
-      { x: Math.max(3, this.stage.head.linvel().x), y: -7 },
-      true,
-    );
-    this.stage.head.setAngvel(0.4, true);
+    if (!this.stage.rolling) {
+      this.stage.head.setLinvel(
+        { x: Math.max(3, this.stage.head.linvel().x), y: -7 },
+        true,
+      );
+      this.stage.head.setAngvel(0.4, true);
+    }
     this.props.appendage(this.stage.head, 'crown', 0, -47, 44, 32, true);
     this.log.emit('fanfare');
   }
@@ -232,7 +239,7 @@ export class AftermathDirector {
         break;
       case 'fence':
         this.laundry?.unpeg();
-        this.props.rescue();
+        if (!this.road) this.props.rescue();
         this.log.narrate(script.verdict);
         break;
       case 'sheep':
@@ -266,7 +273,8 @@ export class AftermathDirector {
           { x: Math.max(1, this.stage.focus.linvel().x), y: -9 },
           true,
         );
-        ghost.body.setGravityScale(-0.1, true);
+        // The soul rises on a lighter arc, even if the helmet misses.
+        ghost.body.setGravityScale(this.stage.rolling ? 0.52 : -0.1, true);
         this.stage.possess(ghost.body);
         this.props.prop = ghost;
         this.log.narrate(script.arrival);
@@ -276,7 +284,12 @@ export class AftermathDirector {
     }
   }
   private helmetArrival() {
-    const pos = this.stage.focus.translation();
+    // The soul gets one floaty arc. Restore its weight once the
+    // helmet comes for it, even if the player dodges the helmet.
+    const { focus } = this.stage;
+    if (this.stage.rolling && focus.gravityScale() < 1)
+      focus.setGravityScale(1, true);
+    const pos = focus.translation();
     const helmet = this.stage.spawn(
       'helmet',
       pos.x * SCALE,
@@ -290,7 +303,7 @@ export class AftermathDirector {
   }
   /** Delivers the verdict when a scripted prop finally hits something awake. */
   contact(a: Piece, b: Piece) {
-    if (this.s.contentVersion === 10) this.laundry?.snag(a, b);
+    if ((this.s.contentVersion ?? 0) >= 10) this.laundry?.snag(a, b);
     const { prop, other } = afterRolePair(a, b);
     if (!prop || !other.activated) return;
     const key = `after-contact-${prop.afterRole}`;
@@ -300,7 +313,7 @@ export class AftermathDirector {
     this.log.narrate(
       prop.afterRole === 'first' ? script.arrival : script.verdict,
     );
-    if (prop.afterRole === 'vehicle' && other.horse)
+    if (!this.stage.rolling && prop.afterRole === 'vehicle' && other.horse)
       other.body.setLinvel({ x: 24, y: -8 }, true);
     if (this.s.landing === 'haystack' && other.horse)
       this.stage.reskin(

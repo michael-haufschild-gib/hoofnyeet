@@ -19,6 +19,7 @@
     "test:browser": "playwright test",
     "verify": "scripts/verify.sh --all",
     "optimize:images": "node scripts/optimize-images.mjs",
+    "export:spine": "tsx scripts/art/spine/export.mjs && tsx scripts/art/marquee/print.mjs --editor-only && tsx scripts/art/marquee/results.mjs --editor-only",
     "format": "oxfmt",
     "prepare": "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks; fi"
   },
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "@ast-grep/cli": "0.51.3",
+    "@esotericsoftware/spine-core": "4.2.121",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
@@ -62,7 +64,7 @@
     "tailwindcss": "4.2.1",
     "tsx": "^4.23.13",
     "typescript": "5.9.3",
-    "vite": "8.0.16"
+    "vite": "8.1.6"
   },
   "type": "module"
 }

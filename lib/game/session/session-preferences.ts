@@ -1,4 +1,9 @@
-import { bindingIssue } from './session-input';
+import {
+  bindingIssue,
+  isBinding,
+  validBindings,
+  type Bindings,
+} from './bindings';
 import { ponyUnlocked, type PonyId } from '../catalogue/cosmetics';
 import {
   challengeUnlocked,
@@ -9,6 +14,7 @@ import type { Hat } from '../simulation';
 import type { GameSession } from './session-view';
 
 import type { PreferenceKey } from './tab-settings';
+import { wakeSound } from './sound/title-sound';
 
 /** Leaves the wardrobe on the failed hat, with the old outfit still worn. */
 function showHatError(c: GameSession, hat: Hat, request: number) {
@@ -71,9 +77,20 @@ function allowPreference<K extends PreferenceKey>(
     !challengeUnlocked(value as ChallengeRule, c.save.wins)
   )
     return false;
-  if (key === 'primaryKey' || key === 'secondaryKey')
-    return bindingIssue(c.save, key, value) === null;
+  if (isBinding(key)) return bindingIssue(c.save, key, value) === null;
   return true;
+}
+
+/** Swap, preset and reset each publish exactly once. An old held key
+ * must never acquire a new job before it has been released. */
+export function applyBindings(c: GameSession, keys: Bindings) {
+  if (!validBindings(keys)) return;
+  c.clearInputs();
+  c.keyPair = undefined;
+  const left = c.settings.edit(c.save, 'primaryKey', keys.primaryKey);
+  const right = c.settings.edit(left, 'secondaryKey', keys.secondaryKey);
+  c.save = c.settings.edit(right, 'specialKey', keys.specialKey);
+  commit(c);
 }
 
 /** One menu gesture edits both switches before either reaches the mixer. */
@@ -91,6 +108,10 @@ export function applyPreference<K extends PreferenceKey>(
   value: SaveData[K],
 ) {
   if (!allowPreference(c, key, value)) return;
+  if (isBinding(key)) {
+    applyBindings(c, { ...c.save, [key]: value });
+    return;
+  }
   c.save = c.settings.edit(c.save, key, value);
   commit(c, key === 'music' || key === 'effects' ? value === true : undefined);
 }
@@ -116,12 +137,4 @@ function commit(c: GameSession, enabled?: boolean) {
   )
     return;
   void wakeSound(c);
-}
-
-async function wakeSound(c: GameSession) {
-  const state = c.state;
-  await c.audio.unlock();
-  // Idle screens may have published before the device was running.
-  if (!c.disposed && c.state === state && c.screen !== 'game' && !c.preparation)
-    c.audio.tick(state);
 }

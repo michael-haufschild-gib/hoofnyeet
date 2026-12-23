@@ -52,6 +52,16 @@ function grade(game: GameState, bank: Bank, perfect: number) {
   return bank.untimed ? boostCount(bank) : perfect + ' gold';
 }
 
+function bounceTip(game: GameState, turn: number) {
+  if ((game.contentVersion ?? 0) >= 11)
+    return turn
+      ? 'SPLAT to roll on the rise or dive on the drop.'
+      : 'She bounces on her own. Left lifts. Right farts her forward.';
+  return turn
+    ? 'Keep bouncing. You get ten shots before the shoe.'
+    : 'Tap BOUNCE to start. Every hit chucks a body.';
+}
+
 function modernLesson(
   bank: Bank,
   game: GameState,
@@ -62,11 +72,9 @@ function modernLesson(
   if (hint) return hint;
   if (game.routine?.jury) return juryAdvice(game, game.routine.jury, controls);
   const move = signature(game);
-  if (!bank.turn) return 'Tap BOUNCE to start. Every hit chucks a body.';
-  if (!game.crew?.team.length)
+  if (bank.turn && !game.crew?.team.length)
     return (move?.air ?? 'ROLL') + ' in flight. Riders add 50% fuel.';
-  if (bank.turn < RINGS.count)
-    return 'Keep bouncing. You get ten shots before the shoe.';
+  if (bank.turn < RINGS.count) return bounceTip(game, bank.turn);
   if ((bank.boosts?.length ?? 0) > 2)
     return 'Try saving six bounces for a bigger payout.';
   return (

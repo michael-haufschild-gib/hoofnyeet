@@ -8,6 +8,9 @@ import { crashLineup } from '../lib/game/catalogue/crash-show';
 import { boardingOrder } from '../lib/game/catalogue/crew';
 import { createGame } from '../lib/game/game-state';
 import { frameGame } from '../lib/game/camera';
+import { initPhysics } from '../lib/game/crash';
+import { drop } from './support/landing';
+import { until } from './support/encore';
 import { body, pile } from './support/marker';
 
 const sizes = [
@@ -70,9 +73,9 @@ void test('the soprano gets a clear entrance off the left side of the action in 
 
 function lens(
   [width, height, top, bottom]: (typeof sizes)[number],
-  heightAboveFloor = 1950,
+  shot: number | ReturnType<typeof highWire> = 1950,
 ) {
-  const { s, w } = highWire(heightAboveFloor);
+  const { s, w } = typeof shot === 'number' ? highWire(shot) : shot;
   const f = frameGame(s, width, height, null, 0, false, bottom, top);
   const r = {
     w: width,
@@ -83,6 +86,49 @@ function lens(
   };
   return { s, w, r };
 }
+
+void test('a stolen ride keeps its clearance but only the tiny one needs the brass rim', async (t) => {
+  await initPhysics();
+  const { state: s, wreck } = drop({
+    version: 11,
+    world: 'moon',
+    seed: 8,
+    ability: 'ghost',
+  });
+  t.after(() => wreck.dispose());
+  until(wreck, 0.167);
+  wreck.action('primary');
+  until(wreck, 0.58);
+  wreck.action('secondary');
+  until(wreck, 0.72);
+  const w = wreck.snapshot();
+  s.wreck = w;
+  const ride = controlledBody(w);
+  if (!ride || !w.tumble) assert.fail('No stolen ride');
+  assert.notEqual(ride.id, w.headId);
+  assert.notEqual(ride.id, w.tumble.bones.ribs);
+  const { r } = lens(sizes[3], { s, w });
+  const raw = structuredClone(w);
+  const sample = (width: number) => {
+    const z = width / Math.max(ride.w, ride.h);
+    const world = { x: 195 - z * w.focusX, y: r.framing.ground };
+    const camera = { ...r, world, zoom: z };
+    const p = magnify(camera, w);
+    if (!p) assert.fail('No close-up at ' + width);
+    const print = controlledBody(p.wreck);
+    assert.ok(print && print.w * z > 32);
+    const archive = magnify(camera, { ...w, tumble: undefined });
+    assert.ok(archive && archive.alpha > 0.9);
+    assert.deepEqual(p.wreck.bodies, archive.wreck.bodies);
+    return p.alpha;
+  };
+  const tiny = sample(6);
+  assert.ok(tiny > 0.9);
+  assert.ok(Math.abs(sample(12) - tiny / 2) < 1e-6);
+  assert.equal(sample(18), 0);
+  assert.equal(sample(6), tiny);
+  assert.deepEqual(w, raw);
+});
 
 void test('a tiny controlled eye fills the monocle at five sizes, while the pig, floor and stomp quote keep their bearings', () => {
   for (const size of sizes) {
@@ -175,4 +221,42 @@ void test('the jaw keeps swinging inside the score strip when the glass enlarges
     const near = { ...w, bodies: [ride, { ...jaw, y: w.focusY, x: w.focusX }] };
     assert.equal(frameJaw(r, near), near);
   }
+});
+
+// Portrait framing used to spend almost the entire swing protecting a
+// second face-width of empty space. The head is already inside the frame.
+void test('a bare jaw keeps its sideways travel until the cheek approaches the edge', () => {
+  const { r, w } = lens(sizes[3], 380);
+  if (!w.show) assert.fail('No stunt');
+  r.zoom = 1;
+  r.world.x = 195 - w.focusX;
+  r.world.y = 600;
+  w.focusY = -140;
+  w.headId = 1;
+  w.show.antics = quiet;
+  const jaw = {
+    ...body(1, 'offended-head', w.focusX, w.focusY),
+    w: 72,
+    h: 66.7,
+  };
+  w.bodies.push(jaw);
+  const screen = (x: number) => {
+    jaw.x = x - r.world.x;
+    const under = frameJaw(r, w);
+    const pose = under.bodies.find((b) => b.id === jaw.id);
+    if (!pose) assert.fail('Missing projected jaw');
+    assert.equal(jaw.x + r.world.x, x);
+    return pose.x + r.world.x;
+  };
+  const old = screen(125);
+  assert.ok(old > 130);
+  w.show.rolling = true;
+  for (const x of [125, 145, 195, 245, 265]) assert.equal(screen(x), x);
+  assert.ok(screen(120) - screen(100) > 8);
+  assert.ok(screen(0) > 92);
+  assert.ok(Math.abs(screen(308) + screen(82) - 390) < 0.001);
+  r.outfit.hat = 'godhead';
+  assert.ok(screen(125) > 125);
+  delete w.show.rolling;
+  assert.equal(screen(125), old);
 });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './fixtures';
+import { waitForTakeoff } from './inputs';
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
@@ -10,7 +11,7 @@ async function launch(page: Page) {
   await page.waitForFunction(() => window.__hoof.state.phase === 'runup');
   // A hot run opens its recording before the jump.
   await page.keyboard.down('ArrowRight');
-  await page.waitForFunction(() => window.__hoof.snapshot().jump.ready);
+  await waitForTakeoff(page);
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.up('ArrowRight');
   await page.waitForFunction(() => window.__hoof.state.phase === 'flight');
@@ -56,12 +57,31 @@ test('pose, HUD and cues share a clock during a real replay, speed change, backw
     const c = window.__hoof;
     c.action('secondary');
     const last = c.frames[c.frames.length - 1];
+    const w = last?.wreck;
     return {
-      fired: last?.wreck?.abilityReady,
+      pressed: w?.show?.antics?.last,
+      sameTick: w?.show?.antics?.rightAt === w?.time,
       exact: last?.time === c.recordTime,
+      unique: c.frames.filter((f) => f.time === c.recordTime).length,
     };
   });
-  expect(impact).toEqual({ fired: false, exact: true });
+  expect(impact).toEqual({
+    pressed: 'secondary',
+    sameTick: true,
+    exact: true,
+    unique: 1,
+  });
+  // The automatic power follows the first compression. It has its own
+  // clock, independent of whether the player touched the right pad.
+  await page.waitForFunction(
+    () => (window.__hoof.frames.at(-1)?.wreck?.time ?? 0) >= 0.14,
+  );
+  const released = await page.evaluate(() => {
+    const c = window.__hoof;
+    const w = c.frames.find((f) => f.wreck && f.wreck.time >= 0.14)?.wreck;
+    return { ready: w?.abilityReady, active: !!w && w.abilityAge >= 0 };
+  });
+  expect(released).toEqual({ ready: false, active: true });
   const replay = button(page, 'Replay');
   await expect(replay).toBeVisible({ timeout: 45_000 });
   const result = await page.evaluate(() => {

@@ -2,6 +2,97 @@ import { test, expect } from './fixtures';
 import { openFrozenScene } from './scene-fixture';
 import type { BodyPose, CrashFrame } from '../../lib/game/catalogue/wreck';
 
+test('a linked boost keeps the gold teeth and jet clear of the rolling face and restores the archived decorations on seek', async ({
+  page,
+}) => {
+  const errors = await openFrozenScene(page);
+  const proof = await page.evaluate(async () => {
+    const r = window.__hoof.renderer;
+    const crash = '/lib/game/crash.ts';
+    const landing = '/tests/support/landing.ts';
+    const { initPhysics }: typeof import('../../lib/game/crash') = await import(
+      crash
+    );
+    const { drop }: typeof import('../support/landing') = await import(landing);
+    await initPhysics();
+    const boost = (version: number, ability: 'eject' | 'spring') => {
+      const { state, wreck } = drop({
+        version,
+        ability,
+        seed: 8,
+        world: 'moon',
+      });
+      try {
+        for (let i = 0; i < 87; i++) {
+          if (i === 20) wreck.action('primary');
+          if (i === 70) wreck.action('secondary');
+          wreck.step(1 / 120);
+        }
+        state.wreck = wreck.snapshot();
+        state.time = state.phaseTime = state.sceneTime = wreck.elapsed;
+        return state;
+      } finally {
+        wreck.dispose();
+      }
+    };
+    const jaw = boost(11, 'eject');
+    const ribs = boost(11, 'spring');
+    const old = boost(10, 'eject');
+    await r.prepareLevel(
+      'moon',
+      'buttercup',
+      undefined,
+      jaw.ability,
+      undefined,
+      jaw.bill,
+    );
+    await r.anatomy.prepare(r, 'buttercup');
+    const draw = (s: typeof jaw) => {
+      r.draw(s, 0, s.time);
+      const gear = r.riot?.apron.getChildByLabel('loose-gear');
+      const printed = (key: string) =>
+        gear?.children.some(
+          (p) => p.visible && 'texture' in p && p.texture === r.textures[key],
+        );
+      return {
+        jet: r.jet?.view.visible,
+        pulse: r.cast.encore.view.getChildByLabel('rebound-pulse')?.visible,
+        crown: printed('crown'),
+        teeth: printed('tooth'),
+        rolling: r.anatomy.view?.visible,
+        rim: r.monocle?.view.visible,
+        projected: !!r.framing?.loupe,
+      };
+    };
+    return {
+      jaw: draw(jaw),
+      old: draw(old),
+      ribs: draw(ribs),
+      rewind: draw(jaw),
+    };
+  });
+  const clean = {
+    jet: true,
+    pulse: false,
+    crown: false,
+    teeth: true,
+    rolling: true,
+    rim: false,
+    projected: false,
+  };
+  expect(proof.jaw).toEqual(clean);
+  expect(proof.ribs).toEqual(clean);
+  expect(proof.rewind).toEqual(clean);
+  expect(proof.old).toMatchObject({
+    jet: true,
+    pulse: true,
+    crown: true,
+    teeth: true,
+    rolling: false,
+  });
+  expect(errors).toEqual([]);
+});
+
 test('a high-flying eyeball stays in print with a visible brass rim, moving partner and crisp close-up after seeking', async ({
   page,
 }) => {
@@ -50,7 +141,6 @@ test('a high-flying eyeball stays in print with a visible brass rim, moving part
       bossHits: 0,
       havoc: 1080,
       caption: '',
-      flash: 0,
       synergy: '',
       show: {
         waiting: [],

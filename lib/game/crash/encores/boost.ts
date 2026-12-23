@@ -1,4 +1,5 @@
 import { peelAway } from '../comedy/bottleneck';
+import { Jet } from './jet';
 import { smoothStep } from '../../weather/clock';
 import { rollingPace, runOut, type Link } from '../../catalogue/encores/link';
 import { transfer, verdict } from './rhythm';
@@ -12,6 +13,13 @@ import {
 import type { CarnageLog } from '../log';
 import { SCALE, type CrashStage } from '../stage';
 
+// Firing at the top of the upstroke carries more of the burst along
+// the road. The last few payments produce progressively shorter skips.
+function jetImpulse(target: number, at: number, link?: Link) {
+  const linked = link?.strength ?? 0;
+  return (5 + target * (0.13 + 0.144 * linked)) * (1 - 0.44 * runOut(at));
+}
+
 function taper(speed: number, remaining: number, coast?: number, roll = 0.43) {
   if (coast === undefined && remaining > 0)
     return 32 + (speed - 32) * Math.min(1, remaining / 0.16);
@@ -24,6 +32,7 @@ function taper(speed: number, remaining: number, coast?: number, roll = 0.43) {
  * Only the followed wreck may exceed the normal 32 m/s during this interval.
  * The long skid gives stationary hazards a chance to catch the lead. */
 export class Thrust {
+  private jet?: Jet;
   private stop = -1;
   private speed = 0;
   private ghostStop = -1;
@@ -49,6 +58,7 @@ export class Thrust {
   /** A low catch skips off the road before the player spends a charge.
    * A separate clock keeps a tap from stealing a paid burst or extending it. */
   skip(stage: CrashStage) {
+    if (stage.rolling) return;
     this.skipAt = stage.elapsed;
     this.drive(stage);
   }
@@ -61,6 +71,10 @@ export class Thrust {
   /** Shorter and slower than the smallest paid burst. Run both clocks so
    * a piano can never replace, extend or spend an earned BOOST. */
   haunt(stage: CrashStage) {
+    if (stage.rolling) {
+      stage.propel(5, 6);
+      return Math.max(stage.boostUntil, this.stop);
+    }
     this.ghostStop = stage.elapsed + 0.4;
     this.drive(stage);
     return this.ghostStop;
@@ -79,7 +93,9 @@ export class Thrust {
     this.roll = strike?.taper ?? 0.43;
     this.stop = Math.max(this.stop, at + boostSpan(points));
     const target = (78 + 87 * power) * this.force * (strike?.force ?? 1) + push;
-    this.launch(stage, target);
+    if (stage.rolling) {
+      (this.jet ??= new Jet()).fire(stage, jetImpulse(target, at, link));
+    } else this.launch(stage, target);
     const p = stage.focus.translation();
     log.havoc += points;
     log.gore(
@@ -162,7 +178,28 @@ export class Thrust {
     return pace;
   }
 
+  /** Preserve the original speed limit on archived challenge rigs. */
+  boundRig(stage: CrashStage, gravity: number) {
+    const ceiling = -16 * Math.sqrt(gravity);
+    const velocity = { x: 0, y: 0 };
+    for (const piece of stage.pieces.values()) {
+      const body = piece.body;
+      if (!piece.horse && body !== stage.focus) continue;
+      const v = body.linvel(velocity);
+      const limit = body !== stage.focus ? 32 : this.limit(stage.elapsed);
+      if (v.y < ceiling || Math.abs(v.x) > limit)
+        body.setLinvel(
+          {
+            x: Math.max(-32, Math.min(limit, v.x)),
+            y: Math.max(ceiling, v.y),
+          },
+          true,
+        );
+    }
+  }
+
   drive(stage: CrashStage) {
+    if (stage.rolling) return this.jet?.tick(stage) ?? false;
     if (
       stage.elapsed >= this.stop &&
       stage.elapsed >= this.ghostStop &&

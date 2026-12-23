@@ -148,7 +148,7 @@ void test('malformed or future Quick marks cannot appear in either collection br
       v9: -1,
       '9': 2,
       v8: 92,
-      v10: 1000,
+      v11: 1000,
       v99: 5000,
       v09: 400,
       foo: 2,

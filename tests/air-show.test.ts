@@ -1,3 +1,6 @@
+import { gout } from '../lib/game/acts/crossing';
+import { Players } from '../lib/game/effects/gear/players';
+import { Ambush } from '../lib/game/effects/deluge/ambush/bite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Container, Sprite, Texture } from 'pixi.js';
@@ -94,6 +97,7 @@ void test('a honk squashes the nose and pushes a duck trumpet through the muzzle
 
 void test('winding knocks the brain out, leaves both gestures visible on replay and respects reduced motion', () => {
   const { s, stage, advance, air, picture } = show();
+  s.phaseTime = 1.23;
   act(s, 'secondary');
   advance(9);
   act(s, 'secondary');
@@ -111,6 +115,7 @@ void test('winding knocks the brain out, leaves both gestures visible on replay 
   stage.reduced = true;
   const reduced = picture();
   assert.ok(reduced.length && reduced.length <= 2);
+  assert.ok(reduced.some((p) => p.key === 'littleShit'));
   stage.gentle = true;
   assert.ok(picture().every((p) => p.key !== 'brainRunner'));
   stage.reduced = false;
@@ -192,10 +197,7 @@ void test('a second snap lets the flying molar finish its arc through takeoff', 
   const pair = teeth();
   assert.equal(pair.length, 2, 'two true snaps, one repeat tap');
   const older = pair.find((p) => p.x > first.x);
-  assert.ok(
-    older && older.alpha < first.alpha,
-    'the older tooth flies on and fades',
-  );
+  assert.ok(older && older.w < first.w, 'the older tooth flies on and shrinks');
   stage.budget.density = 0.34;
   stage.gentle = true;
   assert.deepEqual(
@@ -210,4 +212,98 @@ void test('a second snap lets the flying molar finish its arc through takeoff', 
   advance(40);
   assert.deepEqual(teeth(), []);
   assert.deepEqual(teeth(held), pair, 'seek back across both throws');
+});
+
+void test('an early wind calls the tiny devil, and cannot dislodge a brain on a later frame of that same turn', () => {
+  const { s, stage, air, picture } = show();
+  act(s, 'secondary');
+  s.phaseTime = 0.72;
+  act(s, 'secondary');
+  for (const phaseTime of [0.92, 1.11, 0.92]) {
+    const pose = { ...s, phaseTime };
+    const seen = picture(pose);
+    assert.ok(seen.some((p) => p.key === 'littleShit'));
+    assert.ok(seen.every((p) => p.key !== 'brainRunner'));
+    const archive = picture({ ...pose, contentVersion: 10 });
+    assert.ok(archive.some((p) => p.key === 'brainRunner'));
+  }
+  stage.reduced = true;
+  s.phaseTime = 0.93;
+  assert.ok(picture().every((p) => p.key !== 'brainRunner'));
+  air.dispose();
+});
+
+void test('when the attack is suppressed the passenger stays inside, even across seeks and settings changes', (t) => {
+  const { s, stage, advance, air, picture } = show();
+  t.after(() => air.dispose());
+  s.phaseTime = 1.26;
+  advance(3);
+  const passenger = s.crew?.entrails;
+  assert.ok(passenger && passenger.xy.length >= 4 && passenger.at > 0);
+  const deployed = () => {
+    picture();
+    return air.view.visible && air.view.children[0]?.visible === true;
+  };
+  assert.ok(deployed());
+  stage.reduced = true;
+  assert.equal(deployed(), false);
+  s.contentVersion = 10;
+  assert.ok(deployed());
+  s.contentVersion = 11;
+  stage.reduced = false;
+  stage.gentle = true;
+  assert.equal(deployed(), false);
+  stage.gentle = false;
+  assert.ok(deployed());
+  assert.deepEqual(s.crew?.entrails, passenger);
+});
+
+void test('borrowed teeth close on contact and keep the same owner even with late art and a backwards cut', (t) => {
+  const jaw = withMediumPrecision(() => new Ambush());
+  const p = new Players({
+    upperPlate: Texture.WHITE,
+    lowerPlate: Texture.EMPTY,
+  });
+  const s = createGame();
+  s.phase = 'flight';
+  t.after(() => {
+    p.dispose();
+    jaw.view.destroy();
+  });
+  const actor = { x: 155, y: 165, size: 120, angle: 0, alpha: 1 };
+  function gap(time: number, side = 1) {
+    p.begin(0.35, false);
+    jaw.poseAt(p, s, time, actor, side);
+    p.end();
+    const lip = (key: string, edge: number) => {
+      const plate = p.view.children.find(
+        (v) => v instanceof Sprite && v.visible && v.texture === p.art[key],
+      );
+      if (!(plate instanceof Sprite)) assert.fail('Missing ' + key);
+      return (
+        plate.y +
+        side * plate.width * 0.42 * Math.sin(plate.rotation) +
+        edge * plate.width
+      );
+    };
+    return (lip('lowerPlate', -0.075) - lip('upperPlate', 0.1)) / actor.size;
+  }
+  const open = gap(gout.rise - 0.16);
+  assert.ok(open > 0.24);
+  for (const index of [0, 1, 2]) p.art['rattle-' + index] = Texture.WHITE;
+  for (const side of [1, -1]) {
+    const snap = gap(gout.rise, side);
+    assert.ok(snap < 0.06 && snap > -0.06);
+    assert.equal(jaw.view.visible, false);
+    assert.ok(gap(gout.rise + 0.22, side) > 0.13);
+    assert.equal(gap(gout.rise - 0.16, side), open);
+  }
+  // The next race can cast the now-ready guest, even on a restart.
+  const field = { w: 320, h: 500 };
+  s.phase = 'runup';
+  jaw.draw(p, field, s, actor);
+  s.phase = 'flight';
+  s.phaseTime = gout.rise;
+  jaw.draw(p, field, s, actor);
+  assert.ok(jaw.view.visible && jaw.view.texture === Texture.WHITE);
 });

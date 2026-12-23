@@ -1,5 +1,6 @@
 import type { Sprite } from 'pixi.js';
-import { RINGS, TRACK, type GameState } from '../simulation';
+import { deliveryRings } from '../data/course-tuning';
+import { TRACK, type GameState } from '../simulation';
 import { CATASTROPHES } from '../catalogue/catastrophes';
 import type { BodyPose } from '../catalogue/wreck';
 import { smoothStep } from '../weather/clock';
@@ -21,11 +22,19 @@ export function paintProps(
   title: boolean,
 ) {
   const traps = CATASTROPHES[s.world];
+  const live = r.roadshow.draw(r, s, time, title);
+  // Landing rotates the disaster for the wreck. Keep the roadside props
+  // already in shot on their original marks, even after a rewind.
+  const turn =
+    (s.contentVersion ?? 0) >= 11 && s.reactive && s.wreck
+      ? Math.floor(s.flightDistance / 100) % traps.length
+      : 0;
+  const index = s.disaster + traps.length - turn;
   for (let i = 0; i < r.courseProps.length; i++) {
     const p = r.courseProps[i];
     if (!p) continue;
-    const spec = traps[(s.disaster + i + 1) % traps.length];
-    if (title || !spec) p.visible = false;
+    const spec = traps[(index + i + 1) % traps.length];
+    if (title || !spec || live === i) p.visible = false;
     else placeTrap(r, p, spec.trap, i, time);
   }
 }
@@ -70,9 +79,10 @@ export function paintRings(
   crash: boolean,
 ) {
   const alpha = crash && s.wreck ? Math.max(0, 1 - s.wreck.time / 0.35) : 1;
-  for (let i = 0; i < RINGS.length; i++) {
+  const rings = deliveryRings(s);
+  for (let i = 0; i < rings.length; i++) {
     const p = r.ringSprites[i];
-    const ring = RINGS[i];
+    const ring = rings[i];
     if (!p || !ring) continue;
     // The outer stroke reaches radius 77 at rest, then pulses up to 105%.
     p.visible =
@@ -91,6 +101,14 @@ const softShadow = { color: 0x244237, alpha: 0.15 };
 const shadowY = GROUND_Y + 2;
 
 function propShadows(r: RenderStage, unit: number) {
+  if (
+    r.roadshow.visible &&
+    r.roadshow.alpha > 0 &&
+    touchesView(r, r.roadshow.x, shadowY, 62, 5)
+  )
+    r.shadow
+      .ellipse(r.roadshow.x / unit, shadowY / unit, 62 / unit, 5 / unit)
+      .fill(softShadow);
   for (const p of r.courseProps) {
     if (!p.visible) continue;
     const radius = p.width * 0.32;

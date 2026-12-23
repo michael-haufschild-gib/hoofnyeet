@@ -5,6 +5,8 @@ import type { StormShot } from '../../weather/framing';
 import type { WorldId } from '../../content';
 import { isKitWorld } from '../../catalogue/kits';
 import { PHYSICS, type GameState } from '../../game-state';
+import { descentProgress } from '../../effects/motion/descent';
+import { smoothStep } from '../../weather/clock';
 import { ease } from '../../effects/motion/easing';
 import { SkyBeat, type SkyAct, type SkyArt } from './rig';
 import { runningCoop, sugarWhiskers } from './farm-sweets';
@@ -129,8 +131,14 @@ export class WorldSideshow extends Container {
       this.visible = false;
       return;
     }
+    const exit = smoothStep(0.13, 0.76, descentProgress(s));
+    if (exit && !r.reduced) {
+      this.x += (this.x - r.w / 2) * 0.22 * exit;
+      this.y -= size * 0.43 * exit;
+      this.scale.set(this.scale.x * (1 - 0.51 * exit));
+    }
     const air = this.dodge(r.w, size, storm);
-    const space = air * this.clearance(r, frame.zoom, size * 0.45);
+    const space = air * this.clearance(r, frame.zoom, size * 0.45) * (1 - exit);
     this.visible = space > 0.04;
     if (!this.visible) return;
     this.alpha = space * (r.reduced ? 0.72 : 0.94);

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { nativeActions, returnHome } from './inputs';
+import { runwayStep, nativeActions, returnHome } from './inputs';
 import type { Container, Text } from 'pixi.js';
 import type { GameController } from '../../lib/game/controller';
 import { modifiers } from '../../lib/game/content';
@@ -21,9 +21,7 @@ async function attempt(page: Page, touch = false, mouse = false) {
   for (let i = 0; i < 650; i++) {
     const s = await page.evaluate(() => window.__hoof.snapshot());
     if (s.phase === 'runup') {
-      // React to the visible cue before changing the approach speed.
-      if (s.jump.ready) await tap('secondary');
-      else await tap('primary');
+      await runwayStep(page, tap, s.jump.ready);
     } else if (s.phase === 'flight') {
       if (s.y <= -300 && !flightChecked) {
         const clarity = await page.evaluate(() => {
@@ -250,6 +248,7 @@ test('a saved tour survives preference changes and a separate Quick Yeet', async
   await returnHome(page);
   await page.reload();
   await page.waitForFunction(() => window.__hoof?.ready);
+  await page.getByRole('button', { name: 'Enable sound' }).click();
   await page.getByRole('button', { name: 'Mute sound' }).click();
   expect(await page.evaluate(() => window.__hoof.save.run?.seed)).toBe(seed);
   await page.getByRole('button', { name: 'Quick play', exact: true }).click();

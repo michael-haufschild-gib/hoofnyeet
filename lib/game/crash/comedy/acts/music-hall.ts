@@ -68,12 +68,12 @@ function brass(a: Act) {
     a.after(0.12 + 0.133 * i, () => {
       if (!a.alive(horn)) return;
       const bell = shift(point(horn), 102, -63);
+      fling(horn, -4 - i * 4, 0, -0.7 - i);
       const plug = a.toss(key, bell, 74 + i * 14, [
         36 - i * 6,
         -5 - i * 1.4,
         14,
       ]);
-      fling(horn, -4 - i * 4, 0, -0.7 - i);
       a.sound('honk', bell, 0.48 + i * 0.1);
       a.hit(plug, (at) => a.paint('chimes', at, 0.41, 85));
     });
@@ -94,6 +94,7 @@ function muscle(a: Act) {
       137,
       [23, -8, 17],
     );
+    if (!a.alive(arm)) return;
     a.hinge(arm, bone, [92, -38], [-28, 27], 0.28);
     fling(arm, 22, -14, 13);
     a.after(0.29, () => {
@@ -205,7 +206,7 @@ function tap(a: Act) {
     a.hit(shoe, (at) => {
       a.sound(index === 2 ? 'stamp' : 'kick', at, 0.67);
       if (index === 0) a.toss('bone', shift(at, 12, -58), 126, [-18, -14, 18]);
-      if (index === 2) return;
+      if (index === 2 || !a.alive(shoe)) return;
       fling(shoe, 19, -9 + index, 11);
       beat(index + 1);
     });

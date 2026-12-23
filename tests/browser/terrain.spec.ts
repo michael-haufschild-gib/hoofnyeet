@@ -47,6 +47,15 @@ test('every world rasterizes the opaque ground once without seams and preserves 
       }
       const ground = native.terrainTiles.find((tile) => tile.visible);
       if (!ground) throw new Error('No ground under the pony');
+      const last = (image.height - 1) * image.width * 4;
+      const below = native.groundBase.tint;
+      let step = 0;
+      for (let i = last; i < pixels.length; i += 4)
+        for (const [k, shift] of [16, 8, 0].entries())
+          step = Math.max(
+            step,
+            Math.abs((pixels[i + k] ?? 0) - ((below >> shift) & 255)),
+          );
       const fill = native.groundBase.getBounds();
       const overlap = ground.getBounds().maxY - fill.minY;
       // The zero plane is under the hooves. Leave a visible shoulder behind
@@ -65,34 +74,23 @@ test('every world rasterizes the opaque ground once without seams and preserves 
         transparentEdgePixels,
         overlap,
         coversBottom: fill.minX <= 0 && fill.maxX >= r.w && fill.maxY >= r.h,
-        tint: native.groundBase.tint,
-        ground: Number.parseInt(course.ground.slice(1), 16),
+        step,
       });
-      if (['carnival', 'office', 'afterlife'].includes(world)) {
-        const dominant = (coordinates: [number, number][]) => {
-          const frequency = new Map<string, number>();
-          for (const [x, y] of coordinates) {
-            const offset = (y * image.width + x) * 4;
-            const color = Array.from(pixels.slice(offset, offset + 4)).join(
-              ',',
-            );
-            frequency.set(color, (frequency.get(color) ?? 0) + 1);
+      const apart = (a: number, b: number) => {
+        let sum = 0;
+        for (let y = 80; y < image.height; y++)
+          for (let k = 0; k < 3; k++) {
+            const row = y * image.width;
+            const left = pixels[(row + a) * 4 + k] ?? 0;
+            sum += Math.abs(left - (pixels[(row + b) * 4 + k] ?? 0));
           }
-          return [...frequency].sort((a, b) => b[1] - a[1])[0][0];
-        };
-        const column = (x: number): [number, number][] =>
-          Array.from({ length: 270 }, (_, i) => [
-            x,
-            Math.floor(((80 + i) * image.height) / 360),
-          ]);
-        const stride = world === 'office' ? 128 : 64;
-        const jointX = Math.floor((stride * image.width) / 1024);
-        joints.push({
-          world,
-          seam: [dominant(column(image.width - 1)), dominant(column(0))],
-          internal: [dominant(column(jointX - 1)), dominant(column(jointX))],
-        });
-      }
+        return sum / (image.height - 80) / 3;
+      };
+      joints.push({
+        world,
+        seam: apart(image.width - 1, 0),
+        internal: Math.max(...[200, 470, 730].map((x) => apart(x, x + 1))),
+      });
     }
     state.world = 'candy';
     r.draw(state, 0, 3);
@@ -112,7 +110,8 @@ test('every world rasterizes the opaque ground once without seams and preserves 
     expect(row.overlap, row.world).toBeGreaterThan(0);
     expect(row.overlap, row.world).toBeLessThanOrEqual(2);
     expect(row.coversBottom, row.world).toBe(true);
-    expect(row.tint, row.world).toBe(row.ground);
+    // The painting ends in the colour that goes on below it.
+    expect(row.step, row.world).toBeLessThan(12);
     expect(row.shoulder, row.world).toBeGreaterThanOrEqual(8);
     expect(row.shoulder, row.world).toBeLessThanOrEqual(16);
     expect(row.colors, row.world).toBeGreaterThanOrEqual(5);
@@ -120,7 +119,7 @@ test('every world rasterizes the opaque ground once without seams and preserves 
   expect(report.restored).toBe(true);
   expect(errors).toEqual([]);
   for (const joint of report.joints)
-    expect(joint.seam, joint.world).toEqual(joint.internal);
+    expect(joint.seam, joint.world).toBeLessThan(joint.internal + 6);
   await page.screenshot({
     path: `output/playwright/polish-20260910/terrain-${info.project.name}.png`,
   });

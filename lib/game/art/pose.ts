@@ -1,3 +1,4 @@
+import { recoil } from '../special/repertory';
 import { vaultPulse } from '../acts/vault';
 import { TRACK, trampolineDip, type GameState } from '../game-state';
 import type { Trick } from '../routine';
@@ -6,26 +7,8 @@ import { gaitTrack } from './spine/gait';
 import { sample } from './spine/timelines';
 import { smoothStep } from '../weather/clock';
 
-/**
- * Rig transform for one frame. `xScale`/`yScale` are multipliers around 1,
- * `bob` and `headY` are pixels, every angle is radians, and `legs` holds the
- * four leg angles in rear-far, rear-near, front-far, front-near order.
- */
-export interface PonyPose {
-  xScale: number;
-  yScale: number;
-  bob: number;
-  bodyAngle: number;
-  headAngle: number;
-  headX: number;
-  headY: number;
-  hinged: boolean;
-  /** One bit per hip, set for its bent attachment. */
-  folded: number;
-  legs: number[];
-  tailAngle: number;
-  wingAngle: number;
-}
+import type { PonyPose } from './spine/stance';
+export type { PonyPose } from './spine/stance';
 
 /**
  * Timing the whole rig shares. `phase` is the gait clock in radians and
@@ -416,6 +399,7 @@ export function ponyPose(
     bob: bobOf(gait, time, im.compression),
     bodyAngle: bodyAngleOf(s, gait),
     hinged: !!step,
+    bend: step?.bend,
     folded: step?.folded ?? 0,
     headAngle: headAngleOf(gait, time, im, f) + jolt + wind * 0.39,
     headX: step?.x ?? 0,
@@ -428,6 +412,7 @@ export function ponyPose(
     wingAngle: im.flap * 0.9 + Math.sin(time * 6) * 0.08,
   };
   if (boot || bite) vaultMotion(pose, s, boot, bite, im, wind);
+  if (s.special && !reduced) recoil(s, pose);
   brace(pose, s);
   return pose;
 }
