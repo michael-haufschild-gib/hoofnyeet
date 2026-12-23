@@ -1,0 +1,18 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+These are a soft, goofy variant. No injury, bones or blood. No letters, numbers, symbols or words.
+Row 1, left to right
+1. panicked orange fish driving a tiny yellow submarine with two spindly wheels.
+2. a single ivory paddle with red diagonal stripes and a thick handle.
+3. terrified horse shaped honey dinner-roll with silly mane and white rococo wig on a silver platter.
+Row 2, left to right
+4. a big open wicker picnic hamper brimming with thick red tomato soup in a white bowl and a red gingham lining.
+5. a running golden baked potato on cartoon legs with a sprig of chives and square butter pat on top, holding a carving fork.
+6. a pristine white comical chef apron with a huge green pea pod print, strings trailing behind.
+Row 3, left to right
+7. a curved pair of striped white and pink ballet tights ending in a pink ballet slipper, elegantly bent at the knee.
+8. two clean white rubber cartoon gloves about to clap, mint cuffs.
+9. a single curving ribbed flexible pink party tunnel, two open round ends, cheery lemon polkadot pattern.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

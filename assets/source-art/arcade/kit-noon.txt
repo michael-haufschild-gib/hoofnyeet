@@ -1,0 +1,10 @@
+Generate a high quality new animation studio cel art sheet. The first reference shows the exact line style, saturated fills, highlights, shading, thick dark brown-black ink silhouette, scale matching retro US comedy series, not flat iconography. The second reference gives colors and character traits for character one. Original hilarious cartoon game props. Print six independent drawings. Two rows of three, 1536x1024, on a perfectly uniform bright pure royal chroma blue (#0000ff). Same scale in every 512 by 512 cell. Center each well separated drawing with generous 50px blue margins on all sides, 100px blue between. No blue inside objects, use teal or desaturated turquoise instead. Absolutely no text, borders, grid, cast shadows or captions.
+TOP ROW
+1. a furious icy cyan flame ghost gunslinger with a black cowboy hat, long bushy moustache, thick scowling brows, western sheriff star and a snow white funeral lily on his lapel
+2. brass Western spittoon with one melting eyeball and ice at the lip
+3. a round hairy ball of golden tumbleweed with cowboy boots and two crossed eyes in a ten gallon hat
+
+BOTTOM ROW
+4. a comic open red tin of cowboy beans bursting with brown beans
+5. two swinging battered wooden saloon doors with bullet holes and icicles on the top and posts
+6. a running silver cowboy spur wheel with one eye and one tooth

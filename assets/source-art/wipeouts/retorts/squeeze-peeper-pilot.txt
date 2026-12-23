@@ -1,0 +1,15 @@
+Draw a punchy animation asset sheet for an irreverent adult cartoon mobile game. Original character Buttercup in exactly the same ink, shapes, color, lighting, and proportions as our reference images. These are ALTERNATE POSES of the severely injured pony heads in the MIDDLE rows of the three supplied images. Match the 3/4 head angle facing RIGHT. Make the visual joke very vivid, thick dark plum outlines, clean 2D gloss accents, warm saturated orange mane, TEAL riding helmet. Bright absurd rubber hose cartoon slapstick. No realism. All art legible even at 64 pixels.
+Exact arrangement. SQUARE 1536x1536. Three columns by three rows of isolated cutouts. EXACTLY NINE isolated drawings. Blank PURE flat saturated CHROMA BLUE #0000ff background including all gaps. Cell centers x 256,768,1280 and y 256,768,1280. No internal pure blue details. Leave at least 28px blank blue margin on ALL SIDES inside each 512 x 512 cell. Each object fills the cell, completely visible, no cropping. No frames, no shadows, no text or markings. Each row uses a DIFFERENT reference. LEFT and MIDDLE columns are pony heads, no neck, no body. All spit, blood and goo attached. RIGHT column is ONE independent large PROP ONLY, matching cartoon style. No horse head there unless specified as the prop.
+
+TOP ROW. Copy the head from the FIRST reference.
+LEFT CELL. Buttercup with the horizontal bloody accordion folds for a face. Her concertina is crunched almost shut with a big mischievous toothy bite across the middle, gums attached to the bloody folds.
+CENTRE CELL. Her concertina stretches wide, central staring eye rolling and pink empty mouth gaping forward with a single tiny tooth and glossy spit.
+RIGHT CELL. PROP ONLY. A pair of toy false teeth, pink gums, huge white teeth, snapped wide open in midair, a tiny crank and a couple of red blood droplets.
+MIDDLE ROW. Copy the head from the SECOND reference.
+LEFT CELL. Buttercup with the single HUGE bloodshot white eyeball instead of a face. The plunger has SUCKED A DEEP PINK DENT in the middle of the huge white eye like a punched-in rubber ball, squeezed pupil, mouth clenched.
+CENTRE CELL. Her one white eyeball bulging straight out like a tube, a comically shocked spiral pupil on the bulge tip, shocked screaming muzzle at bottom, throbbing red veins.
+RIGHT CELL. PROP ONLY. A very legible brilliant red rubber toilet plunger with a stout golden wooden handle angled up-right, dripping with gross red slime. No eyeball.
+BOTTOM ROW. Copy the head from the THIRD reference.
+LEFT CELL. The big unzipped head with a miniature adult pony driver visible inside the zip behind the steering wheel. A giant fat WHITE AIRBAG has exploded inside, smushing her tiny angry driver into top of zip, red nostril ooze.
+CENTRE CELL. Open huge gold zipper, empty red mouth cockpit, no driver or wheel left inside. Two little smoking ejection rails jut out, eyes shocked, tiny top hatch missing.
+RIGHT CELL. PROP ONLY. ONLY a tiny screaming adult horse pilot sitting on a red ejector seat, holding the steering wheel in little front hooves. Teal helmet on head, no parachute. Bold simple readable silhouette.

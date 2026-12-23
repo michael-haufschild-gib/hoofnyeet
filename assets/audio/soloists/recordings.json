@@ -1,0 +1,74 @@
+[
+  {
+    "world": "morgue",
+    "id": "musicalSaw",
+    "prompt": "Musical saw bowed gently. One sustained high E5 saw note with a soft glassy singing whistle and delicate vibrato, eerie and airy. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/musicalSaw.mp3",
+    "sha256": "668c5183fa1271670c5fe711ef7862b20328ed6234206a0de2bbc6fcef180639"
+  },
+  {
+    "world": "flume",
+    "id": "waterDrum",
+    "prompt": "One rounded resonant pitched water drum D5 tongue drum hit. Hollow liquid steel timbre, lush resonant metallic overtones and a bouncy glissando plonk. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/waterDrum.mp3",
+    "sha256": "2eec69c38e81c13eb84082cb351ba1accfa43b4ea316c68807329bcd2f508ceb"
+  },
+  {
+    "world": "aviary",
+    "id": "piccolo",
+    "prompt": "A real orchestra piccolo flute held on one bright clear A5. Focused breathy wooden whistle tone. Clean tongued onset with a fine air edge. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/piccolo.mp3",
+    "sha256": "d3e07e16b9b4fe1df188f5b0a20d20adbdb7c7ed3e20434dee1767ef2b2810c3"
+  },
+  {
+    "world": "crypt",
+    "id": "oud",
+    "prompt": "A single strong pluck of a Turkish oud double string, A4. Woody lute timbre, close intimate pick attack and unmistakably warm woody resonant tail. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/oud.mp3",
+    "sha256": "d120a5b5b0ee5ce8f9d76d0f78bd82d1038e29be0b419dd23b737cf9abfabe38"
+  },
+  {
+    "world": "noon",
+    "id": "harmonica",
+    "prompt": "Western blues harmonica plays a single long sustained A4 note with a very subtle scoop, reed rasp, breathy French harp resonance and gentle vibrato. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/harmonica.mp3",
+    "sha256": "53f39c02f4fb46a564b601d5de75a2be1371b39f4e17474a83410c57a851c88f"
+  },
+  {
+    "world": "nebula",
+    "id": "pulse",
+    "prompt": "Single arcade laser harp pluck at E5. Sharply defined glassy electric chordophone sound with fizzy harmonics and a starry crystalline tail. One isolated single musical note sample. Clear onset immediately, sustain the one pitch evenly, then fade. Dry close studio microphone, no other notes or instruments.",
+    "durationRequested": 1.62,
+    "promptInfluence": 0.68,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/soloists/pulse.mp3",
+    "sha256": "ce6f40367f5c1bd4e16dd02216ac82c8b31b4dea3ae9f2acc5f415e6795e6a68"
+  }
+]

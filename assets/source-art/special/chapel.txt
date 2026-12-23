@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. a bright red velvet ring box sprung wide open on its hinge.
+2. terrified elderly male priest in a black smock, collar and white moustache with arms raised.
+3. two ivory skeletal hands presenting a huge gold ring with brilliant pink diamond.
+Row 2, left to right
+4. a little black hearse drawn by a flying white dove, wheelie, nose to right.
+5. a ghostly pale mint green bride mare with long lace veil and an annoyed frown.
+6. a bouquet of red roses tied with flowing cream ribbon.
+Row 3, left to right
+7. an open brown coffin with quilted purple silk lining, no body inside.
+8. a grinning adult white skeleton in a dishevelled black tuxedo lounging on one elbow.
+9. separate yellow tape measure in a clenched skeleton hand with tape spilling out.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

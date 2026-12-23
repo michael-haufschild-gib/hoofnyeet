@@ -1,0 +1,15 @@
+Draw a punchy animation asset sheet for an irreverent adult cartoon mobile game. Original character Buttercup in exactly the same ink, shapes, color, lighting, and proportions as our reference images. These are ALTERNATE POSES of the severely injured pony heads in the MIDDLE rows of the three supplied images. Match the 3/4 head angle facing RIGHT. Make the visual joke very vivid, thick dark plum outlines, clean 2D gloss accents, warm saturated orange mane, TEAL riding helmet. Bright absurd rubber hose cartoon slapstick. No realism. All art legible even at 64 pixels.
+Exact arrangement. SQUARE 1536x1536. Three columns by three rows of isolated cutouts. EXACTLY NINE isolated drawings. Blank PURE flat saturated CHROMA BLUE #0000ff background including all gaps. Cell centers x 256,768,1280 and y 256,768,1280. No internal pure blue details. Leave at least 28px blank blue margin on ALL SIDES inside each 512 x 512 cell. Each object fills the cell, completely visible, no cropping. No frames, no shadows, no text or markings. Each row uses a DIFFERENT reference. LEFT and MIDDLE columns are pony heads, no neck, no body. All spit, blood and goo attached. RIGHT column is ONE independent large PROP ONLY, matching cartoon style. No horse head there unless specified as the prop.
+
+TOP ROW. Copy the head from the FIRST reference.
+LEFT CELL. Rubbery pink sausage tongue now twisted into a ridiculous tight bow tie directly across her face. Eyes bulging, blood from both nostrils, mane visible.
+CENTRE CELL. Mouth VERY wide open, tail of a shiny pink balloon tongue still poking out like a little pump nozzle. Wildly crossed eyes, bloody drool.
+RIGHT CELL. PROP ONLY. A glossy meaty pink balloon-animal DOG made entirely out of one knotted tongue. Four little sausage legs. Huge highlights, tail is a tongue tip, one tiny stripe of blood.
+MIDDLE ROW. Copy the head from the SECOND reference.
+LEFT CELL. The sausage-nose pony. Her red sausage-link nostril loops twist up like a giant fancy handlebar moustache. Her eyes squint with ridiculous concentration. Bleeding.
+CENTRE CELL. The sausage-nose pony in shock. Both nostrils now packed full of garish yellow mustard, blood and ketchup spluttering, violently crossed eyes and a cropped string of links tied in a double knot.
+RIGHT CELL. PROP ONLY. A furious little sausage in a tan bun with mustard squiggle, red spittle, furious eyebrows, two stubby running legs, side view facing right.
+BOTTOM ROW. Copy the head from the THIRD reference.
+LEFT CELL. The pony with the top of her skull hinged open and dangling sideways. A very tired angry little pink brain makes a face from the hole like a man at the window. Thick red blood rim.
+CENTRE CELL. Red-rimmed open skull completely vacant, helmet lid hanging off to one side on sinews. Glazed vacant eyes, wispy gray smoke and one limp white flag inside.
+RIGHT CELL. PROP ONLY. A tiny fed-up pink cartoon brain with stubby black boots taking a giant step to the RIGHT. Two bulging eyes and a grumpy expression. Carrying one brown suitcase, a little blood drip.

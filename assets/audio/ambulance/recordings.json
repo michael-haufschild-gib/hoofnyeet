@@ -1,0 +1,26 @@
+[
+  {
+    "id": "road-yelp",
+    "prompt": "Classic ambulance siren wailing urgently as it races closer, a loud and unmistakable rapidly repeated high-low high-low emergency WEE-OOO WEE-OOO. Strong ringing double tone bends up then down then up again, bright nasal ambulance yelp rather than alarm beeps. Siren by itself, pure and clear, no collision or glass. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 2.45,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ambulance/road-yelp.mp3",
+    "sha256": "cc7ce9bac186d63f4adb5f7ef69108a7b9e789d788cff06f0e866997a15652f3"
+  },
+  {
+    "id": "road-axle",
+    "prompt": "A single chunky rubber van tyre smacking hard over a sharp speed bump. One solid heavy KA-THUNK of thick rubber slamming onto asphalt with a very short deep bouncy suspension knock, super tactile, immediate attack, lots of low midrange body. One thump, no crash, no glass, no engine. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.82,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ambulance/road-axle.mp3",
+    "sha256": "250a37809f9246ced33fda90b6ece3246c5efaa97c4385d88deffc1e72531de0"
+  }
+]

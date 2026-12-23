@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. a moustached adult cowboy in a ten gallon hat hands on hips in white heart patterned boxers.
+2. a pair of bright red long johns with comically open square butt flap, flapping in the wind.
+3. a big western sheriff star with an irritated eye in the middle.
+Row 2, left to right
+4. a grinning gassy full moon that resembles two yellow cartoon butt cheeks.
+5. a small ragged cowboy outlaw on a tiny frightened stick horse waving a lasso.
+6. a golden coiled cowboy rope in a lasso loop.
+Row 3, left to right
+7. tiny saloon bar with two terrified beer mugs hiding behind.
+8. a wild-eyed hirsute adult bartender in red waistcoat pouring a green glass bottle.
+9. large shiny foaming beer mug belching green fumes, very satisfied.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

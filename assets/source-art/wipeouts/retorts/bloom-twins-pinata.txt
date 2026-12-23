@@ -1,0 +1,15 @@
+Draw a punchy animation asset sheet for an irreverent adult cartoon mobile game. Original character Buttercup in exactly the same ink, shapes, color, lighting, and proportions as our reference images. These are ALTERNATE POSES of the severely injured pony heads in the MIDDLE rows of the three supplied images. Match the 3/4 head angle facing RIGHT. Make the visual joke very vivid, thick dark plum outlines, clean 2D gloss accents, warm saturated orange mane, TEAL riding helmet. Bright absurd rubber hose cartoon slapstick. No realism. All art legible even at 64 pixels.
+Exact arrangement. SQUARE 1536x1536. Three columns by three rows of isolated cutouts. EXACTLY NINE isolated drawings. Blank PURE flat saturated CHROMA BLUE #0000ff background including all gaps. Cell centers x 256,768,1280 and y 256,768,1280. No internal pure blue details. Leave at least 28px blank blue margin on ALL SIDES inside each 512 x 512 cell. Each object fills the cell, completely visible, no cropping. No frames, no shadows, no text or markings. Each row uses a DIFFERENT reference. LEFT and MIDDLE columns are pony heads, no neck, no body. All spit, blood and goo attached. RIGHT column is ONE independent large PROP ONLY, matching cartoon style. No horse head there unless specified as the prop.
+
+TOP ROW. Copy the head from the FIRST reference.
+LEFT CELL. Daisies in the two bleeding eye holes wilting, yellow flower eyes point DOWN as pony clenches. Mouth chewing one daisy. Fallen petals in mane.
+CENTRE CELL. Two daisies in eye sockets, one huge springy red carnivorous flower with teeth sprouting out of the nostril and curving back to bite the pony. Bloody green sap.
+RIGHT CELL. PROP ONLY. One BIG angry yellow sunflower head like a circular saw, petal blades, a wide open round red mouth full of white shark teeth, blood on petals. No stem.
+MIDDLE ROW. Copy the head from the SECOND reference.
+LEFT CELL. Twin bleeding pony faces on one head squabbling. LEFT horse bites the other one on the cheek, right one shocked. Two teal caps bumping together, gore.
+CENTRE CELL. Twin faces. RIGHT pony violently sneeze-blasts the left one with a fat jet of yellow-green snot. Left face turns into a furious cut-up pancake. A single combined head with two caps and wet red seam.
+RIGHT CELL. PROP ONLY. A huge shiny red boxing glove with one bloodshot eyeball embedded in its knuckles, white laced cuff below. Uppercut pose. No arm.
+BOTTOM ROW. Copy the head from the THIRD reference.
+LEFT CELL. The rainbow tissue paper pinata horse head. Cracked open jaw jammed full of a red and white peppermint swirl and gumdrops. Tiny red trickle. Very scared eyes.
+CENTRE CELL. Pinata horse head exploding a compact rainbow barf of gift candy through the enormous open mouth. Colorful paper edges torn bloody, cheeks slack, exhausted googly eyes.
+RIGHT CELL. PROP ONLY. Huge round white and red striped peppermint swirl candy bomb with a candy cane fuse lit and sparking. Little blood spatter, big readable candy swirl.

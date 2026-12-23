@@ -1,0 +1,14 @@
+Create a precise GAME UI ASSET SHEET of SIX beautiful blank unlettered arcade pushbutton faces. The input illustrations are drawing style references only. Match the totally over-the-top bouncy cartoon thick dark-aubergine ink, energetic silhouettes and smooth custom highlights and shading. Invent six new EMPTY massive tactile pressable chunky caps for this pony-launch game. Used on touch phones. No icons, no letters, no words, no text or numbers.
+
+Layout on 1536 x 1536. Two equal columns and three equal rows. Center one complete separate shape at (384,256), (1152,256), (384,768), (1152,768), (384,1280), (1152,1280). Each cap is about 674px wide x 390px tall (landscape lozenge), leave 44 pixels of clear matte all around. Background solid perfectly flat pure key blue #0000FF between shapes. Never draw shadows outside objects. No grid lines, no connection, no example screen. Orthographic face ON looking directly at the button. Careful strong silhouettes.
+
+Each is a BIG DELICIOUS slightly chunky hand-painted arcade key. Fat superellipse with a playful shape like a stretched gumdrop, gently bulging long edges and a sculpted rounded corner at each end, slightly tapered sides. All six same appealing shape. Bold enough to read at phone scale. Thick even dark brown plum outline all the way around, rich dark-colored underlip on the bottom to make it stick up with weight. Substantial rounded bevel framing a very large OPEN FACE for our labels. Face itself clean, smooth, SATURATED bright in the middle with gorgeous confident broad hard-edged cel shading. One sweep of bright reflected light across the upper rim and a couple of strong white specular gleams at the very edge. A tiny four-point glint or two. Warm colored bounce highlights. Inner face is uninterrupted, all detail at outer edge, NO center spot or panel. Clearly hand drawn, bouncy squash-and-stretch character animation look. Not a render or photoreal. Don't put any decoration across the middle 75%. Absolutely no writing or pictograms. No white outline outside the ink.
+
+Row 1 LEFT: turquoise sea-glass cyan with electric aqua top edge, deep petrol teal and prune bottom lip. Avoid true blue inside all keys.
+Row 1 RIGHT: luminous tangerine-orange with warm juicy amber top edge, strawberry scarlet and plum underlip.
+Row 2 LEFT: acid popping apple lime green, mint glint, deep emerald bottom.
+Row 2 RIGHT: deep raspberry pink on top to warm cherry red at bottom, chunky honey-gold rim with little gold notches in the corners, a unique superstar button.
+Row 3 LEFT: saffron golden yellow with rich orange underlip and bright white sunshine lemon highlights.
+Row 3 RIGHT: pale frosted lilac face with dark plum lip and a lavender rim, slightly quieter, for a button waiting to charge.
+
+Exactly six buttons, completely empty, clean silhouettes, no words anywhere.

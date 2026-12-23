@@ -1,0 +1,29 @@
+buttercup-1200.webp
+size: 1200,1080
+filter: Linear,Linear
+face
+bounds: 6,6,464,500
+barrel
+bounds: 480,6,435,365
+fore
+bounds: 492,792,484,281
+mane
+bounds: 6,517,404,333
+tail
+bounds: 422,520,367,260
+farHind
+bounds: 1065,6,127,285
+hind
+bounds: 925,6,130,166
+farFore
+bounds: 803,517,235,256
+tongue
+bounds: 927,307,261,115
+lids
+bounds: 6,860,280,190
+eye
+bounds: 928,183,26,33
+farEye
+bounds: 968,183,24,27
+spit
+bounds: 992,184,61,31

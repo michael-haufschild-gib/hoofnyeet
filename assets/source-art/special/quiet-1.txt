@@ -1,0 +1,18 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+These are a soft, goofy variant. No injury, bones or blood. No letters, numbers, symbols or words.
+Row 1, left to right
+1. single bright green salad spinner with side handle, spinning rotor and funny little feet.
+2. cackling red cartoon radish sprinting to the right on sneakers with little green leaves for hair.
+3. worried middle aged radish granny with pearl necklace, green hair up in a bun, running after her son.
+Row 2, left to right
+4. flat folded golden yellow origami paper horse, running to right.
+5. flat folded hot pink origami paper horse, running to right.
+6. one angry red lipstick envelope, white triangle flap shaped like crooked lips snapping wide with a glimpse of hot pink tongue inside.
+Row 3, left to right
+7. coal grey office shredder spitting out pastel yellow and pink paper streamers from the slot.
+8. two plump hot pink pool arm floaties tied together with a knot in the middle.
+9. a big heart-shaped rosy red inflatable floaty toy with mischievous glaring eyes and little white wings.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

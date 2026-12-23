@@ -1,0 +1,15 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the reference sheets. The references define the inking and gloss only. The new drawings are matching animation frames and props for those characters. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+Row 1 for the cheating heart on the golden scales.
+1. Chunky shiny ruby red LOVE HEART pictogram with comically swollen cheeks and guilty wide eyes, both tiny hands clasped under its pursed lips, small golden halo tilted above. No brick. No anatomy.
+2. The same fat heart suddenly coughing violently, wide open sideways round O mouth, eyes squeezed closed, cheeks deflated. No brick. No anatomy.
+3. One single BIG dark orange rectangular terracotta construction brick. Perspective view showing the holes on the top and a big chipped corner. No face, no accessories.
+Row 2 for the gourmet chef and the ribcage.
+4. A single giant, wide silver soup ladle, full of hot glossy dark brown gravy, one thick drop pouring over edge. Handle angles to upper right. No hands.
+5. An exaggerated big cartoon splat of thick brown glossy gravy flying left like a comet with the long splash tail to the right. A bright green parsley leaf and a carrot coin suspended in it. One connected shape.
+6. Exact same chef from row two of reference sheet two, but DRENCHED in brown gravy, open mouth in shock. A carrot coin stuck on his forehead. Frantic hands raised with no utensils. Distinct white chef hat and orange moustache.
+Row 3 for the birdwatcher's mishap.
+7. Same binoculars and hands as the man in safari hat from reference sheet three. This time they're held by a tiny ridiculous LIME GREEN cartoon worm in a tan safari hat, with big startled eyes protruding, broad open-mouthed grin. Worm body curving up and out over top of binoculars in a bold S. No human.
+8. A pair of shiny dark grey binoculars flying free. Giant glass lenses with warm white highlights. No hands, no characters.
+9. Same little neon lime green worm in a tan safari hat, but alone, very clear upright S silhouette, enormous thrilled googly eyes and open mouth staring UP at something it desperately wants to catch. No binoculars. No extras.

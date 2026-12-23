@@ -1,0 +1,18 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+These are a soft, goofy variant. No injury, bones or blood. No letters, numbers, symbols or words.
+Row 1, left to right
+1. bundle of tiny origami mint banknote horses banded in gold.
+2. panicky heart shaped pink faceted ruby with little legs sprinting to the right.
+3. ecstatic red cherry soda bottle surfing on a tiny golden surfboard.
+Row 2, left to right
+4. curved cream tail comb with a golden record player needle protruding from one end.
+5. a round old fashioned bright green desk phone seen from the back with a black cord coming out, its two halves resemble cheeks.
+6. a chicken foot wearing a yellow and purple striped sock with the shape of the toes visible.
+Row 3, left to right
+7. a big potbellied white egg with a cartoon blinking face.
+8. a grapefruit sized gold and turquoise glass marble on two yellow chicken legs running to the right.
+9. an iridescent cluster of bright mint, yellow and pink translucent soap bubbles, tiny mischievous face.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

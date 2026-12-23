@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. a fat golden clockwork spindle with a glossy black key for winding.
+2. a very thick shiny red minute hand from a clock, pointing up, round hole at the base.
+3. two bulging panicked cartoon pony eyes squeezed tight in a coil of chestnut hair.
+Row 2, left to right
+4. a straining orange cuckoo with outstretched wings and sharp beak.
+5. small wooden clock house with open double doors and black shadow inside, no clock face.
+6. a single massive bloodshot eyeball with two scrawny but fierce kicking legs in black shoes.
+Row 3, left to right
+7. an open round gold pocketwatch with white clockface and open piano hinge lid.
+8. one very serious bald adult coroner in white coat with pencil and green clipboard.
+9. a curled golden death certificate with black horizontal marks and red seal, no text or characters.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

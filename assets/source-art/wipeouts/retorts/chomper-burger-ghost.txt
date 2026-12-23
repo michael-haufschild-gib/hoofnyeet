@@ -1,0 +1,15 @@
+Draw a punchy animation asset sheet for an irreverent adult cartoon mobile game. Original character Buttercup in exactly the same ink, shapes, color, lighting, and proportions as our reference images. These are ALTERNATE POSES of the severely injured pony heads in the MIDDLE rows of the three supplied images. Match the 3/4 head angle facing RIGHT. Make the visual joke very vivid, thick dark plum outlines, clean 2D gloss accents, warm saturated orange mane, TEAL riding helmet. Bright absurd rubber hose cartoon slapstick. No realism. All art legible even at 64 pixels.
+Exact arrangement. SQUARE 1536x1536. Three columns by three rows of isolated cutouts. EXACTLY NINE isolated drawings. Blank PURE flat saturated CHROMA BLUE #0000ff background including all gaps. Cell centers x 256,768,1280 and y 256,768,1280. No internal pure blue details. Leave at least 28px blank blue margin on ALL SIDES inside each 512 x 512 cell. Each object fills the cell, completely visible, no cropping. No frames, no shadows, no text or markings. Each row uses a DIFFERENT reference. LEFT and MIDDLE columns are pony heads, no neck, no body. All spit, blood and goo attached. RIGHT column is ONE independent large PROP ONLY, matching cartoon style. No horse head there unless specified as the prop.
+
+TOP ROW. Copy the head from the FIRST reference.
+LEFT CELL. Entire head is her huge mouth in the rusty spring-loaded jaw trap. Giant white front teeth shattered into a hillbilly grin, swollen red bloody gums and one gold tooth still in place.
+CENTRE CELL. Horse head is still an open trap jaw with metal hinges. Now absolutely toothless with giant floppy GUMS. Furious, one dumb lonely white molar on the bottom, long bloody spit loop.
+RIGHT CELL. PROP ONLY. A large shiny GOLD TOOTH with two white roots, tiny panicked eyes and a little red blood on the tips of the roots.
+MIDDLE ROW. Copy the head from the SECOND reference.
+LEFT CELL. The stacked hamburger pony head. Huge semicircular cartoon BITE MARK taken out of the right edge of the meaty patties, wet red ketchup gore, incredulous staring eyes under teal hat.
+CENTRE CELL. Stacked burger head shrieking. Mouth wedged open by a thick bright green pickle like a doorstop, red sauce spurts and melted yellow cheese dripping, angry onion rings around eyes.
+RIGHT CELL. PROP ONLY. A manic little green bumpy pickle with a wild moustache of yellow mustard, crazed eyeballs and little white sneakers. A little ketchup.
+BOTTOM ROW. Copy the head from the THIRD reference.
+LEFT CELL. Deflated wrinkly horse face like a rubber mask, orange mane and teal cap. Both empty sockets light up green with a disgusted GLOWING ghost trying to get out. Blood oozing from the ear.
+CENTRE CELL. Paper-thin skin with gaping black eyeholes. Hollow pony mask folded inside out like a haunted sock, ghostly green gooey gas vomit being expelled through the nostrils.
+RIGHT CELL. PROP ONLY. A shocked, luminous mint green spectral horse head with curving tapered floating wisp instead of neck. Comical wide mouth, tiny green mane, holding its nostrils shut with a red clothes peg.

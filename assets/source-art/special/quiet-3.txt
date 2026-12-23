@@ -1,0 +1,18 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+These are a soft, goofy variant. No injury, bones or blood. No letters, numbers, symbols or words.
+Row 1, left to right
+1. curled green garden hose knotted in shape of a tuba with orange brass bell and spigot.
+2. a single turquoise glossy glass marble with gold swirl and two black stick legs in a hurry.
+3. a floppy striped pink and white full length pantomime horse costume with silly head hood and four stocking legs, empty and dragging.
+Row 2, left to right
+4. a miniature confused wooden rocking horse seated BACKWARDS on bright red rockers.
+5. two white formal opera gloves cupped together to offer an invisible present.
+6. a comically huge open purple velvet travelling trunk with brass corners, absolutely empty.
+Row 3, left to right
+7. a tiny smug adult bellhop in bright red uniform and tiny round red cap reclining on a purple pillow.
+8. one pristine white glove holding the opened end of an unrolled yellow measuring tape.
+9. silver vending machine shaped like an ATM, on it a green gold star button and bright yellow card slot.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

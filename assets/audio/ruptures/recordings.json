@@ -1,0 +1,74 @@
+[
+  {
+    "id": "rupture-ribs",
+    "prompt": "A rapid upward glissando on a tiny wooden toy xylophone. Three clear bright pitched staccato plonks in quick succession, low to high ending on a tiny sparkling mallet ping. Sweet and mischievous. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-ribs.mp3",
+    "sha256": "a8253934b5d453e6c71e0677f16f96ac6d8c5cb474ebdc869ceb9ff2936ed8f6"
+  },
+  {
+    "id": "rupture-sling",
+    "prompt": "A thick rubber slingshot string released with one absurdly springy cartoon TWAAANG! Pitched like a jaw harp, pitch bends rapidly up and down in a round wobbling boioioing. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-sling.mp3",
+    "sha256": "416886cfd7bc14949b0faf1e3191e8cefd100e8fdf8c7cf2bf8af0d9ab4e24c0"
+  },
+  {
+    "id": "rupture-links",
+    "prompt": "Two very quick high pitched squeezes on a tiny rubber duck bath toy. Two distinct squeaky quacks, the second much higher and shorter. Cute, nasal, funny. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-links.mp3",
+    "sha256": "a6451b24fa67de9e8477efe0271233951450ab47ab6bcec58f46ccf779c2b418"
+  },
+  {
+    "id": "rupture-spray",
+    "prompt": "A single fast warble on a tiny toy bird whistle. An unmistakable sweet bright songbird trill that swoops up then down, bubbly and playful. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-spray.mp3",
+    "sha256": "75f77790c5bbcc72a85dd7e8ff01970b19777cd54d49bce6440910a0e72a2614"
+  },
+  {
+    "id": "rupture-lunch",
+    "prompt": "One exaggerated cartoon kiss. Lips purse with a quick wet sucking sound then release with a distinct springy upward popping smack. A loud high, squeaky little air kiss. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-lunch.mp3",
+    "sha256": "9e45605257741e9b2223bd1943d9f387731fc5d0372d40dc8be5737b8dfab7f8"
+  },
+  {
+    "id": "rupture-zip",
+    "prompt": "A kitten gives one impossibly cute tiny squeaky mew. Very short high questioning cat chirrup with a distinct rising pitch. Happy funny kitten. Isolated short slapstick Foley one-shot. Start immediately. Close, clean and dry, no speech, accompaniment, background or reverb.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.54,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/ruptures/rupture-zip.mp3",
+    "sha256": "a9df88f03f817be4df3910b481083a942afc0494afa618c1b2408344a891ef64"
+  }
+]

@@ -1,0 +1,15 @@
+Draw a punchy animation asset sheet for an irreverent adult cartoon mobile game. Original character Buttercup in exactly the same ink, shapes, color, lighting, and proportions as our reference images. These are ALTERNATE POSES of the severely injured pony heads in the MIDDLE rows of the three supplied images. Match the 3/4 head angle facing RIGHT. Make the visual joke very vivid, thick dark plum outlines, clean 2D gloss accents, warm saturated orange mane, TEAL riding helmet. Bright absurd rubber hose cartoon slapstick. No realism. All art legible even at 64 pixels.
+Exact arrangement. SQUARE 1536x1536. Three columns by three rows of isolated cutouts. EXACTLY NINE isolated drawings. Blank PURE flat saturated CHROMA BLUE #0000ff background including all gaps. Cell centers x 256,768,1280 and y 256,768,1280. No internal pure blue details. Leave at least 28px blank blue margin on ALL SIDES inside each 512 x 512 cell. Each object fills the cell, completely visible, no cropping. No frames, no shadows, no text or markings. Each row uses a DIFFERENT reference. LEFT and MIDDLE columns are pony heads, no neck, no body. All spit, blood and goo attached. RIGHT column is ONE independent large PROP ONLY, matching cartoon style. No horse head there unless specified as the prop.
+
+TOP ROW. Copy the head from the FIRST reference.
+LEFT CELL. The giant red allergy cheek has become hexagonal wax honeycomb peppered with black holes full of golden honey and blood. She is bravely trying a smile.
+CENTRE CELL. The huge inflamed cheek balloons have just popped. Wrinkly deflated red cheek skin hanging down from both sides with sticky yellow snot and blood. Eyes screwed up in a violent sneeze.
+RIGHT CELL. PROP ONLY. A huge glossy round angry yellow bee wearing a pair of oversized shiny RED BOXING GLOVES. Black stripes, translucent white wings, tiny fangs.
+MIDDLE ROW. Copy the head from the SECOND reference.
+LEFT CELL. Entire horse head now grilled chicken. One charred drumstick horn has a GIANT cartoon bite taken out, white bone exposed. Gritting greasy teeth. Yellow butter melting across one eye.
+CENTRE CELL. Burnt to a crisp. Two chicken bone horns, angry screaming fried chicken head now blackened crispy brown, comedic white eyes, two luminous orange flames. Tiny red and greasy drips.
+RIGHT CELL. PROP ONLY. A single chunky roast chicken drumstick with one big bite taken out and a bit of red sauce, furious little eyes, white bone handle to upper right, delicious grill marks.
+BOTTOM ROW. Copy the head from the THIRD reference.
+LEFT CELL. The chopped cube head has gone wrong! Mixed-up rows like a scrambled puzzle cube. Left eye is down at mouth level between teeth, one panicked eye on top. Big red bloody seams, teal hat on top.
+CENTRE CELL. Huge square bloody hole through the very centre of the cubed face. Several blocks left, only one googly eye peeking over edge, clenched teeth on lowest cube.
+RIGHT CELL. PROP ONLY. A single glossy ivory and red fleshy six-sided dice cube with black pips and two mismatched bulging eyes where pips would go. Bloody cube corners.

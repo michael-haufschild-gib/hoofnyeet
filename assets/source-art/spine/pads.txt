@@ -1,0 +1,15 @@
+Draw a brand new production sprite sheet of NINE bold game action icons, for the same slapstick pony game's controls as the two reference sheets. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each action easily distinguished. Fill the square of each cell boldly with no cropping.
+ROW 1, left to right:
+1. RUN: a single buttercream horse foreleg with a big coffee brown hoof, sole to the right, galloping violently to the right with a big orange red flame streaming to the left. Athletic and silly. No other body parts.
+2. JUMP: big chunky bright scarlet UP arrow, upright and bouncing, with a compressed shiny silver cartoon spring below. A single shape, point up!
+3. FLAP: bold upward flaring white angel wing, four broad feathers, a golden yellow wing cuff at the bottom and two curving motion accents.
+ROW 2, left to right:
+4. HONK: golden brass clown horn pointing up and right with a scarlet squeeze bulb and two triangular yellow sound bursts.
+5. SPIT: pouting red lips blowing a rude long pink raspberry tongue to the right, spittle flying away, three fat mint droplets, no face.
+6. ROLL: chunky turquoise clockwise circular loop arrow with a fat gold star in the center. Angle arrowhead points down on right side.
+ROW 3, left to right:
+7. PULSE: fat glossy scarlet comic heart with a cream yellow lightning bolt heartbeat. A couple of zap marks.
+8. CALL CREW: gold sheriff's star wearing a tiny crooked brown cowboy hat, funny angry determined eyes and grin. Short points.
+9. STOMP: a lone gigantic leather red cowboy boot with a gold spur, toe towards the right, smashing DOWN at an angle on a yellow impact burst. No floor.
+The 9 icons are exactly evenly spaced, crisp, harmonious with each other and the reference drawings. Solid pure cobalt key background.

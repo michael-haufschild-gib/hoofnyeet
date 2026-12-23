@@ -1,0 +1,74 @@
+[
+  {
+    "world": "morgue",
+    "id": "ice-tray",
+    "prompt": "An icy metal coroner’s tray struck once with a little steel mallet. Crisp cold TINK with crystalline fragments clinking down. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/ice-tray.mp3",
+    "sha256": "9011d337293b95395b42009be5b6869b0ba63fbd5acb0ca4ee11e7698f53e093"
+  },
+  {
+    "world": "flume",
+    "id": "plop",
+    "prompt": "A giant hollow water droplet lands in a rubber bucket. One round bassy cartoon water POIT, pitch pops up quickly with a wet tail. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/plop.mp3",
+    "sha256": "20af5068e355d70f8d382a31411feecf51bfd760fc3cea6d825898b9c10ed5cd"
+  },
+  {
+    "world": "aviary",
+    "id": "beak",
+    "prompt": "One raven answers with a short, nasal, comical CAWK! Crunchy little beak snap at the very front, playful dry rasp. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/beak.mp3",
+    "sha256": "d0edcae180bc5685232ba1faa7263237b9d60a8ec0d4b1a9d73628e9caf8b913"
+  },
+  {
+    "world": "crypt",
+    "id": "lid",
+    "prompt": "A dead hand knocks sharply on the inside of a hollow wooden coffin. Single woody KLOK with a short bone rattle. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/lid.mp3",
+    "sha256": "95c94c9f760553031e9f9e0c2e7454dbb6f8f59580814f2cfe6449b8517f2624"
+  },
+  {
+    "world": "noon",
+    "id": "spur",
+    "prompt": "A single cowboy spur jangles brightly on a dusty saloon floor. Short heel click with a silvery ching and a brief rattle. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/spur.mp3",
+    "sha256": "8cd7489d8dfc4c4281995999abca55b10eed8c0a09c7c63cde1c94041574cbaf"
+  },
+  {
+    "world": "nebula",
+    "id": "yolk",
+    "prompt": "A tiny science fiction egg blaster fires once. Hollow juicy cartoon laser blip, vivid chirpy downward pitch dive that lands with a pop. One-shot for a percussion sampler. Immediate sharply defined attack, close microphone, dry isolated studio audio. No music or background noise.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.59,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/percussion/yolk.mp3",
+    "sha256": "eb18c18f89e8091f53c8974ffaa27d008dd37e2984ece134eb45c31eeebb5e44"
+  }
+]

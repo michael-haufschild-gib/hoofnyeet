@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. angry anthropomorphic beige photocopier with lid raised, blank white sheet spitting out.
+2. a flat lemon yellow paper silhouette of a galloping pony with a printed cartoon skeleton.
+3. a flat pink paper silhouette of a galloping pony with its smiling cartoon organs drawn on it.
+Row 2, left to right
+4. a rotund panicky grey carrier pigeon in tiny shirt and tie.
+5. an open white airmail envelope with sharp red zigzag inside.
+6. a huge disembodied red-lipped screaming toothy mouth in three-quarter view.
+Row 3, left to right
+7. torso-up harried middle-aged bald male clerk, angry, black glasses, white shirt, no necktie.
+8. a bright red business tie with an irritated eyeball on the knot.
+9. a silver office paper shredder with a few long curled pink shreds falling from the bottom.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

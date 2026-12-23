@@ -1,0 +1,10 @@
+Generate a high quality new animation studio cel art sheet. The first reference shows the exact line style, saturated fills, highlights, shading, thick dark brown-black ink silhouette, scale matching retro US comedy series, not flat iconography. The second reference gives colors and character traits for character one. Original hilarious cartoon game props. Print six independent drawings. Two rows of three, 1536x1024, on a perfectly uniform bright pure royal chroma blue (#0000ff). Same scale in every 512 by 512 cell. Center each well separated drawing with generous 50px blue margins on all sides, 100px blue between. No blue inside objects, use teal or desaturated turquoise instead. Absolutely no text, borders, grid, cast shadows or captions.
+TOP ROW
+1. a fat pink segmented worm wrapped in ragged white mummy bandages with a gold pharaoh crown and a ferocious mouth full of fangs, curled upright
+2. midnight violet and gold closed Egyptian sarcophagus with comedy skull mask
+3. a tiny mint green ghost with moustache and a top hat, one monocle and a very short tail, smug
+
+BOTTOM ROW
+4. rolled up cream parchment with thick red wax seal and a white bone, no text
+5. a cracked stone family tomb with a crooked doorway and a little headstone on top
+6. a gleaming gold molar with two small bat wings

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "giblet-pop",
+    "prompt": "One outrageous wet reverse slurp rising sharply into a bright rubber-cork POP, then two tiny splattery drops. Slapstick cartoon studio foley. Elastic, disgusting and satisfying, extremely fast. Dry close microphone, no music, no voices, no ambience.",
+    "durationRequested": 0.7,
+    "promptInfluence": 0.47,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "receipt": "HvzeAJUPbUSo4y38IdxO",
+    "originalPath": "assets/audio/mobile/giblet-pop.mp3",
+    "originalDuration": 0.68
+  },
+  {
+    "id": "giblet-burp",
+    "prompt": "One outrageous wet reverse slurp rising sharply into a bright rubber-cork POP, then two tiny splattery drops. Slapstick cartoon studio foley. Elastic, disgusting and satisfying, extremely fast. Dry close microphone, no music, no voices, no ambience.",
+    "durationRequested": 0.7,
+    "promptInfluence": 0.47,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "receipt": "PF7Kck0xYnf9MDEuhkUm",
+    "originalPath": "assets/audio/mobile/giblet-burp.mp3",
+    "originalDuration": 0.68
+  },
+  {
+    "id": "giblet-squeak",
+    "prompt": "One outrageous wet reverse slurp rising sharply into a bright rubber-cork POP, then two tiny splattery drops. Slapstick cartoon studio foley. Elastic, disgusting and satisfying, extremely fast. Dry close microphone, no music, no voices, no ambience.",
+    "durationRequested": 0.7,
+    "promptInfluence": 0.47,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "receipt": "2lF97wgDYHYHAAY5qYAK",
+    "originalPath": "assets/audio/mobile/giblet-squeak.mp3",
+    "originalDuration": 0.68
+  },
+  {
+    "id": "trap-jaw",
+    "prompt": "One loud cartoon SNAP of spring-loaded wooden false teeth chomping down on a crunchy carrot, then two tiny loose teeth rattling fast. Sharp woody clack with a juicy crunchy crackle. Dry, clean, close-miked comedy foley, immediate attack, no music, no voices.",
+    "durationRequested": 0.55,
+    "promptInfluence": 0.47,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "receipt": "NWXBSWRSN5z0chPktwSL",
+    "originalPath": "assets/audio/mobile/trap-jaw.mp3",
+    "originalDuration": 0.52
+  },
+  {
+    "id": "sproing",
+    "prompt": "Single big springboard launch BOI-YOING, hard trampoline drum thump at the very start, a bouncing upward twang of resonant metal springs, then a short elastic wobble. Energetic musical slapstick foley, close dry studio sound, no music, no speech.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.45,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "receipt": "Lc7yyqJNN2d4P7LlsFa4",
+    "originalPath": "assets/audio/mobile/sproing.mp3",
+    "originalDuration": 0.72
+  }
+]

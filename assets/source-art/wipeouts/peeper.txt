@@ -1,0 +1,15 @@
+Professional cartoon action mobile game animation sheet. The reference art is my own game character Buttercup. Match exactly her peach pony head, thick dark plum outlines, huge orange mane, jauntily tilted TEAL riding helmet, gloss highlights, facing RIGHT, no body or neck. Rubber hose animation and gleefully gross slapstick. Big shapes, readable at tiny phone size. Sharp rich colour and light, not muddy or hyperdetailed, no realism. Apply the same art direction to all cutouts.
+IMPORTANT LAYOUT. Square 1536x1536 canvas exactly THREE columns by THREE rows of square cells for NINE separately isolated pieces. Centres at x 256,768,1280 and y 256,768,1280. Entirely pure saturated chroma BLUE #0000ff background. Each drawing fills its cell but leaves at least 28px clear blue margin on all sides. Every item FULLY VISIBLE. No gutters drawn, no dividers, NO words, NO letters, NO callouts, NO blue within items. All blood and spit MUST be attached to their object. No extra items. First TWO rows show six poses of the SAME HORSE HEAD, at identical scale, same angle, in order. No visible skeleton. This particular injury slowly becomes an absurd sight gag.
+TOP ROW. Progressive injury variations:
+Top LEFT: One eye goes bloodshot, streaming dark clots, the other terrified.
+Top CENTRE: A massively swollen single eye bulges out onto her nose, the other eye is crammed against her ear.
+Top RIGHT: Inflating eye eats up the entire forehead, the rest of face is squished down.
+SECOND ROW. Three acting frames of the FINAL transformation. Same silhouette and situation in all three, change the expressions. This is the design for ALL THREE centre row heads: One bloody monstrous white googly eyeball, huge as a moon with wild tiny green iris and thick red veins, has replaced the upper three quarters of her face. Tiny cap and orange mane at back. A pathetic mouth and nose hang from below the eyeball.
+Middle LEFT: a stunned, dazed blank stare.
+Middle CENTRE: same transformed head wincing, scrunched squint and gritted teeth.
+Middle RIGHT: same transformed head yelling, wide open screaming mouth with lolling tongue.
+BOTTOM ROW. THREE SEPARATE standalone animation props, no heads or other features except as specified. Left is a completely separate wide oval torso ONLY, no legs, no neck, no tail, no head. Middle is ONE isolated vertical limb. Right is a smaller animated object.
+Bottom LEFT: Round tan pony torso with a comically enormous staring eyeball in the middle surrounded by torn flesh.
+Bottom CENTRE: Stubby tan leg with an eyeball for a knee, brown hoof.
+Bottom RIGHT: Single terrified tiny matching green eyeball with a short curled pink nerve as a tail.
+Exactly nine crisp cutouts on clean blue, no cropped edges. Keep the faces aligned, exaggerated, funny, eyes enormous and readable at thumbnail size. Thick juicy liquid, lush cel shading.

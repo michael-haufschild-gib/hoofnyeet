@@ -1,0 +1,16 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the reference sheets. The references define the inking and gloss only. The new drawings are matching animation frames and props for those characters. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+New specific props, row by row in reading order. Check each silhouette and leave gaps.
+Row 1, props for the milk-carton cow.
+1. A tiny round wooden three-legged milking stool, upright. Red circular cushion top, warm golden legs. Dynamic perspective.
+2. A comically overinflated shiny yellow rubber five-finger cleaning glove, tall shape pointing upwards, massive cartoon inflated fingers, cherry red cuff at the bottom. Front view, spread palm.
+3. Single shiny yellow sausage-shaped finger balloon, red knot and open rubber cuff at the bottom. Upright. Dumb googly eyes and panicked grin. One fat finger only.
+Row 2, repeat a prop in three poses. ANGRY RED CARNIVAL MALLET with a yellow starburst decal on one side. Chubby red rubber cylinder shaped hammer head, short fat yellow handle pointing straight down, exactly two big eyes, animated face on the broad red side of the cylinder. Same framing, left-facing slight 3/4 view, same hammer and handle in all three.
+4. Angry red mallet tightly scowling and staring to left, hammer head horizontal. Perfectly straight handle.
+5. SAME mallet, gag of smacking itself in face. Short rubber handle bent sharply upwards and SPROINGING back into its own face. Cheeks squished into the red rubber head, comic impact star, eyes squeezed shut.
+6. SAME mallet dazed with one HUGE violet swollen black eye, the other eye wide in shock, one of its teeth missing, yikes grimace. Buckled handle pointing straight down.
+Row 3, matching props for the little white astronaut on the cheese moon.
+7. The same white-suited squat astronaut, no horseshoes, just a shiny black helmet visor with two enormous innocent worried eyes visible through the glass. Arms out.
+8. Two soot-black horseshoes joined side by side like giant goofy goggles, open tips at the top with hot orange edges and a single small connected tuft of grey smoke. No wearer. Only the horseshoe glasses.
+9. The same astronaut smothered in molten gooey orange cheese with horseshoe glasses and a dazed grin. Cheesy orange drips, plumes of smoke, same fat white suit.

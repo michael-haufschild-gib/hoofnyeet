@@ -1,0 +1,258 @@
+[
+  {
+    "id": "sole-boo",
+    "prompt": "One very short burst of tinny old TV sitcom audience canned laughter with one indignant low male BOOO punctuating it. Ridiculous theatrical button, abrupt stop. No music or spoken lines. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.83,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-boo.mp3"
+  },
+  {
+    "id": "sole-crack",
+    "prompt": "One instant gruesome cartoon CRACK. A thick brittle fingernail snapping clean in two with a sharp sharp click and a tiny aftermath of rattling porcelain fragments. Bone dry, warm and chunky, immediate attack. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.57,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-crack.mp3"
+  },
+  {
+    "id": "sole-fly",
+    "prompt": "One extremely short cartoon death of a housefly. Shrill tiny fly BUZZ that takes a steep comical pitch nosedive and suddenly stops on a tiny hard plink as it falls dead. Very clear and bouncy. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.69,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-fly.mp3"
+  },
+  {
+    "id": "sole-heel",
+    "prompt": "One heavy shoe hitting a wooden floor. Crisp loud wooden knock and deep hammer thump together in a single dry heavy footstep. Crunchy solid low and midrange impact. Close studio foley no room tone. Immediate attack and dry clean isolated recording. No music or background ambience.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.39,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-heel.mp3"
+  },
+  {
+    "id": "sole-hiss",
+    "prompt": "One squeaking astronaut rubber boot sole skids and suddenly expels air pressure in a short PSSSQUEAK. Funny rising rubber squeal then satisfying short pressure hiss. No spaceship ambience. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.64,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-hiss.mp3"
+  },
+  {
+    "id": "sole-honk",
+    "prompt": "Single feeble vintage clown bicycle horn SQUEEEEoonk, one hilarious dying-honk note dropping in pitch and going horribly flat as air runs out. Nasal rubber bulb brass horn, no vehicle sounds. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.64,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-honk.mp3"
+  },
+  {
+    "id": "sole-snap",
+    "prompt": "One incredibly clear single wooden movie clapperboard SLAP with a camera shutter double-click immediately after. Punchy hard crack, tight and short, no reverb or background sound. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.6,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-snap.mp3"
+  },
+  {
+    "id": "sole-suck",
+    "prompt": "One single gigantic rubber Wellington pulled out of thick mud, extremely juicy reverse slurp and a sharp wet suction cup POP. Ridiculous quick visceral squelch with a heavy low end and sharp wet smack. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.64,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-suck.mp3"
+  },
+  {
+    "id": "sole-twang",
+    "prompt": "One extremely quick sound of elastic cloth pulled taut to breaking then snapping back with a warm resonant rubber band twang, bouncy little downward pitched thwoff. Tense fabric creak and SNAP. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.62,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-twang.mp3"
+  },
+  {
+    "id": "sole-laugh",
+    "prompt": "One burst of canned laughter from an old television studio live sitcom audience. Hahahaha, sudden and ridiculous, crowd of adults laughing together, slight tape hiss. Immediate attack and dry clean isolated recording. No music or background ambience.",
+    "durationRequested": 1.2,
+    "promptInfluence": 0.39,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-laugh.mp3"
+  },
+  {
+    "id": "sole-mosquito",
+    "prompt": "A tiny mosquito rapidly buzzes whining in air then spins down in a pitching dive and dies on a small comic clicking impact. Very short high-pitched insect zzzzzzz. Comical sound effect. Immediate attack and dry clean isolated recording. No music or background ambience.",
+    "durationRequested": 1.2,
+    "promptInfluence": 0.39,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-mosquito.mp3"
+  },
+  {
+    "id": "sole-elastic",
+    "prompt": "A rubber band is stretched tight and plucked forcefully with a loud twang. Boing with a wobbly pitch drop. Slapstick springy stretched elastic comedy cartoon sound. Immediate attack and dry clean isolated recording. No music or background ambience.",
+    "durationRequested": 0.85,
+    "promptInfluence": 0.39,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-elastic.mp3"
+  },
+  {
+    "id": "sole-pressure",
+    "prompt": "One earth-shaking low impact THWOOM. A giant theatrical pile driver dropping 80 tons instantly onto a thick rubber stage. Very deep chest-hitting 90 Hz punch with an audible resonant low-mid knock that rings for 180 ms and descends in pitch. One single instant bass hit, zero lead-in, no hiss, no ambience. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.7,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-pressure.mp3"
+  },
+  {
+    "id": "sole-burst",
+    "prompt": "A single massive cartoony wet watermelon and cream pie SPLAT! Immediate crisp WHAP opening into a ridiculous juicy exploding splatter of heavy wet globs on a hard surface. Close, punchy, sticky and funny. Very brief sloppy squelch trail with a few thick drips landing. No whoosh or footsteps, just smash and splat. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.8,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-burst.mp3"
+  },
+  {
+    "id": "sole-sledge",
+    "prompt": "Impact foley. A single absolutely massive meaty piston slamming down on soaked raw steak with all its weight. Exact punchy front-edge low frequency BAM followed immediately by a short hilarious ultra-wet pulp splash. Huge body at 130 Hz with a loud compressed squelch. One hit, no swish, no echoes, no music. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.7,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-sledge.mp3"
+  },
+  {
+    "id": "sole-sludge",
+    "prompt": "Huge wet rubber hot water bottle smashed so hard that it ruptures. Start with an immediate chunky crunch, a disgustingly satisfying loud burst of thick wet gluggy custard, with three droplets of viscous sludge popping down in quick succession. One very short meaty splattering smack, lively and comedic. Dry close-mic studio slapstick cartoon foley, starts at once. No music or background ambience.",
+    "durationRequested": 0.8,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-21",
+    "originalPath": "assets/audio/footsteps/sole-sludge.mp3"
+  },
+  {
+    "id": "sole-dive",
+    "prompt": "A giant heavy object whips straight down past a microphone. Very short epic cinematic power WHOOSH accelerates from silence to a massive rough airy WHUFF! Wind displacement has a clear deep pitch dive, sudden pressure, and a fast taper. Raw wind only, no hit. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.64,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-dive.mp3",
+    "sha256": "97d33a75f2eb8218d091d886263203b5971c7fd448ae0546c015476fb0df938c"
+  },
+  {
+    "id": "sole-swing",
+    "prompt": "A single very fast downward kung-fu swing through air. A bright blade-like sweeping FWWWSH with a rapidly rising airy whistle slicing through a heavy velvet swish. Dry and punchy with no impact. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.55,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-swing.mp3",
+    "sha256": "fd851a96c934059362e6faf7232f9abe11dea2c7135e483cbaf7b6e7802ceb58"
+  },
+  {
+    "id": "sole-mallet",
+    "prompt": "A single massive comic book KER-POW, the giant mallet strikes splintering hardwood and a sack of damp towels at the same instant. Sharp bone-cracking snap on the very first millisecond, then chesty low-mid WHUMPF. Huge dense punch. Start immediately. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.55,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-mallet.mp3",
+    "sha256": "133a07bbc9f69ec76d89e257c7875a23da64d44468d2d52f1f3f4e17e54db71b"
+  },
+  {
+    "id": "sole-tsunami",
+    "prompt": "One ferocious SPLASH of water, a hundred gallons thrown very hard onto pavement just in front of the microphone. Starts immediately with close sharp explosive wet smack then a broad sheet of water surging outwards and scattering in a sparkling spray. Chaotic droplets raining down. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.92,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-tsunami.mp3",
+    "sha256": "2791cb71ceb05d7692557ee7cd0b9e3d9ed373fe39624f538a0da07a74958702"
+  },
+  {
+    "id": "sole-paste",
+    "prompt": "A ridiculously wet fat SPLAAAAT as a huge overripe tomato bursts against a glass window. One thick juicy exaggerated slap then a lively splatter of chunky blobs in all directions. Crisp close gooey bubbly pops with a comedic finish. Start immediately. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.78,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-paste.mp3",
+    "sha256": "bd41df1d3f54b697bf5acf3c630fa5b77ee45f990a1e7a5839ddb46a38d5c8ee"
+  },
+  {
+    "id": "sole-gulp",
+    "prompt": "A round fat cartoon liquid bloop, two distinct bright small drops of thick goop bouncing out of a sticky puddle: ploink - PLIP! Funny pitched upward springy release. Starts instantly and stops. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.72,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-gulp.mp3",
+    "sha256": "e0e3077d5a3d988047b6b939b5dca4cfdc9e625413098a7051b3169a2ff3b863"
+  },
+  {
+    "id": "sole-gust",
+    "prompt": "A fierce whip of compressed air. A jet fighter doing a very rapid low pass whips past your head. Fleeting high frequency air rush swells towards the listener then the turbulent wind sharply whips away. Wide band white noise, fast acceleration, dry and powerful, no engine or musical tone. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.75,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-gust.mp3",
+    "sha256": "128563e95204e666b778f3c26cbddb413460617890ee5f6bbb365e81053890f2"
+  },
+  {
+    "id": "sole-shovel",
+    "prompt": "A very fast hard single martial arts roundhouse kick swishing through the air. Fierce rushing WHOOOOSH with a sharp cloth whip slicing past the microphone and a lot of breathy high frequency texture. Very short pass by, just air with no impact. One short isolated studio Foley effect. Clean dry close mic, no voices, no music, no background ambience, no reverb.",
+    "durationRequested": 0.58,
+    "promptInfluence": 0.49,
+    "model": "eleven_text_to_sound_v2",
+    "generator": "ElevenLabs Sound Effects",
+    "generatedAt": "2026-12-22",
+    "receipt": null,
+    "originalPath": "assets/audio/footsteps/sole-shovel.mp3",
+    "sha256": "0695836c851d46c7b873e1d727deb3cee756776e5deda5cab1bf254c81b20bd9"
+  }
+]

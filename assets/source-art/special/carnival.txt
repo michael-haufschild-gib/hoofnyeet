@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. a tiny surprised adult carnival usher, pillbox hat, red jacket and white gloves.
+2. a very large open brass ticket punch with crimson handle.
+3. a loose roll of perforated golden carnival tickets with one star.
+Row 2, left to right
+4. a glossy hot pink twisted balloon poodle looking down at its own tail.
+5. a cartoon giant white-gloved clown hand pinching with forefinger and thumb.
+6. a tangled limp red deflated animal balloon with a bewildered face.
+Row 3, left to right
+7. a big fat red carnival whack-a-mole mallet with a striped yellow handle.
+8. a shiny white tooth with pink root legs holding up a little rude peace sign.
+9. a classic red, white and yellow striped whack-a-mole round tunnel opening seen slightly from above, black hole in centre.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

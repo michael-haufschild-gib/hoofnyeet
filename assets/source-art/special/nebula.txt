@@ -1,0 +1,17 @@
+Draw a brand new production sprite sheet of NINE bold Spine cutout game props, for the same slapstick pony game's controls as the two references. The references define the inking and gloss only. Every item must be new. Surgical precision on layout. Square 1536 x 1536, three columns by three rows, identical cells. Center artwork at (256,256), (768,256), (1280,256), (256,768), (768,768), (1280,768), (256,1280), (768,1280), (1280,1280). Each an isolated single strong silhouette on flat solid key blue #0000ff. Leave about 60px all around each icon, zero marks at the cuts between cells. No grid lines. No shadows on the matte. NO frames, border, platforms, words, digits, letters, labels or logos anywhere.
+Use rich dark aubergine almost-black thick contour of even thickness, two-tone vivid cel shading, small warm white speculars. Chunky rounded shapes that read at 26 pixels, minimal interior detail, large objects. Arcade enamel stickers. No white exterior outline. Never use any blue inside objects except green leaning mint or teal. Each prop easily distinguished. Fill the square of each cell boldly with no cropping.
+
+A new set of expressive exaggerated cartoon props from the same surreal comedy universe. Fun, bold, gorgeous western hand drawn 2D animation, cheeky, luscious color and rich cel-shaded volume, dark contours, no cast shadows, single design per cell. No white outlines.
+Row 1, left to right
+1. a violet cartoon planet breaking open like a giant egg, golden yolk visible.
+2. a silver frying pan with a short orange handle, tilted up.
+3. single bright yellow egg yolk in a clear round astronaut helmet with smiling face.
+Row 2, left to right
+4. a single flat golden pancake planet with purple craters and a pat of butter ring like Saturn.
+5. a black handled flexible silver spatula with one eye.
+6. a wonky mountain of fluffy buttery pancakes with two tiny legs sticking out, frightened eyes and syrup.
+Row 3, left to right
+7. a giant eggbeater with crank and twin metal whisks pointed down.
+8. an angry adult alien chef with four green arms and white hat covered in splatter.
+9. a confused white peak of stiff whipped cream with two googly eyes and one tiny red cherry.
+All nine isolated objects fully visible, none touching or overlapping, absolutely solid #0000ff background between every piece. No text.

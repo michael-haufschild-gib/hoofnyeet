@@ -1,0 +1,18 @@
+Draw a production cutout sprite atlas of NINE heroic cartoon arcade control illustrations for the pony game depicted in the reference drawings. Same illustrator as the references. Each is an isolated exciting expressive caricature that fills its cell. New designs. VERY CHUNKY silhouette, strong thick very dark plum near black ink all around, clear vibrant candy colours. Few crisp warm white glints, expressive high-contrast cel shading, legible at just 32 pixels. Rounded shapes, hand drawn in the tradition of frantic hand animated 2D character comedy. No white sticker outlines. No text. Do not copy the supplied props. No human features.
+
+Perfectly square 1536x1536 layout. Surgical precision three columns, three rows, 512x512 cells. Center artwork at (256,256),(768,256),(1280,256),(256,768),(768,768),(1280,768),(256,1280),(768,1280),(1280,1280). Isolated on pure solid #0000FF blue chroma key. No strokes across any gap. 48px margin around each. ZERO shadows on backdrop. Never use any blue inside the objects except green leaning mint or teal. No lettering, no captions, no digits, no panels, lines or horizontal rules. Only the nine specific props.
+
+Row 1, JUMP and RUN
+1. Wild spring loaded oversized red boxing-glove style UP ARROW pointing straight UP being launched by a thick compressed metallic chrome coil spring with bright yellow base. The up arrow is the star. Bright red plastic top, point obvious. Small energetic yellow sparks on both sides. Only the spring and arrow.
+2. An exciting cartoon hoof of a galloping chestnut horse, FORESHORTENED sole with a huge shiny golden horseshoe kicking straight toward camera and to the right, on fire, trailing dramatic scarlet yellow flame speed lines to the LEFT. Only this flying hoof, energetic silhouette.
+3. A big thick single white feathered wing with elegant cream feathers, a little red cuff with a single gold star at the root, two yellow swish marks, in a power stroke. No animal, only the flapping wing.
+Row 2
+4. A bulky orange cowboy boot kicking right with a big gleaming gold star spur and a yellow impact star by the toe.
+5. Snapping comedy red wind-up dentures with giant ivory teeth and a gold wind-up key on the side, hitting a visible bite with two yellow rays.
+6. A chubby horse with cream muzzle and dark orange mane curled up doing a forward roll in the air, with a single bright turquoise arrow curling around it in a clockwise circle.
+Row 3
+7. Cross-eyed bright red bouncy ball with small white feather wings in a flat squash, the reflected star on its dome.
+8. Huge shiny scarlet-red boxing glove fist punch toward camera on top of a bright lemon-yellow impact burst.
+9. A bouncy mint green flatulence cloud with a tiny startled angry goblin face surging UP, a couple of smaller trailing green bubbles.
+
+All nine strong whole silhouettes fully visible. No cast shadows or words.
